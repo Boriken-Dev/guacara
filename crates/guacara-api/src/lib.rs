@@ -20,8 +20,8 @@ pub use answer::Answer;
 pub use kinds::{Host, SecretProvider};
 pub use model::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Field, FieldInfo, ItemInfo, Listed, Listing, Lock,
-    LockState, Outcome, ProviderInfo, Ran, Read, Reading, Removing, Run, Unlocking, Writing,
-    Written,
+    LockState, Looked, Looking, Outcome, ProviderInfo, Ran, Read, Reading, Removing, Run, Unlocked,
+    Unlocking, Writing, Written,
 };
 pub use reference::{Reference, ReferenceError};
 

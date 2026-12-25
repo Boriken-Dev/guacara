@@ -10,12 +10,13 @@ a host's own tests: nothing reaches a person's store, and it passes the whole co
 
 ## Features
 
-- Lists items a page at a time, reads several fields in one call, writes with revisions and an `expect` to compare
-  against, and removes.
-- Starts locked when it has a password: `unlock` takes it (a wrong one is a bad value and leaves it locked) and
-  `lock` closes it again.
-- Offers `check_out` and `check_in` on items marked lendable. A check out has the status `checked_out` and a
-  `status_ends_in`; a second check out by another `Caller.who` answers `waiting`; the lease ends by itself.
+- Lists items a page at a time (by query or by exact host), looks at one, reads several fields in one call (or the
+  main one), writes with revisions, `expect`, `create_only` and `drop`, names the items it makes, and removes.
+- Starts locked when it has a password: `unlock` takes it (a wrong one is `refused` and leaves it locked) and
+  `lock` closes it again. While open, its own action `set_password` changes the password.
+- Offers `check_out` and `check_in` on items marked lendable. A check out answers a lease, has the status
+  `checked_out` and a `status_ends_in`; a second check out by another `Caller.who` answers `waiting`; the lease ends
+  by itself, and checking in a lease already gone is done.
 - Items it starts with, from its settings. A listing holds names, kinds and states, never a value.
 
 ## Installation
@@ -31,18 +32,20 @@ plugin crate `guacara-secrets-memory-plugin`, which offers `Memory` with the id 
 
 ```rust
 use guacara_api::testing::NoHost;
-use guacara_api::{Answer, Field, Outcome, Read, Reading, SecretProvider, Writing};
+use guacara_api::{Answer, Field, Outcome, Read, Reading, SecretProvider, Writing, Written};
 use guacara_secrets_memory::Memory;
 
 # fn main() -> Result<(), guacara_api::guatiao::library::ProviderError> {
 let memory = Memory::new();
 let mut write = Writing::default();
-write.item = "github".into();
+write.item = Some("github".into());
 write.fields = vec![Field::new("token", "ghp_example")];
-memory.write(write, &NoHost)?;
+let written = Written::from_answer(&memory.write(write, &NoHost)?)?;
+assert_eq!(written.item.as_deref(), Some("github"));
 
 let mut ask = Reading::default();
 ask.item = "github".into();
+ask.fields = vec!["token".into()];
 let read = Read::from_answer(&memory.read(ask, &NoHost)?)?;
 assert_eq!(read.outcome, Outcome::Done);
 assert_eq!(read.fields[0].value.expose(), "ghp_example");
@@ -55,7 +58,7 @@ assert_eq!(read.fields[0].value.expose(), "ghp_example");
 | field | default | what |
 | --- | --- | --- |
 | `password` | none | what unlocks it; when set the instance starts locked (sensitive) |
-| `items` | none | items it starts with: `id`, `title`, `kind`, `hosts`, `fields` (`name`, `value`, `secret`), `lendable` |
+| `items` | none | items it starts with: `id`, `title`, `kind`, `hosts`, `fields` (`name`, `value`, `kind`, `public`), `lendable` |
 | `lend_seconds` | 3600 | the longest a check out lasts |
 
 An unknown key is refused.
@@ -66,7 +69,7 @@ An unknown key is refused.
 | --- | --- |
 | `Memory` | the provider, `SecretProvider` and a Guatiao provider with the id `guacara_secrets_memory` |
 | `MemorySettings`, `SeedItem`, `SeedField` | its settings |
-| `CHECK_OUT`, `CHECK_IN`, `CHECKED_OUT` | the action and status names |
+| `CHECK_OUT`, `CHECK_IN`, `CHECKED_OUT`, `SET_PASSWORD` | the action and status names |
 
 ## Development
 

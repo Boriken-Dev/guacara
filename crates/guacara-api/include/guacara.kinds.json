@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_secrets",
-      "floor_hash": 422400643,
+      "floor_hash": 1045373819,
       "object": false,
       "doc": "A provider of secrets. One instance is one configuration of one provider: one vault, one store.\n\nIts settings are a schema the provider declares; a setting that is itself a secret is marked sensitive, and a\nhost fills it from another instance. Every setting has a default, so a host can build an instance to describe\nthe provider before anyone has set it up.\n\nAn item is a record of named fields. No slot answers a whole store's values: a listing holds names, kinds and\nstates, and a read names one item.\n\nWhat is not a fault is an [`Outcome`](crate::Outcome) in the answer. A provider never opens a prompt of its\nown and never waits for a person: it says locked, waiting or refused, and the host decides who to ask.",
       "slots": [
@@ -73,8 +73,11 @@
               "pass": "lent"
             }
           ],
+          "answer": {
+            "type": "value"
+          },
           "sensitive": true,
-          "doc": "Unlocks it. A secret that does not unlock it is a bad value and leaves it locked; `state` says how it\nstands after. The default: unsupported, for a provider that is never locked."
+          "doc": "Unlocks it and answers an [`Unlocked`](crate::Unlocked) as a value: how it stands after, or a form and a\ntoken for a second step. A secret that does not unlock it is answered `refused`, not a fault, and leaves it\nlocked. The default: unsupported, for a provider that is never locked."
         },
         {
           "name": "lock",
@@ -116,6 +119,28 @@
           "doc": "The items it holds, a page at a time: what each is, never a value. The default: unsupported, for a provider\nthat cannot say what it holds."
         },
         {
+          "name": "look",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "One item as it stands, by its id, without any value: its fields' names and kinds, its status and what can\nbe done to it. The default: unsupported."
+        },
+        {
           "name": "write",
           "required": false,
           "fallible": true,
@@ -136,7 +161,7 @@
             "type": "value"
           },
           "sensitive": true,
-          "doc": "Keeps fields of one item, making it when it is not there, and answers a [`Written`] as a value. The\ndefault: unsupported, for a provider that keeps nothing it is given."
+          "doc": "Keeps fields of one item, making it when it is not there (or when the request names none), and answers a\n[`Written`] as a value. The check of `expect` and the write are one step. The default: unsupported, for a\nprovider that keeps nothing it is given."
         },
         {
           "name": "remove",
@@ -181,7 +206,7 @@
             "type": "value"
           },
           "sensitive": true,
-          "doc": "Does one of the actions an item's listing names (check out, check in, request) and answers an\n[`Acted`](crate::Acted) as a value: the item as it is after. An action somebody else must approve answers waiting at once; one that needs more from the caller\n(a reason, a second factor) answers needs input with a form and a token to go on with. The default:\nunsupported."
+          "doc": "Does one of the actions an item's listing names (check out, check in, request), or with no item one the\nprovider's state names, and answers an [`Acted`](crate::Acted) as a value: the item as it is after. An\naction somebody else must approve answers waiting at once; one that needs more from the caller (a reason, a\nsecond factor) answers needs input with a form and a token to go on with. Checking in a lease that is\nalready gone is done. The default: unsupported."
         }
       ]
     },

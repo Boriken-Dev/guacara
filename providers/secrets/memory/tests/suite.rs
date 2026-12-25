@@ -1,7 +1,8 @@
 //! The contract suite every provider passes, run against the library itself.
 
+use guacara_api::guatiao::{Map, Value};
 use guacara_api::testing::{Setup, suite};
-use guacara_secrets_memory::{Memory, MemorySettings, SeedField, SeedItem};
+use guacara_secrets_memory::{Memory, MemorySettings, SET_PASSWORD, SeedField, SeedItem};
 
 fn lendable() -> SeedItem {
     SeedItem {
@@ -11,10 +12,16 @@ fn lendable() -> SeedItem {
         fields: vec![SeedField {
             name: "password".to_owned(),
             value: "seed-secret".to_owned().into(),
-            secret: true,
+            ..SeedField::default()
         }],
         ..SeedItem::default()
     }
+}
+
+fn new_password(password: &str) -> Value {
+    let mut map = Map::new();
+    map.set("password", password);
+    Value::from(map)
 }
 
 #[test]
@@ -44,6 +51,17 @@ fn a_locked_instance_passes_the_suite() {
         &memory,
         &Setup::new()
             .with_password("open sesame")
-            .with_lendable("vault/admin"),
+            .with_lendable("vault/admin")
+            .with_provider_action(SET_PASSWORD, Some(new_password("open sesame"))),
     );
+}
+
+#[test]
+fn a_locked_instance_with_no_lendable_item_passes_the_suite() {
+    let settings = MemorySettings {
+        password: Some("open sesame".to_owned().into()),
+        ..MemorySettings::default()
+    };
+    let memory = Memory::try_from(settings).expect("built");
+    suite::run_all(&memory, &Setup::new().with_password("open sesame"));
 }

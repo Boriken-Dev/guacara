@@ -10,15 +10,15 @@ use guacara_api::error::unsupported;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
-    Acting, Answer, Host, Listed, Listing, Lock, ProviderInfo, Reading, Removing, SecretProvider,
-    Unlocking, Writing, Written,
+    Acting, Answer, Host, Listed, Listing, Lock, Looked, Looking, ProviderInfo, Reading, Removing,
+    SecretProvider, Unlocking, Writing, Written,
 };
 
 mod settings;
 mod store;
 
 pub use settings::{MemorySettings, SeedField, SeedItem};
-pub use store::{CHECK_IN, CHECK_OUT, CHECKED_OUT};
+pub use store::{CHECK_IN, CHECK_OUT, CHECKED_OUT, SET_PASSWORD};
 
 use store::Store;
 
@@ -77,7 +77,7 @@ impl TryFrom<MemorySettings> for Memory {
         let store = Store::from_settings(settings)?;
         Ok(Self {
             can_lock: store.can_lock(),
-            can_act: store.has_lendable(),
+            can_act: store.has_lendable() || store.can_lock(),
             store: Mutex::new(store),
         })
     }
@@ -89,6 +89,7 @@ impl SecretProvider for Memory {
         info.description = Some("Items kept in this instance's memory".to_owned());
         info.can_list = true;
         info.can_write = true;
+        info.can_look = true;
         info.can_lock = self.can_lock;
         info.can_act = self.can_act;
         Ok(info)
@@ -102,8 +103,8 @@ impl SecretProvider for Memory {
         Ok(self.store().state())
     }
 
-    fn unlock(&self, request: Unlocking, _host: &dyn Host) -> Result<(), ProviderError> {
-        self.store().unlock(request)
+    fn unlock(&self, request: Unlocking, _host: &dyn Host) -> Result<Value, ProviderError> {
+        self.store().unlock(request)?.to_answer()
     }
 
     fn lock(&self, _host: &dyn Host) -> Result<Lock, ProviderError> {
@@ -112,6 +113,10 @@ impl SecretProvider for Memory {
 
     fn list(&self, request: Listing, _host: &dyn Host) -> Result<Listed, ProviderError> {
         Ok(self.store().list(&request))
+    }
+
+    fn look(&self, request: Looking, _host: &dyn Host) -> Result<Looked, ProviderError> {
+        Ok(self.store().look(&request))
     }
 
     fn write(&self, request: Writing, _host: &dyn Host) -> Result<Value, ProviderError> {
@@ -126,6 +131,6 @@ impl SecretProvider for Memory {
         if !self.can_act {
             return Err(unsupported("no item of this instance is lent"));
         }
-        self.store().act(&request)?.to_answer()
+        self.store().act(request)?.to_answer()
     }
 }

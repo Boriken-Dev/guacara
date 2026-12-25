@@ -41,7 +41,7 @@ fn the_library_loaded_from_a_file_passes_the_suite_through_the_kinds_table() {
             fields: vec![SeedField {
                 name: "password".to_owned(),
                 value: "seed-secret".to_owned().into(),
-                secret: true,
+                ..SeedField::default()
             }],
             ..SeedItem::default()
         }],
@@ -52,7 +52,15 @@ fn the_library_loaded_from_a_file_passes_the_suite_through_the_kinds_table() {
         .expect("the settings fit the schema");
     let setup = Setup::new()
         .with_password("open sesame")
-        .with_lendable("vault/admin");
+        .with_lendable("vault/admin")
+        .with_provider_action(
+            guacara_secrets_memory::SET_PASSWORD,
+            Some(guacara_api::guatiao::Value::from({
+                let mut map = guacara_api::guatiao::Map::new();
+                map.set("password", "open sesame");
+                map
+            })),
+        );
     suite::run_all(&*instance, &setup);
 }
 

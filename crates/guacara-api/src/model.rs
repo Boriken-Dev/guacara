@@ -1,7 +1,8 @@
 //! What crosses the kinds: plain data, the same in every language, so a provider can be written in any of them.
 //!
 //! A value is always a [`Secret`]: it prints as nothing and its schema is marked sensitive. Every model grows by
-//! fields that default.
+//! fields that default. No answer defaults the word that says how it ended: an answer without an `outcome` (a
+//! lock without a `state`) is refused when it is read, so a half-built answer is never taken for a success.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -9,40 +10,65 @@ use alloc::vec::Vec;
 use guatiao::{FromValue, Schema, Secret, ToValue, Value};
 
 /// How a call ended, when it did not fail.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+///
+/// A word this build does not know reads as [`Outcome::Unknown`], which is not done: a host older than its provider
+/// treats a new outcome as a call that did not work, never as one that did.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[map(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Outcome {
     /// It was done: the fields were read, the item was kept, the action took effect.
-    #[default]
     Done,
-    /// No such item, or the item has no such field.
+    /// No such item.
     Missing,
     /// The provider holds it and will answer once it is unlocked.
     Locked,
-    /// The provider cannot answer on this host now, and unlocking would not change that.
+    /// The provider is not on this system and unlocking would not change that: no store is there, a program it
+    /// needs is missing.
     Unavailable,
+    /// The provider cannot be reached just now (a server that does not answer, nobody logged in): worth another
+    /// try later.
+    Unreachable,
     /// It was asked and somebody else must act first (an approval, a check out by another): ask again later.
     Waiting,
-    /// The provider's own rules say no to this caller.
+    /// The provider's own rules say no to this caller, or a secret it was given is not the right one.
     Refused,
-    /// The item changed since the revision the caller named.
+    /// The item changed since the revision the caller named, or it is there and the caller said it must not be.
     Conflict,
     /// The action needs more from the caller first: its answer holds a form and a token to go on with.
     NeedsInput,
+    /// Several items answer the name given: the ids are in `matches`.
+    Ambiguous,
+    /// A word an older build does not know; the word is kept. It is not done.
+    #[map(other)]
+    Unknown(String),
 }
 
-/// Who asks, for what, and for how long: what a provider's own rules and a record of use are given.
+impl Outcome {
+    /// Whether the call did what was asked. Every other outcome, a word this build does not know included, is not.
+    #[must_use]
+    pub fn is_done(&self) -> bool {
+        matches!(self, Self::Done)
+    }
+}
+
+/// Who asks, for what, and for how long: what a provider's own rules and a record of use are given. All of it is
+/// the host's claim: a provider that trusts it trusts its host.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct Caller {
     /// Who asks: a program, a service, a person's session. Empty when the host does not say.
     pub who: String,
+    /// The person or the job the program acts for, apart from the program in `who`.
+    pub on_behalf: Option<String>,
     /// What it is for, in the host's words.
     pub purpose: Option<String>,
     /// How many seconds the caller means to use what it gets.
     pub seconds: Option<u64>,
+    /// The latest moment the answer is any use, in milliseconds from now; a provider that cannot answer by then
+    /// says so instead of working on.
+    pub deadline_ms: Option<u64>,
     /// Whether a person is there to be asked. A provider never asks; it uses this to answer `needs_person` early.
     pub attended: bool,
 }
@@ -58,8 +84,9 @@ impl Caller {
     }
 }
 
-/// What a provider is and can do, from [`SecretProvider::describe`](crate::SecretProvider::describe).
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+/// What a provider is and can do, from [`SecretProvider::describe`](crate::SecretProvider::describe). A flag that
+/// is false means the slot answers unsupported, and one that is true means it does not.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct ProviderInfo {
@@ -69,12 +96,16 @@ pub struct ProviderInfo {
     pub description: Option<String>,
     /// Whether `list` answers.
     pub can_list: bool,
+    /// Whether `look` answers.
+    pub can_look: bool,
     /// Whether `write` and `remove` work.
     pub can_write: bool,
     /// Whether it can be locked, so a host shows its state and an unlock.
     pub can_lock: bool,
-    /// Whether its items may offer actions.
+    /// Whether `act` answers: its items offer actions, or the provider itself does.
     pub can_act: bool,
+    /// The schema of [`Writing::options`], for a provider that takes options when it makes an item.
+    pub write_options: Option<Value>,
 }
 
 impl ProviderInfo {
@@ -89,12 +120,11 @@ impl ProviderInfo {
 }
 
 /// Whether a provider can be read now.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
 #[map(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum LockState {
     /// It answers.
-    #[default]
     Unlocked,
     /// It holds secrets and will answer once it is unlocked.
     Locked,
@@ -104,8 +134,7 @@ pub enum LockState {
 }
 
 /// A provider's lock state.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
-#[map(default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Lock {
     /// Whether it answers.
@@ -114,26 +143,39 @@ pub struct Lock {
     pub why: Option<String>,
     /// Whether `unlock` takes a secret (a password) from the host. A locked provider that takes none is opened
     /// outside the host (a daemon's own window), which the host can only wait for.
+    #[map(default)]
     pub takes_secret: bool,
     /// How many seconds from now it locks itself again, when it does.
     pub locks_in: Option<u64>,
+    /// What can be done to the provider itself now (set it up, change its passphrase), by `act` with no item.
+    #[map(default)]
+    pub actions: Vec<ActionInfo>,
 }
 
 impl Lock {
+    fn of(state: LockState) -> Self {
+        Self {
+            state,
+            why: None,
+            takes_secret: false,
+            locks_in: None,
+            actions: Vec::new(),
+        }
+    }
+
     /// It answers.
     #[must_use]
     pub fn unlocked() -> Self {
-        Self::default()
+        Self::of(LockState::Unlocked)
     }
 
     /// It is locked, for `why`; `takes_secret` says whether the host can give it what unlocks it.
     #[must_use]
     pub fn locked(why: impl Into<String>, takes_secret: bool) -> Self {
         Self {
-            state: LockState::Locked,
             why: Some(why.into()),
             takes_secret,
-            locks_in: None,
+            ..Self::of(LockState::Locked)
         }
     }
 
@@ -141,11 +183,16 @@ impl Lock {
     #[must_use]
     pub fn unavailable(why: impl Into<String>) -> Self {
         Self {
-            state: LockState::Unavailable,
             why: Some(why.into()),
-            takes_secret: false,
-            locks_in: None,
+            ..Self::of(LockState::Unavailable)
         }
+    }
+
+    /// This, offering `actions` on the provider itself.
+    #[must_use]
+    pub fn with_actions(mut self, actions: Vec<ActionInfo>) -> Self {
+        self.actions = actions;
+        self
     }
 }
 
@@ -156,8 +203,61 @@ impl Lock {
 pub struct Unlocking {
     /// What unlocks it (a password); absent for a provider that takes none.
     pub secret: Option<Secret<String>>,
+    /// What a form an earlier answer gave asked for (a second factor, a choice of account).
+    #[schema(sensitive)]
+    pub input: Option<Value>,
+    /// The token of an answer that needed input, to go on from there.
+    pub token: Option<Secret<String>>,
     /// Who asks.
     pub caller: Caller,
+}
+
+/// What `unlock` answered. A secret that does not unlock it is [`Outcome::Refused`], not a fault.
+#[derive(ToValue, FromValue, Schema, Debug)]
+#[non_exhaustive]
+pub struct Unlocked {
+    /// How the call ended: done once it is open, refused for a secret that is not the right one, needs input when
+    /// it asks for more.
+    pub outcome: Outcome,
+    /// Why it was not done, in words that hold no value.
+    pub why: Option<String>,
+    /// How it stands after, when it answers.
+    pub lock: Option<Lock>,
+    /// When it needs input: the schema of what to give.
+    pub form: Option<Value>,
+    /// When it needs input: what to pass back with it.
+    pub token: Option<Secret<String>>,
+    /// Whether a person must act before this can be done.
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Unlocked {
+    /// It is open, and stands as `lock` says.
+    #[must_use]
+    pub fn done(lock: Lock) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            lock: Some(lock),
+            form: None,
+            token: None,
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            lock: None,
+            form: None,
+            token: None,
+            needs_person: false,
+        }
+    }
 }
 
 /// One field of an item, with its value.
@@ -166,48 +266,71 @@ pub struct Unlocking {
 pub struct Field {
     /// Its name within the item (`password`, `username`, `totp`, a custom name).
     pub name: String,
-    /// Its value, as text.
+    /// Its value, as text; bytes travel encoded, and `encoding` says how.
     pub value: Secret<String>,
+    /// What it holds, as an open word (see [`FieldInfo::kind`]); absent leaves it to the provider.
+    pub kind: Option<String>,
+    /// Whether the value is not a secret (a user name, an address): a host may show it. A field is secret unless it
+    /// says so.
+    #[map(default)]
+    pub public: bool,
+    /// How the value is spelled when it is not text: `base64` for bytes; absent is text.
+    pub encoding: Option<String>,
+    /// How many seconds from now this value stops being good (a code's end); apart from the whole read's.
+    pub expires_in: Option<u64>,
 }
 
 impl Field {
-    /// The field `name` holding `value`.
+    /// The secret field `name` holding `value`.
     #[must_use]
     pub fn new(name: impl Into<String>, value: impl Into<String>) -> Self {
         Self {
             name: name.into(),
             value: Secret::new(value.into()),
+            kind: None,
+            public: false,
+            encoding: None,
+            expires_in: None,
         }
     }
 }
 
 /// What a field is, without its value.
+///
+/// The words of `kind`: `text`, `password`, `url`, `totp` (the current code, read with `expires_in` as its
+/// seconds left), `totp_seed` (the seed that makes codes, read only when asked for by name), `key` (a private key),
+/// `file`; a provider may use others.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct FieldInfo {
     /// Its name within the item.
     pub name: String,
-    /// What it holds, as an open word: `text`, `password`, `url`, `totp` (a code that changes), `key` (a private
-    /// key), `file`.
+    /// What it holds, as an open word.
     pub kind: String,
-    /// Whether its value is a secret. A user name or an address is not; a host may show those.
-    pub secret: bool,
+    /// Whether its value is not a secret. A user name or an address is public; a host may show those. A field that
+    /// does not say is secret.
+    pub public: bool,
+    /// Whether a read that names no field reads this one: the one field a reference without a field means. Never a
+    /// seed or a private key.
+    pub main: bool,
+    /// How its value is spelled when it is not text: `base64` for bytes; absent is text.
+    pub encoding: Option<String>,
 }
 
 impl FieldInfo {
-    /// A field called `name` of `kind`; `secret` says whether its value is one.
+    /// A secret field called `name` of `kind`.
     #[must_use]
-    pub fn new(name: impl Into<String>, kind: impl Into<String>, secret: bool) -> Self {
+    pub fn new(name: impl Into<String>, kind: impl Into<String>) -> Self {
         Self {
             name: name.into(),
             kind: kind.into(),
-            secret,
+            ..Self::default()
         }
     }
 }
 
-/// Something that can be done to an item now, as data a host builds a button and a form from.
+/// Something that can be done to an item, or to the provider, now, as data a host builds a button and a form from.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]
 #[map(default)]
 #[non_exhaustive]
@@ -223,21 +346,26 @@ pub struct ActionInfo {
 }
 
 /// What an item is and how it stands, without any value.
+///
+/// The words of `kind`: `login`, `token`, `key`, `note`, `file`, and `session`: the logon of the process that uses
+/// it, which has no secret field and is never passed on to another machine.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct ItemInfo {
-    /// What the provider calls it: what a reference and every request name. Stable for as long as the item is.
+    /// What the provider calls it: what a reference and every request name. Strictly an id, never a title. Stable
+    /// for as long as the item is.
     pub id: String,
     /// Its name for people.
     pub title: Option<String>,
-    /// What it is, as an open word: `login`, `token`, `key`, `note`, `file`.
+    /// What it is, as an open word.
     pub kind: String,
     /// Its fields.
     pub fields: Vec<FieldInfo>,
     /// The hosts or addresses it is for, as the provider holds them.
     pub hosts: Vec<String>,
-    /// The provider's revision of it, when it keeps one: what a write's `expect` names.
+    /// The provider's revision of it, when it keeps one: what a write's `expect` names. Never a digest of its
+    /// value.
     pub revision: Option<String>,
     /// How it stands, in the provider's own word (`checked_out`, `requested`, `expired`); absent when it only is.
     pub status: Option<String>,
@@ -259,6 +387,42 @@ impl ItemInfo {
             ..Self::default()
         }
     }
+
+    /// This, with the name `title` for people.
+    #[must_use]
+    pub fn with_title(mut self, title: Option<String>) -> Self {
+        self.title = title;
+        self
+    }
+
+    /// This, with its fields and the hosts it is for.
+    #[must_use]
+    pub fn with_fields(mut self, fields: Vec<FieldInfo>, hosts: Vec<String>) -> Self {
+        self.fields = fields;
+        self.hosts = hosts;
+        self
+    }
+
+    /// This, at `revision`.
+    #[must_use]
+    pub fn with_revision(mut self, revision: impl Into<String>) -> Self {
+        self.revision = Some(revision.into());
+        self
+    }
+
+    /// This, standing as `status`, for `ends_in` more seconds, with `actions` open on it.
+    #[must_use]
+    pub fn with_status(
+        mut self,
+        status: Option<String>,
+        ends_in: Option<u64>,
+        actions: Vec<ActionInfo>,
+    ) -> Self {
+        self.status = status;
+        self.status_ends_in = ends_in;
+        self.actions = actions;
+        self
+    }
 }
 
 /// What `list` is asked.
@@ -266,73 +430,47 @@ impl ItemInfo {
 #[map(default)]
 #[non_exhaustive]
 pub struct Listing {
-    /// Text an item's id, title or host should hold; absent for every item.
+    /// Text an item's id, title or host should hold, loosely matched; absent for every item.
     pub query: Option<String>,
+    /// A host name: only items one of whose `hosts` equals it, compared as host names without regard to case. Never
+    /// a substring match; apart from `query`.
+    pub host: Option<String>,
     /// Where the page before ended, from [`Listed::next`].
     pub after: Option<String>,
-    /// The most items wanted; absent leaves it to the provider.
+    /// The most items wanted; absent leaves it to the provider. A provider may answer everything on one page.
     pub limit: Option<u32>,
     /// Who asks.
     pub caller: Caller,
 }
 
 /// A page of items.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]
-#[map(default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Listed {
-    /// How the call ended: done, locked, unavailable or refused.
+    /// How the call ended: done, locked, unavailable, unreachable or refused.
     pub outcome: Outcome,
     /// Why it was not done, in words that hold no value.
     pub why: Option<String>,
     /// The items.
+    #[map(default)]
     pub items: Vec<ItemInfo>,
     /// What to pass as `after` for the next page; absent at the end.
     pub next: Option<String>,
-}
-
-/// What `read` is asked.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
-#[map(default)]
-#[non_exhaustive]
-pub struct Reading {
-    /// The item, by its id.
-    pub item: String,
-    /// The fields wanted; none asks for the ones the provider gives by default.
-    pub fields: Vec<String>,
-    /// Who asks.
-    pub caller: Caller,
-}
-
-/// What a read answered.
-#[derive(ToValue, FromValue, Schema, Debug, Default)]
-#[map(default)]
-#[non_exhaustive]
-pub struct Read {
-    /// How the call ended. Fields are present only when it is done.
-    pub outcome: Outcome,
-    /// Why it was not done, in words that hold no value.
-    pub why: Option<String>,
-    /// The fields, in the order asked.
-    pub fields: Vec<Field>,
-    /// The provider's revision of the item, when it keeps one.
-    pub revision: Option<String>,
-    /// How many seconds from now the values stop being good (a token's end, a check out's): a host keeps them no
-    /// longer.
-    pub expires_in: Option<u64>,
-    /// How many seconds from now it is worth asking again, as a hint: the values may have changed by then.
-    pub ask_again_in: Option<u64>,
-    /// Whether a person must act before this can be done (an unlock, an approval).
+    /// Whether a person must act before this can be done (an unlock).
+    #[map(default)]
     pub needs_person: bool,
 }
 
-impl Read {
-    /// These fields, read.
+impl Listed {
+    /// These items, with `next` when more follow.
     #[must_use]
-    pub fn of(fields: Vec<Field>) -> Self {
+    pub fn of(items: Vec<ItemInfo>, next: Option<String>) -> Self {
         Self {
-            fields,
-            ..Self::default()
+            outcome: Outcome::Done,
+            why: None,
+            items,
+            next,
+            needs_person: false,
         }
     }
 
@@ -342,8 +480,178 @@ impl Read {
         Self {
             outcome,
             why: Some(why.into()),
-            ..Self::default()
+            items: Vec::new(),
+            next: None,
+            needs_person: false,
         }
+    }
+}
+
+/// What `look` is asked.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Looking {
+    /// The item, by its id.
+    pub item: String,
+    /// Who asks.
+    pub caller: Caller,
+}
+
+/// What `look` answered: one item as it stands, without any value.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Looked {
+    /// How the call ended: done, missing, ambiguous, locked, unavailable, unreachable or refused.
+    pub outcome: Outcome,
+    /// Why it was not done, in words that hold no value.
+    pub why: Option<String>,
+    /// The item, when done.
+    pub item: Option<ItemInfo>,
+    /// When ambiguous: the ids of the items that answer the name.
+    #[map(default)]
+    pub matches: Vec<String>,
+    /// Whether a person must act before this can be done.
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Looked {
+    /// This item.
+    #[must_use]
+    pub fn of(item: ItemInfo) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            item: Some(item),
+            matches: Vec::new(),
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            item: None,
+            matches: Vec::new(),
+            needs_person: false,
+        }
+    }
+}
+
+/// What `read` is asked.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Reading {
+    /// The item, by its id.
+    pub item: String,
+    /// The fields wanted; none asks for the item's main field.
+    pub fields: Vec<String>,
+    /// The lease an earlier check out answered, to read under it.
+    pub lease: Option<String>,
+    /// A revision the caller already holds: when the item is still at it, the answer is `unchanged` and holds no
+    /// fields.
+    pub unless_revision: Option<String>,
+    /// Who asks.
+    pub caller: Caller,
+}
+
+/// What a read answered.
+///
+/// A read of several fields is done with the fields there are, in the order asked; [`Outcome::Missing`] is for an
+/// item that is not there. An empty value is a field that is there; an absent one is a field that is not.
+#[derive(ToValue, FromValue, Schema, Debug)]
+#[non_exhaustive]
+pub struct Read {
+    /// How the call ended. Fields are present only when it is done.
+    pub outcome: Outcome,
+    /// Why it was not done, in words that hold no value.
+    pub why: Option<String>,
+    /// The fields, in the order asked.
+    #[map(default)]
+    pub fields: Vec<Field>,
+    /// The provider's revision of the item, when it keeps one.
+    pub revision: Option<String>,
+    /// The lease the read was made under, when it was.
+    pub lease: Option<String>,
+    /// Done, with no fields: the item is still at the revision the caller named in `unless_revision`.
+    #[map(default)]
+    pub unchanged: bool,
+    /// How many seconds from now the values stop being good (a token's end, a check out's): a host keeps them no
+    /// longer.
+    pub expires_in: Option<u64>,
+    /// How many seconds from now it is worth asking again, as a hint: the values may have changed by then.
+    pub ask_again_in: Option<u64>,
+    /// Whether a person must act before this can be done (an unlock, an approval).
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Read {
+    /// These fields, read.
+    #[must_use]
+    pub fn of(fields: Vec<Field>) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            fields,
+            revision: None,
+            lease: None,
+            unchanged: false,
+            expires_in: None,
+            ask_again_in: None,
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            fields: Vec::new(),
+            revision: None,
+            lease: None,
+            unchanged: false,
+            expires_in: None,
+            ask_again_in: None,
+            needs_person: false,
+        }
+    }
+
+    /// The item is still at the revision the caller holds.
+    #[must_use]
+    pub fn unchanged(revision: impl Into<String>) -> Self {
+        let mut read = Self::of(Vec::new());
+        read.unchanged = true;
+        read.revision = Some(revision.into());
+        read
+    }
+
+    /// This, at `revision`, made under `lease`, good for `expires_in` more seconds.
+    #[must_use]
+    pub fn with_revision(
+        mut self,
+        revision: impl Into<String>,
+        lease: Option<String>,
+        expires_in: Option<u64>,
+    ) -> Self {
+        self.revision = Some(revision.into());
+        self.lease = lease;
+        self.expires_in = expires_in;
+        self
+    }
+
+    /// This, saying a person must act first.
+    #[must_use]
+    pub fn needing_a_person(mut self) -> Self {
+        self.needs_person = true;
+        self
     }
 }
 
@@ -352,12 +660,26 @@ impl Read {
 #[map(default)]
 #[non_exhaustive]
 pub struct Writing {
-    /// The item, by its id; made when it is not there.
-    pub item: String,
+    /// The item, by its id; absent makes a new one, which the provider names.
+    pub item: Option<String>,
+    /// Its name for people, when it is made or changed.
+    pub title: Option<String>,
+    /// What it is, when it is made or changed (`login`, `note`).
+    pub kind: Option<String>,
+    /// The hosts it is for; when any, they replace the ones it has.
+    pub hosts: Vec<String>,
+    /// What the provider takes beyond this, under the schema `describe` gives in `write_options`.
+    #[schema(sensitive)]
+    pub options: Option<Value>,
     /// The fields to keep. A field of the item that is not named stays as it is.
     pub fields: Vec<Field>,
+    /// The names of fields to take away.
+    pub drop: Vec<String>,
+    /// Whether the item must not be there already: when it is, the answer is conflict.
+    pub create_only: bool,
     /// The revision this replaces, as a read answered it: a provider holding another answers conflict, so an older
-    /// value never replaces a newer one. Absent writes without a check.
+    /// value never replaces a newer one. Absent writes without a check. The check and the write are one step that
+    /// holds a lock between processes sharing the store.
     pub expect: Option<String>,
     /// Who asks.
     pub caller: Caller,
@@ -377,16 +699,46 @@ pub struct Removing {
 }
 
 /// What a write or a removal left.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
-#[map(default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Written {
     /// How the call ended.
     pub outcome: Outcome,
     /// Why it was not done, in words that hold no value.
     pub why: Option<String>,
-    /// The revision the provider now holds, when it keeps one.
+    /// The revision the provider now holds, when it keeps one. Never a digest of the value.
     pub revision: Option<String>,
+    /// The id of the item written; always present when a write is done.
+    pub item: Option<String>,
+    /// Whether a person must act before this can be done.
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Written {
+    /// Done: the item `item`, at `revision` when the provider keeps one.
+    #[must_use]
+    pub fn done(item: Option<String>, revision: Option<String>) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            revision,
+            item,
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`; `revision` is what the provider holds, for a conflict.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>, revision: Option<String>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            revision,
+            item: None,
+            needs_person: false,
+        }
+    }
 }
 
 /// What `act` is asked.
@@ -394,22 +746,23 @@ pub struct Written {
 #[map(default)]
 #[non_exhaustive]
 pub struct Acting {
-    /// The item, by its id.
-    pub item: String,
+    /// The item, by its id; absent is an action of the provider itself.
+    pub item: Option<String>,
     /// The action, by the name its listing gave.
     pub action: String,
     /// What the action's form asked for.
     #[schema(sensitive)]
     pub input: Option<Value>,
-    /// The token of an answer that needed input, to go on from there.
-    pub token: Option<String>,
+    /// The token of an answer that needed input, to go on with.
+    pub token: Option<Secret<String>>,
+    /// The lease an earlier answer gave: checking in names it, and one already gone is done.
+    pub lease: Option<String>,
     /// Who asks.
     pub caller: Caller,
 }
 
 /// What an action left.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]
-#[map(default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Acted {
     /// How the call ended: waiting when somebody else must act first.
@@ -421,7 +774,45 @@ pub struct Acted {
     /// When it needs input: the schema of what to give.
     pub form: Option<Value>,
     /// When it needs input: what to pass back with it.
-    pub token: Option<String>,
+    pub token: Option<Secret<String>>,
+    /// The lease a check out made: what to read under and to check in with.
+    pub lease: Option<String>,
+    /// Whether a person must act before this can be done.
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Acted {
+    /// Done: the item as it stands after, when there is one.
+    #[must_use]
+    pub fn done(item: Option<ItemInfo>) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            item,
+            form: None,
+            token: None,
+            lease: None,
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`; `item` is how it stands, when that helps.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>, item: Option<ItemInfo>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            ..Self::done(item)
+        }
+    }
+
+    /// This, made under `lease`.
+    #[must_use]
+    pub fn with_lease(mut self, lease: Option<String>) -> Self {
+        self.lease = lease;
+        self
+    }
 }
 
 /// A variable of a program's environment.
@@ -446,6 +837,10 @@ impl EnvVar {
 }
 
 /// A program for [`Host::run`](crate::Host::run).
+///
+/// The host runs it in the person's ordinary environment (their proxy and certificates included), plus `env` and
+/// minus `remove_env`. Its time limit ends the whole process tree, not only the program. Output past
+/// `output_limit` is a fault of its own, never a truncated answer.
 #[derive(ToValue, FromValue, Schema, Debug, Default)]
 #[map(default)]
 #[non_exhaustive]
@@ -454,16 +849,20 @@ pub struct Run {
     pub program: String,
     /// Its arguments, as words. Never a secret: every local user can read a command line.
     pub args: Vec<String>,
-    /// Its whole environment beyond what the host must add to start it.
+    /// Variables to set beyond the person's ordinary environment.
     pub env: Vec<EnvVar>,
+    /// Names of variables of the ordinary environment to take away.
+    pub remove_env: Vec<String>,
     /// What it reads on its standard input.
     pub input: Option<Secret<String>>,
     /// The longest it may run, in milliseconds; absent leaves it to the host.
     pub timeout_ms: Option<u64>,
+    /// The most bytes of output it may write, each stream counted apart; absent leaves it to the host.
+    pub output_limit: Option<u64>,
 }
 
 impl Run {
-    /// `program` with `args`, an empty environment and no input.
+    /// `program` with `args` and nothing else.
     #[must_use]
     pub fn new(program: impl Into<String>, args: Vec<String>) -> Self {
         Self {
@@ -483,6 +882,6 @@ pub struct Ran {
     pub status: Option<i32>,
     /// What it wrote on its standard output, which may hold secrets.
     pub output: Secret<String>,
-    /// What it wrote on its standard error.
+    /// What it wrote on its standard error, which may hold secrets too. No `why` of any answer quotes it.
     pub error: Secret<String>,
 }

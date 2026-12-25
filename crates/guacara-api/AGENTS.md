@@ -6,7 +6,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 
 | Feature | Adds | Default |
 | --- | --- | --- |
-| `testing` | `testing::{NoHost, Setup, suite}` | off |
+| `testing` | `testing::{NoHost, NoisyHost, Setup, suite}` | off |
 
 MSRV 1.89, edition 2024. `no_std` with `alloc`. A default build depends on `guatiao` (feature `provider`) and
 `percent-encoding`. The crate forbids `unsafe`.
@@ -14,11 +14,6 @@ MSRV 1.89, edition 2024. `no_std` with `alloc`. A default build depends on `guat
 Imports: the root re-exports `guatiao` (a provider names Guatiao only through it), `Answer`, `Host`,
 `SecretProvider`, every model, `Reference`, `ReferenceError`, `PREFIX` and `KINDS`. Public modules: `answer`,
 `error`, `kinds`, `model`, `reference` and, with `testing`, `testing`.
-
-Every model derives `ToValue`, `FromValue`, `Schema` and `Debug`; each is `#[non_exhaustive]` and every field but a
-`Field`'s and an `EnvVar`'s has a default, so a model is built with `new`, `of`, `not` or `Default` and its fields
-are assigned. Models grow by fields that default. Every secret is a `Secret<String>`: it prints as `[redacted]`,
-its schema is sensitive and it is wiped when dropped. `Debug` of no model prints a value.
 
 ## Constants (crate root)
 
@@ -29,11 +24,12 @@ pub const KINDS: &[guatiao::library::kind::Describe];  // both kinds, for kind_d
 
 | Kind | `NAME` | `OBJECT` | `FLOOR_HASH` |
 | --- | --- | --- | --- |
-| `dyn SecretProvider` | `guacara_secrets` | no | 422400643 |
+| `dyn SecretProvider` | `guacara_secrets` | no | 1045373819 |
 | `dyn Host` | `guacara_host` | yes | 557659212 |
 
 A kind grows by appending slots with a default body; any other change to a signature or a slot's place changes the
-hash and every built provider is refused at load.
+hash and every built provider is refused at load. The hash covers the spelling of signatures, not the fields of
+the models.
 
 ## The kinds (`guacara_api::kinds`)
 
@@ -49,86 +45,141 @@ pub trait Host: Send + Sync {
 #[guatiao::kind(name = "guacara_secrets")]
 pub trait SecretProvider: Send + Sync {
     fn describe(&self) -> Result<ProviderInfo, ProviderError>;                       // required; cheap, stable
-    #[sensitive] fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError>; // a Read; required
+    #[sensitive] fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError>;   // a Read; required
     fn state(&self, host: &dyn Host) -> Result<Lock, ProviderError>;                 // default: unlocked
-    #[sensitive] fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<(), ProviderError>; // default: unsupported
+    #[sensitive] fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<Value, ProviderError>; // an Unlocked; default: unsupported
     fn lock(&self, host: &dyn Host) -> Result<Lock, ProviderError>;                  // default: unsupported
-    fn list(&self, request: Listing, host: &dyn Host) -> Result<Listed, ProviderError>; // default: unsupported
-    #[sensitive] fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError>; // a Written; default: unsupported
-    fn remove(&self, request: Removing, host: &dyn Host) -> Result<Written, ProviderError>; // default: unsupported
-    #[sensitive] fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError>; // an Acted; default: unsupported
+    fn list(&self, request: Listing, host: &dyn Host) -> Result<Listed, ProviderError>;    // default: unsupported
+    fn look(&self, request: Looking, host: &dyn Host) -> Result<Looked, ProviderError>;    // default: unsupported
+    #[sensitive] fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError>;  // a Written; default: unsupported
+    fn remove(&self, request: Removing, host: &dyn Host) -> Result<Written, ProviderError>;  // default: unsupported
+    #[sensitive] fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError>;     // an Acted; default: unsupported
 }
 ```
 
 Slot order is as listed. One instance is one configuration of one provider. What is not a fault is an `Outcome` in
 the answer; a `ProviderError` is a fault. A provider never opens a prompt and never waits for a person. A slot a
 provider does not offer answers `unsupported`; `describe`'s `can_*` flags say which, and the contract suite holds
-the two to agree. An unlock with a wrong secret is a bad value that leaves the provider locked.
+the two to agree in both directions. A secret that does not unlock is answered `Refused` as data, not a fault, and
+leaves the provider locked. A check and the write it guards are one step that holds a lock between the processes
+sharing a store.
 
 ## Models (`guacara_api::model`)
 
+Every model derives `ToValue`, `FromValue`, `Schema` and `Debug`; each is `#[non_exhaustive]`, so outside this crate
+a model is built with its constructors and its pub fields are assigned. Models grow by fields that default. Every
+secret is a `Secret<String>`: it prints as `[redacted]`, its schema is sensitive and it is wiped when dropped.
+`Debug` of no model prints a value.
+
+**No answer defaults how it ended.** `outcome` is a required key of `Read`, `Listed`, `Looked`, `Written`, `Acted`
+and `Unlocked`, and `state` of `Lock`; an answer without it fails to decode. `Outcome` and `LockState` have no
+`Default`. Those answers have constructors (`Read::of`, `Read::not`, `Read::unchanged`, `Listed::of`, `Listed::not`,
+`Looked::of`, `Looked::not`, `Written::done`, `Written::not`, `Acted::done`, `Acted::not`, `Unlocked::done`,
+`Unlocked::not`, `Lock::unlocked`, `Lock::locked`, `Lock::unavailable`) and no `Default`.
+
 ```rust
-pub enum Outcome { Done /* default */, Missing, Locked, Unavailable, Waiting, Refused, Conflict, NeedsInput } // non_exhaustive, snake_case
-pub enum LockState { Unlocked /* default */, Locked, Unavailable }                                           // non_exhaustive, snake_case
+#[non_exhaustive] pub enum Outcome {
+    Done, Missing /* the item is not there */, Locked, Unavailable /* not on this system */,
+    Unreachable /* not just now: try again later */, Waiting, Refused, Conflict, NeedsInput,
+    Ambiguous /* several items answer the name: ids in `matches` */,
+    Unknown(String) /* a word this build does not know: kept, written back, not done */ }  // snake_case words
+Outcome::is_done(&self) -> bool
+pub enum LockState { Unlocked, Locked, Unavailable }                       // Copy, non_exhaustive, snake_case
 
-pub struct Caller { pub who: String, pub purpose: Option<String>, pub seconds: Option<u64>, pub attended: bool }
-Caller::new(who: impl Into<String>) -> Caller
+pub struct Caller { pub who: String, pub on_behalf: Option<String>, pub purpose: Option<String>,
+                    pub seconds: Option<u64>, pub deadline_ms: Option<u64>, pub attended: bool }
+Caller::new(who: impl Into<String>) -> Caller          // all of it is the host's claim
 
-pub struct ProviderInfo { pub title: String, pub description: Option<String>,
-                          pub can_list: bool, pub can_write: bool, pub can_lock: bool, pub can_act: bool }
-ProviderInfo::new(title: impl Into<String>) -> ProviderInfo      // reads only
+pub struct ProviderInfo { pub title: String, pub description: Option<String>, pub can_list: bool, pub can_look: bool,
+                          pub can_write: bool, pub can_lock: bool, pub can_act: bool, pub write_options: Option<Value> }
+ProviderInfo::new(title: impl Into<String>) -> ProviderInfo      // reads only; write_options is the schema of Writing::options
 
-pub struct Lock { pub state: LockState, pub why: Option<String>, pub takes_secret: bool, pub locks_in: Option<u64> }
-Lock::unlocked() -> Lock;  Lock::locked(why, takes_secret: bool) -> Lock;  Lock::unavailable(why) -> Lock
+pub struct Lock { pub state: LockState /* required */, pub why: Option<String>, pub takes_secret: bool,
+                  pub locks_in: Option<u64>, pub actions: Vec<ActionInfo> /* of the provider itself */ }
+Lock::unlocked();  Lock::locked(why, takes_secret: bool);  Lock::unavailable(why);  Lock::with_actions(self, Vec<ActionInfo>)
 
-pub struct Unlocking { pub secret: Option<Secret<String>>, pub caller: Caller }
+pub struct Unlocking { pub secret: Option<Secret<String>>, pub input: Option<Value> /* sensitive */,
+                       pub token: Option<Secret<String>>, pub caller: Caller }        // Default
+pub struct Unlocked { pub outcome: Outcome, pub why: Option<String>, pub lock: Option<Lock>, pub form: Option<Value>,
+                      pub token: Option<Secret<String>>, pub needs_person: bool }
+Unlocked::done(lock: Lock);  Unlocked::not(outcome, why)
 
-pub struct Field { pub name: String, pub value: Secret<String> }   // both required keys
-Field::new(name: impl Into<String>, value: impl Into<String>) -> Field
-pub struct FieldInfo { pub name: String, pub kind: String, pub secret: bool }
-FieldInfo::new(name, kind, secret: bool) -> FieldInfo
+pub struct Field { pub name: String, pub value: Secret<String>, pub kind: Option<String>, pub public: bool,
+                   pub encoding: Option<String>, pub expires_in: Option<u64> }       // name and value required
+Field::new(name, value) -> Field                       // secret, kind and encoding absent
+pub struct FieldInfo { pub name: String, pub kind: String, pub public: bool, pub main: bool, pub encoding: Option<String> }
+FieldInfo::new(name, kind) -> FieldInfo                // secret, not main
 pub struct ActionInfo { pub name: String, pub title: Option<String>, pub form: Option<Value>, pub needs_approval: bool }
 pub struct ItemInfo { pub id: String, pub title: Option<String>, pub kind: String, pub fields: Vec<FieldInfo>,
                       pub hosts: Vec<String>, pub revision: Option<String>, pub status: Option<String>,
                       pub status_ends_in: Option<u64>, pub actions: Vec<ActionInfo>, pub foreign: bool }
-ItemInfo::new(id: impl Into<String>, kind: impl Into<String>) -> ItemInfo
+ItemInfo::new(id, kind);  .with_title(Option<String>);  .with_fields(Vec<FieldInfo>, hosts: Vec<String>);
+.with_revision(impl Into<String>);  .with_status(Option<String>, ends_in: Option<u64>, Vec<ActionInfo>)
 
-pub struct Listing { pub query: Option<String>, pub after: Option<String>, pub limit: Option<u32>, pub caller: Caller }
-pub struct Listed  { pub outcome: Outcome, pub why: Option<String>, pub items: Vec<ItemInfo>, pub next: Option<String> }
+pub struct Listing { pub query: Option<String>, pub host: Option<String>, pub after: Option<String>,
+                     pub limit: Option<u32>, pub caller: Caller }
+pub struct Listed  { pub outcome: Outcome, pub why: Option<String>, pub items: Vec<ItemInfo>,
+                     pub next: Option<String>, pub needs_person: bool }
+pub struct Looking { pub item: String, pub caller: Caller }
+pub struct Looked  { pub outcome: Outcome, pub why: Option<String>, pub item: Option<ItemInfo>,
+                     pub matches: Vec<String>, pub needs_person: bool }
 
-pub struct Reading { pub item: String, pub fields: Vec<String>, pub caller: Caller }
+pub struct Reading { pub item: String, pub fields: Vec<String>, pub lease: Option<String>,
+                     pub unless_revision: Option<String>, pub caller: Caller }
 pub struct Read { pub outcome: Outcome, pub why: Option<String>, pub fields: Vec<Field>, pub revision: Option<String>,
-                  pub expires_in: Option<u64>, pub ask_again_in: Option<u64>, pub needs_person: bool }
-Read::of(fields: Vec<Field>) -> Read;  Read::not(outcome: Outcome, why: impl Into<String>) -> Read
+                  pub lease: Option<String>, pub unchanged: bool, pub expires_in: Option<u64>,
+                  pub ask_again_in: Option<u64>, pub needs_person: bool }
+Read::of(Vec<Field>);  Read::not(outcome, why);  Read::unchanged(revision);
+Read::with_revision(self, revision, lease: Option<String>, expires_in: Option<u64>);  Read::needing_a_person(self)
 
-pub struct Writing  { pub item: String, pub fields: Vec<Field>, pub expect: Option<String>, pub caller: Caller }
+pub struct Writing { pub item: Option<String>, pub title: Option<String>, pub kind: Option<String>,
+                     pub hosts: Vec<String>, pub options: Option<Value> /* sensitive */, pub fields: Vec<Field>,
+                     pub drop: Vec<String>, pub create_only: bool, pub expect: Option<String>, pub caller: Caller }
 pub struct Removing { pub item: String, pub expect: Option<String>, pub caller: Caller }
-pub struct Written  { pub outcome: Outcome, pub why: Option<String>, pub revision: Option<String> }
+pub struct Written { pub outcome: Outcome, pub why: Option<String>, pub revision: Option<String>,
+                     pub item: Option<String>, pub needs_person: bool }
+Written::done(item: Option<String>, revision: Option<String>);  Written::not(outcome, why, revision: Option<String>)
 
-pub struct Acting { pub item: String, pub action: String, pub input: Option<Value> /* sensitive */,
-                    pub token: Option<String>, pub caller: Caller }
-pub struct Acted  { pub outcome: Outcome, pub why: Option<String>, pub item: Option<ItemInfo>,
-                    pub form: Option<Value>, pub token: Option<String> }
+pub struct Acting { pub item: Option<String>, pub action: String, pub input: Option<Value> /* sensitive */,
+                    pub token: Option<Secret<String>>, pub lease: Option<String>, pub caller: Caller }
+pub struct Acted  { pub outcome: Outcome, pub why: Option<String>, pub item: Option<ItemInfo>, pub form: Option<Value>,
+                    pub token: Option<Secret<String>>, pub lease: Option<String>, pub needs_person: bool }
+Acted::done(item: Option<ItemInfo>);  Acted::not(outcome, why, item: Option<ItemInfo>);  Acted::with_lease(self, Option<String>)
 
 pub struct EnvVar { pub name: String, pub value: Secret<String> }   // both required keys
 EnvVar::new(name, value) -> EnvVar
-pub struct Run { pub program: String, pub args: Vec<String>, pub env: Vec<EnvVar>,
-                 pub input: Option<Secret<String>>, pub timeout_ms: Option<u64> }
+pub struct Run { pub program: String, pub args: Vec<String>, pub env: Vec<EnvVar>, pub remove_env: Vec<String>,
+                 pub input: Option<Secret<String>>, pub timeout_ms: Option<u64>, pub output_limit: Option<u64> }
 Run::new(program: impl Into<String>, args: Vec<String>) -> Run
 pub struct Ran { pub status: Option<i32>, pub output: Secret<String>, pub error: Secret<String> }
 ```
 
-- `read`: `fields` empty asks for the provider's default fields; the answer's `fields` are in the order asked and
-  present only when `outcome` is `Done`. A field the item lacks, or an item that is not there, is `Missing`.
-- `write`: fields not named stay; the item is made when absent. `expect` names the revision being replaced: a
-  provider holding another answers `Conflict` and leaves the value. `remove` checks `expect` the same way, and
-  answers `Missing` for an item that is not there.
-- `list`: names, kinds and states, never a value. `after` is the previous page's `next`; `next` is absent at the end.
-- `act`: `outcome` `Waiting` when somebody else must act first, `NeedsInput` with `form` and `token` when the caller
-  must give more. `Acted::item` is the item as it stands after.
-- `Caller::seconds` is how long the caller means to use what it gets; `expires_in` and `status_ends_in` are seconds
-  from now.
-- `Acting::input` is a bare `Value` marked sensitive in the schema; the slot is `#[sensitive]`.
+The words of an item's `kind`: `login`, `token`, `key`, `note`, `file`, and `session`: the logon of the process that
+uses it, with no secret field, never passed on to another machine. The words of a field's `kind`: `text`,
+`password`, `url`, `totp` (the current code, read with `expires_in` as its seconds left), `totp_seed` (the seed,
+read only when asked for by name), `key`, `file`. `encoding` is `base64` for bytes; absent is text.
+
+- `read`: fields named come back in the order asked and are the ones there are; an item that is not there is
+  `Missing`; a field the item lacks is just absent, and an empty value is a field that is there. No field named
+  reads the item's main field (`FieldInfo::main`, never a seed or a private key). `unless_revision` naming the
+  item's revision answers done with `unchanged` and no fields. `lease` reads under a lease.
+- `write`: no `item` makes a new one and the provider names it; a write done always says `Written::item`. Fields not
+  named stay; names in `drop` are taken away; hosts, when any, replace the item's. `create_only` is `Conflict` for an
+  item that is there. `expect` names the revision being replaced: another is `Conflict` and nothing changes.
+  `remove` checks `expect` the same way and answers `Missing` for an item not there. A revision is never a digest
+  of the value.
+- `list`: names, kinds and states, never a value. `query` is loose; `host` equals one of an item's `hosts` as a host
+  name without regard to case, never a substring. `after` is the previous page's `next`; a provider may answer
+  everything on one page.
+- `look`: one item by its id; `Looked::matches` holds ids when the outcome is `Ambiguous`.
+- `act`: `item` absent is an action of the provider itself, named in `Lock::actions`. `Waiting` when somebody else
+  must act first, `NeedsInput` with `form` and `token` when the caller must give more. A check out answers
+  `Acted::lease`; checking in with that lease is done, and done again once it is gone.
+- `Caller::seconds` is how long the caller means to use what it gets; `expires_in`, `status_ends_in` and `locks_in`
+  are seconds from now.
+- `Run`: the host gives the person's ordinary environment (proxy and certificates included) plus `env`, minus
+  `remove_env`; its time limit ends the whole process tree; output past `output_limit` is a fault of its own.
+  No `why` of any answer quotes a program's output.
 
 ## Answers (`guacara_api::answer`)
 
@@ -137,7 +188,7 @@ pub trait Answer: ToValue + FromValue + Sized {
     fn to_answer(&self) -> Result<Value, ProviderError>;              // built in Alloc::wiping()
     fn from_answer(answer: &Value) -> Result<Self, ProviderError>;    // bad value, quoting nothing, when it is not Self
 }
-// implemented for Read, Written, Acted, Ran
+// implemented for Read, Unlocked, Written, Acted, Ran
 ```
 
 A provider returns `model.to_answer()` from a sensitive slot; a host reads the `Value` with `from_answer`. A request
@@ -172,35 +223,53 @@ A message names a field or a setting and never holds a value.
 
 ```rust
 pub struct NoHost;                                  // Host: run answers unsupported; Debug, Clone, Copy, Default
-pub struct Setup { pub password: Option<String>, pub lendable: Option<String> }   // non_exhaustive
-Setup::new();  Setup::with_password(self, impl Into<String>);  Setup::with_lendable(self, impl Into<String>)
+pub struct NoisyHost;                               // Host: run answers a failed program whose error stream is PROGRAM_SECRET
+pub const PROGRAM_SECRET: &str;
+pub struct Setup { pub password: Option<String>, pub lendable: Option<String>,
+                   pub provider_action: Option<(String, Option<Value>)> }   // non_exhaustive
+Setup::new();  .with_password(impl Into<String>);  .with_lendable(impl Into<String>);
+.with_provider_action(name: impl Into<String>, input: Option<Value>)
 ```
 
 `Setup` says what the provider under test is: `password` unlocks a provider that starts locked; `lendable` names an
-item that offers actions (needed when `describe` says `can_act`).
+item that can be checked out (its first action leases it, the action it then offers gives it back; needed when
+`describe` says `can_act` and items offer actions); `provider_action` names an action of the provider itself, with
+its input, that is safe to run.
 
-`testing::suite` has one function per rule, each `fn(&dyn SecretProvider, ...)` that panics when broken, and
-`run_all(provider: &dyn SecretProvider, setup: &Setup)`:
+`testing::suite` has one function per rule, each `fn(&dyn SecretProvider, &Setup)` that panics when broken (the last
+also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &Setup)` runs them all:
 
 | Function | Asserts |
 | --- | --- |
-| `describe_is_stable(p)` | the same description every call, with a title |
-| `an_unknown_item_reads_as_missing(p, setup)` | `Missing`, never an error, with no fields |
-| `a_locked_provider_answers_locked(p, setup)` | when `can_lock`: `lock`, then `Locked` from read, list and write, a wrong secret is a bad value, unlock opens it |
-| `a_write_then_a_read_returns_the_fields(p, setup)` | when `can_write`: fields come back in the order asked; an unknown field is `Missing`; unnamed fields stay |
-| `a_stale_revision_conflicts_and_leaves_the_value(p, setup)` | when `can_write` and revisions are kept: `Conflict` for write and remove |
-| `removing_what_is_not_there_answers_missing(p, setup)` | when `can_write` |
-| `a_listing_never_holds_a_value_and_pages(p, setup)` | when `can_list`: pages through `next` hold each item once within the limit; a query keeps what holds it |
-| `an_action_in_a_listing_runs_and_changes_the_status(p, setup)` | when `can_act`: the first listed action runs, the status changes, the action then offered restores it |
-| `a_slot_the_provider_does_not_offer_answers_unsupported(p, setup)` | every slot a `can_*` flag denies answers unsupported |
+| `describe_is_stable` | the same description every call, with a title |
+| `capability_flags_agree_with_the_slots` | each `can_*` flag is true exactly when its slot does not answer unsupported |
+| `an_unknown_item_reads_as_missing` | `Missing`, never an error, with no fields |
+| `a_locked_provider_answers_locked` | when `can_lock`: `Locked` (with `needs_person`) from every slot; a wrong secret is `Refused` as data; no secret is not done; the right one opens it |
+| `a_write_then_a_read_returns_the_fields` | fields in the order asked, the ones there are; an empty value is there; unnamed fields stay; `Written::item` |
+| `a_read_that_names_no_field_reads_the_main_field` | at most one main field, and an unnamed read gives exactly it |
+| `a_new_item_with_no_id_is_named_by_the_provider` | an id, title, kind and hosts kept; two new items, two ids |
+| `create_only_conflicts_when_the_item_is_there` | `Conflict`, value left |
+| `drop_takes_fields_away` | dropped fields are gone, a name not there is no fault |
+| `a_stale_revision_conflicts_and_leaves_the_value` | `Conflict` for write and remove, with the revision held |
+| `a_revision_is_never_a_digest_of_the_value` | two items with one value have two revisions; one value twice changes it |
+| `unchanged_answers_when_the_item_is_at_the_revision` | `unchanged` with no fields, then the fields after a write |
+| `removing_what_is_not_there_answers_missing` | `Missing`, also the second time |
+| `a_listing_never_holds_a_value_and_pages` | pages through `next` hold each item once; a query keeps what holds it |
+| `a_listing_by_host_matches_the_whole_name_only` | case-insensitive equality; a longer or a sub host and a near miss do not match |
+| `look_answers_one_item_without_a_value` | the item by its id, `Missing` for one not there |
+| `an_action_in_a_listing_runs_and_changes_the_status` | the first action runs, answers a lease, a read under it works, checking in with it is done twice |
+| `a_provider_level_action_runs` | the action is named in `state().actions` and runs with no item |
+| `a_slot_the_provider_does_not_offer_answers_unsupported` | every slot a `can_*` flag denies answers unsupported |
+| `why_never_quotes_a_programs_output(p, host, setup)` | with `NoisyHost`, no answer or error message holds `PROGRAM_SECRET` |
 | `open(p, setup)` | unlocks a locked provider; the helper each function starts with |
 
 Each function leaves the provider unlocked and holding nothing it made (ids begin `guacara-suite/`). The suite
-names the caller `guacara-suite`.
+names the caller `guacara-suite`. A function whose capability the provider lacks returns, and
+`a_slot_the_provider_does_not_offer_answers_unsupported` holds the lack.
 
 ## Gotchas
 
-- Models are `#[non_exhaustive]`: outside this crate build them with `new`, `of`, `not` or `Default` and assign
-  fields; a struct literal does not compile.
+- Models are `#[non_exhaustive]`: outside this crate build them with their constructors, `Default` where they have
+  one, and assign fields; a struct literal does not compile.
 - Renaming a model type in this crate changes a kind's hash, as does any spelling change of a signature.
 - A host passes a `&dyn Host` to every call; a provider that needs a program starts it through `Host::run`.

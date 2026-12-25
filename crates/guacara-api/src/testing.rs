@@ -1,4 +1,4 @@
-//! What every provider of secrets passes: a host that runs no program, and the contract written as functions.
+//! What every provider of secrets passes: hosts that run no program, and the contract written as functions.
 //!
 //! Each function of [`suite`] takes the provider as a `&dyn SecretProvider` and a [`Setup`] saying what the
 //! provider under test is, and panics when the contract is broken. A provider that can do a thing is asked to do
@@ -7,14 +7,15 @@
 //!
 //! A panic message names the step and never a value.
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
 
-use guatiao::Value;
 use guatiao::library::ProviderError;
+use guatiao::{Secret, Value};
 
+use crate::answer::Answer;
 use crate::error::unsupported;
 use crate::kinds::Host;
-use crate::model::Run;
+use crate::model::{Ran, Run};
 
 /// A [`Host`] that runs no program: every `run` answers unsupported.
 #[derive(Debug, Clone, Copy, Default)]
@@ -27,14 +28,36 @@ impl Host for NoHost {
     }
 }
 
+/// What [`NoisyHost`]'s program writes on its error stream: a secret no answer may quote.
+pub const PROGRAM_SECRET: &str = "guacara-suite-program-secret-7c2e41";
+
+/// A [`Host`] whose every program fails and writes [`PROGRAM_SECRET`] on its error stream.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoisyHost;
+
+impl Host for NoisyHost {
+    fn run(&self, run: Run) -> Result<Value, ProviderError> {
+        let _ = run;
+        Ran {
+            status: Some(1),
+            output: Secret::default(),
+            error: Secret::new(PROGRAM_SECRET.to_string()),
+        }
+        .to_answer()
+    }
+}
+
 /// What the provider under test is, beyond what its `describe` says.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Setup {
     /// What unlocks it, for a provider that starts locked; absent for one that is not locked when built.
     pub password: Option<String>,
-    /// An item it holds that offers actions, for a provider that says it can act.
+    /// An item it holds that can be checked out, for a provider that says it can act on items: its first action
+    /// leases it, and the action it then offers gives it back.
     pub lendable: Option<String>,
+    /// An action of the provider itself, with the input it takes, that is safe to run and leaves it as it is.
+    pub provider_action: Option<(String, Option<Value>)>,
 }
 
 impl Setup {
@@ -51,10 +74,17 @@ impl Setup {
         self
     }
 
-    /// This, for a provider whose item `item` offers actions.
+    /// This, for a provider whose item `item` can be checked out.
     #[must_use]
     pub fn with_lendable(mut self, item: impl Into<String>) -> Self {
         self.lendable = Some(item.into());
+        self
+    }
+
+    /// This, for a provider whose own action `name`, given `input`, is safe to run.
+    #[must_use]
+    pub fn with_provider_action(mut self, name: impl Into<String>, input: Option<Value>) -> Self {
+        self.provider_action = Some((name.into(), input));
         self
     }
 }
@@ -66,17 +96,23 @@ pub mod suite {
     use alloc::vec;
     use alloc::vec::Vec;
 
-    use super::{NoHost, Setup, caller};
+    use guatiao::library::ProviderError;
+
+    use super::{NoHost, NoisyHost, PROGRAM_SECRET, Setup};
     use crate::answer::Answer;
     use crate::error::is_unsupported;
-    use crate::kinds::SecretProvider;
+    use crate::kinds::{Host, SecretProvider};
     use crate::model::{
-        Acted, Acting, Field, ItemInfo, Listed, Listing, LockState, Outcome, Read, Reading,
-        Removing, Unlocking, Writing, Written,
+        Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, LockState, Looked, Looking,
+        Outcome, Read, Reading, Removing, Unlocked, Unlocking, Writing, Written,
     };
 
     /// An item no provider holds.
     const NOBODY: &str = "guacara-suite/no-such-item";
+
+    fn caller() -> Caller {
+        Caller::new("guacara-suite")
+    }
 
     /// Runs every function of the suite, in order.
     ///
@@ -85,14 +121,25 @@ pub mod suite {
     /// When the provider breaks the contract.
     pub fn run_all(provider: &dyn SecretProvider, setup: &Setup) {
         describe_is_stable(provider);
+        capability_flags_agree_with_the_slots(provider, setup);
         an_unknown_item_reads_as_missing(provider, setup);
         a_locked_provider_answers_locked(provider, setup);
         a_write_then_a_read_returns_the_fields(provider, setup);
+        a_read_that_names_no_field_reads_the_main_field(provider, setup);
+        a_new_item_with_no_id_is_named_by_the_provider(provider, setup);
+        create_only_conflicts_when_the_item_is_there(provider, setup);
+        drop_takes_fields_away(provider, setup);
         a_stale_revision_conflicts_and_leaves_the_value(provider, setup);
+        a_revision_is_never_a_digest_of_the_value(provider, setup);
+        unchanged_answers_when_the_item_is_at_the_revision(provider, setup);
         removing_what_is_not_there_answers_missing(provider, setup);
         a_listing_never_holds_a_value_and_pages(provider, setup);
+        a_listing_by_host_matches_the_whole_name_only(provider, setup);
+        look_answers_one_item_without_a_value(provider, setup);
         an_action_in_a_listing_runs_and_changes_the_status(provider, setup);
+        a_provider_level_action_runs(provider, setup);
         a_slot_the_provider_does_not_offer_answers_unsupported(provider, setup);
+        why_never_quotes_a_programs_output(provider, &NoisyHost, setup);
     }
 
     /// Unlocks the provider when it is locked.
@@ -109,14 +156,8 @@ pub mod suite {
                     .password
                     .as_deref()
                     .expect("a provider that starts locked needs the setup to name its password");
-                let request = Unlocking {
-                    secret: Some(password.to_string().into()),
-                    caller: caller(),
-                    ..Unlocking::default()
-                };
-                provider
-                    .unlock(request, &NoHost)
-                    .expect("the right secret unlocks it");
+                let answer = unlock(provider, Some(password));
+                assert!(answer.outcome.is_done(), "the right secret unlocks it");
             }
             _ => panic!("the provider cannot answer here: it is unavailable"),
         }
@@ -127,30 +168,67 @@ pub mod suite {
         );
     }
 
-    fn read(provider: &dyn SecretProvider, item: &str, fields: &[&str]) -> Read {
-        let request = Reading {
+    fn unlock(provider: &dyn SecretProvider, secret: Option<&str>) -> Unlocked {
+        let request = Unlocking {
+            secret: secret.map(|secret| secret.to_string().into()),
+            caller: caller(),
+            ..Unlocking::default()
+        };
+        let answer = provider
+            .unlock(request, &NoHost)
+            .expect("unlock answers, even for a secret that is not the right one");
+        Unlocked::from_answer(&answer).expect("an unlock answers an Unlocked")
+    }
+
+    fn reading(item: &str, fields: &[&str]) -> Reading {
+        Reading {
             item: item.to_string(),
             fields: fields.iter().map(|name| (*name).to_string()).collect(),
             caller: caller(),
-        };
+            ..Reading::default()
+        }
+    }
+
+    fn read_as(provider: &dyn SecretProvider, request: Reading) -> Read {
         let answer = provider.read(request, &NoHost).expect("read answers");
         Read::from_answer(&answer).expect("a read answers a Read")
     }
 
-    fn write(
+    fn read(provider: &dyn SecretProvider, item: &str, fields: &[&str]) -> Read {
+        read_as(provider, reading(item, fields))
+    }
+
+    fn writing(item: &str, fields: &[(&str, &str)]) -> Writing {
+        Writing {
+            item: Some(item.to_string()),
+            fields: fields.iter().map(|(n, v)| Field::new(*n, *v)).collect(),
+            caller: caller(),
+            ..Writing::default()
+        }
+    }
+
+    fn write_as(provider: &dyn SecretProvider, request: Writing) -> Written {
+        let answer = provider.write(request, &NoHost).expect("write answers");
+        Written::from_answer(&answer).expect("a write answers a Written")
+    }
+
+    fn put(provider: &dyn SecretProvider, item: &str, fields: &[(&str, &str)]) -> Written {
+        write_as(provider, writing(item, fields))
+    }
+
+    fn put_expecting(
         provider: &dyn SecretProvider,
         item: &str,
         fields: &[(&str, &str)],
-        expect: Option<&str>,
+        expect: &str,
     ) -> Written {
-        let request = Writing {
-            item: item.to_string(),
-            fields: fields.iter().map(|(n, v)| Field::new(*n, *v)).collect(),
-            expect: expect.map(ToString::to_string),
-            caller: caller(),
-        };
-        let answer = provider.write(request, &NoHost).expect("write answers");
-        Written::from_answer(&answer).expect("a write answers a Written")
+        write_as(
+            provider,
+            Writing {
+                expect: Some(expect.to_string()),
+                ..writing(item, fields)
+            },
+        )
     }
 
     fn remove(provider: &dyn SecretProvider, item: &str, expect: Option<&str>) -> Written {
@@ -162,39 +240,90 @@ pub mod suite {
         provider.remove(request, &NoHost).expect("remove answers")
     }
 
-    fn list(
-        provider: &dyn SecretProvider,
-        query: Option<&str>,
-        after: Option<&str>,
-        limit: Option<u32>,
-    ) -> Listed {
-        let request = Listing {
-            query: query.map(ToString::to_string),
-            after: after.map(ToString::to_string),
-            limit,
-            caller: caller(),
-        };
+    fn list_as(provider: &dyn SecretProvider, request: Listing) -> Listed {
         provider.list(request, &NoHost).expect("list answers")
     }
 
-    /// Every id the provider lists, a page of `limit` at a time.
-    fn listed_ids(provider: &dyn SecretProvider, query: Option<&str>, limit: u32) -> Vec<ItemInfo> {
+    fn look(provider: &dyn SecretProvider, item: &str) -> Looked {
+        let request = Looking {
+            item: item.to_string(),
+            caller: caller(),
+        };
+        provider.look(request, &NoHost).expect("look answers")
+    }
+
+    fn act_as(provider: &dyn SecretProvider, request: Acting) -> Acted {
+        let answer = provider.act(request, &NoHost).expect("act answers");
+        Acted::from_answer(&answer).expect("an act answers an Acted")
+    }
+
+    fn acting(item: Option<&str>, action: &str) -> Acting {
+        Acting {
+            item: item.map(ToString::to_string),
+            action: action.to_string(),
+            caller: caller(),
+            ..Acting::default()
+        }
+    }
+
+    /// Every item `base` lists, following `next` through the pages.
+    fn listed_all(provider: &dyn SecretProvider, base: &Listing, limit: u32) -> Vec<ItemInfo> {
         let mut items = Vec::new();
         let mut after: Option<String> = None;
         for _ in 0..10_000 {
-            let page = list(provider, query, after.as_deref(), Some(limit));
-            assert_eq!(page.outcome, Outcome::Done, "an unlocked provider lists");
-            assert!(
-                page.items.len() <= limit as usize,
-                "a page holds no more than the limit"
+            let page = list_as(
+                provider,
+                Listing {
+                    after: after.clone(),
+                    limit: Some(limit),
+                    ..base.clone()
+                },
             );
+            assert_eq!(page.outcome, Outcome::Done, "an unlocked provider lists");
+            let more = page.next.clone();
+            if more.is_some() {
+                assert!(
+                    !page.items.is_empty(),
+                    "a page that says more follows holds items"
+                );
+            }
             items.extend(page.items);
-            match page.next {
+            match more {
                 Some(next) => after = Some(next),
                 None => return items,
             }
         }
         panic!("the pages never end");
+    }
+
+    fn query(text: &str) -> Listing {
+        Listing {
+            query: Some(text.to_string()),
+            caller: caller(),
+            ..Listing::default()
+        }
+    }
+
+    /// How the provider says the item `item` stands, from a look or else a listing.
+    fn item_info(provider: &dyn SecretProvider, item: &str) -> Option<ItemInfo> {
+        let info = provider.describe().expect("describe answers");
+        if info.can_look {
+            return look(provider, item).item;
+        }
+        assert!(
+            info.can_list,
+            "a provider says what an item is by a look or a listing"
+        );
+        listed_all(provider, &query(item), 100)
+            .into_iter()
+            .find(|found| found.id == item)
+    }
+
+    fn value_of<'a>(read: &'a Read, name: &str) -> Option<&'a str> {
+        read.fields
+            .iter()
+            .find(|field| field.name == name)
+            .map(|field| field.value.expose().as_str())
     }
 
     /// `describe` answers the same every time, locked or not, and names the provider.
@@ -208,6 +337,72 @@ pub mod suite {
         for _ in 0..3 {
             assert_eq!(provider.describe().expect("describe answers"), first);
         }
+    }
+
+    fn agrees(flag: bool, slot: &str, answer: Option<&ProviderError>) {
+        let unsupported = answer.is_some_and(is_unsupported);
+        assert!(
+            flag != unsupported,
+            "describe says {slot} is {}, and the slot answers {}",
+            if flag { "offered" } else { "not offered" },
+            if unsupported {
+                "unsupported"
+            } else {
+                "something else"
+            }
+        );
+    }
+
+    /// Every capability flag of `describe` agrees with whether its slot answers unsupported: a flag that is false
+    /// means the slot is unsupported, and one that is true means it is not.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn capability_flags_agree_with_the_slots(provider: &dyn SecretProvider, setup: &Setup) {
+        let info = provider.describe().expect("describe answers");
+        open(provider, setup);
+
+        let listing = provider.list(Listing::default(), &NoHost);
+        agrees(info.can_list, "list", listing.as_ref().err());
+        let looked = provider.look(
+            Looking {
+                item: NOBODY.to_string(),
+                caller: caller(),
+            },
+            &NoHost,
+        );
+        agrees(info.can_look, "look", looked.as_ref().err());
+        let removed = provider.remove(
+            Removing {
+                item: NOBODY.to_string(),
+                ..Removing::default()
+            },
+            &NoHost,
+        );
+        agrees(info.can_write, "remove", removed.as_ref().err());
+        let written = provider.write(
+            writing("guacara-suite/flags", &[("password", "x")]),
+            &NoHost,
+        );
+        agrees(info.can_write, "write", written.as_ref().err());
+        if written.is_ok() {
+            remove(provider, "guacara-suite/flags", None);
+        }
+        let acted = provider.act(acting(Some(NOBODY), "check_out"), &NoHost);
+        agrees(info.can_act, "act", acted.as_ref().err());
+
+        let locked = provider.lock(&NoHost);
+        agrees(info.can_lock, "lock", locked.as_ref().err());
+        let unlocked = provider.unlock(
+            Unlocking {
+                caller: caller(),
+                ..Unlocking::default()
+            },
+            &NoHost,
+        );
+        agrees(info.can_lock, "unlock", unlocked.as_ref().err());
+        open(provider, setup);
     }
 
     /// An item that is not there reads as [`Outcome::Missing`], never as an error, with or without fields named.
@@ -224,8 +419,8 @@ pub mod suite {
         }
     }
 
-    /// A provider that locks answers locked to every slot that needs it, refuses a wrong secret and keeps its
-    /// description whether it is locked or not. One that does not lock is covered by
+    /// A provider that locks answers locked to every slot that needs it, refuses a wrong secret as data (not a
+    /// fault) and keeps its description whether it is locked or not. One that does not lock is covered by
     /// [`a_slot_the_provider_does_not_offer_answers_unsupported`].
     ///
     /// # Panics
@@ -263,27 +458,34 @@ pub mod suite {
         assert!(read.needs_person, "an unlock is for a person");
         assert!(read.fields.is_empty());
         if info.can_list {
-            assert_eq!(list(provider, None, None, None).outcome, Outcome::Locked);
+            let listed = list_as(provider, Listing::default());
+            assert_eq!(listed.outcome, Outcome::Locked);
+            assert!(listed.needs_person);
+        }
+        if info.can_look {
+            assert_eq!(look(provider, NOBODY).outcome, Outcome::Locked);
         }
         if info.can_write {
-            let written = write(provider, "guacara-suite/locked", &[("password", "x")], None);
+            let written = put(provider, "guacara-suite/locked", &[("password", "x")]);
             assert_eq!(written.outcome, Outcome::Locked);
             assert_eq!(
                 remove(provider, "guacara-suite/locked", None).outcome,
                 Outcome::Locked
             );
         }
+        if info.can_act {
+            let acted = act_as(provider, acting(Some(NOBODY), "check_out"));
+            assert_eq!(acted.outcome, Outcome::Locked);
+        }
 
-        let wrong = Unlocking {
-            secret: Some(format!("{password}-wrong").into()),
-            caller: caller(),
-        };
-        let refused = provider
-            .unlock(wrong, &NoHost)
-            .expect_err("a wrong secret is refused");
-        assert!(refused.is_bad_value(), "a wrong secret is a bad value");
+        let wrong = unlock(provider, Some(&format!("{password}-wrong")));
+        assert_eq!(
+            wrong.outcome,
+            Outcome::Refused,
+            "a wrong secret is refused, not a fault"
+        );
         assert!(
-            !refused.message().contains(password),
+            !wrong.why.as_deref().unwrap_or("").contains(password),
             "a refusal quotes no secret"
         );
         assert_eq!(
@@ -291,21 +493,23 @@ pub mod suite {
             LockState::Locked,
             "a wrong secret leaves it locked"
         );
-        let none = Unlocking {
-            caller: caller(),
-            ..Unlocking::default()
-        };
         assert!(
-            provider.unlock(none, &NoHost).is_err(),
+            !unlock(provider, None).outcome.is_done(),
             "no secret does not unlock it"
         );
 
-        open(provider, setup);
+        let right = unlock(provider, Some(password));
+        assert_eq!(right.outcome, Outcome::Done);
+        assert_eq!(
+            right.lock.expect("it says how it stands").state,
+            LockState::Unlocked
+        );
         assert_eq!(provider.describe().expect("describe answers"), info);
     }
 
-    /// What a write keeps, a read returns: every field, the ones named in the order asked, an unknown field as
-    /// missing, and the fields of a write that are not named stay.
+    /// What a write keeps, a read returns: the fields named, in the order asked; a read of several fields is done
+    /// with the fields there are; an empty value is a field that is there; the fields a write does not name stay;
+    /// a write says the id of the item.
     ///
     /// # Panics
     ///
@@ -316,24 +520,28 @@ pub mod suite {
         }
         open(provider, setup);
         let item = "guacara-suite/fields";
-        let written = write(
+        let written = put(
             provider,
             item,
-            &[("username", "suite-user"), ("password", "suite-secret-1")],
-            None,
+            &[
+                ("username", "suite-user"),
+                ("password", "suite-secret-1"),
+                ("empty", ""),
+            ],
         );
         assert_eq!(written.outcome, Outcome::Done);
-
-        let all = read(provider, item, &[]);
-        assert_eq!(all.outcome, Outcome::Done);
         assert_eq!(
-            all.revision, written.revision,
-            "a read says the revision a write left"
+            written.item.as_deref(),
+            Some(item),
+            "a write done says the item"
         );
-        assert_eq!(value_of(&all, "password"), Some("suite-secret-1"));
-        assert_eq!(value_of(&all, "username"), Some("suite-user"));
 
         let asked = read(provider, item, &["username", "password"]);
+        assert_eq!(asked.outcome, Outcome::Done);
+        assert_eq!(
+            asked.revision, written.revision,
+            "a read says the revision a write left"
+        );
         let names: Vec<&str> = asked
             .fields
             .iter()
@@ -344,23 +552,35 @@ pub mod suite {
             ["username", "password"],
             "the fields come in the order asked"
         );
-        let one = read(provider, item, &["password"]);
-        assert_eq!(one.fields.len(), 1);
+        assert_eq!(value_of(&asked, "password"), Some("suite-secret-1"));
+        assert_eq!(value_of(&asked, "username"), Some("suite-user"));
 
-        let unknown = read(provider, item, &["password", "no-such-field"]);
+        let some = read(provider, item, &["password", "no-such-field"]);
         assert_eq!(
-            unknown.outcome,
-            Outcome::Missing,
-            "an unknown field is missing, not a fault"
+            some.outcome,
+            Outcome::Done,
+            "a field that is not there does not undo the read"
         );
-        assert!(
-            unknown.fields.is_empty(),
-            "a read that is not done holds no field"
+        assert_eq!(some.fields.len(), 1, "the fields there are come back");
+        let none = read(provider, item, &["no-such-field"]);
+        assert_eq!(
+            none.outcome,
+            Outcome::Done,
+            "missing is for the item, not for a field"
         );
+        assert!(none.fields.is_empty());
 
-        let again = write(provider, item, &[("password", "suite-secret-2")], None);
+        let empty = read(provider, item, &["empty"]);
+        assert_eq!(
+            empty.fields.len(),
+            1,
+            "an empty value is a field that is there"
+        );
+        assert_eq!(value_of(&empty, "empty"), Some(""));
+
+        let again = put(provider, item, &[("password", "suite-secret-2")]);
         assert_eq!(again.outcome, Outcome::Done);
-        let kept = read(provider, item, &[]);
+        let kept = read(provider, item, &["username", "password"]);
         assert_eq!(value_of(&kept, "password"), Some("suite-secret-2"));
         assert_eq!(
             value_of(&kept, "username"),
@@ -371,11 +591,186 @@ pub mod suite {
         assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
     }
 
-    fn value_of<'a>(read: &'a Read, name: &str) -> Option<&'a str> {
-        read.fields
+    /// A read that names no field reads the one the item marks as its main field, and no other.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_read_that_names_no_field_reads_the_main_field(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        let info = provider.describe().expect("describe answers");
+        if !info.can_write || !(info.can_look || info.can_list) {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/main";
+        assert_eq!(
+            put(
+                provider,
+                item,
+                &[("username", "suite-user"), ("password", "suite-secret")]
+            )
+            .outcome,
+            Outcome::Done
+        );
+        let described = item_info(provider, item).expect("the item is there");
+        let mains: Vec<&str> = described
+            .fields
             .iter()
-            .find(|field| field.name == name)
-            .map(|field| field.value.expose().as_str())
+            .filter(|field| field.main)
+            .map(|field| field.name.as_str())
+            .collect();
+        assert!(mains.len() <= 1, "an item has at most one main field");
+        let unnamed = read(provider, item, &[]);
+        assert_eq!(unnamed.outcome, Outcome::Done);
+        match mains.first() {
+            Some(main) => {
+                assert_eq!(
+                    unnamed.fields.len(),
+                    1,
+                    "no field named reads the main field only"
+                );
+                assert_eq!(unnamed.fields[0].name, *main);
+            }
+            None => assert!(
+                unnamed.fields.is_empty(),
+                "an item with no main field reads nothing when none is named"
+            ),
+        }
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// A write that names no item makes a new one, names it, and keeps its title, kind and hosts.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_new_item_with_no_id_is_named_by_the_provider(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        let info = provider.describe().expect("describe answers");
+        if !info.can_write {
+            return;
+        }
+        open(provider, setup);
+        let request = Writing {
+            item: None,
+            title: Some("Suite title".to_string()),
+            kind: Some("note".to_string()),
+            hosts: vec!["suite-new.example.net".to_string()],
+            fields: vec![Field::new("password", "suite-secret")],
+            caller: caller(),
+            ..Writing::default()
+        };
+        let written = write_as(provider, request);
+        assert_eq!(written.outcome, Outcome::Done);
+        let id = written
+            .item
+            .clone()
+            .expect("a write done says the item it made");
+        assert!(!id.is_empty());
+        assert_eq!(
+            value_of(&read(provider, &id, &["password"]), "password"),
+            Some("suite-secret")
+        );
+        if info.can_look || info.can_list {
+            let described = item_info(provider, &id).expect("the new item is described");
+            assert_eq!(described.title.as_deref(), Some("Suite title"));
+            assert_eq!(described.kind, "note");
+            assert_eq!(described.hosts, ["suite-new.example.net"]);
+        }
+        let second = write_as(
+            provider,
+            Writing {
+                item: None,
+                fields: vec![Field::new("password", "suite-secret")],
+                caller: caller(),
+                ..Writing::default()
+            },
+        );
+        let other = second.item.clone().expect("the second is named too");
+        assert_ne!(other, id, "two items made with no id have two ids");
+        assert_eq!(remove(provider, &id, None).outcome, Outcome::Done);
+        assert_eq!(remove(provider, &other, None).outcome, Outcome::Done);
+    }
+
+    /// A write that must create answers [`Outcome::Conflict`] when the item is there, and leaves it.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn create_only_conflicts_when_the_item_is_there(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/create";
+        let once = write_as(
+            provider,
+            Writing {
+                create_only: true,
+                ..writing(item, &[("password", "suite-secret-1")])
+            },
+        );
+        assert_eq!(
+            once.outcome,
+            Outcome::Done,
+            "create_only makes an item that is not there"
+        );
+        let twice = write_as(
+            provider,
+            Writing {
+                create_only: true,
+                ..writing(item, &[("password", "suite-secret-2")])
+            },
+        );
+        assert_eq!(twice.outcome, Outcome::Conflict);
+        assert_eq!(
+            value_of(&read(provider, item, &["password"]), "password"),
+            Some("suite-secret-1"),
+            "a conflict leaves the value"
+        );
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// A write takes away the fields it names in `drop`, and no others.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn drop_takes_fields_away(provider: &dyn SecretProvider, setup: &Setup) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/drop";
+        put(
+            provider,
+            item,
+            &[("username", "suite-user"), ("password", "suite-secret")],
+        );
+        let dropped = write_as(
+            provider,
+            Writing {
+                drop: vec!["username".to_string(), "never-there".to_string()],
+                ..writing(item, &[])
+            },
+        );
+        assert_eq!(
+            dropped.outcome,
+            Outcome::Done,
+            "a name to drop that is not there is no fault"
+        );
+        let left = read(provider, item, &["username", "password"]);
+        assert_eq!(left.fields.len(), 1, "a dropped field is gone");
+        assert_eq!(value_of(&left, "password"), Some("suite-secret"));
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
     }
 
     /// A write or a removal that names an old revision answers [`Outcome::Conflict`] and leaves the value, so an
@@ -393,19 +788,14 @@ pub mod suite {
         }
         open(provider, setup);
         let item = "guacara-suite/revisions";
-        let first = write(provider, item, &[("password", "suite-secret-1")], None);
+        let first = put(provider, item, &[("password", "suite-secret-1")]);
         assert_eq!(first.outcome, Outcome::Done);
         let Some(old) = first.revision.clone() else {
             assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
             return;
         };
 
-        let second = write(
-            provider,
-            item,
-            &[("password", "suite-secret-2")],
-            Some(&old),
-        );
+        let second = put_expecting(provider, item, &[("password", "suite-secret-2")], &old);
         assert_eq!(
             second.outcome,
             Outcome::Done,
@@ -417,19 +807,14 @@ pub mod suite {
             .expect("a provider with revisions says the new one");
         assert_ne!(new, old, "a write makes a new revision");
 
-        let stale = write(
-            provider,
-            item,
-            &[("password", "suite-secret-3")],
-            Some(&old),
-        );
+        let stale = put_expecting(provider, item, &[("password", "suite-secret-3")], &old);
         assert_eq!(stale.outcome, Outcome::Conflict);
         assert_eq!(
             stale.revision.as_deref(),
             Some(new.as_str()),
             "a conflict says what it holds"
         );
-        let kept = read(provider, item, &[]);
+        let kept = read(provider, item, &["password"]);
         assert_eq!(
             value_of(&kept, "password"),
             Some("suite-secret-2"),
@@ -441,14 +826,86 @@ pub mod suite {
             remove(provider, item, Some(&old)).outcome,
             Outcome::Conflict
         );
-        assert_eq!(
-            read(provider, item, &[]).outcome,
-            Outcome::Done,
-            "a conflict leaves the item"
-        );
+        assert_eq!(read(provider, item, &["password"]).outcome, Outcome::Done);
 
         assert_eq!(remove(provider, item, Some(&new)).outcome, Outcome::Done);
-        assert_eq!(read(provider, item, &[]).outcome, Outcome::Missing);
+        assert_eq!(
+            read(provider, item, &["password"]).outcome,
+            Outcome::Missing
+        );
+    }
+
+    /// A revision says that an item was written, never what it holds: two items with one value have two revisions,
+    /// and one value written twice to one item changes the revision. A provider that keeps no revisions is not
+    /// asked.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_revision_is_never_a_digest_of_the_value(provider: &dyn SecretProvider, setup: &Setup) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let (a, b) = ("guacara-suite/digest-a", "guacara-suite/digest-b");
+        let first = put(provider, a, &[("password", "suite-same-value")]);
+        let other = put(provider, b, &[("password", "suite-same-value")]);
+        if let (Some(first), Some(other)) = (&first.revision, &other.revision) {
+            assert_ne!(first, other, "two items with one value have two revisions");
+            let again = put(provider, a, &[("password", "suite-same-value")]);
+            assert_ne!(
+                again.revision.as_ref(),
+                Some(first),
+                "one value written twice changes the revision"
+            );
+        }
+        remove(provider, a, None);
+        remove(provider, b, None);
+    }
+
+    /// A read that names the revision the caller holds answers done with no fields and `unchanged` while the item
+    /// is at it, and the fields once it is not.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn unchanged_answers_when_the_item_is_at_the_revision(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/unchanged";
+        put(provider, item, &[("password", "suite-secret-1")]);
+        let held = read(provider, item, &["password"]);
+        let Some(revision) = held.revision.clone() else {
+            assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+            return;
+        };
+        let same = read_as(
+            provider,
+            Reading {
+                unless_revision: Some(revision.clone()),
+                ..reading(item, &["password"])
+            },
+        );
+        assert_eq!(same.outcome, Outcome::Done);
+        assert!(same.unchanged, "an item at the revision named is unchanged");
+        assert!(same.fields.is_empty(), "an unchanged read holds no field");
+
+        put(provider, item, &[("password", "suite-secret-2")]);
+        let changed = read_as(
+            provider,
+            Reading {
+                unless_revision: Some(revision),
+                ..reading(item, &["password"])
+            },
+        );
+        assert!(!changed.unchanged);
+        assert_eq!(value_of(&changed, "password"), Some("suite-secret-2"));
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
     }
 
     /// Removing an item that is not there answers [`Outcome::Missing`], as does removing one twice.
@@ -467,16 +924,19 @@ pub mod suite {
         assert_eq!(remove(provider, NOBODY, None).outcome, Outcome::Missing);
         let item = "guacara-suite/removed";
         assert_eq!(
-            write(provider, item, &[("password", "suite-secret")], None).outcome,
+            put(provider, item, &[("password", "suite-secret")]).outcome,
             Outcome::Done
         );
         assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
-        assert_eq!(read(provider, item, &[]).outcome, Outcome::Missing);
+        assert_eq!(
+            read(provider, item, &["password"]).outcome,
+            Outcome::Missing
+        );
         assert_eq!(remove(provider, item, None).outcome, Outcome::Missing);
     }
 
-    /// A listing names items and never holds a value; pages follow `next` through every item once, within the
-    /// limit; a query keeps what holds it.
+    /// A listing names items and never holds a value; pages follow `next` through every item once (a provider may
+    /// answer everything on one page); a query keeps what holds it.
     ///
     /// # Panics
     ///
@@ -495,30 +955,24 @@ pub mod suite {
         ];
         if info.can_write {
             for id in made {
-                let written = write(
-                    provider,
-                    id,
-                    &[("password", marker), ("username", marker)],
-                    None,
-                );
+                let written = put(provider, id, &[("password", marker), ("username", marker)]);
                 assert_eq!(written.outcome, Outcome::Done);
             }
         }
 
-        let everything = listed_ids(provider, None, 1);
+        let everything = listed_all(provider, &Listing::default(), 1);
         let mut ids: Vec<&str> = everything.iter().map(|item| item.id.as_str()).collect();
         ids.sort_unstable();
         let before = ids.len();
         ids.dedup();
         assert_eq!(ids.len(), before, "paging gives each item once");
-        let whole = list(provider, None, None, None);
+        let whole = list_as(provider, Listing::default());
         assert_eq!(whole.outcome, Outcome::Done);
         assert!(
-            format!("{whole:?}").find(marker).is_none()
-                && format!("{everything:?}").find(marker).is_none(),
+            !format!("{whole:?}").contains(marker) && !format!("{everything:?}").contains(marker),
             "a listing holds no value"
         );
-        let one_page = listed_ids(provider, None, 1_000);
+        let one_page = listed_all(provider, &Listing::default(), 1_000);
         assert_eq!(
             one_page.len(),
             everything.len(),
@@ -528,24 +982,11 @@ pub mod suite {
             for id in made {
                 assert!(ids.contains(&id), "a written item is listed");
             }
-            let found = listed_ids(provider, Some("guacara-suite/list/b"), 10);
+            let wanted = "guacara-suite/list/b";
+            let found = listed_all(provider, &query(wanted), 10);
             assert!(
-                found.iter().any(|item| item.id == made[1]),
+                found.iter().any(|item| item.id == wanted),
                 "a query keeps what holds it"
-            );
-            assert!(
-                found
-                    .iter()
-                    .all(|item| item.id.contains("guacara-suite/list/b")
-                        || item
-                            .title
-                            .as_deref()
-                            .is_some_and(|t| t.contains("guacara-suite/list/b"))
-                        || item
-                            .hosts
-                            .iter()
-                            .any(|h| h.contains("guacara-suite/list/b"))),
-                "a query keeps only what holds it"
             );
             for id in made {
                 assert_eq!(remove(provider, id, None).outcome, Outcome::Done);
@@ -553,8 +994,121 @@ pub mod suite {
         }
     }
 
-    /// An action an item's listing names can be run, and running it changes the item's status; the action the
-    /// item then offers puts the status back. A provider that offers no actions is covered by
+    /// A listing by host keeps the items one of whose hosts is the name given, compared without regard to case,
+    /// and never one that merely holds it.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_listing_by_host_matches_the_whole_name_only(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        let info = provider.describe().expect("describe answers");
+        if !info.can_list || !info.can_write {
+            return;
+        }
+        open(provider, setup);
+        let hosts = [
+            ("guacara-suite/host/exact", "Suite-Host.Example.com"),
+            (
+                "guacara-suite/host/longer",
+                "suite-host.example.com.evil.net",
+            ),
+            ("guacara-suite/host/sub", "www.suite-host.example.com"),
+        ];
+        for (id, host) in hosts {
+            let written = write_as(
+                provider,
+                Writing {
+                    hosts: vec![host.to_string()],
+                    ..writing(id, &[("password", "suite-secret")])
+                },
+            );
+            assert_eq!(written.outcome, Outcome::Done);
+        }
+        let by = |host: &str| -> Vec<String> {
+            let base = Listing {
+                host: Some(host.to_string()),
+                caller: caller(),
+                ..Listing::default()
+            };
+            listed_all(provider, &base, 10)
+                .into_iter()
+                .map(|item| item.id)
+                .collect()
+        };
+        let exact = by("suite-host.example.com");
+        assert!(
+            exact.iter().any(|id| id == hosts[0].0),
+            "the host matches without regard to case"
+        );
+        assert!(
+            !exact.iter().any(|id| id == hosts[1].0),
+            "a host that holds the name is not it"
+        );
+        assert!(
+            !exact.iter().any(|id| id == hosts[2].0),
+            "a subdomain is not the host"
+        );
+        let near = by("suite-host.example.co");
+        assert!(
+            !near.iter().any(|id| id.starts_with("guacara-suite/host/")),
+            "a near miss matches nothing"
+        );
+        let loose = listed_all(provider, &query("suite-host.example"), 10);
+        assert!(
+            loose.iter().any(|item| item.id == hosts[0].0),
+            "a query stays loose"
+        );
+        for (id, _) in hosts {
+            assert_eq!(remove(provider, id, None).outcome, Outcome::Done);
+        }
+    }
+
+    /// A look answers one item by its id with what it is and how it stands, and never a value; an item that is not
+    /// there is [`Outcome::Missing`]. A provider that does not look is covered by
+    /// [`a_slot_the_provider_does_not_offer_answers_unsupported`].
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn look_answers_one_item_without_a_value(provider: &dyn SecretProvider, setup: &Setup) {
+        let info = provider.describe().expect("describe answers");
+        if !info.can_look {
+            return;
+        }
+        open(provider, setup);
+        let missing = look(provider, NOBODY);
+        assert_eq!(missing.outcome, Outcome::Missing);
+        assert!(missing.item.is_none());
+        if !info.can_write {
+            return;
+        }
+        let item = "guacara-suite/look";
+        let marker = "suite-marker-value-81aa";
+        let written = put(provider, item, &[("password", marker)]);
+        let looked = look(provider, item);
+        assert_eq!(looked.outcome, Outcome::Done);
+        let described = looked.item.clone().expect("a look done holds the item");
+        assert_eq!(described.id, item, "an item is strictly its id");
+        assert!(
+            described
+                .fields
+                .iter()
+                .any(|field| field.name == "password")
+        );
+        assert_eq!(described.revision, written.revision);
+        assert!(
+            !format!("{looked:?}").contains(marker),
+            "a look holds no value"
+        );
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// An action an item's listing names can be run and changes the item's status; it answers a lease, a read under
+    /// the lease works, and the action the item then offers, named with the lease, puts the status back, and is
+    /// done again for a lease already gone. A provider that offers no actions is covered by
     /// [`a_slot_the_provider_does_not_offer_answers_unsupported`].
     ///
     /// # Panics
@@ -565,30 +1119,23 @@ pub mod suite {
         setup: &Setup,
     ) {
         let info = provider.describe().expect("describe answers");
-        if !info.can_act {
+        let Some(lendable) = setup.lendable.as_deref() else {
             return;
-        }
-        assert!(info.can_list, "an action is named by a listing");
-        open(provider, setup);
-        let lendable = setup
-            .lendable
-            .as_deref()
-            .expect("a provider that can act needs the setup to name an item that offers actions");
-
-        let find = || -> ItemInfo {
-            listed_ids(provider, Some(lendable), 100)
-                .into_iter()
-                .find(|item| item.id == lendable)
-                .expect("the item is listed")
         };
-        let before = find();
+        assert!(
+            info.can_act,
+            "an item that offers actions needs a provider that acts"
+        );
+        open(provider, setup);
+
+        let before = item_info(provider, lendable).expect("the item is there");
         let action = before
             .actions
             .first()
             .expect("the item offers an action")
             .name
             .clone();
-        let acted = act(provider, lendable, &action);
+        let acted = act_as(provider, acting(Some(lendable), &action));
         assert_eq!(
             acted.outcome,
             Outcome::Done,
@@ -599,11 +1146,23 @@ pub mod suite {
             .clone()
             .expect("an action answers the item as it is after");
         assert_ne!(after.status, before.status, "an action changes the status");
+        let lease = acted.lease.clone().expect("a check out answers a lease");
         assert_eq!(
-            find().status,
+            item_info(provider, lendable)
+                .expect("the item is there")
+                .status,
             after.status,
             "a listing says the status the action left"
         );
+
+        let under = read_as(
+            provider,
+            Reading {
+                lease: Some(lease.clone()),
+                ..reading(lendable, &[])
+            },
+        );
+        assert_eq!(under.outcome, Outcome::Done, "a read under the lease works");
 
         let back = after
             .actions
@@ -611,24 +1170,59 @@ pub mod suite {
             .expect("the item then offers an action")
             .name
             .clone();
-        let restored = act(provider, lendable, &back);
-        assert_eq!(restored.outcome, Outcome::Done);
+        for _ in 0..2 {
+            let restored = act_as(
+                provider,
+                Acting {
+                    lease: Some(lease.clone()),
+                    ..acting(Some(lendable), &back)
+                },
+            );
+            assert_eq!(
+                restored.outcome,
+                Outcome::Done,
+                "checking in a lease is done, and done again"
+            );
+        }
         assert_eq!(
-            restored.item.expect("the item").status,
+            item_info(provider, lendable)
+                .expect("the item is there")
+                .status,
             before.status,
             "the action offered after puts the status back"
         );
     }
 
-    fn act(provider: &dyn SecretProvider, item: &str, action: &str) -> Acted {
-        let request = Acting {
-            item: item.to_string(),
-            action: action.to_string(),
-            caller: caller(),
-            ..Acting::default()
+    /// An action of the provider itself is named in its state and runs with no item.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_provider_level_action_runs(provider: &dyn SecretProvider, setup: &Setup) {
+        let Some((name, input)) = &setup.provider_action else {
+            return;
         };
-        let answer = provider.act(request, &NoHost).expect("act answers");
-        Acted::from_answer(&answer).expect("an act answers an Acted")
+        assert!(
+            provider.describe().expect("describe answers").can_act,
+            "a provider with an action of its own acts"
+        );
+        open(provider, setup);
+        let state = provider.state(&NoHost).expect("state answers");
+        assert!(
+            state.actions.iter().any(|action| &action.name == name),
+            "the provider's own action is named in its state"
+        );
+        let request = Acting {
+            input: input.clone(),
+            ..acting(None, name)
+        };
+        let acted = act_as(provider, request);
+        assert_eq!(
+            acted.outcome,
+            Outcome::Done,
+            "an action of the provider runs with no item"
+        );
+        open(provider, setup);
     }
 
     /// A slot the description does not claim answers the unsupported status, not another fault and not data.
@@ -665,14 +1259,18 @@ pub mod suite {
                 .expect_err("it cannot list");
             assert!(is_unsupported(&error), "list is unsupported");
         }
-        if !info.can_write {
-            let request = Writing {
-                item: "guacara-suite/unsupported".to_string(),
-                fields: vec![Field::new("password", "x")],
-                ..Writing::default()
-            };
+        if !info.can_look {
             let error = provider
-                .write(request, &NoHost)
+                .look(Looking::default(), &NoHost)
+                .expect_err("it cannot look");
+            assert!(is_unsupported(&error), "look is unsupported");
+        }
+        if !info.can_write {
+            let error = provider
+                .write(
+                    writing("guacara-suite/unsupported", &[("password", "x")]),
+                    &NoHost,
+                )
                 .expect_err("it cannot write");
             assert!(is_unsupported(&error), "write is unsupported");
             let request = Removing {
@@ -685,18 +1283,99 @@ pub mod suite {
             assert!(is_unsupported(&error), "remove is unsupported");
         }
         if !info.can_act {
-            let request = Acting {
-                item: "guacara-suite/unsupported".to_string(),
-                action: "check_out".to_string(),
-                ..Acting::default()
-            };
-            let error = provider.act(request, &NoHost).expect_err("it cannot act");
+            let error = provider
+                .act(
+                    acting(Some("guacara-suite/unsupported"), "check_out"),
+                    &NoHost,
+                )
+                .expect_err("it cannot act");
             assert!(is_unsupported(&error), "act is unsupported");
         }
     }
-}
 
-/// The caller every function of the suite names.
-fn caller() -> crate::model::Caller {
-    crate::model::Caller::new("guacara-suite")
+    /// What `host` runs is never quoted: given a host whose program fails and writes [`PROGRAM_SECRET`] on its
+    /// error stream (see [`NoisyHost`]), no answer's `why`, no state and no error message holds it. A provider that
+    /// runs no program passes without the host being called.
+    ///
+    /// # Panics
+    ///
+    /// When some answer quotes the program's output.
+    pub fn why_never_quotes_a_programs_output(
+        provider: &dyn SecretProvider,
+        host: &dyn Host,
+        setup: &Setup,
+    ) {
+        let info = provider.describe().expect("describe answers");
+        open(provider, setup);
+        let mut seen: Vec<String> = Vec::new();
+        fn keep<T: core::fmt::Debug>(seen: &mut Vec<String>, answer: Result<T, ProviderError>) {
+            match answer {
+                Ok(answer) => seen.push(format!("{answer:?}")),
+                Err(error) => seen.push(error.message().to_string()),
+            }
+        }
+        keep(&mut seen, provider.state(host));
+        keep(
+            &mut seen,
+            provider
+                .read(reading(NOBODY, &["password"]), host)
+                .map(|a| Read::from_answer(&a)),
+        );
+        keep(&mut seen, provider.list(Listing::default(), host));
+        keep(
+            &mut seen,
+            provider.look(
+                Looking {
+                    item: NOBODY.to_string(),
+                    caller: caller(),
+                },
+                host,
+            ),
+        );
+        keep(
+            &mut seen,
+            provider
+                .write(writing("guacara-suite/quiet", &[("password", "x")]), host)
+                .map(|a| Written::from_answer(&a)),
+        );
+        keep(
+            &mut seen,
+            provider.remove(
+                Removing {
+                    item: "guacara-suite/quiet".to_string(),
+                    ..Removing::default()
+                },
+                host,
+            ),
+        );
+        keep(
+            &mut seen,
+            provider
+                .act(acting(Some(NOBODY), "check_out"), host)
+                .map(|a| Acted::from_answer(&a)),
+        );
+        if info.can_lock {
+            keep(&mut seen, provider.lock(host));
+            keep(
+                &mut seen,
+                provider
+                    .unlock(
+                        Unlocking {
+                            secret: Some("suite-wrong-secret".to_string().into()),
+                            caller: caller(),
+                            ..Unlocking::default()
+                        },
+                        host,
+                    )
+                    .map(|a| Unlocked::from_answer(&a)),
+            );
+        }
+        open(provider, setup);
+        for text in &seen {
+            assert!(
+                !text.contains(PROGRAM_SECRET),
+                "an answer quoted what a program wrote"
+            );
+        }
+    }
 }

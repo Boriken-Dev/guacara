@@ -7,20 +7,22 @@
 
 The kinds and models of Guácara: what a provider of secrets implements and what a host calls. **It keeps no secret
 and every answer that is not a fault is data**: a missing item, a locked store and a request somebody else must
-approve are an `Outcome`, so a caller with nobody at the screen can go on instead of waiting. No model prints a
-value: `Debug` shows names, states and revisions.
+approve are an `Outcome`, so a caller with nobody at the screen can go on instead of waiting, and no answer
+defaults how it ended: one without its `outcome` is refused. No model prints a value: `Debug` shows names, states
+and revisions.
 
 ## Features
 
 - **`SecretProvider`**: the Guatiao kind `guacara_secrets`. One instance is one store or vault; it describes itself,
-  says whether it is locked, unlocks and locks, lists items, reads fields of one item, writes with a revision to
-  compare against, removes, and runs the actions an item offers (check out, check in, request).
+  says whether it is locked, unlocks and locks (a wrong secret is `Refused`, not a fault), lists items, looks at one,
+  reads fields of one item, writes with a revision to compare against, removes, and runs the actions an item
+  offers (check out with a lease, check in, request) or the provider itself does.
 - **`Host`**: the object kind `guacara_host`, lent to every call, through which a provider runs a program.
 - **Models**: plain data the same in every language. Every value is a `Secret<String>`, which prints as nothing and
   is wiped when dropped; a slot that carries one answers a `Value` built in wiped memory, and `Answer` converts.
 - **`Reference`**: the text `secret:<instance>/<item>#<field>` a configuration keeps in a secret's place. It holds
   no secret.
-- **`testing`**: `NoHost` and the contract every provider passes.
+- **`testing`**: `NoHost`, `NoisyHost` and the contract every provider passes.
 
 ## Installation
 
@@ -30,7 +32,7 @@ cargo add guacara-api --git https://github.com/Boriken-Dev/guacara
 
 | Feature | Adds | Needed for | Default |
 | --- | --- | --- | --- |
-| `testing` | `testing::NoHost`, `testing::Setup` and `testing::suite`, the contract every provider passes | testing a provider or a host | off |
+| `testing` | `testing::NoHost`, `NoisyHost`, `Setup` and `suite`, the contract every provider passes | testing a provider or a host | off |
 
 The crate is `no_std` with `alloc`, forbids `unsafe`, and depends on `guatiao` and `percent-encoding`.
 
@@ -75,7 +77,7 @@ assert_eq!(format!("{:?}", read.fields[0]).contains("correct horse"), false);
 | `answer` | `Answer`: a model to and from the `Value` a sensitive slot answers |
 | `reference` | `Reference`, the text form of where a secret is |
 | `error` | the faults a provider answers: unsupported, bad value, internal |
-| `testing` | (feature `testing`) `NoHost` and the contract suite |
+| `testing` | (feature `testing`) `NoHost`, `NoisyHost` and the contract suite |
 
 ## Development
 

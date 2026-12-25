@@ -13,8 +13,8 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Listed, Listing, Lock, ProviderInfo, Reading, Removing, Run, Unlocking, Writing,
-    Written,
+    Acting, Listed, Listing, Lock, Looked, Looking, ProviderInfo, Reading, Removing, Run,
+    Unlocking, Writing, Written,
 };
 
 /// What a host lends a provider for the length of one call.
@@ -56,10 +56,11 @@ pub trait SecretProvider: Send + Sync {
         Ok(Lock::unlocked())
     }
 
-    /// Unlocks it. A secret that does not unlock it is a bad value and leaves it locked; `state` says how it
-    /// stands after. The default: unsupported, for a provider that is never locked.
+    /// Unlocks it and answers an [`Unlocked`](crate::Unlocked) as a value: how it stands after, or a form and a
+    /// token for a second step. A secret that does not unlock it is answered `refused`, not a fault, and leaves it
+    /// locked. The default: unsupported, for a provider that is never locked.
     #[sensitive]
-    fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<(), ProviderError> {
+    fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<Value, ProviderError> {
         let _ = (request, host);
         Err(unsupported("this provider cannot be locked"))
     }
@@ -77,8 +78,16 @@ pub trait SecretProvider: Send + Sync {
         Err(unsupported("this provider does not list its items"))
     }
 
-    /// Keeps fields of one item, making it when it is not there, and answers a [`Written`] as a value. The
-    /// default: unsupported, for a provider that keeps nothing it is given.
+    /// One item as it stands, by its id, without any value: its fields' names and kinds, its status and what can
+    /// be done to it. The default: unsupported.
+    fn look(&self, request: Looking, host: &dyn Host) -> Result<Looked, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider does not look at single items"))
+    }
+
+    /// Keeps fields of one item, making it when it is not there (or when the request names none), and answers a
+    /// [`Written`] as a value. The check of `expect` and the write are one step. The default: unsupported, for a
+    /// provider that keeps nothing it is given.
     #[sensitive]
     fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {
         let _ = (request, host);
@@ -91,10 +100,11 @@ pub trait SecretProvider: Send + Sync {
         Err(unsupported("this provider does not remove items"))
     }
 
-    /// Does one of the actions an item's listing names (check out, check in, request) and answers an
-    /// [`Acted`](crate::Acted) as a value: the item as it is after. An action somebody else must approve answers waiting at once; one that needs more from the caller
-    /// (a reason, a second factor) answers needs input with a form and a token to go on with. The default:
-    /// unsupported.
+    /// Does one of the actions an item's listing names (check out, check in, request), or with no item one the
+    /// provider's state names, and answers an [`Acted`](crate::Acted) as a value: the item as it is after. An
+    /// action somebody else must approve answers waiting at once; one that needs more from the caller (a reason, a
+    /// second factor) answers needs input with a form and a token to go on with. Checking in a lease that is
+    /// already gone is done. The default: unsupported.
     #[sensitive]
     fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError> {
         let _ = (request, host);

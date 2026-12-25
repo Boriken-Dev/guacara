@@ -10,9 +10,11 @@ pub struct SeedField {
     pub name: String,
     /// Its value.
     pub value: Secret<String>,
-    /// Whether the value is a secret; a listing says so and never holds the value either way.
-    #[map(default = true)]
-    pub secret: bool,
+    /// What it holds (`password`, `url`, `totp`, `text`); empty is chosen from the name.
+    pub kind: String,
+    /// Whether the value is no secret: a listing says so and never holds the value either way. A field is secret
+    /// unless it says so.
+    pub public: bool,
 }
 
 /// One item an instance starts with.
