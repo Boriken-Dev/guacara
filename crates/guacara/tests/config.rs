@@ -1,0 +1,90 @@
+//! Reading the configuration file.
+// The models are `#[non_exhaustive]`: assigning their fields is how a test builds one.
+#![allow(clippy::field_reassign_with_default)]
+
+use std::path::PathBuf;
+
+use guacara::{Error, Settings};
+
+fn dir(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("guacara-config")
+        .join(name);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    dir
+}
+
+#[test]
+fn toml_and_json_read_into_the_same_settings() {
+    let dir = dir("formats");
+    let toml = dir.join("a.toml");
+    std::fs::write(
+        &toml,
+        "libraries = [\"plugins\"]\n[cache]\nenabled = true\nceiling = 60\n[instances.v]\nprovider = \"p\"\nunlock_with = \"secret:k/master#password\"\n[instances.v.settings]\nkey = \"x\"\n",
+    )
+    .unwrap();
+    let json = dir.join("a.json");
+    std::fs::write(
+        &json,
+        r#"{"libraries":["plugins"],"cache":{"enabled":true,"ceiling":60},"instances":{"v":{"provider":"p","unlock_with":"secret:k/master#password","settings":{"key":"x"}}}}"#,
+    )
+    .unwrap();
+    let from_toml = Settings::from_file(&toml).unwrap();
+    let from_json = Settings::from_file(&json).unwrap();
+    assert_eq!(from_toml, from_json);
+    assert!(from_toml.cache.enabled);
+    assert_eq!(from_toml.cache.ceiling, 60);
+    assert_eq!(
+        from_toml.instances["v"]
+            .unlock_with
+            .as_ref()
+            .unwrap()
+            .to_string(),
+        "secret:k/master#password"
+    );
+    // A relative library path is relative to the file, not to the working directory.
+    assert_eq!(from_toml.libraries, [dir.join("plugins")]);
+}
+
+#[test]
+fn defaults_hold_when_a_file_says_nothing() {
+    let path = dir("empty").join("e.toml");
+    std::fs::write(&path, "").unwrap();
+    let settings = Settings::from_file(&path).unwrap();
+    assert!(settings.instances.is_empty() && !settings.cache.enabled);
+}
+
+#[test]
+fn an_unknown_key_a_bad_reference_and_a_missing_file_are_refused_without_quoting_values() {
+    let dir = dir("refused");
+    for (name, text) in [
+        ("unknown.toml", "[cache]\nenabeld = true\n"),
+        (
+            "bad-ref.toml",
+            "[instances.v]\nprovider = \"p\"\nunlock_with = \"TOPSECRETVALUE\"\n",
+        ),
+        ("type.toml", "[cache]\nceiling = \"TOPSECRETVALUE\"\n"),
+    ] {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        let error = Settings::from_file(&path).expect_err(name);
+        assert!(matches!(error, Error::Config { .. }), "{name}");
+        assert!(
+            !error.to_string().contains("TOPSECRETVALUE"),
+            "{name}: {error}"
+        );
+    }
+    assert!(Settings::from_file(&dir.join("absent.toml")).is_err());
+}
+
+#[test]
+fn an_instances_settings_are_never_printed() {
+    let path = dir("debug").join("d.toml");
+    std::fs::write(
+        &path,
+        "[instances.v]\nprovider = \"p\"\n[instances.v.settings]\npassword = \"TOPSECRETVALUE\"\n",
+    )
+    .unwrap();
+    let settings = Settings::from_file(&path).unwrap();
+    assert!(!format!("{settings:?}").contains("TOPSECRETVALUE"));
+}
