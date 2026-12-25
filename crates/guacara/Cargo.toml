@@ -28,6 +28,10 @@ required-features = ["cli"]
 name = "cli"
 required-features = ["cli", "memory"]
 
+[[test]]
+name = "config"
+required-features = ["config-file"]
+
 [dependencies]
 guacara-api = { workspace = true }
 # Turns on `Registry` and the scans; named in code only through `guacara_api::guatiao`.

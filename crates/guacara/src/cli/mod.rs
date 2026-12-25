@@ -1,1 +1,347 @@
-//! The command line.
+//! The `guacara` command line: arguments, one module per subcommand, and the mapping from what the library answered
+//! to an exit status. Only this module prints; the binary only parses and exits.
+//!
+//! Results go to standard output and diagnostics to standard error. A secret is read from standard input when it is
+//! not a terminal, else from a prompt that does not echo, and is never an argument. `--format json` never holds a
+//! value, and neither does anything else, unless `get --show` is given.
+
+mod act;
+mod get;
+mod instances;
+mod list;
+mod lock;
+mod look;
+mod output;
+mod prompt;
+mod providers;
+mod remove;
+mod set;
+mod state;
+mod unlock;
+
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+
+use clap::{Parser, Subcommand, ValueEnum};
+
+use crate::{Error, Guacara, Settings};
+use guacara_api::{Caller, Outcome};
+
+/// Exit status: done.
+pub const DONE: u8 = 0;
+/// Exit status: it failed.
+pub const FAILED: u8 = 1;
+/// Exit status: the invocation was wrong.
+pub const USAGE: u8 = 2;
+/// Exit status: the instance is locked and nobody could unlock it.
+pub const LOCKED: u8 = 3;
+/// Exit status: the item, field or instance is not there.
+pub const MISSING: u8 = 4;
+/// Exit status: waiting for somebody else, or more input is needed.
+pub const WAITING: u8 = 5;
+/// Exit status: refused.
+pub const REFUSED: u8 = 6;
+/// Exit status: the provider is unavailable here or unreachable now.
+pub const UNAVAILABLE: u8 = 7;
+/// Exit status: interrupted.
+pub const INTERRUPTED: u8 = 130;
+
+const AFTER_HELP: &str = "\
+Environment variables:
+  GUACARA_CONFIG  the configuration file (the --config flag)
+  GUACARA_LOG     the log filter of the diagnostics on standard error (default: warn)
+
+Exit statuses:
+  0 done   1 failed   2 wrong invocation   3 locked   4 missing
+  5 waiting or needs input   6 refused   7 unavailable or unreachable   130 interrupted
+
+A secret is read from standard input when it is not a terminal, else from a prompt that does not echo; it is never
+an argument. A reference is secret:<instance>/<item>#<field>; with no field it names the item's main field.";
+
+/// The command line.
+#[derive(Debug, Parser)]
+#[command(name = "guacara", version, about = "Obtain secrets from many providers", after_help = AFTER_HELP)]
+pub struct Cli {
+    /// The configuration file (TOML or JSON). Without it, `guacara.toml` in the platform's configuration directory.
+    #[arg(long, global = true, env = "GUACARA_CONFIG", value_name = "PATH")]
+    pub config: Option<PathBuf>,
+    /// How results are written. `json` never holds a value unless `get --show` asks for one.
+    #[arg(long, global = true, value_enum, default_value_t = Format::Text)]
+    pub format: Format,
+    /// Who is asking, as the providers are told (default: guacara).
+    #[arg(long, global = true, value_name = "NAME")]
+    pub who: Option<String>,
+    /// Never prompt, even on a terminal: a locked instance answers locked.
+    #[arg(long, global = true)]
+    pub no_prompt: bool,
+    /// What to do.
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// How results are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Format {
+    /// Lines for a person.
+    Text,
+    /// One JSON document on standard output.
+    Json,
+}
+
+/// The subcommands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// The providers on offer, and whether each can run here.
+    Providers(providers::Args),
+    /// The configured instances and whether each is locked.
+    Instances(instances::Args),
+    /// Whether an instance is locked and what it can do; every instance when none is named.
+    State(state::Args),
+    /// The items an instance holds: names, kinds and states, never a value.
+    List(list::Args),
+    /// One item as it stands, without any value.
+    Look(look::Args),
+    /// An item's fields: names and revision, and the value only with --show.
+    Get(get::Args),
+    /// Keep a value, read from standard input or a prompt that does not echo.
+    Set(set::Args),
+    /// Remove an item.
+    Remove(remove::Args),
+    /// Do an action of an item, or of an instance.
+    Act(act::Args),
+    /// Unlock an instance with a secret from standard input or a prompt that does not echo.
+    Unlock(unlock::Args),
+    /// Lock an instance.
+    Lock(lock::Args),
+}
+
+/// A failure: what to say on standard error and the status to end with.
+#[derive(Debug)]
+pub(crate) struct Fail {
+    pub(crate) status: u8,
+    pub(crate) message: String,
+}
+
+impl Fail {
+    pub(crate) fn new(status: u8, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn usage(message: impl Into<String>) -> Self {
+        Self::new(USAGE, message)
+    }
+}
+
+impl From<Error> for Fail {
+    fn from(error: Error) -> Self {
+        let status = match &error {
+            Error::UnknownInstance { .. } => USAGE,
+            Error::NoField { .. } => MISSING,
+            Error::ProviderUnavailable { .. } => UNAVAILABLE,
+            Error::NotGiven { .. } => LOCKED,
+            _ => FAILED,
+        };
+        Self::new(status, error.to_string())
+    }
+}
+
+impl From<std::io::Error> for Fail {
+    fn from(error: std::io::Error) -> Self {
+        if error.kind() == std::io::ErrorKind::Interrupted {
+            Self::new(INTERRUPTED, "interrupted")
+        } else {
+            Self::new(FAILED, format!("input or output failed: {}", error.kind()))
+        }
+    }
+}
+
+pub(crate) type Run = Result<u8, Fail>;
+
+/// The status an answer's outcome ends the command with.
+#[must_use]
+pub fn status_of(outcome: &Outcome) -> u8 {
+    match outcome {
+        Outcome::Done => DONE,
+        Outcome::Missing => MISSING,
+        Outcome::Locked => LOCKED,
+        Outcome::Unavailable | Outcome::Unreachable => UNAVAILABLE,
+        Outcome::Waiting | Outcome::NeedsInput => WAITING,
+        Outcome::Refused => REFUSED,
+        _ => FAILED,
+    }
+}
+
+/// The word an outcome is written as.
+pub(crate) fn word(outcome: &Outcome) -> &'static str {
+    match outcome {
+        Outcome::Done => "done",
+        Outcome::Missing => "missing",
+        Outcome::Locked => "locked",
+        Outcome::Unavailable => "unavailable",
+        Outcome::Unreachable => "unreachable",
+        Outcome::Waiting => "waiting",
+        Outcome::Refused => "refused",
+        Outcome::Conflict => "conflict",
+        Outcome::NeedsInput => "needs_input",
+        Outcome::Ambiguous => "ambiguous",
+        _ => "unknown",
+    }
+}
+
+/// What every command works with.
+pub(crate) struct Context<'a> {
+    pub(crate) guacara: Guacara,
+    pub(crate) format: Format,
+    pub(crate) caller: Caller,
+    pub(crate) prompting: bool,
+    pub(crate) interrupted: Arc<AtomicBool>,
+    pub(crate) out: &'a mut dyn Write,
+    pub(crate) err: &'a mut dyn Write,
+}
+
+impl Context<'_> {
+    /// Says why an answer is not done, on standard error: one line.
+    pub(crate) fn why(&mut self, outcome: &Outcome, why: Option<&str>, needs_person: bool) {
+        let mut line = format!("guacara: {}", word(outcome));
+        if let Some(why) = why {
+            line.push_str(": ");
+            line.push_str(why);
+        }
+        if needs_person {
+            line.push_str(" (a person is needed: run it on a terminal, or configure unlock_with)");
+        }
+        let _ = writeln!(self.err, "{line}");
+    }
+}
+
+/// Runs a parsed command line, writing results to `out` and diagnostics to `err`, and answers the exit status.
+pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let prompting =
+        !cli.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    let settings = match settings(cli.config.as_deref()) {
+        Ok(settings) => settings,
+        Err(fail) => return finish(err, &fail),
+    };
+    let mut builder = Guacara::builder().settings(settings);
+    if prompting {
+        builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
+    }
+    let guacara = match builder.build() {
+        Ok(guacara) => guacara,
+        Err(error) => return finish(err, &Fail::from(error)),
+    };
+    for line in &guacara.report().failed {
+        tracing::warn!(source = %line.source, "a provider library failed to load: {}", line.what);
+    }
+    let mut caller = Caller::new(cli.who.unwrap_or_else(|| "guacara".to_owned()));
+    caller.attended = prompting;
+    let mut context = Context {
+        guacara,
+        format: cli.format,
+        caller,
+        prompting,
+        interrupted,
+        out,
+        err,
+    };
+    let result = match cli.command {
+        Command::Providers(args) => providers::run(&mut context, args),
+        Command::Instances(args) => instances::run(&mut context, args),
+        Command::State(args) => state::run(&mut context, args),
+        Command::List(args) => list::run(&mut context, args),
+        Command::Look(args) => look::run(&mut context, args),
+        Command::Get(args) => get::run(&mut context, args),
+        Command::Set(args) => set::run(&mut context, args),
+        Command::Remove(args) => remove::run(&mut context, args),
+        Command::Act(args) => act::run(&mut context, args),
+        Command::Unlock(args) => unlock::run(&mut context, args),
+        Command::Lock(args) => lock::run(&mut context, args),
+    };
+    let interrupted = context.interrupted.load(Ordering::SeqCst);
+    match result {
+        _ if interrupted => INTERRUPTED,
+        Ok(status) => status,
+        Err(fail) => finish(context.err, &fail),
+    }
+}
+
+fn finish(err: &mut dyn Write, fail: &Fail) -> u8 {
+    let _ = writeln!(err, "guacara: {}", fail.message);
+    fail.status
+}
+
+/// The configuration: the file named, else the platform's own when there is one, else none.
+fn settings(named: Option<&std::path::Path>) -> Result<Settings, Fail> {
+    if let Some(path) = named {
+        return Ok(Settings::from_file(path)?);
+    }
+    let path = Settings::default_path()?;
+    if path.is_file() {
+        Ok(Settings::from_file(&path)?)
+    } else {
+        tracing::info!(path = %path.display(), "no configuration file: no instances are configured");
+        Ok(Settings::default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    use super::*;
+
+    #[test]
+    fn the_definition_is_sound() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn a_secret_is_never_an_argument() {
+        for args in [
+            ["guacara", "set", "secret:v/x", "hunter2"].as_slice(),
+            ["guacara", "unlock", "v", "hunter2"].as_slice(),
+            ["guacara", "set", "secret:v/x", "--value", "hunter2"].as_slice(),
+        ] {
+            assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn the_global_flags_come_before_or_after_the_subcommand() {
+        let cli =
+            Cli::try_parse_from(["guacara", "--format", "json", "state", "--who", "me"]).unwrap();
+        assert_eq!(cli.format, Format::Json);
+        assert_eq!(cli.who.as_deref(), Some("me"));
+    }
+
+    #[test]
+    fn a_reference_that_is_not_one_is_a_wrong_invocation() {
+        let error = Cli::try_parse_from(["guacara", "get", "not-a-reference"]).unwrap_err();
+        assert_eq!(error.exit_code(), 2);
+    }
+
+    #[test]
+    fn outcomes_map_to_documented_statuses() {
+        let cases = [
+            (Outcome::Done, 0),
+            (Outcome::Locked, 3),
+            (Outcome::Missing, 4),
+            (Outcome::Waiting, 5),
+            (Outcome::NeedsInput, 5),
+            (Outcome::Refused, 6),
+            (Outcome::Unavailable, 7),
+            (Outcome::Unreachable, 7),
+            (Outcome::Conflict, 1),
+            (Outcome::Ambiguous, 1),
+        ];
+        for (outcome, status) in cases {
+            assert_eq!(status_of(&outcome), status, "{outcome:?}");
+        }
+    }
+}
