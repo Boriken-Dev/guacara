@@ -243,13 +243,16 @@ A message names a field or a setting and never holds a value.
 pub struct NoHost;                                  // Host: run answers unsupported; Debug, Clone, Copy, Default
 pub struct NoisyHost;                               // Host: run answers a failed program whose error stream is PROGRAM_SECRET
 pub const PROGRAM_SECRET: &str;
-pub struct Setup { pub password: Option<String>, pub lendable: Option<String>, pub exclusive_leases: bool,
-                   pub provider_action: Option<(String, Option<Value>)> }   // non_exhaustive
-Setup::new();  .with_password(impl Into<String>);  .with_lendable(impl Into<String>);
+pub struct SharedHost(pub Arc<dyn Host>);           // Clone, Debug; equal when the same host
+pub struct Setup { pub host: Option<SharedHost>, pub password: Option<String>, pub lendable: Option<String>,
+                   pub exclusive_leases: bool, pub provider_action: Option<(String, Option<Value>)> }   // non_exhaustive
+Setup::new();  .with_host(Arc<dyn Host>);  .with_password(impl Into<String>);  .with_lendable(impl Into<String>);
 .with_exclusive_leases(bool);  .with_provider_action(name: impl Into<String>, input: Option<Value>)
 ```
 
-`Setup` says what the provider under test is: `password` unlocks a provider that starts locked; `lendable` names an
+`Setup` says what the provider under test is: `host` is the host the suite lends it on every call (default
+`NoHost`; a provider that runs programs names its stand-in), except in `why_never_quotes_a_programs_output`, which
+always passes the host it is given; `password` unlocks a provider that starts locked; `lendable` names an
 item that can be checked out (its first action leases it, the action it then offers gives it back; needed when
 `describe` says `can_act` and items offer actions); `exclusive_leases` (default true) says whether a check out is
 exclusive, so it changes the item's status, or many leases of one item stand at once; `provider_action` names an action of the provider itself, with

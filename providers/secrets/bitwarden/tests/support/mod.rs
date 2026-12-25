@@ -14,10 +14,8 @@ use std::sync::Mutex;
 use guacara_api::error::internal;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Secret, Value};
-use guacara_api::testing::PROGRAM_SECRET;
 use guacara_api::{
-    Acting, Answer, Host, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Ran,
-    Reading, Removing, Run, SecretProvider, Stating, Unlocking, Writing, Written,
+    Answer, Host, Listed, Listing, Lock, Ran, Reading, Run, SecretProvider, Stating, Unlocking,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -392,61 +390,6 @@ impl Host for FakeBw {
             }
             other => panic!("an unexpected call: {other:?}"),
         }
-    }
-}
-
-/// Whether `host` is the one the suite uses to see that no answer quotes a program: it fails every program with
-/// [`PROGRAM_SECRET`] on its error stream.
-fn is_noisy(host: &dyn Host) -> bool {
-    host.run(Run::new("probe", Vec::new()))
-        .ok()
-        .and_then(|value| Ran::from_answer(&value).ok())
-        .is_some_and(|ran| ran.error.expose().contains(PROGRAM_SECRET))
-}
-
-/// A provider that runs every program through one stand-in, whatever host a call names. The suite names no host of
-/// its own but one that runs nothing and one that fails with noise; the stand-in answers in place of the first.
-pub struct Hosted<'a> {
-    pub inner: &'a dyn SecretProvider,
-    pub bw: &'a FakeBw,
-}
-
-impl Hosted<'_> {
-    fn host<'h>(&'h self, passed: &'h dyn Host) -> &'h dyn Host {
-        if is_noisy(passed) { passed } else { self.bw }
-    }
-}
-
-impl SecretProvider for Hosted<'_> {
-    fn describe(&self) -> Result<ProviderInfo, ProviderError> {
-        self.inner.describe()
-    }
-    fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError> {
-        self.inner.read(request, self.host(host))
-    }
-    fn state(&self, request: Stating, host: &dyn Host) -> Result<Lock, ProviderError> {
-        self.inner.state(request, self.host(host))
-    }
-    fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<Value, ProviderError> {
-        self.inner.unlock(request, self.host(host))
-    }
-    fn lock(&self, request: Locking, host: &dyn Host) -> Result<Lock, ProviderError> {
-        self.inner.lock(request, self.host(host))
-    }
-    fn list(&self, request: Listing, host: &dyn Host) -> Result<Listed, ProviderError> {
-        self.inner.list(request, self.host(host))
-    }
-    fn look(&self, request: Looking, host: &dyn Host) -> Result<Looked, ProviderError> {
-        self.inner.look(request, self.host(host))
-    }
-    fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {
-        self.inner.write(request, self.host(host))
-    }
-    fn remove(&self, request: Removing, host: &dyn Host) -> Result<Written, ProviderError> {
-        self.inner.remove(request, self.host(host))
-    }
-    fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError> {
-        self.inner.act(request, self.host(host))
     }
 }
 

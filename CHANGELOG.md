@@ -31,6 +31,8 @@ All notable changes to this project are documented here. The format is based on
   capability flags agree with unsupported slots, revisions are never a digest of a value, two writers at once leave
   one done and one conflict, the main field is never a seed or a key, an encoded field comes back as written, leases
   are exclusive or not as `Setup::exclusive_leases` says, and no answer quotes a program's output.
+  `Setup::with_host` lends the provider a host of its own (a stand-in for the program it runs) on every call but the
+  noisy-host check.
 - `guacara-api`: `include/guacara.kinds.json`, the description other languages' kinds are generated from, and
   `include/guacara.schemas.json`, each model's schema by name for script SDKs; the kinds' tables, the models'
   required keys and both documents are pinned by a test.

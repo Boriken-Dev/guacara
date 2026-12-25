@@ -8,6 +8,7 @@
 //! A panic message names the step and never a value.
 
 use alloc::string::{String, ToString};
+use alloc::sync::Arc;
 
 use guatiao::library::ProviderError;
 use guatiao::{Secret, Value};
@@ -47,10 +48,29 @@ impl Host for NoisyHost {
     }
 }
 
+/// A [`Host`] the suite lends a provider, shared. Two are equal when they are the same host.
+#[derive(Clone)]
+pub struct SharedHost(pub Arc<dyn Host>);
+
+impl core::fmt::Debug for SharedHost {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("SharedHost")
+    }
+}
+
+impl PartialEq for SharedHost {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// What the provider under test is, beyond what its `describe` says.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Setup {
+    /// The host the suite lends the provider on every call but the one that checks no answer quotes a program: absent
+    /// is [`NoHost`]. A provider driven through programs (a command line) names the stand-in it runs them through.
+    pub host: Option<SharedHost>,
     /// What unlocks it, for a provider that starts locked; absent for one that is not locked when built.
     pub password: Option<String>,
     /// An item it holds that can be checked out, for a provider that says it can act on items: its first action
@@ -66,6 +86,7 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
+            host: None,
             password: None,
             lendable: None,
             exclusive_leases: true,
@@ -85,6 +106,14 @@ impl Setup {
     #[must_use]
     pub fn with_exclusive_leases(mut self, exclusive: bool) -> Self {
         self.exclusive_leases = exclusive;
+        self
+    }
+
+    /// This, lending the provider `host` in place of [`NoHost`] on every call the suite makes, except the one that
+    /// checks no answer quotes a program, which always uses [`NoisyHost`].
+    #[must_use]
+    pub fn with_host(mut self, host: Arc<dyn Host>) -> Self {
+        self.host = Some(SharedHost(host));
         self
     }
 
@@ -119,8 +148,10 @@ pub mod suite {
 
     use std::sync::Barrier;
 
-    use guatiao::Secret;
+    use alloc::sync::Arc;
+
     use guatiao::library::ProviderError;
+    use guatiao::{Secret, Value};
 
     use super::{NoHost, NoisyHost, PROGRAM_SECRET, Setup};
     use crate::answer::Answer;
@@ -128,8 +159,59 @@ pub mod suite {
     use crate::kinds::{Host, SecretProvider};
     use crate::model::{
         Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, Lock, LockState, Locking, Looked,
-        Looking, Outcome, Read, Reading, Removing, Stating, Unlocked, Unlocking, Writing, Written,
+        Looking, Outcome, ProviderInfo, Read, Reading, Removing, Stating, Unlocked, Unlocking,
+        Writing, Written,
     };
+
+    /// The provider under test, lent the setup's host in place of whatever host a call passes: every helper of the
+    /// suite passes [`NoHost`], and a provider that runs programs needs its own stand-in.
+    struct Hosted<'a> {
+        inner: &'a dyn SecretProvider,
+        host: Arc<dyn Host>,
+    }
+
+    impl<'a> Hosted<'a> {
+        fn new(inner: &'a dyn SecretProvider, setup: &Setup) -> Self {
+            let host = setup
+                .host
+                .as_ref()
+                .map_or_else(|| Arc::new(NoHost) as Arc<dyn Host>, |h| Arc::clone(&h.0));
+            Self { inner, host }
+        }
+    }
+
+    impl SecretProvider for Hosted<'_> {
+        fn describe(&self) -> Result<ProviderInfo, ProviderError> {
+            self.inner.describe()
+        }
+        fn read(&self, request: Reading, _: &dyn Host) -> Result<Value, ProviderError> {
+            self.inner.read(request, &*self.host)
+        }
+        fn state(&self, request: Stating, _: &dyn Host) -> Result<Lock, ProviderError> {
+            self.inner.state(request, &*self.host)
+        }
+        fn unlock(&self, request: Unlocking, _: &dyn Host) -> Result<Value, ProviderError> {
+            self.inner.unlock(request, &*self.host)
+        }
+        fn lock(&self, request: Locking, _: &dyn Host) -> Result<Lock, ProviderError> {
+            self.inner.lock(request, &*self.host)
+        }
+        fn list(&self, request: Listing, _: &dyn Host) -> Result<Listed, ProviderError> {
+            self.inner.list(request, &*self.host)
+        }
+        fn look(&self, request: Looking, _: &dyn Host) -> Result<Looked, ProviderError> {
+            self.inner.look(request, &*self.host)
+        }
+        fn write(&self, request: Writing, _: &dyn Host) -> Result<Value, ProviderError> {
+            self.inner.write(request, &*self.host)
+        }
+        fn remove(&self, request: Removing, _: &dyn Host) -> Result<Written, ProviderError> {
+            self.inner.remove(request, &*self.host)
+        }
+        fn act(&self, request: Acting, _: &dyn Host) -> Result<Value, ProviderError> {
+            self.inner.act(request, &*self.host)
+        }
+    }
 
     /// An item no provider holds.
     const NOBODY: &str = "guacara-suite/no-such-item";
@@ -185,6 +267,7 @@ pub mod suite {
     ///
     /// When it is locked and the setup names nothing that unlocks it, or it stays locked.
     pub fn open(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let lock = state_with(provider, &NoHost).expect("state answers");
         match lock.state {
             LockState::Unlocked => {}
@@ -397,6 +480,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn capability_flags_agree_with_the_slots(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         open(provider, setup);
 
@@ -448,6 +532,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn an_unknown_item_reads_as_missing(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         open(provider, setup);
         for fields in [&[][..], &["password"][..], &["password", "username"][..]] {
             let read = read(provider, NOBODY, fields);
@@ -464,6 +549,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn a_locked_provider_answers_locked(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_lock {
             return;
@@ -555,6 +641,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn a_write_then_a_read_returns_the_fields(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -640,6 +727,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_write || !(info.can_look || info.can_list) {
             return;
@@ -691,6 +779,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_write {
             return;
@@ -746,6 +835,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -785,6 +875,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn drop_takes_fields_away(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -820,6 +911,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn hosts_are_left_replaced_or_cleared(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_write || !(info.can_look || info.can_list) {
             return;
@@ -866,6 +958,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -896,6 +989,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn the_main_field_is_never_a_seed_or_a_key(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_write {
             return;
@@ -942,6 +1036,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn an_item_with_no_main_field_reads_no_field(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -984,6 +1079,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -1047,6 +1143,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -1107,6 +1204,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn a_revision_is_never_a_digest_of_the_value(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -1137,6 +1235,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -1181,6 +1280,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         if !provider.describe().expect("describe answers").can_write {
             return;
         }
@@ -1206,6 +1306,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn a_listing_never_holds_a_value_and_pages(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_list {
             return;
@@ -1268,6 +1369,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_list || !info.can_write {
             return;
@@ -1338,6 +1440,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn look_answers_one_item_without_a_value(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_look {
             return;
@@ -1384,6 +1487,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         let Some(lendable) = setup.lendable.as_deref() else {
             return;
@@ -1501,6 +1605,7 @@ pub mod suite {
     ///
     /// When the provider breaks the contract.
     pub fn a_provider_level_action_runs(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
         let Some((name, input)) = &setup.provider_action else {
             return;
         };
@@ -1536,6 +1641,7 @@ pub mod suite {
         provider: &dyn SecretProvider,
         setup: &Setup,
     ) {
+        let provider = &Hosted::new(provider, setup);
         let info = provider.describe().expect("describe answers");
         if !info.can_lock {
             assert_eq!(
