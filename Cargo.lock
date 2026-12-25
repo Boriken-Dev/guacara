@@ -375,6 +375,7 @@ dependencies = [
  "guacara-api",
  "guacara-secrets-memory",
  "guacara-secrets-memory-plugin",
+ "guacara-secrets-system",
  "guatiao",
  "guatiao-serde",
  "rpassword",

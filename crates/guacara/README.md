@@ -37,8 +37,9 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | Feature | Adds | Needed for | Default |
 | --- | --- | --- | --- |
 | `memory` | the memory provider, linked in as `guacara_secrets_memory` | tests, and a host's own tests | off |
+| `system` | the provider over the system's own store (Credential Manager, Keychain, Secret Service), linked in as `system` | a host that keeps secrets in the system's store | off |
 | `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
-| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file` | the command line | off |
+| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file` and `system` | the command line | off |
 
 A default build depends on `guacara-api`, `guatiao` and `tracing` only.
 

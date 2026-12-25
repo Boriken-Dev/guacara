@@ -459,20 +459,38 @@ impl Builder {
     }
 }
 
-fn register_linked(registry: &mut Registry, report: &mut Report) {
-    #[cfg(feature = "memory")]
-    {
+/// Registers one linked library under `name`, saying in the report when it is skipped or fails.
+#[cfg(any(feature = "memory", feature = "system"))]
+macro_rules! register {
+    ($registry:expr, $report:expr, $name:literal, $library:path) => {{
         use guacara_api::guatiao::library::Loading;
-        match registry.register_local("guacara-memory", crate::builtin::memory::library) {
+        match $registry.register_local($name, $library) {
             Ok(Loading::Loaded(_)) => {}
-            Ok(Loading::Skipped(why)) => report.skipped("<guacara-memory>", &why),
-            Err(error) => report.failed.push(crate::report::Line {
-                source: "<guacara-memory>".to_owned(),
+            Ok(Loading::Skipped(why)) => $report.skipped(concat!("<", $name, ">"), &why),
+            Err(error) => $report.failed.push(crate::report::Line {
+                source: concat!("<", $name, ">").to_owned(),
                 what: error.to_string(),
             }),
         }
-    }
-    #[cfg(not(feature = "memory"))]
+    }};
+}
+
+fn register_linked(registry: &mut Registry, report: &mut Report) {
+    #[cfg(feature = "memory")]
+    register!(
+        registry,
+        report,
+        "guacara-memory",
+        crate::builtin::memory::library
+    );
+    #[cfg(feature = "system")]
+    register!(
+        registry,
+        report,
+        "guacara-system",
+        crate::builtin::system::library
+    );
+    #[cfg(not(any(feature = "memory", feature = "system")))]
     let _ = (registry, report);
 }
 

@@ -4,3 +4,12 @@
 pub(crate) mod memory {
     guacara_api::guatiao::local_providers!(guacara_secrets_memory::Memory);
 }
+
+#[cfg(feature = "system")]
+pub(crate) mod system {
+    guacara_api::guatiao::local_providers!(
+        id = "guacara-secrets-system",
+        version = ::core::env!("CARGO_PKG_VERSION"),
+        providers = [guacara_secrets_system::System],
+    );
+}
