@@ -20,6 +20,8 @@ guacara-api = { path = "crates/guacara-api" }
 guacara-secrets-memory = { path = "providers/secrets/memory" }
 # The provider over the system's own store (Credential Manager, Keychain, Secret Service), linked in behind a feature.
 guacara-secrets-system = { path = "providers/secrets/system" }
+# The provider over the Bitwarden command line, linked in behind a feature.
+guacara-secrets-bitwarden = { path = "providers/secrets/bitwarden" }
 
 # Values, schemas and the plugin interface, pinned by commit. `guatiao` declares `links`, so a build holds one
 # revision of it: a host that links this pins the same one.

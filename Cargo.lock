@@ -393,6 +393,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "guacara-secrets-bitwarden"
+version = "0.0.0"
+dependencies = [
+ "guacara-api",
+ "guacara-secrets-bitwarden-plugin",
+ "guatiao",
+ "guatiao-serde",
+]
+
+[[package]]
+name = "guacara-secrets-bitwarden-plugin"
+version = "0.0.0"
+dependencies = [
+ "guacara-api",
+ "guacara-secrets-bitwarden",
+]
+
+[[package]]
 name = "guacara-secrets-memory"
 version = "0.0.0"
 dependencies = [
