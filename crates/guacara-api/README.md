@@ -88,9 +88,13 @@ cargo test --workspace --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
 ```
 
-The kinds' tables and the models' required keys are pinned in `tests/contract.rs`, and `include/guacara.kinds.json`
-is the description other languages generate their kinds from. A change to a kind or a model changes them:
-regenerate the description with `GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --features testing --test contract`.
+The kinds' tables and the models' required keys are pinned in `tests/contract.rs`. `include/guacara.kinds.json` is
+the description other languages generate their kinds from, and `include/guacara.schemas.json` holds each model's
+schema by name, for script SDKs. A change to a kind or a model changes them: regenerate both with
+`GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --features testing --test contract`.
+
+The slots and models are generation 0: from here a kind grows only by appending slots with a default body, and a
+model only by adding fields that default.
 
 ### Releasing
 

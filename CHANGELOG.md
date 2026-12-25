@@ -9,25 +9,36 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - `guacara-api`: the Guatiao kind `guacara_secrets` (`SecretProvider`: `describe`, `read`, `state`, `unlock`, `lock`,
-  `list`, `look`, `write`, `remove`, `act`) and the object kind `guacara_host` (`Host::run`), with the models that
-  cross them. Missing, locked, unavailable, unreachable, waiting, refused, conflicting and ambiguous are an `Outcome`
-  in the answer, never a fault; a word an older build does not know reads as `Outcome::Unknown`, which is not done.
+  `list`, `look`, `write`, `remove`, `act`; `state` and `lock` take a `Stating` and a `Locking` naming the caller) and
+  the object kind `guacara_host` (`Host::run`), with the models that cross them. Missing, locked, unavailable,
+  unreachable, waiting, refused, conflicting and ambiguous are an `Outcome` in the answer, never a fault; a word an
+  older build does not know reads as `Outcome::Unknown`, which is not done, and a lock state it does not know reads
+  as `LockState::Unknown`, which does not answer now (`LockState::is_unlocked`).
   No answer defaults how it ended: one without its `outcome` (a `Lock` without its `state`) fails to decode. A field
   is secret unless it says `public`. Every value is a `Secret<String>`, a slot that carries one answers a `Value` in
   wiped memory (`Answer`), and no model prints a value. `Reference` parses and prints
   `secret:<instance>/<item>#<field>`.
-- `guacara-api`: leases (a check out answers one; reads and check ins name it; checking in one already gone is
-  done), writes that name no item, `create_only`, `drop` and `expect`, reads of the main field and `unless_revision`,
-  listing by exact host, actions of the provider itself, a second step for `unlock`, and `Caller::on_behalf` and
-  `deadline_ms`.
+- `guacara-api`: leases (a check out answers one, a `Secret<String>`, with `lease_ends_in`; reads and check ins name
+  it; checking in one already gone is done), writes that name no item, `create_only`, `drop` and `expect`, `hosts`
+  that are left (absent), replaced (a list) or cleared (an empty list), reads of the main field (never a seed or a
+  private key) and `unless_revision`, listing by exact host, actions of the provider itself, a second step for
+  `unlock`, and `Caller::on_behalf` and `deadline_ms`. Every model whose fields allow it is `Clone`.
+- `guacara-api`: what `needs_person` means (nothing the host could give would do; only a person can: a locked provider
+  that takes a secret does not set it), how `unlock` behaves for an attended and an unattended caller (a provider
+  never waits for a person inside a call), and the environment of `Host::run` (the host chooses the base; a provider
+  relies only on what it names in `env` and names in `remove_env` what must not be there), each said once.
 - `guacara-api` feature `testing`: `NoHost`, `NoisyHost`, `Setup` and `suite`, the contract every provider passes:
-  capability flags agree with unsupported slots, revisions are never a digest of a value, and no answer quotes a
-  program's output.
-- `guacara-api`: `include/guacara.kinds.json`, the description other languages' kinds are generated from; the
-  kinds' tables and the models' required keys are pinned by a test.
+  capability flags agree with unsupported slots, revisions are never a digest of a value, two writers at once leave
+  one done and one conflict, the main field is never a seed or a key, an encoded field comes back as written, leases
+  are exclusive or not as `Setup::exclusive_leases` says, and no answer quotes a program's output.
+- `guacara-api`: `include/guacara.kinds.json`, the description other languages' kinds are generated from, and
+  `include/guacara.schemas.json`, each model's schema by name for script SDKs; the kinds' tables, the models'
+  required keys and both documents are pinned by a test.
+- `guacara-api`: the slots and models are generation 0. From here a kind grows only by appending slots with a default
+  body, and a model only by adding fields that default; the contract test fails on any other change to a signature.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that
   locks it and `set_password` to change it, paging, revisions, and `check_out` and `check_in` with leases on
-  lendable items.
+  lendable items, exclusive or, with `exclusive_leases` off, many at once.
 - `guacara`: the library a host links. `Settings` (described by Guatiao, unknown keys refused) name instances by
   provider and provider settings, checked against the provider's schema before it is built; a setting the provider
   marks sensitive may be a reference read through another instance, and a circle of instances is refused with an
@@ -37,7 +48,8 @@ All notable changes to this project are documented here. The format is based on
   answer is an error naming the instance, item and field, never an empty value.
 - `guacara`: a locked instance is unlocked by the secret of another (`unlock_with`), by the host's `Asker` for an
   attended caller, or by calling `unlock` once for a system that shows its own window; otherwise it answers `Locked`
-  with `needs_person` and returns at once. The library never prompts.
+  with `needs_person` and returns at once. The library never prompts. `ProcessHost` starts programs from the calling
+  process's environment; a service supplies its own host.
 - `guacara`: a cache in memory, off unless turned on: wiped entries keyed by instance, item and field, dropped at the
   sooner of the provider's end and the configured ceiling, asked again at `ask_again_in` (an unreachable provider is
   answered from the entry only when the settings allow it), replaced by a new revision, emptied by `lock`, and never

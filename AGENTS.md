@@ -16,6 +16,7 @@ the repository fits together and how to work in it.
 | --- | --- |
 | `crates/guacara-api/` | the kinds and models a host and every provider compile against; re-exports `guatiao` |
 | `crates/guacara-api/include/guacara.kinds.json` | the kinds' description, generated |
+| `crates/guacara-api/include/guacara.schemas.json` | each model's schema by name, generated, for script SDKs |
 | `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
@@ -28,16 +29,16 @@ cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 cargo build -p guacara --locked   # the default build: no clap, anycfg or rpassword
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
-GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate the kinds' description
+GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate the kinds' and the models' descriptions
 ```
 
 ## Rules
 
 - Providers name Guatiao only through `guacara_api::guatiao`, and pass `crate = ::guacara_api::guatiao` to its
   derives and attributes.
-- A kind grows by appending slots with a default body; a model grows by fields that default. `tests/contract.rs`
-  pins each kind's hash and each model's required keys; a change that breaks providers already built changes them
-  in the same commit.
+- The slots and models are generation 0: a kind grows only by appending slots with a default body, a model only by
+  fields that default. `tests/contract.rs` pins each kind's hash, each model's required keys and the two committed
+  descriptions; a change that breaks providers already built changes them in the same commit.
 - Every answer that is not a fault is an `Outcome`. A `ProviderError` is for a fault; its message names a field or a
   setting and never holds a value. No model prints a value, and no argument of a program is a secret.
 - The library keeps no process-global state, installs no logger, and neither prints nor exits. `unsafe` is

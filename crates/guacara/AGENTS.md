@@ -128,12 +128,12 @@ Called from the calling thread, for an attended caller only, and the call waits 
 
 ## The host (`guacara::ProcessHost`)
 
-`ProcessHost` is a `Host` (`Debug, Clone, Copy, Default`): it runs the program with the person's ordinary
-environment plus `Run.env` minus `Run.remove_env`, writes `Run.input` to its standard input, and answers a `Ran` in
-wiped memory. `timeout_ms` ends the program with `kill` and answers a `Ran` with no status; output past
+`ProcessHost` is a `Host` (`Debug, Clone, Copy, Default`): its base environment is the calling process's own, plus
+`Run.env` minus `Run.remove_env`; a service supplies its own `Host` with the minimal environment it wants. It
+writes `Run.input` to its standard input, and answers a `Ran` in wiped memory. `timeout_ms` ends the program with `kill` and answers a `Ran` with no status; output past
 `output_limit` ends it and is a fault (the output is wiped, the message quotes nothing); a program that cannot start
 is a fault. On Windows it has no console window. It does not end processes the program started in turn, search
-anywhere but the person's `PATH`, or limit what the program may touch.
+anywhere but the calling process's `PATH`, or limit what the program may touch.
 
 ## Reports (`guacara::{Report, Line, ProviderEntry, InstanceInfo}`)
 
