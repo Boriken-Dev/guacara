@@ -70,3 +70,12 @@ All notable changes to this project are documented here. The format is based on
   opens the real store in a test process or when `GUACARA_NO_REAL_STORE=1` is set (every call answers `unavailable`).
   Run on Windows; the macOS and Linux stores are type-checked and run by CI.
 - `guacara` feature `system` links the system provider in; `cli` turns it on.
+- `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault through the `bw`
+  command line, with the id `bitwarden`. It lists, looks at and reads items (`username`, `password`, the current `totp`
+  code with the seconds it lasts, `notes`, custom fields), tells a locked, an unlocked and an unauthenticated vault
+  apart, and unlocks with the master password, keeping the session key in memory only. `bw` runs only through the
+  host, with the credential in the program's environment and never in an argument; an inherited `BW_*` credential is
+  removed from every call. Nothing `bw` prints is quoted. It offers no write. Settings: `program`, `server`,
+  `allow_http`, `data_dir`, `session`, `password`, `client_id`, `client_secret`, `timeout_secs`, `ttl_secs`. Tested
+  against a stand-in for the host that answers what `bw` prints; a test against a real vault is ignored unless asked.
+- `guacara` feature `bitwarden` links the Bitwarden provider in; `cli` turns it on.

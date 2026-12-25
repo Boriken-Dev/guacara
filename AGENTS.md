@@ -11,6 +11,8 @@ the repository fits together and how to work in it.
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
 | `providers/secrets/system/AGENTS.md` | the system provider (Credential Manager, Keychain, Secret Service) and its settings |
 | `providers/secrets/system/plugin/AGENTS.md` | the system provider's plugin library |
+| `providers/secrets/bitwarden/AGENTS.md` | the Bitwarden provider (through `bw`) and its settings |
+| `providers/secrets/bitwarden/plugin/AGENTS.md` | the Bitwarden provider's plugin library |
 
 ## Layout
 

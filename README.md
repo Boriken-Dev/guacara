@@ -23,6 +23,8 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-secrets-system`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/system)**: a
   provider over the system's own store (Windows Credential Manager, the macOS Keychain, the Linux Secret Service),
   with a plugin library beside it.
+- **[`guacara-secrets-bitwarden`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/bitwarden)**: a
+  provider over a Bitwarden or Vaultwarden vault through the `bw` command line, with a plugin library beside it.
 - Items are records of typed fields, listed without their values, read several fields at once, written against a
   revision, and offer actions such as check out and check in.
 
@@ -38,8 +40,9 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
 | `guacara/memory` | the memory provider linked in | tests of a host |
 | `guacara/system` | the system provider linked in, as `system` | keeping secrets in the system's store |
+| `guacara/bitwarden` | the Bitwarden provider linked in, as `bitwarden` | reading secrets from a vault |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
-| `guacara/cli` | the `guacara` command (and the system provider) | the command line |
+| `guacara/cli` | the `guacara` command (and the system and Bitwarden providers) | the command line |
 
 ## Quick start
 
@@ -61,6 +64,8 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-memory-plugin` | that provider as a library a host loads |
 | `guacara-secrets-system` | the provider over the system's own store |
 | `guacara-secrets-system-plugin` | that provider as a library a host loads |
+| `guacara-secrets-bitwarden` | the provider over the Bitwarden command line |
+| `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
 
 ## Development
 
