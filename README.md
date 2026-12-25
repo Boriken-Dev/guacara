@@ -15,6 +15,9 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-api`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-api)**: the kinds
   `guacara_secrets` and `guacara_host`, the models that cross them, `Reference` (`secret:<instance>/<item>#<field>`)
   and, behind `testing`, the contract suite every provider passes.
+- **[`guacara`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara)**: the library a host links: named
+  instances built from a configuration, references resolved through them, one instance unlocking another, an
+  optional cache in memory, and the `guacara` command line behind the feature `cli`.
 - **[`guacara-secrets-memory`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/memory)**: a
   provider that keeps items in memory, for tests, with a plugin library beside it.
 - Items are records of typed fields, listed without their values, read several fields at once, written against a
@@ -30,6 +33,9 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | Feature | Adds | Needed for |
 | --- | --- | --- |
 | `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
+| `guacara/memory` | the memory provider linked in | tests of a host |
+| `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
+| `guacara/cli` | the `guacara` command | the command line |
 
 ## Quick start
 
@@ -46,6 +52,7 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | Crate | Purpose |
 | --- | --- |
 | `guacara-api` | kinds, models, references, the contract suite |
+| `guacara` | instances, the resolver, unlocking, the cache, the command line |
 | `guacara-secrets-memory` | the provider that keeps items in memory |
 | `guacara-secrets-memory-plugin` | that provider as a library a host loads |
 

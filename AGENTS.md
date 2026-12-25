@@ -6,6 +6,7 @@ the repository fits together and how to work in it.
 | Header | Covers |
 | --- | --- |
 | `crates/guacara-api/AGENTS.md` | the kinds, the models, `Reference`, `Answer`, the `testing` suite |
+| `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache, the command line |
 | `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
 
@@ -15,6 +16,7 @@ the repository fits together and how to work in it.
 | --- | --- |
 | `crates/guacara-api/` | the kinds and models a host and every provider compile against; re-exports `guatiao` |
 | `crates/guacara-api/include/guacara.kinds.json` | the kinds' description, generated |
+| `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
 
@@ -24,6 +26,7 @@ the repository fits together and how to work in it.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
+cargo build -p guacara --locked   # the default build: no clap, anycfg or rpassword
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate the kinds' description
 ```
@@ -39,6 +42,11 @@ GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate t
   setting and never holds a value. No model prints a value, and no argument of a program is a secret.
 - The library keeps no process-global state, installs no logger, and neither prints nor exits. `unsafe` is
   forbidden. `guacara-api` is `no_std` with `alloc`.
+- `guacara` keeps no process-global state, installs no logger, prints nothing and never prompts: a person is asked only
+  through the host's `Asker`, for an attended caller. Only `src/cli/` prints and only `src/bin/guacara.rs` installs a
+  log subscriber. A default build pulls no optional dependency (`cargo tree -p guacara -e normal` shows no `clap`).
+- A secret is a `Secret` or a wiped allocation, and appears in no error, log line, `Debug` or argument; a test of a
+  command asserts the marker secret never reaches standard error.
 - The plugin crate is a `cdylib` and nothing else; nothing depends on it except a provider's own tests, as a
   dev-dependency never named in code.
 - Every provider passes `guacara_api::testing::suite::run_all`.

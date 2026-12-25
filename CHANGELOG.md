@@ -28,3 +28,24 @@ All notable changes to this project are documented here. The format is based on
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that
   locks it and `set_password` to change it, paging, revisions, and `check_out` and `check_in` with leases on
   lendable items.
+- `guacara`: the library a host links. `Settings` (described by Guatiao, unknown keys refused) name instances by
+  provider and provider settings, checked against the provider's schema before it is built; a setting the provider
+  marks sensitive may be a reference read through another instance, and a circle of instances is refused with an
+  error naming them. `Guacara::builder()` takes the caller's registry, the settings, a `Host` (by default one that
+  runs programs with `std::process`) and an `Asker`. `resolve`, `read`, `list`, `look`, `write`, `remove`, `act`,
+  `state`, `unlock`, `lock`, `instances` and `providers` all block and take the caller; a missing field of a done
+  answer is an error naming the instance, item and field, never an empty value.
+- `guacara`: a locked instance is unlocked by the secret of another (`unlock_with`), by the host's `Asker` for an
+  attended caller, or by calling `unlock` once for a system that shows its own window; otherwise it answers `Locked`
+  with `needs_person` and returns at once. The library never prompts.
+- `guacara`: a cache in memory, off unless turned on: wiped entries keyed by instance, item and field, dropped at the
+  sooner of the provider's end and the configured ceiling, asked again at `ask_again_in` (an unreachable provider is
+  answered from the entry only when the settings allow it), replaced by a new revision, emptied by `lock`, and never
+  holding a read made under a lease.
+- `guacara` features: `memory` (the memory provider linked in), `config-file` (TOML or JSON through anycfg) and
+  `cli`.
+- `guacara` command: `providers`, `instances`, `state`, `list`, `look`, `get`, `set`, `remove`, `act`, `unlock` and
+  `lock`; `--config` (`GUACARA_CONFIG`), `--format text|json`, `--who`, `--no-prompt`; a secret comes from standard
+  input or a prompt that does not echo, never an argument, and a value is printed only by `get --show`. Exit
+  statuses: 0 done, 1 failed, 2 wrong invocation, 3 locked, 4 missing, 5 waiting or needs input, 6 refused,
+  7 unavailable or unreachable, 130 interrupted.
