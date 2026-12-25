@@ -9,6 +9,8 @@ the repository fits together and how to work in it.
 | `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache, the command line |
 | `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
+| `providers/secrets/system/AGENTS.md` | the system provider (Credential Manager, Keychain, Secret Service) and its settings |
+| `providers/secrets/system/plugin/AGENTS.md` | the system provider's plugin library |
 
 ## Layout
 
@@ -51,6 +53,8 @@ GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate t
 - The plugin crate is a `cdylib` and nothing else; nothing depends on it except a provider's own tests, as a
   dev-dependency never named in code.
 - Every provider passes `guacara_api::testing::suite::run_all`.
+- A provider over a person's own store never opens it in a test: it refuses in its own test process and whenever
+  `GUACARA_NO_REAL_STORE=1` is set, and its test of the real store is ignored unless `GUACARA_TEST_REAL_STORE=1`.
 - Every text file is LF. No binary is committed: tests make their fixtures.
 
 ## CI and release

@@ -61,3 +61,12 @@ All notable changes to this project are documented here. The format is based on
   input or a prompt that does not echo, never an argument, and a value is printed only by `get --show`. Exit
   statuses: 0 done, 1 failed, 2 wrong invocation, 3 locked, 4 missing, 5 waiting or needs input, 6 refused,
   7 unavailable or unreachable, 130 interrupted.
+- `guacara-secrets-system` and its plugin library: a provider over the system's own credential store (Windows
+  Credential Manager, the macOS Keychain, the Linux Secret Service through `keyring-core`), with the id `system` and a
+  `service` setting that names the entries it keeps. An item is one encoded record, so its fields, kinds, hosts and
+  title survive; a record over what Credential Manager holds is cut into chunks, written before the head that names
+  them, so a write that stops half way leaves the old value. Revisions are a counter of the service and a check and
+  its write hold a lock file shared between processes. A locked store answers `locked` with `needs_person`. It never
+  opens the real store in a test process or when `GUACARA_NO_REAL_STORE=1` is set (every call answers `unavailable`).
+  Run on Windows; the macOS and Linux stores are type-checked and run by CI.
+- `guacara` feature `system` links the system provider in; `cli` turns it on.

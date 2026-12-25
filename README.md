@@ -20,6 +20,9 @@ nobody at the screen can go on instead of waiting.
   optional cache in memory, and the `guacara` command line behind the feature `cli`.
 - **[`guacara-secrets-memory`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/memory)**: a
   provider that keeps items in memory, for tests, with a plugin library beside it.
+- **[`guacara-secrets-system`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/system)**: a
+  provider over the system's own store (Windows Credential Manager, the macOS Keychain, the Linux Secret Service),
+  with a plugin library beside it.
 - Items are records of typed fields, listed without their values, read several fields at once, written against a
   revision, and offer actions such as check out and check in.
 
@@ -34,8 +37,9 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | --- | --- | --- |
 | `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
 | `guacara/memory` | the memory provider linked in | tests of a host |
+| `guacara/system` | the system provider linked in, as `system` | keeping secrets in the system's store |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
-| `guacara/cli` | the `guacara` command | the command line |
+| `guacara/cli` | the `guacara` command (and the system provider) | the command line |
 
 ## Quick start
 
@@ -55,6 +59,8 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara` | instances, the resolver, unlocking, the cache, the command line |
 | `guacara-secrets-memory` | the provider that keeps items in memory |
 | `guacara-secrets-memory-plugin` | that provider as a library a host loads |
+| `guacara-secrets-system` | the provider over the system's own store |
+| `guacara-secrets-system-plugin` | that provider as a library a host loads |
 
 ## Development
 
