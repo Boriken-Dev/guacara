@@ -1,0 +1,103 @@
+//! The kinds: a provider of secrets, and what its host lends it.
+//!
+//! The kinds' names are here and nowhere else. Slot order is the interface: a new slot is appended as a later
+//! generation with a default body. Every call blocks; a host calls from a thread of its own, never from an async
+//! worker.
+
+// The kind attribute's expansion calls `to_string`, which a crate without `std` must bring into scope.
+#[allow(unused_imports)]
+use alloc::string::ToString;
+
+use guatiao::Value;
+use guatiao::library::ProviderError;
+
+use crate::error::unsupported;
+use crate::model::{
+    Acting, Listed, Listing, Lock, ProviderInfo, Reading, Removing, Run, Unlocking, Writing,
+    Written,
+};
+
+/// What a host lends a provider for the length of one call.
+///
+/// A provider that needs a program (a password manager's command) starts it here and nowhere else, so the program
+/// runs with the host's proxy, in the host's place, and with no console window of its own.
+#[guatiao::kind(object, name = "guacara_host")]
+pub trait Host: Send + Sync {
+    /// Runs a program to its end and answers a [`Ran`](crate::Ran) as a value: what it wrote, in memory that is
+    /// wiped. Its environment is what `run` names and nothing the host's own process holds. Unsupported from a
+    /// host that runs none.
+    #[sensitive]
+    fn run(&self, run: Run) -> Result<Value, ProviderError>;
+}
+
+/// A provider of secrets. One instance is one configuration of one provider: one vault, one store.
+///
+/// Its settings are a schema the provider declares; a setting that is itself a secret is marked sensitive, and a
+/// host fills it from another instance. Every setting has a default, so a host can build an instance to describe
+/// the provider before anyone has set it up.
+///
+/// An item is a record of named fields. No slot answers a whole store's values: a listing holds names, kinds and
+/// states, and a read names one item.
+///
+/// What is not a fault is an [`Outcome`](crate::Outcome) in the answer. A provider never opens a prompt of its
+/// own and never waits for a person: it says locked, waiting or refused, and the host decides who to ask.
+#[guatiao::kind(name = "guacara_secrets")]
+pub trait SecretProvider: Send + Sync {
+    /// What it is and can do. Cheap, and the same on every call.
+    fn describe(&self) -> Result<ProviderInfo, ProviderError>;
+
+    /// Reads fields of one item and answers a [`Read`](crate::Read) as a value, in memory that is wiped.
+    #[sensitive]
+    fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError>;
+
+    /// Whether it can be read now, asked without changing anything. The default: unlocked.
+    fn state(&self, host: &dyn Host) -> Result<Lock, ProviderError> {
+        let _ = host;
+        Ok(Lock::unlocked())
+    }
+
+    /// Unlocks it. A secret that does not unlock it is a bad value and leaves it locked; `state` says how it
+    /// stands after. The default: unsupported, for a provider that is never locked.
+    #[sensitive]
+    fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<(), ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider cannot be locked"))
+    }
+
+    /// Locks it, forgetting what unlocked it, and answers its state after. The default: unsupported.
+    fn lock(&self, host: &dyn Host) -> Result<Lock, ProviderError> {
+        let _ = host;
+        Err(unsupported("this provider cannot be locked"))
+    }
+
+    /// The items it holds, a page at a time: what each is, never a value. The default: unsupported, for a provider
+    /// that cannot say what it holds.
+    fn list(&self, request: Listing, host: &dyn Host) -> Result<Listed, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider does not list its items"))
+    }
+
+    /// Keeps fields of one item, making it when it is not there, and answers a [`Written`] as a value. The
+    /// default: unsupported, for a provider that keeps nothing it is given.
+    #[sensitive]
+    fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider does not keep what it is given"))
+    }
+
+    /// Removes one item; one that is not there is answered as missing, not as a fault. The default: unsupported.
+    fn remove(&self, request: Removing, host: &dyn Host) -> Result<Written, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider does not remove items"))
+    }
+
+    /// Does one of the actions an item's listing names (check out, check in, request) and answers an
+    /// [`Acted`](crate::Acted) as a value: the item as it is after. An action somebody else must approve answers waiting at once; one that needs more from the caller
+    /// (a reason, a second factor) answers needs input with a form and a token to go on with. The default:
+    /// unsupported.
+    #[sensitive]
+    fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider offers no actions"))
+    }
+}

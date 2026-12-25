@@ -1,0 +1,22 @@
+[package]
+name = "guacara-api"
+description = "The kinds and models of Guácara: what a provider of secrets implements and a host calls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[features]
+default = []
+# The suite every provider passes, and a host that runs no program.
+testing = []
+
+[dependencies]
+guatiao = { workspace = true }
+percent-encoding = { workspace = true }
+
+[lints]
+workspace = true
