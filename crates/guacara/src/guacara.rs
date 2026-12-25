@@ -8,7 +8,7 @@ use std::time::Instant;
 use guacara_api::guatiao::library::{Offer, Order, Registry, ScanRules, SearchPath, scan_path};
 use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact};
 use guacara_api::guatiao::{Alloc, Map, Text, TryAsMut, TryAsRef, Value};
-use guacara_api::{Caller, Host, Reference, SecretProvider};
+use guacara_api::{Caller, Host, Reference, SecretProvider, Stating};
 
 use crate::ask::Asker;
 use crate::cache::Cache;
@@ -153,7 +153,7 @@ impl Guacara {
                 match self.provider(name, &caller, &mut Vec::new()) {
                     Ok(provider) => {
                         info.title = provider.describe().ok().map(|d| d.title);
-                        match provider.state(&*self.host) {
+                        match provider.state(Stating::new(caller.clone()), &*self.host) {
                             Ok(lock) => {
                                 info.state = Some(lock.state);
                                 info.why = lock.why;

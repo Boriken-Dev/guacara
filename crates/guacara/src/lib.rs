@@ -9,7 +9,6 @@ mod builtin;
 mod cache;
 #[cfg(feature = "config-file")]
 mod config;
-mod copy;
 mod error;
 mod guacara;
 mod host;

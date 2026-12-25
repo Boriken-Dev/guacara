@@ -1,5 +1,6 @@
-//! The contract: each kind's table, each model's required keys and the committed description are what providers
-//! already built were built against; no answer defaults how it ended; no model prints a value.
+//! The contract: each kind's table, each model's required keys and the committed descriptions (the kinds and the
+//! models' schemas) are what providers already built were built against; no answer defaults how it ended; no model
+//! prints a value.
 
 use std::path::PathBuf;
 
@@ -8,8 +9,8 @@ use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Field, FieldInfo, Host, ItemInfo, KINDS, Listed,
-    Listing, Lock, Looked, Looking, Outcome, ProviderInfo, Ran, Read, Reading, Removing, Run,
-    SecretProvider, Unlocked, Unlocking, Writing, Written,
+    Listing, Lock, LockState, Locking, Looked, Looking, Outcome, ProviderInfo, Ran, Read, Reading,
+    Removing, Run, SecretProvider, Stating, Unlocked, Unlocking, Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -23,7 +24,7 @@ fn table<K: ?Sized + Kind>() -> (&'static str, bool, u32) {
 }
 
 const PINNED: [(&str, bool, u32); 2] = [
-    ("guacara_secrets", false, 1_045_373_819),
+    ("guacara_secrets", false, 3_050_769_312),
     ("guacara_host", true, 557_659_212),
 ];
 
@@ -58,6 +59,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("Caller", required::<Caller>()),
         ("ProviderInfo", required::<ProviderInfo>()),
         ("Lock", required::<Lock>()),
+        ("Stating", required::<Stating>()),
+        ("Locking", required::<Locking>()),
         ("Unlocking", required::<Unlocking>()),
         ("Unlocked", required::<Unlocked>()),
         ("Field", required::<Field>()),
@@ -88,6 +91,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("Caller", keys(&[])),
         ("ProviderInfo", keys(&[])),
         ("Lock", keys(&["state"])),
+        ("Stating", keys(&[])),
+        ("Locking", keys(&[])),
         ("Unlocking", keys(&[])),
         ("Unlocked", keys(&["outcome"])),
         ("Field", keys(&["name", "value"])),
@@ -142,6 +147,62 @@ fn the_committed_description_is_what_this_build_describes() {
     assert_eq!(
         undescribed_kinds(&kind_document(KINDS), names).expect("a document"),
         Vec::<&str>::new()
+    );
+}
+
+/// Every model's schema by name, as the document `include/guacara.schemas.json` holds it.
+fn schemas() -> String {
+    fn schema<T: Schema>(map: &mut Map, name: &str) {
+        map.set(name, T::schema().expect("a model has a schema"));
+    }
+    let mut map = Map::new();
+    schema::<Outcome>(&mut map, "Outcome");
+    schema::<LockState>(&mut map, "LockState");
+    schema::<Caller>(&mut map, "Caller");
+    schema::<ProviderInfo>(&mut map, "ProviderInfo");
+    schema::<Lock>(&mut map, "Lock");
+    schema::<Stating>(&mut map, "Stating");
+    schema::<Locking>(&mut map, "Locking");
+    schema::<Unlocking>(&mut map, "Unlocking");
+    schema::<Unlocked>(&mut map, "Unlocked");
+    schema::<Field>(&mut map, "Field");
+    schema::<FieldInfo>(&mut map, "FieldInfo");
+    schema::<ActionInfo>(&mut map, "ActionInfo");
+    schema::<ItemInfo>(&mut map, "ItemInfo");
+    schema::<Listing>(&mut map, "Listing");
+    schema::<Listed>(&mut map, "Listed");
+    schema::<Looking>(&mut map, "Looking");
+    schema::<Looked>(&mut map, "Looked");
+    schema::<Reading>(&mut map, "Reading");
+    schema::<Read>(&mut map, "Read");
+    schema::<Writing>(&mut map, "Writing");
+    schema::<Removing>(&mut map, "Removing");
+    schema::<Written>(&mut map, "Written");
+    schema::<Acting>(&mut map, "Acting");
+    schema::<Acted>(&mut map, "Acted");
+    schema::<EnvVar>(&mut map, "EnvVar");
+    schema::<Run>(&mut map, "Run");
+    schema::<Ran>(&mut map, "Ran");
+    let mut text = json::to_string_pretty(&Value::from(map), Presentation::new()).expect("written");
+    text.push('\n');
+    text
+}
+
+/// The committed schemas, `include/guacara.schemas.json`: each model by name, for script SDKs. Regenerate it with
+/// the same command as the kinds' description.
+#[test]
+fn the_committed_schemas_are_what_this_build_describes() {
+    let path = root().join("include").join("guacara.schemas.json");
+    let fresh = schemas();
+    assert_eq!(fresh, schemas(), "the document is the same every time");
+    if std::env::var_os("GUACARA_WRITE_KINDS").is_some() {
+        std::fs::create_dir_all(root().join("include")).expect("made");
+        std::fs::write(&path, &fresh).expect("written");
+    }
+    let committed = std::fs::read_to_string(&path).expect("committed");
+    assert!(
+        committed == fresh,
+        "regenerate: GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract"
     );
 }
 
@@ -215,6 +276,31 @@ fn an_outcome_word_this_build_does_not_know_reads_as_not_done_and_is_written_bac
             "{word} is a word this build knows"
         );
         assert_eq!(outcome.is_done(), word == "done");
+    }
+}
+
+#[test]
+fn a_lock_state_word_this_build_does_not_know_does_not_answer_and_is_written_back() {
+    let lock = Lock::from_value(&map_of(&[("state", "quantum_entangled")]))
+        .expect("an unknown word still decodes");
+    assert_eq!(
+        lock.state,
+        LockState::Unknown("quantum_entangled".to_owned())
+    );
+    assert!(!lock.state.is_unlocked());
+    let again = lock.to_value().expect("written");
+    let map: &Map = (&again).try_into().expect("a map");
+    assert_eq!(
+        <&str>::try_from(map.get("state").expect("state")),
+        Ok("quantum_entangled")
+    );
+    for word in ["unlocked", "locked", "unavailable"] {
+        let state = LockState::from_value(&Value::from(word)).expect("a word");
+        assert!(
+            !matches!(state, LockState::Unknown(_)),
+            "{word} is a word this build knows"
+        );
+        assert_eq!(state.is_unlocked(), word == "unlocked");
     }
 }
 

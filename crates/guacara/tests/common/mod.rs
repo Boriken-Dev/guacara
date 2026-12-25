@@ -11,8 +11,9 @@ use std::sync::{Mutex, OnceLock};
 use guacara_api::guatiao::library::{ProviderError, Registry};
 use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::{
-    Acting, Answer, Caller, Host, Listed, Listing, Lock, LockState, Looked, Looking, ProviderInfo,
-    Read, Reading, Removing, SecretProvider, Unlocked, Unlocking, Writing, Written,
+    Acting, Answer, Caller, Host, Listed, Listing, Lock, LockState, Locking, Looked, Looking,
+    ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing,
+    Written,
 };
 use guacara_secrets_memory::{Memory, MemorySettings, SeedField, SeedItem};
 
@@ -129,11 +130,11 @@ impl SecretProvider for Probe {
         read.to_answer()
     }
 
-    fn state(&self, host: &dyn Host) -> Result<Lock, ProviderError> {
+    fn state(&self, request: Stating, host: &dyn Host) -> Result<Lock, ProviderError> {
         if self.system_lock && !self.control.system_open.load(Ordering::SeqCst) {
             return Ok(Lock::locked("the system holds it", false));
         }
-        self.memory.state(host)
+        self.memory.state(request, host)
     }
 
     fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<Value, ProviderError> {
@@ -148,8 +149,8 @@ impl SecretProvider for Probe {
         self.memory.unlock(request, host)
     }
 
-    fn lock(&self, host: &dyn Host) -> Result<Lock, ProviderError> {
-        self.memory.lock(host)
+    fn lock(&self, request: Locking, host: &dyn Host) -> Result<Lock, ProviderError> {
+        self.memory.lock(request, host)
     }
 
     fn list(&self, request: Listing, host: &dyn Host) -> Result<Listed, ProviderError> {

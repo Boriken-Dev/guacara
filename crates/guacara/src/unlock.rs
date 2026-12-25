@@ -2,7 +2,7 @@
 //! letting the system show its own window.
 
 use guacara_api::guatiao::{Alloc, FromValue, Schema, Secret, Value};
-use guacara_api::{Answer, Caller, LockState, Outcome, SecretProvider, Unlocking};
+use guacara_api::{Answer, Caller, LockState, Outcome, SecretProvider, Stating, Unlocking};
 
 use crate::ask::{Ask, Asked};
 use crate::error::Error;
@@ -38,12 +38,13 @@ impl Guacara {
         stack: &mut Vec<String>,
     ) -> Result<Opened, Error> {
         let lock = provider
-            .state(&*self.host)
+            .state(Stating::new(caller.clone()), &*self.host)
             .map_err(|error| Error::fault(instance, &error))?;
-        match lock.state {
-            LockState::Unlocked => return Ok(Opened::Yes),
-            LockState::Locked => {}
-            _ => return Ok(stays(Outcome::Unavailable, lock.why, false)),
+        if lock.state.is_unlocked() {
+            return Ok(Opened::Yes);
+        }
+        if lock.state != LockState::Locked {
+            return Ok(stays(Outcome::Unavailable, lock.why, false));
         }
         let settings = &self.instances[instance].settings;
         if let Some(reference) = &settings.unlock_with {

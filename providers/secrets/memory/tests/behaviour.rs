@@ -3,11 +3,11 @@
 use core::time::Duration;
 use std::thread::sleep;
 
-use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
+use guacara_api::guatiao::{FromValue, Map, Secret, ToValue, Value};
 use guacara_api::testing::NoHost;
 use guacara_api::{
-    Acted, Acting, Answer, Caller, LockState, Looking, Outcome, Read, Reading, SecretProvider,
-    Unlocked, Unlocking,
+    Acted, Acting, Answer, Caller, LockState, Locking, Looking, Outcome, Read, Reading,
+    SecretProvider, Stating, Unlocked, Unlocking,
 };
 use guacara_secrets_memory::{
     CHECK_IN, CHECK_OUT, CHECKED_OUT, Memory, MemorySettings, SET_PASSWORD, SeedField, SeedItem,
@@ -61,7 +61,7 @@ fn act_on(
     let mut request = Acting::default();
     request.item = item.map(str::to_owned);
     request.action = action.to_owned();
-    request.lease = lease.map(str::to_owned);
+    request.lease = lease.map(|lease| lease.to_owned().into());
     request.caller = Caller::new(who);
     Acted::from_answer(&memory.act(request, &NoHost).expect("answers")).expect("an Acted")
 }
@@ -74,7 +74,7 @@ fn ask(memory: &Memory, who: &str, fields: &[&str], lease: Option<&str>) -> Read
     let mut request = Reading::default();
     request.item = "vault/admin".to_owned();
     request.fields = fields.iter().map(|name| (*name).to_owned()).collect();
-    request.lease = lease.map(str::to_owned);
+    request.lease = lease.map(|lease| lease.to_owned().into());
     request.caller = Caller::new(who);
     Read::from_answer(&memory.read(request, &NoHost).expect("answers")).expect("a Read")
 }
@@ -125,13 +125,13 @@ fn a_lease_is_the_holders_and_checking_it_in_is_done_however_often() {
         "a holder that checks out again keeps its lease"
     );
 
-    let under = ask(&memory, "bob", &["password"], Some(&lease));
+    let under = ask(&memory, "bob", &["password"], Some(lease.expose()));
     assert_eq!(
         under.outcome,
         Outcome::Done,
         "the lease, not the caller, is what reads under it"
     );
-    assert_eq!(under.lease.as_deref(), Some(lease.as_str()));
+    assert_eq!(under.lease.as_ref(), Some(&lease));
     assert!(under.expires_in.is_some());
     assert_eq!(
         ask(&memory, "bob", &["password"], Some("lease-not-made")).outcome,
@@ -162,7 +162,7 @@ fn a_lease_is_the_holders_and_checking_it_in_is_done_however_often() {
             Some("vault/admin"),
             "carol",
             CHECK_IN,
-            Some(&lease),
+            Some(lease.expose()),
         );
         assert_eq!(back.outcome, Outcome::Done);
     }
@@ -172,8 +172,8 @@ fn a_lease_is_the_holders_and_checking_it_in_is_done_however_often() {
         "the lease freed the item"
     );
     assert_ne!(
-        act(&memory, "bob", CHECK_OUT).lease.as_deref(),
-        Some(lease.as_str()),
+        act(&memory, "bob", CHECK_OUT).lease.as_ref(),
+        Some(&lease),
         "a new holder gets a lease of its own"
     );
 }
@@ -241,7 +241,10 @@ fn an_action_an_item_does_not_have_is_a_bad_value_and_one_for_no_item_is_missing
 fn a_wrong_password_is_refused_as_data_quotes_nothing_and_leaves_it_locked() {
     let memory = locked("open sesame");
     assert_eq!(
-        memory.state(&NoHost).expect("state").state,
+        memory
+            .state(Stating::default(), &NoHost)
+            .expect("state")
+            .state,
         LockState::Locked
     );
     for wrong in ["open sesam", "open sesame!", ""] {
@@ -250,7 +253,10 @@ fn a_wrong_password_is_refused_as_data_quotes_nothing_and_leaves_it_locked() {
         assert!(!answer.why.expect("why").contains("open sesame"));
     }
     assert_eq!(
-        memory.state(&NoHost).expect("state").state,
+        memory
+            .state(Stating::default(), &NoHost)
+            .expect("state")
+            .state,
         LockState::Locked
     );
     assert_eq!(unlock(&memory, "open sesame").outcome, Outcome::Done);
@@ -260,11 +266,15 @@ fn a_wrong_password_is_refused_as_data_quotes_nothing_and_leaves_it_locked() {
 fn the_instance_changes_its_own_password_while_it_is_open() {
     let memory = locked("open sesame");
     assert!(
-        memory.state(&NoHost).expect("state").actions.is_empty(),
+        memory
+            .state(Stating::default(), &NoHost)
+            .expect("state")
+            .actions
+            .is_empty(),
         "a locked instance offers none"
     );
     unlock(&memory, "open sesame");
-    let state = memory.state(&NoHost).expect("state");
+    let state = memory.state(Stating::default(), &NoHost).expect("state");
     assert_eq!(state.actions[0].name, SET_PASSWORD);
     assert!(
         state.actions[0].form.is_some(),
@@ -279,7 +289,7 @@ fn the_instance_changes_its_own_password_while_it_is_open() {
     let acted = Acted::from_answer(&memory.act(request, &NoHost).expect("answers")).expect("Acted");
     assert_eq!(acted.outcome, Outcome::Done);
 
-    memory.lock(&NoHost).expect("locked");
+    memory.lock(Locking::default(), &NoHost).expect("locked");
     assert_eq!(unlock(&memory, "open sesame").outcome, Outcome::Refused);
     assert_eq!(unlock(&memory, "close sesame").outcome, Outcome::Done);
 
@@ -380,4 +390,58 @@ fn the_settings_schema_hides_the_password_and_every_seed_value_and_nothing_print
     assert!(!format!("{settings:?}").contains("marker-"));
     let memory = Memory::try_from(settings).expect("built");
     assert!(!format!("{memory:?}").contains("marker-"));
+}
+
+#[test]
+fn a_check_out_says_when_its_lease_ends() {
+    let memory = lent(3600);
+    let acted = act(&memory, "alice", CHECK_OUT);
+    assert!(
+        acted
+            .lease_ends_in
+            .is_some_and(|seconds| (1..=3600).contains(&seconds))
+    );
+    let check_in = act(&memory, "alice", CHECK_IN);
+    assert!(check_in.lease.is_none() && check_in.lease_ends_in.is_none());
+}
+
+#[test]
+fn leases_that_are_not_exclusive_are_held_by_many_at_once() {
+    let settings = MemorySettings {
+        items: vec![lendable_item()],
+        exclusive_leases: false,
+        ..MemorySettings::default()
+    };
+    let memory = Memory::try_from(settings).expect("built");
+    let first = act(&memory, "alice", CHECK_OUT);
+    let second = act(&memory, "bob", CHECK_OUT);
+    let third = act(&memory, "alice", CHECK_OUT);
+    for acted in [&first, &second, &third] {
+        assert_eq!(acted.outcome, Outcome::Done);
+        assert!(
+            acted.item.as_ref().expect("the item").status.is_none(),
+            "a check out that is not exclusive sets no status"
+        );
+    }
+    let leases: Vec<Secret<String>> = [first, second, third]
+        .into_iter()
+        .map(|acted| acted.lease.expect("a lease"))
+        .collect();
+    assert!(leases[0] != leases[1] && leases[0] != leases[2] && leases[1] != leases[2]);
+    let given_back = act_on(
+        &memory,
+        Some("vault/admin"),
+        "alice",
+        CHECK_IN,
+        Some(leases[0].expose()),
+    );
+    assert_eq!(given_back.outcome, Outcome::Done);
+    assert_eq!(
+        ask(&memory, "bob", &["password"], Some(leases[1].expose())).outcome,
+        Outcome::Done
+    );
+    assert_eq!(
+        ask(&memory, "bob", &["password"], Some(leases[0].expose())).outcome,
+        Outcome::Refused
+    );
 }

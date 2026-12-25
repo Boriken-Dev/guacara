@@ -25,7 +25,7 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     let lock = context.guacara.lock(&args.instance, &context.caller)?;
     let out = Out {
         instance: args.instance,
-        state: state_word(lock.state).to_owned(),
+        state: state_word(&lock.state).to_owned(),
     };
     print(context, &out, |w| {
         writeln!(w, "{}  {}", out.instance, out.state)

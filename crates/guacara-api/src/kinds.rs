@@ -9,19 +9,19 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Listed, Listing, Lock, Looked, Looking, ProviderInfo, Reading, Removing, Run,
-    Unlocking, Writing, Written,
+    Acting, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Reading, Removing, Run,
+    Stating, Unlocking, Writing, Written,
 };
 
 /// What a host lends a provider for the length of one call.
 ///
 /// A provider that needs a program (a password manager's command) starts it here and nowhere else, so the program
-/// runs with the host's proxy, in the host's place, and with no console window of its own.
+/// runs where the host chooses, with no console window of its own.
 #[guatiao::kind(object, name = "guacara_host")]
 pub trait Host: Send + Sync {
     /// Runs a program to its end and answers a [`Ran`](crate::Ran) as a value: what it wrote, in memory that is
-    /// wiped. Its environment is what `run` names and nothing the host's own process holds. Unsupported from a
-    /// host that runs none.
+    /// wiped. The program's environment, its time limit and its output limit are as [`Run`] says. Unsupported from
+    /// a host that runs none.
     #[sensitive]
     fn run(&self, run: Run) -> Result<Value, ProviderError>;
 }
@@ -47,14 +47,18 @@ pub trait SecretProvider: Send + Sync {
     fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError>;
 
     /// Whether it can be read now, asked without changing anything. The default: unlocked.
-    fn state(&self, host: &dyn Host) -> Result<Lock, ProviderError> {
-        let _ = host;
+    fn state(&self, request: Stating, host: &dyn Host) -> Result<Lock, ProviderError> {
+        let _ = (request, host);
         Ok(Lock::unlocked())
     }
 
     /// Unlocks it and answers an [`Unlocked`](crate::Unlocked) as a value: how it stands after, or a form and a
     /// token for a second step. A secret that does not unlock it is answered `refused`, not a fault, and leaves it
     /// locked. The default: unsupported, for a provider that is never locked.
+    ///
+    /// A provider never waits for a person inside a call. With `caller.attended`, an `unlock` with no secret on a
+    /// provider whose `Lock::takes_secret` is false asks the system to show its own window and answers `waiting`
+    /// at once; the host watches `state`. Unattended, it answers `locked` with `needs_person` and shows nothing.
     #[sensitive]
     fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<Value, ProviderError> {
         let _ = (request, host);
@@ -62,8 +66,8 @@ pub trait SecretProvider: Send + Sync {
     }
 
     /// Locks it, forgetting what unlocked it, and answers its state after. The default: unsupported.
-    fn lock(&self, host: &dyn Host) -> Result<Lock, ProviderError> {
-        let _ = host;
+    fn lock(&self, request: Locking, host: &dyn Host) -> Result<Lock, ProviderError> {
+        let _ = (request, host);
         Err(unsupported("this provider cannot be locked"))
     }
 

@@ -3,8 +3,9 @@
 
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::{
-    Acted, Acting, Answer, Caller, Field, Listed, Listing, Lock, Looked, Looking, Outcome, Read,
-    Reading, Reference, Removing, SecretProvider, Unlocked, Unlocking, Writing, Written,
+    Acted, Acting, Answer, Caller, Field, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
+    Read, Reading, Reference, Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing,
+    Written,
 };
 
 use crate::cache::{Key, Lookup};
@@ -191,7 +192,7 @@ impl Guacara {
         let caller = writing.caller.clone();
         let item = writing.item.clone();
         let written = self.guarded(instance, &caller, &mut Vec::new(), |provider, host| {
-            let answer = provider.write(crate::copy::writing(&writing), host)?;
+            let answer = provider.write(writing.clone(), host)?;
             Written::from_answer(&answer)
         })?;
         for name in item.iter().chain(written.item.iter()) {
@@ -223,7 +224,7 @@ impl Guacara {
     pub fn act(&self, instance: &str, acting: Acting, caller: &Caller) -> Result<Acted, Error> {
         let item = acting.item.clone();
         let acted = self.guarded(instance, caller, &mut Vec::new(), |provider, host| {
-            let answer = provider.act(crate::copy::acting(&acting), host)?;
+            let answer = provider.act(acting.clone(), host)?;
             Acted::from_answer(&answer)
         })?;
         if let Some(item) = item {
@@ -240,7 +241,7 @@ impl Guacara {
     pub fn state(&self, instance: &str, caller: &Caller) -> Result<Lock, Error> {
         let provider = self.provider(instance, caller, &mut Vec::new())?;
         provider
-            .state(&*self.host)
+            .state(Stating::new(caller.clone()), &*self.host)
             .map_err(|error| Error::fault(instance, &error))
     }
 
@@ -265,7 +266,7 @@ impl Guacara {
     /// The errors of building the instance, and a provider's fault (`unsupported` for one that cannot be locked).
     pub fn lock(&self, instance: &str, caller: &Caller) -> Result<Lock, Error> {
         let provider = self.provider(instance, caller, &mut Vec::new())?;
-        let result = provider.lock(&*self.host);
+        let result = provider.lock(Locking::new(caller.clone()), &*self.host);
         self.cache.forget_instance(instance);
         result.map_err(|error| Error::fault(instance, &error))
     }

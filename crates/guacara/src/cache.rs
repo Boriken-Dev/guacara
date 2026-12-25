@@ -110,7 +110,7 @@ impl Cache {
         held.insert(
             key,
             Entry {
-                fields: read.fields.iter().map(crate::copy::field).collect(),
+                fields: read.fields.iter().map(Clone::clone).collect(),
                 revision: read.revision.clone(),
                 ends,
                 ask_again,
@@ -163,7 +163,7 @@ impl Cache {
 
 impl Entry {
     fn answer(&self, now: Instant) -> Read {
-        let mut read = Read::of(self.fields.iter().map(crate::copy::field).collect());
+        let mut read = Read::of(self.fields.iter().map(Clone::clone).collect());
         let left = self.ends.saturating_duration_since(now).as_secs();
         read.revision.clone_from(&self.revision);
         read.expires_in = Some(left);

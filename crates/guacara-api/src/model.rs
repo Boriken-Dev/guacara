@@ -69,7 +69,8 @@ pub struct Caller {
     /// The latest moment the answer is any use, in milliseconds from now; a provider that cannot answer by then
     /// says so instead of working on.
     pub deadline_ms: Option<u64>,
-    /// Whether a person is there to be asked. A provider never asks; it uses this to answer `needs_person` early.
+    /// Whether a person is there to be asked. A provider never waits for one inside a call; it uses this to say
+    /// whether its own window may be shown (see `unlock`).
     pub attended: bool,
 }
 
@@ -120,7 +121,10 @@ impl ProviderInfo {
 }
 
 /// Whether a provider can be read now.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+///
+/// A word this build does not know reads as [`LockState::Unknown`], which does not answer now: a host older than
+/// its provider never takes a new state for an open one.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[map(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum LockState {
@@ -131,6 +135,51 @@ pub enum LockState {
     /// It cannot answer on this host, and unlocking would not change that: no store is there, a program it needs
     /// is missing, nobody is logged in to it.
     Unavailable,
+    /// A word an older build does not know; the word is kept. It does not answer now.
+    #[map(other)]
+    Unknown(String),
+}
+
+impl LockState {
+    /// Whether it answers now. Every other state, a word this build does not know included, does not.
+    #[must_use]
+    pub fn is_unlocked(&self) -> bool {
+        matches!(self, Self::Unlocked)
+    }
+}
+
+/// What `state` is asked.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Stating {
+    /// Who asks.
+    pub caller: Caller,
+}
+
+impl Stating {
+    /// A question of `caller`.
+    #[must_use]
+    pub fn new(caller: Caller) -> Self {
+        Self { caller }
+    }
+}
+
+/// What `lock` is asked.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Locking {
+    /// Who asks.
+    pub caller: Caller,
+}
+
+impl Locking {
+    /// A request of `caller`.
+    #[must_use]
+    pub fn new(caller: Caller) -> Self {
+        Self { caller }
+    }
 }
 
 /// A provider's lock state.
@@ -197,7 +246,7 @@ impl Lock {
 }
 
 /// What `unlock` is given.
-#[derive(ToValue, FromValue, Schema, Debug, Default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct Unlocking {
@@ -213,7 +262,7 @@ pub struct Unlocking {
 }
 
 /// What `unlock` answered. A secret that does not unlock it is [`Outcome::Refused`], not a fault.
-#[derive(ToValue, FromValue, Schema, Debug)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
 #[non_exhaustive]
 pub struct Unlocked {
     /// How the call ended: done once it is open, refused for a secret that is not the right one, needs input when
@@ -227,7 +276,8 @@ pub struct Unlocked {
     pub form: Option<Value>,
     /// When it needs input: what to pass back with it.
     pub token: Option<Secret<String>>,
-    /// Whether a person must act before this can be done.
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
     #[map(default)]
     pub needs_person: bool,
 }
@@ -261,7 +311,7 @@ impl Unlocked {
 }
 
 /// One field of an item, with its value.
-#[derive(ToValue, FromValue, Schema, Debug)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
 #[non_exhaustive]
 pub struct Field {
     /// Its name within the item (`password`, `username`, `totp`, a custom name).
@@ -456,7 +506,8 @@ pub struct Listed {
     pub items: Vec<ItemInfo>,
     /// What to pass as `after` for the next page; absent at the end.
     pub next: Option<String>,
-    /// Whether a person must act before this can be done (an unlock).
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
     #[map(default)]
     pub needs_person: bool,
 }
@@ -511,7 +562,8 @@ pub struct Looked {
     /// When ambiguous: the ids of the items that answer the name.
     #[map(default)]
     pub matches: Vec<String>,
-    /// Whether a person must act before this can be done.
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
     #[map(default)]
     pub needs_person: bool,
 }
@@ -552,7 +604,7 @@ pub struct Reading {
     /// The fields wanted; none asks for the item's main field.
     pub fields: Vec<String>,
     /// The lease an earlier check out answered, to read under it.
-    pub lease: Option<String>,
+    pub lease: Option<Secret<String>>,
     /// A revision the caller already holds: when the item is still at it, the answer is `unchanged` and holds no
     /// fields.
     pub unless_revision: Option<String>,
@@ -564,7 +616,7 @@ pub struct Reading {
 ///
 /// A read of several fields is done with the fields there are, in the order asked; [`Outcome::Missing`] is for an
 /// item that is not there. An empty value is a field that is there; an absent one is a field that is not.
-#[derive(ToValue, FromValue, Schema, Debug)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
 #[non_exhaustive]
 pub struct Read {
     /// How the call ended. Fields are present only when it is done.
@@ -577,7 +629,7 @@ pub struct Read {
     /// The provider's revision of the item, when it keeps one.
     pub revision: Option<String>,
     /// The lease the read was made under, when it was.
-    pub lease: Option<String>,
+    pub lease: Option<Secret<String>>,
     /// Done, with no fields: the item is still at the revision the caller named in `unless_revision`.
     #[map(default)]
     pub unchanged: bool,
@@ -586,7 +638,8 @@ pub struct Read {
     pub expires_in: Option<u64>,
     /// How many seconds from now it is worth asking again, as a hint: the values may have changed by then.
     pub ask_again_in: Option<u64>,
-    /// Whether a person must act before this can be done (an unlock, an approval).
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
     #[map(default)]
     pub needs_person: bool,
 }
@@ -638,7 +691,7 @@ impl Read {
     pub fn with_revision(
         mut self,
         revision: impl Into<String>,
-        lease: Option<String>,
+        lease: Option<Secret<String>>,
         expires_in: Option<u64>,
     ) -> Self {
         self.revision = Some(revision.into());
@@ -656,7 +709,7 @@ impl Read {
 }
 
 /// What `write` is asked.
-#[derive(ToValue, FromValue, Schema, Debug, Default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct Writing {
@@ -666,8 +719,8 @@ pub struct Writing {
     pub title: Option<String>,
     /// What it is, when it is made or changed (`login`, `note`).
     pub kind: Option<String>,
-    /// The hosts it is for; when any, they replace the ones it has.
-    pub hosts: Vec<String>,
+    /// The hosts it is for: absent leaves the ones it has, a list replaces them, and an empty list clears them.
+    pub hosts: Option<Vec<String>>,
     /// What the provider takes beyond this, under the schema `describe` gives in `write_options`.
     #[schema(sensitive)]
     pub options: Option<Value>,
@@ -710,7 +763,8 @@ pub struct Written {
     pub revision: Option<String>,
     /// The id of the item written; always present when a write is done.
     pub item: Option<String>,
-    /// Whether a person must act before this can be done.
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
     #[map(default)]
     pub needs_person: bool,
 }
@@ -742,7 +796,7 @@ impl Written {
 }
 
 /// What `act` is asked.
-#[derive(ToValue, FromValue, Schema, Debug, Default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct Acting {
@@ -756,7 +810,7 @@ pub struct Acting {
     /// The token of an answer that needed input, to go on with.
     pub token: Option<Secret<String>>,
     /// The lease an earlier answer gave: checking in names it, and one already gone is done.
-    pub lease: Option<String>,
+    pub lease: Option<Secret<String>>,
     /// Who asks.
     pub caller: Caller,
 }
@@ -776,8 +830,11 @@ pub struct Acted {
     /// When it needs input: what to pass back with it.
     pub token: Option<Secret<String>>,
     /// The lease a check out made: what to read under and to check in with.
-    pub lease: Option<String>,
-    /// Whether a person must act before this can be done.
+    pub lease: Option<Secret<String>>,
+    /// How many seconds from now the lease ends by itself.
+    pub lease_ends_in: Option<u64>,
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
     #[map(default)]
     pub needs_person: bool,
 }
@@ -793,6 +850,7 @@ impl Acted {
             form: None,
             token: None,
             lease: None,
+            lease_ends_in: None,
             needs_person: false,
         }
     }
@@ -807,16 +865,17 @@ impl Acted {
         }
     }
 
-    /// This, made under `lease`.
+    /// This, made under `lease`, which ends by itself in `ends_in` seconds.
     #[must_use]
-    pub fn with_lease(mut self, lease: Option<String>) -> Self {
+    pub fn with_lease(mut self, lease: Option<Secret<String>>, ends_in: Option<u64>) -> Self {
         self.lease = lease;
+        self.lease_ends_in = ends_in;
         self
     }
 }
 
 /// A variable of a program's environment.
-#[derive(ToValue, FromValue, Schema, Debug)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
 #[non_exhaustive]
 pub struct EnvVar {
     /// Its name.
@@ -838,10 +897,13 @@ impl EnvVar {
 
 /// A program for [`Host::run`](crate::Host::run).
 ///
-/// The host runs it in the person's ordinary environment (their proxy and certificates included), plus `env` and
-/// minus `remove_env`. Its time limit ends the whole process tree, not only the program. Output past
-/// `output_limit` is a fault of its own, never a truncated answer.
-#[derive(ToValue, FromValue, Schema, Debug, Default)]
+/// **The environment.** The host chooses the base environment the program starts from: a person's for a person's
+/// program, a minimal one for a service. A provider may rely on nothing but what it names in `env`, and names in
+/// `remove_env` what must not be there whatever the base holds.
+///
+/// Its time limit ends the whole process tree, not only the program. Output past `output_limit` is a fault of its
+/// own, never a truncated answer.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct Run {
@@ -849,9 +911,9 @@ pub struct Run {
     pub program: String,
     /// Its arguments, as words. Never a secret: every local user can read a command line.
     pub args: Vec<String>,
-    /// Variables to set beyond the person's ordinary environment.
+    /// Variables the program is given: all it may rely on.
     pub env: Vec<EnvVar>,
-    /// Names of variables of the ordinary environment to take away.
+    /// Names of variables that must not be there, whatever the host's base environment holds.
     pub remove_env: Vec<String>,
     /// What it reads on its standard input.
     pub input: Option<Secret<String>>,
@@ -874,7 +936,7 @@ impl Run {
 }
 
 /// What a program left.
-#[derive(ToValue, FromValue, Schema, Debug, Default)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default)]
 #[non_exhaustive]
 pub struct Ran {

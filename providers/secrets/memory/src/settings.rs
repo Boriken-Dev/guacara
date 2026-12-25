@@ -47,6 +47,9 @@ pub struct MemorySettings {
     pub items: Vec<SeedItem>,
     /// How many seconds a check out lasts at most.
     pub lend_seconds: u64,
+    /// Whether a check out is exclusive: while one is held, another caller waits and the item shows its status. When
+    /// false, every check out is a lease of its own, many at once, and the item shows no status.
+    pub exclusive_leases: bool,
 }
 
 impl Default for MemorySettings {
@@ -55,6 +58,7 @@ impl Default for MemorySettings {
             password: None,
             items: Vec::new(),
             lend_seconds: 3600,
+            exclusive_leases: true,
         }
     }
 }

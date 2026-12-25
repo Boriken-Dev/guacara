@@ -40,6 +40,22 @@ fn an_open_instance_with_a_lendable_item_passes_the_suite() {
 }
 
 #[test]
+fn an_instance_whose_leases_are_not_exclusive_passes_the_suite() {
+    let settings = MemorySettings {
+        items: vec![lendable()],
+        exclusive_leases: false,
+        ..MemorySettings::default()
+    };
+    let memory = Memory::try_from(settings).expect("built");
+    suite::run_all(
+        &memory,
+        &Setup::new()
+            .with_lendable("vault/admin")
+            .with_exclusive_leases(false),
+    );
+}
+
+#[test]
 fn a_locked_instance_passes_the_suite() {
     let settings = MemorySettings {
         password: Some("open sesame".to_owned().into()),

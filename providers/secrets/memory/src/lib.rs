@@ -10,8 +10,8 @@ use guacara_api::error::unsupported;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
-    Acting, Answer, Host, Listed, Listing, Lock, Looked, Looking, ProviderInfo, Reading, Removing,
-    SecretProvider, Unlocking, Writing, Written,
+    Acting, Answer, Host, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Reading,
+    Removing, SecretProvider, Stating, Unlocking, Writing, Written,
 };
 
 mod settings;
@@ -99,7 +99,7 @@ impl SecretProvider for Memory {
         self.store().read(&request).to_answer()
     }
 
-    fn state(&self, _host: &dyn Host) -> Result<Lock, ProviderError> {
+    fn state(&self, _request: Stating, _host: &dyn Host) -> Result<Lock, ProviderError> {
         Ok(self.store().state())
     }
 
@@ -107,7 +107,7 @@ impl SecretProvider for Memory {
         self.store().unlock(request)?.to_answer()
     }
 
-    fn lock(&self, _host: &dyn Host) -> Result<Lock, ProviderError> {
+    fn lock(&self, _request: Locking, _host: &dyn Host) -> Result<Lock, ProviderError> {
         self.store().lock()
     }
 

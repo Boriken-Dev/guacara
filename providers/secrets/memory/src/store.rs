@@ -46,7 +46,7 @@ struct Stored {
     hosts: Vec<String>,
     revision: u64,
     lendable: bool,
-    lent: Option<Lent>,
+    leases: Vec<Lent>,
 }
 
 #[derive(Debug)]
@@ -55,6 +55,7 @@ struct StoredField {
     value: Secret<String>,
     kind: String,
     public: bool,
+    encoding: Option<String>,
 }
 
 #[derive(Debug)]
@@ -76,6 +77,7 @@ pub struct Store {
     password: Option<Secret<String>>,
     locked: bool,
     lend: Duration,
+    exclusive: bool,
 }
 
 impl Store {
@@ -88,6 +90,7 @@ impl Store {
             password: None,
             locked: false,
             lend: Duration::from_secs(3600),
+            exclusive: true,
         }
     }
 
@@ -102,6 +105,7 @@ impl Store {
         }
         let mut store = Self::empty();
         store.lend = Duration::from_secs(settings.lend_seconds);
+        store.exclusive = settings.exclusive_leases;
         store.locked = settings.password.is_some();
         store.password = settings.password;
         for seed in settings.items {
@@ -125,6 +129,7 @@ impl Store {
                     name: field.name,
                     value: field.value,
                     public: field.public,
+                    encoding: None,
                 });
             }
             store.revisions += 1;
@@ -141,7 +146,7 @@ impl Store {
                     hosts: seed.hosts,
                     revision: store.revisions,
                     lendable: seed.lendable,
-                    lent: None,
+                    leases: Vec::new(),
                 },
             );
         }
@@ -212,21 +217,21 @@ impl Store {
     /// What `request` asks for, or why it cannot be had.
     pub fn read(&mut self, request: &Reading) -> Read {
         if self.locked {
-            return Read::not(Outcome::Locked, "locked").needing_a_person();
+            return Read::not(Outcome::Locked, "locked");
         }
         self.expire();
         let Some(item) = self.items.get(&request.item) else {
             return Read::not(Outcome::Missing, "no such item");
         };
-        let held = item.lent.as_ref().filter(|lent| match &request.lease {
-            Some(lease) => &lent.lease == lease,
-            None => lent.by == request.caller.who,
+        let held = item.leases.iter().find(|lent| match &request.lease {
+            Some(lease) => lent.lease == *lease.expose(),
+            None => self.exclusive && lent.by == request.caller.who,
         });
         if request.lease.is_some() && held.is_none() {
             return Read::not(Outcome::Refused, "the lease is not current");
         }
         let revision = item.revision.to_string();
-        let lease = held.map(|lent| lent.lease.clone());
+        let lease = held.map(|lent| Secret::new(lent.lease.clone()));
         let expires_in = held.map(|lent| seconds_until(lent.until));
         if request.unless_revision.as_deref() == Some(revision.as_str()) {
             return Read::unchanged(revision.as_str()).with_revision(revision, lease, expires_in);
@@ -236,12 +241,12 @@ impl Store {
         if request.fields.is_empty() {
             if let Some(stored) = main.and_then(|name| item.fields.iter().find(|f| f.name == name))
             {
-                fields.push(copy(stored));
+                fields.push(field_of(stored));
             }
         } else {
             for name in &request.fields {
                 if let Some(stored) = item.fields.iter().find(|stored| &stored.name == name) {
-                    fields.push(copy(stored));
+                    fields.push(field_of(stored));
                 }
             }
         }
@@ -251,9 +256,7 @@ impl Store {
     /// A page of what it holds.
     pub fn list(&mut self, request: &Listing) -> Listed {
         if self.locked {
-            let mut listed = Listed::not(Outcome::Locked, "locked");
-            listed.needs_person = true;
-            return listed;
+            return Listed::not(Outcome::Locked, "locked");
         }
         self.expire();
         let limit = request
@@ -285,7 +288,7 @@ impl Store {
                 next = items.last().map(|last| last.id.clone());
                 break;
             }
-            items.push(info(id, item));
+            items.push(info(id, item, self.exclusive));
         }
         Listed::of(items, next)
     }
@@ -293,13 +296,11 @@ impl Store {
     /// One item as it stands.
     pub fn look(&mut self, request: &Looking) -> Looked {
         if self.locked {
-            let mut looked = Looked::not(Outcome::Locked, "locked");
-            looked.needs_person = true;
-            return looked;
+            return Looked::not(Outcome::Locked, "locked");
         }
         self.expire();
         match self.items.get(&request.item) {
-            Some(item) => Looked::of(info(&request.item, item)),
+            Some(item) => Looked::of(info(&request.item, item, self.exclusive)),
             None => Looked::not(Outcome::Missing, "no such item"),
         }
     }
@@ -311,9 +312,7 @@ impl Store {
     /// A bad value for an empty item id, a field with no name, or options, which it does not take.
     pub fn write(&mut self, request: Writing) -> Result<Written, ProviderError> {
         if self.locked {
-            let mut written = Written::not(Outcome::Locked, "locked", None);
-            written.needs_person = true;
-            return Ok(written);
+            return Ok(Written::not(Outcome::Locked, "locked", None));
         }
         if request.item.as_deref() == Some("") {
             return Err(bad_value("an item needs an id"));
@@ -355,7 +354,7 @@ impl Store {
             hosts: Vec::new(),
             revision,
             lendable: false,
-            lent: None,
+            leases: Vec::new(),
         });
         item.revision = revision;
         if request.title.is_some() {
@@ -364,8 +363,8 @@ impl Store {
         if let Some(kind) = request.kind {
             item.kind = kind;
         }
-        if !request.hosts.is_empty() {
-            item.hosts = request.hosts;
+        if let Some(hosts) = request.hosts {
+            item.hosts = hosts;
         }
         item.fields
             .retain(|field| !request.drop.contains(&field.name));
@@ -375,6 +374,7 @@ impl Store {
                 value,
                 kind,
                 public,
+                encoding,
                 ..
             } = field;
             let kind = kind.unwrap_or_else(|| field_kind(&name));
@@ -383,12 +383,14 @@ impl Store {
                     stored.value = value;
                     stored.kind = kind;
                     stored.public = public;
+                    stored.encoding = encoding;
                 }
                 None => item.fields.push(StoredField {
                     name,
                     value,
                     kind,
                     public,
+                    encoding,
                 }),
             }
         }
@@ -398,9 +400,7 @@ impl Store {
     /// Removes the item `request` names.
     pub fn remove(&mut self, request: &Removing) -> Written {
         if self.locked {
-            let mut written = Written::not(Outcome::Locked, "locked", None);
-            written.needs_person = true;
-            return written;
+            return Written::not(Outcome::Locked, "locked", None);
         }
         let Some(item) = self.items.get(&request.item) else {
             return Written::not(Outcome::Missing, "no such item", None);
@@ -425,9 +425,7 @@ impl Store {
     /// A bad value for an action the instance does not have, or for input that is not what the action takes.
     pub fn act(&mut self, request: Acting) -> Result<Acted, ProviderError> {
         if self.locked {
-            let mut acted = Acted::not(Outcome::Locked, "locked", None);
-            acted.needs_person = true;
-            return Ok(acted);
+            return Ok(Acted::not(Outcome::Locked, "locked", None));
         }
         let Some(id) = request.item.clone() else {
             return self.act_on_the_instance(&request);
@@ -439,7 +437,7 @@ impl Store {
         }
         self.expire();
         self.made += 1;
-        let (lend, made) = (self.lend, self.made);
+        let (lend, made, exclusive) = (self.lend, self.made, self.exclusive);
         let Some(item) = self.items.get_mut(&id) else {
             return Ok(Acted::not(Outcome::Missing, "no such item", None));
         };
@@ -447,42 +445,53 @@ impl Store {
             return Ok(Acted::not(Outcome::Refused, "the item is not lent", None));
         }
         let who = request.caller.who.as_str();
-        let holder = item.lent.as_ref().map(|lent| lent.by.as_str());
+        let held_by_another = item.leases.iter().any(|lent| lent.by != who);
         let mut lease = None;
         if request.action == CHECK_OUT {
-            if holder.is_some_and(|holder| holder != who) {
+            if exclusive && held_by_another {
                 return Ok(Acted::not(
                     Outcome::Waiting,
                     "it is checked out by another caller",
-                    Some(info(&id, item)),
+                    Some(info(&id, item, exclusive)),
                 ));
             }
             let held = request.caller.seconds.map_or(lend, |seconds| {
                 Duration::from_secs(seconds.max(1)).min(lend)
             });
-            let current = item.lent.take().map(|lent| lent.lease);
-            let kept = current.unwrap_or_else(|| new_lease(made));
-            item.lent = Some(Lent {
-                by: who.to_owned(),
-                lease: kept.clone(),
-                until: Instant::now() + held,
-            });
-            lease = Some(kept);
+            let until = Instant::now() + held;
+            let kept = match item.leases.first_mut().filter(|_| exclusive) {
+                Some(mine) => {
+                    mine.until = until;
+                    mine.lease.clone()
+                }
+                None => {
+                    let fresh = new_lease(made);
+                    item.leases.push(Lent {
+                        by: who.to_owned(),
+                        lease: fresh.clone(),
+                        until,
+                    });
+                    fresh
+                }
+            };
+            lease = Some((Secret::new(kept), seconds_until(until)));
         } else if let Some(named) = &request.lease {
-            if item.lent.as_ref().is_some_and(|lent| &lent.lease == named) {
-                item.lent = None;
-            }
+            item.leases.retain(|lent| lent.lease != *named.expose());
         } else {
-            if holder.is_some_and(|holder| holder != who) {
+            if exclusive && held_by_another {
                 return Ok(Acted::not(
                     Outcome::Refused,
                     "it is checked out by another caller",
-                    Some(info(&id, item)),
+                    Some(info(&id, item, exclusive)),
                 ));
             }
-            item.lent = None;
+            item.leases.retain(|lent| lent.by != who);
         }
-        Ok(Acted::done(Some(info(&id, item))).with_lease(lease))
+        let acted = Acted::done(Some(info(&id, item, exclusive)));
+        Ok(match lease {
+            Some((lease, ends_in)) => acted.with_lease(Some(lease), Some(ends_in)),
+            None => acted,
+        })
     }
 
     fn act_on_the_instance(&mut self, request: &Acting) -> Result<Acted, ProviderError> {
@@ -523,9 +532,7 @@ impl Store {
     fn expire(&mut self) {
         let now = Instant::now();
         for item in self.items.values_mut() {
-            if item.lent.as_ref().is_some_and(|lent| lent.until <= now) {
-                item.lent = None;
-            }
+            item.leases.retain(|lent| lent.until > now);
         }
     }
 }
@@ -545,19 +552,25 @@ fn field_kind(name: &str) -> String {
 fn main_field(item: &Stored) -> Option<&str> {
     item.fields
         .iter()
-        .find(|field| field.name == "password")
+        .find(|field| field.name == "password" && may_be_main(field))
         .or_else(|| {
             item.fields
                 .iter()
-                .find(|field| !field.public && field.kind != "totp_seed" && field.kind != "key")
+                .find(|field| !field.public && may_be_main(field))
         })
         .map(|field| field.name.as_str())
 }
 
-fn copy(stored: &StoredField) -> Field {
+/// Whether a read that names no field may answer `field`: never a seed or a private key.
+fn may_be_main(field: &StoredField) -> bool {
+    field.kind != "totp_seed" && field.kind != "key"
+}
+
+fn field_of(stored: &StoredField) -> Field {
     let mut field = Field::new(stored.name.as_str(), stored.value.expose().as_str());
     field.kind = Some(stored.kind.clone());
     field.public = stored.public;
+    field.encoding.clone_from(&stored.encoding);
     field
 }
 
@@ -581,7 +594,7 @@ fn is_for(item: &Stored, host: &str) -> bool {
         .any(|name| name.eq_ignore_ascii_case(host))
 }
 
-fn info(id: &str, item: &Stored) -> ItemInfo {
+fn info(id: &str, item: &Stored, exclusive: bool) -> ItemInfo {
     let main = main_field(item);
     let fields = item
         .fields
@@ -590,29 +603,33 @@ fn info(id: &str, item: &Stored) -> ItemInfo {
             let mut info = FieldInfo::new(field.name.as_str(), field.kind.as_str());
             info.public = field.public;
             info.main = main == Some(field.name.as_str());
+            info.encoding.clone_from(&field.encoding);
             info
         })
         .collect();
-    let (status, ends_in, actions) = if item.lendable {
+    let action = |name: &str, title: &str| {
         let mut action = ActionInfo::default();
-        match &item.lent {
-            Some(lent) => {
-                action.name = CHECK_IN.to_owned();
-                action.title = Some("Check in".to_owned());
-                (
-                    Some(CHECKED_OUT.to_owned()),
-                    Some(seconds_until(lent.until)),
-                    vec![action],
-                )
-            }
-            None => {
-                action.name = CHECK_OUT.to_owned();
-                action.title = Some("Check out".to_owned());
-                (None, None, vec![action])
-            }
-        }
-    } else {
+        name.clone_into(&mut action.name);
+        action.title = Some(title.to_owned());
+        action
+    };
+    let (status, ends_in, actions) = if !item.lendable {
         (None, None, Vec::new())
+    } else if !exclusive {
+        let mut actions = vec![action(CHECK_OUT, "Check out")];
+        if !item.leases.is_empty() {
+            actions.push(action(CHECK_IN, "Check in"));
+        }
+        (None, None, actions)
+    } else {
+        match item.leases.first() {
+            Some(lent) => (
+                Some(CHECKED_OUT.to_owned()),
+                Some(seconds_until(lent.until)),
+                vec![action(CHECK_IN, "Check in")],
+            ),
+            None => (None, None, vec![action(CHECK_OUT, "Check out")]),
+        }
     };
     ItemInfo::new(id, item.kind.as_str())
         .with_title(item.title.clone())

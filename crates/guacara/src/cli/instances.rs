@@ -28,7 +28,7 @@ struct Out {
     instances: Vec<One>,
 }
 
-pub(super) fn state_word(state: LockState) -> &'static str {
+pub(super) fn state_word(state: &LockState) -> &'static str {
     match state {
         LockState::Unlocked => "unlocked",
         LockState::Locked => "locked",
@@ -45,7 +45,7 @@ pub(crate) fn run(context: &mut Context<'_>, _args: Args) -> Run {
             name: i.name,
             provider: i.provider,
             title: i.title,
-            state: i.state.map(|s| state_word(s).to_owned()),
+            state: i.state.as_ref().map(|s| state_word(s).to_owned()),
             why: i.why,
             unlock_with: i.unlock_with,
         })

@@ -4,6 +4,9 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 extern crate alloc;
+// The suite starts threads to race two writers.
+#[cfg(feature = "testing")]
+extern crate std;
 
 pub mod answer;
 pub mod error;
@@ -20,8 +23,8 @@ pub use answer::Answer;
 pub use kinds::{Host, SecretProvider};
 pub use model::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Field, FieldInfo, ItemInfo, Listed, Listing, Lock,
-    LockState, Looked, Looking, Outcome, ProviderInfo, Ran, Read, Reading, Removing, Run, Unlocked,
-    Unlocking, Writing, Written,
+    LockState, Locking, Looked, Looking, Outcome, ProviderInfo, Ran, Read, Reading, Removing, Run,
+    Stating, Unlocked, Unlocking, Writing, Written,
 };
 pub use reference::{Reference, ReferenceError};
 

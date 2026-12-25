@@ -48,14 +48,14 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     for name in names {
         match context.guacara.state(&name, &context.caller) {
             Ok(lock) => {
-                match lock.state {
-                    LockState::Locked => status = status.max(LOCKED),
-                    LockState::Unlocked => {}
-                    _ => status = status.max(UNAVAILABLE),
+                if lock.state == LockState::Locked {
+                    status = status.max(LOCKED);
+                } else if !lock.state.is_unlocked() {
+                    status = status.max(UNAVAILABLE);
                 }
                 instances.push(One {
                     instance: name,
-                    state: state_word(lock.state).to_owned(),
+                    state: state_word(&lock.state).to_owned(),
                     why: lock.why,
                     takes_secret: lock.takes_secret,
                     locks_in: lock.locks_in,

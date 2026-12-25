@@ -48,7 +48,7 @@ impl Host for NoisyHost {
 }
 
 /// What the provider under test is, beyond what its `describe` says.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Setup {
     /// What unlocks it, for a provider that starts locked; absent for one that is not locked when built.
@@ -56,15 +56,36 @@ pub struct Setup {
     /// An item it holds that can be checked out, for a provider that says it can act on items: its first action
     /// leases it, and the action it then offers gives it back.
     pub lendable: Option<String>,
+    /// Whether a check out is exclusive: while one is held the item's status changes and no other caller can check
+    /// it out. When false, many leases of one item are held at once and the status does not change.
+    pub exclusive_leases: bool,
     /// An action of the provider itself, with the input it takes, that is safe to run and leaves it as it is.
     pub provider_action: Option<(String, Option<Value>)>,
 }
 
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            password: None,
+            lendable: None,
+            exclusive_leases: true,
+            provider_action: None,
+        }
+    }
+}
+
 impl Setup {
-    /// A provider that is never locked and offers no actions.
+    /// A provider that is never locked and offers no actions; a check out, when it has one, is exclusive.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// This, saying whether a check out is exclusive (the default) or many leases of one item are held at once.
+    #[must_use]
+    pub fn with_exclusive_leases(mut self, exclusive: bool) -> Self {
+        self.exclusive_leases = exclusive;
+        self
     }
 
     /// This, for a provider that starts locked and is unlocked by `password`.
@@ -96,6 +117,9 @@ pub mod suite {
     use alloc::vec;
     use alloc::vec::Vec;
 
+    use std::sync::Barrier;
+
+    use guatiao::Secret;
     use guatiao::library::ProviderError;
 
     use super::{NoHost, NoisyHost, PROGRAM_SECRET, Setup};
@@ -103,8 +127,8 @@ pub mod suite {
     use crate::error::is_unsupported;
     use crate::kinds::{Host, SecretProvider};
     use crate::model::{
-        Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, LockState, Looked, Looking,
-        Outcome, Read, Reading, Removing, Unlocked, Unlocking, Writing, Written,
+        Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, Lock, LockState, Locking, Looked,
+        Looking, Outcome, Read, Reading, Removing, Stating, Unlocked, Unlocking, Writing, Written,
     };
 
     /// An item no provider holds.
@@ -112,6 +136,14 @@ pub mod suite {
 
     fn caller() -> Caller {
         Caller::new("guacara-suite")
+    }
+
+    fn state_with(provider: &dyn SecretProvider, host: &dyn Host) -> Result<Lock, ProviderError> {
+        provider.state(Stating::new(caller()), host)
+    }
+
+    fn lock_with(provider: &dyn SecretProvider, host: &dyn Host) -> Result<Lock, ProviderError> {
+        provider.lock(Locking::new(caller()), host)
     }
 
     /// Runs every function of the suite, in order.
@@ -126,10 +158,15 @@ pub mod suite {
         a_locked_provider_answers_locked(provider, setup);
         a_write_then_a_read_returns_the_fields(provider, setup);
         a_read_that_names_no_field_reads_the_main_field(provider, setup);
+        the_main_field_is_never_a_seed_or_a_key(provider, setup);
+        an_item_with_no_main_field_reads_no_field(provider, setup);
         a_new_item_with_no_id_is_named_by_the_provider(provider, setup);
         create_only_conflicts_when_the_item_is_there(provider, setup);
+        hosts_are_left_replaced_or_cleared(provider, setup);
+        an_encoded_field_comes_back_as_it_was_written(provider, setup);
         drop_takes_fields_away(provider, setup);
         a_stale_revision_conflicts_and_leaves_the_value(provider, setup);
+        two_writers_at_once_leave_one_done_and_one_conflict(provider, setup);
         a_revision_is_never_a_digest_of_the_value(provider, setup);
         unchanged_answers_when_the_item_is_at_the_revision(provider, setup);
         removing_what_is_not_there_answers_missing(provider, setup);
@@ -148,7 +185,7 @@ pub mod suite {
     ///
     /// When it is locked and the setup names nothing that unlocks it, or it stays locked.
     pub fn open(provider: &dyn SecretProvider, setup: &Setup) {
-        let lock = provider.state(&NoHost).expect("state answers");
+        let lock = state_with(provider, &NoHost).expect("state answers");
         match lock.state {
             LockState::Unlocked => {}
             LockState::Locked => {
@@ -162,7 +199,7 @@ pub mod suite {
             _ => panic!("the provider cannot answer here: it is unavailable"),
         }
         assert_eq!(
-            provider.state(&NoHost).expect("state answers").state,
+            state_with(provider, &NoHost).expect("state answers").state,
             LockState::Unlocked,
             "it is unlocked once unlocked"
         );
@@ -392,7 +429,7 @@ pub mod suite {
         let acted = provider.act(acting(Some(NOBODY), "check_out"), &NoHost);
         agrees(info.can_act, "act", acted.as_ref().err());
 
-        let locked = provider.lock(&NoHost);
+        let locked = lock_with(provider, &NoHost);
         agrees(info.can_lock, "lock", locked.as_ref().err());
         let unlocked = provider.unlock(
             Unlocking {
@@ -437,14 +474,14 @@ pub mod suite {
             .as_deref()
             .expect("a provider that can lock needs the setup to name its password");
 
-        let state = provider.lock(&NoHost).expect("lock answers");
+        let state = lock_with(provider, &NoHost).expect("lock answers");
         assert_eq!(state.state, LockState::Locked);
         assert!(
             state.takes_secret,
             "a locked provider says it takes a secret"
         );
         assert_eq!(
-            provider.state(&NoHost).expect("state answers").state,
+            state_with(provider, &NoHost).expect("state answers").state,
             LockState::Locked
         );
         assert_eq!(provider.describe().expect("describe answers"), info);
@@ -455,12 +492,15 @@ pub mod suite {
             Outcome::Locked,
             "a locked provider says locked, not missing"
         );
-        assert!(read.needs_person, "an unlock is for a person");
+        assert!(
+            !read.needs_person,
+            "a provider that takes a secret does not say a person is needed: the host can give it"
+        );
         assert!(read.fields.is_empty());
         if info.can_list {
             let listed = list_as(provider, Listing::default());
             assert_eq!(listed.outcome, Outcome::Locked);
-            assert!(listed.needs_person);
+            assert!(!listed.needs_person);
         }
         if info.can_look {
             assert_eq!(look(provider, NOBODY).outcome, Outcome::Locked);
@@ -489,7 +529,7 @@ pub mod suite {
             "a refusal quotes no secret"
         );
         assert_eq!(
-            provider.state(&NoHost).expect("state answers").state,
+            state_with(provider, &NoHost).expect("state answers").state,
             LockState::Locked,
             "a wrong secret leaves it locked"
         );
@@ -660,7 +700,7 @@ pub mod suite {
             item: None,
             title: Some("Suite title".to_string()),
             kind: Some("note".to_string()),
-            hosts: vec!["suite-new.example.net".to_string()],
+            hosts: Some(vec!["suite-new.example.net".to_string()]),
             fields: vec![Field::new("password", "suite-secret")],
             caller: caller(),
             ..Writing::default()
@@ -770,6 +810,230 @@ pub mod suite {
         let left = read(provider, item, &["username", "password"]);
         assert_eq!(left.fields.len(), 1, "a dropped field is gone");
         assert_eq!(value_of(&left, "password"), Some("suite-secret"));
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// A write names the hosts of an item three ways: absent leaves the ones it has, a list replaces them, and an
+    /// empty list clears them.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn hosts_are_left_replaced_or_cleared(provider: &dyn SecretProvider, setup: &Setup) {
+        let info = provider.describe().expect("describe answers");
+        if !info.can_write || !(info.can_look || info.can_list) {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/hosts";
+        let hosts_of = || item_info(provider, item).expect("the item is there").hosts;
+        let with_hosts = |hosts: Option<Vec<String>>| {
+            write_as(
+                provider,
+                Writing {
+                    hosts,
+                    ..writing(item, &[("password", "suite-secret")])
+                },
+            )
+        };
+        assert_eq!(
+            with_hosts(Some(vec!["one.example.net".to_string()])).outcome,
+            Outcome::Done
+        );
+        assert_eq!(hosts_of(), ["one.example.net"]);
+        assert_eq!(with_hosts(None).outcome, Outcome::Done);
+        assert_eq!(
+            hosts_of(),
+            ["one.example.net"],
+            "hosts left out leave the ones the item has"
+        );
+        assert_eq!(
+            with_hosts(Some(vec!["two.example.net".to_string()])).outcome,
+            Outcome::Done
+        );
+        assert_eq!(hosts_of(), ["two.example.net"], "a list replaces the hosts");
+        assert_eq!(with_hosts(Some(Vec::new())).outcome, Outcome::Done);
+        assert!(hosts_of().is_empty(), "an empty list clears the hosts");
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// A field written with `encoding: base64` comes back with the same text and the same encoding.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn an_encoded_field_comes_back_as_it_was_written(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/encoded";
+        let mut blob = Field::new("blob", "c3VpdGUtYnl0ZXM=");
+        blob.encoding = Some("base64".to_string());
+        let request = Writing {
+            fields: vec![blob],
+            ..writing(item, &[])
+        };
+        assert_eq!(write_as(provider, request).outcome, Outcome::Done);
+        let read = read(provider, item, &["blob"]);
+        assert_eq!(read.outcome, Outcome::Done);
+        assert_eq!(value_of(&read, "blob"), Some("c3VpdGUtYnl0ZXM="));
+        assert_eq!(
+            read.fields[0].encoding.as_deref(),
+            Some("base64"),
+            "the encoding comes back with the text"
+        );
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// The main field is never a seed (`totp_seed`) or a private `key`, and a read that names no field never
+    /// answers one, whatever their names.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn the_main_field_is_never_a_seed_or_a_key(provider: &dyn SecretProvider, setup: &Setup) {
+        let info = provider.describe().expect("describe answers");
+        if !info.can_write {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/never-main";
+        let typed = |name: &str, kind: &str, value: &str| {
+            let mut field = Field::new(name, value);
+            field.kind = Some(kind.to_string());
+            field
+        };
+        let request = Writing {
+            fields: vec![
+                typed("password", "key", "suite-key"),
+                typed("seed", "totp_seed", "suite-seed"),
+                typed("note", "text", "suite-text"),
+            ],
+            ..writing(item, &[])
+        };
+        assert_eq!(write_as(provider, request).outcome, Outcome::Done);
+        if info.can_look || info.can_list {
+            let described = item_info(provider, item).expect("the item is there");
+            for field in described.fields.iter().filter(|field| field.main) {
+                assert!(
+                    field.kind != "totp_seed" && field.kind != "key",
+                    "the main field is never a seed or a key"
+                );
+            }
+        }
+        let unnamed = read(provider, item, &[]);
+        assert_eq!(unnamed.outcome, Outcome::Done);
+        for field in &unnamed.fields {
+            assert!(
+                field.name != "password" && field.name != "seed",
+                "a read that names no field never answers a seed or a key"
+            );
+        }
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// An item with no main field, read with no field named, is done with no fields: not missing and not a fault.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn an_item_with_no_main_field_reads_no_field(provider: &dyn SecretProvider, setup: &Setup) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/no-main";
+        let typed = |name: &str, kind: &str, value: &str| {
+            let mut field = Field::new(name, value);
+            field.kind = Some(kind.to_string());
+            field
+        };
+        let request = Writing {
+            fields: vec![
+                typed("seed", "totp_seed", "suite-seed"),
+                typed("private", "key", "suite-key"),
+            ],
+            ..writing(item, &[])
+        };
+        assert_eq!(write_as(provider, request).outcome, Outcome::Done);
+        let unnamed = read(provider, item, &[]);
+        assert_eq!(
+            unnamed.outcome,
+            Outcome::Done,
+            "an item with no main field is not missing"
+        );
+        assert!(
+            unnamed.fields.is_empty(),
+            "an item with no main field reads no field when none is named"
+        );
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// Two writers at once that name the same revision in `expect`, and two that both say `create_only`, leave
+    /// exactly one done and the other [`Outcome::Conflict`]. A provider that keeps no revisions is not asked for
+    /// the first.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn two_writers_at_once_leave_one_done_and_one_conflict(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        if !provider.describe().expect("describe answers").can_write {
+            return;
+        }
+        open(provider, setup);
+        let race = |make: &(dyn Fn(&str) -> Writing + Sync)| -> [Outcome; 2] {
+            let gate = Barrier::new(2);
+            let outcomes: Vec<Outcome> = std::thread::scope(|scope| {
+                let runners: Vec<_> = ["a", "b"]
+                    .into_iter()
+                    .map(|who| {
+                        let gate = &gate;
+                        scope.spawn(move || {
+                            gate.wait();
+                            write_as(provider, make(who)).outcome
+                        })
+                    })
+                    .collect();
+                runners
+                    .into_iter()
+                    .map(|runner| runner.join().expect("a writer finishes"))
+                    .collect()
+            });
+            [outcomes[0].clone(), outcomes[1].clone()]
+        };
+        let exactly_one = |outcomes: [Outcome; 2]| {
+            assert_eq!(
+                outcomes.iter().filter(|outcome| outcome.is_done()).count(),
+                1,
+                "exactly one of two writers is done"
+            );
+            assert!(
+                outcomes.contains(&Outcome::Conflict),
+                "the other is a conflict"
+            );
+        };
+
+        let created = "guacara-suite/race-create";
+        exactly_one(race(&|who| Writing {
+            create_only: true,
+            ..writing(created, &[("password", who)])
+        }));
+        assert_eq!(remove(provider, created, None).outcome, Outcome::Done);
+
+        let item = "guacara-suite/race-expect";
+        if let Some(revision) = put(provider, item, &[("password", "suite-start")]).revision {
+            exactly_one(race(&|who| Writing {
+                expect: Some(revision.clone()),
+                ..writing(item, &[("password", who)])
+            }));
+        }
         assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
     }
 
@@ -1021,7 +1285,7 @@ pub mod suite {
             let written = write_as(
                 provider,
                 Writing {
-                    hosts: vec![host.to_string()],
+                    hosts: Some(vec![host.to_string()]),
                     ..writing(id, &[("password", "suite-secret")])
                 },
             );
@@ -1106,9 +1370,11 @@ pub mod suite {
         assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
     }
 
-    /// An action an item's listing names can be run and changes the item's status; it answers a lease, a read under
-    /// the lease works, and the action the item then offers, named with the lease, puts the status back, and is
-    /// done again for a lease already gone. A provider that offers no actions is covered by
+    /// An action an item's listing names can be run and answers a lease, and a read under the lease works. When the
+    /// check out is exclusive (`Setup::exclusive_leases`) it changes the item's status, and the action the item then
+    /// offers, named with the lease, puts the status back and is done again for a lease already gone. When it is
+    /// not, two check outs of one item hold two leases and leave the status as it was, and checking one in leaves
+    /// the other reading. A provider that offers no actions is covered by
     /// [`a_slot_the_provider_does_not_offer_answers_unsupported`].
     ///
     /// # Panics
@@ -1145,52 +1411,88 @@ pub mod suite {
             .item
             .clone()
             .expect("an action answers the item as it is after");
-        assert_ne!(after.status, before.status, "an action changes the status");
         let lease = acted.lease.clone().expect("a check out answers a lease");
-        assert_eq!(
-            item_info(provider, lendable)
-                .expect("the item is there")
-                .status,
-            after.status,
-            "a listing says the status the action left"
-        );
-
-        let under = read_as(
-            provider,
-            Reading {
-                lease: Some(lease.clone()),
-                ..reading(lendable, &[])
-            },
-        );
-        assert_eq!(under.outcome, Outcome::Done, "a read under the lease works");
-
         let back = after
             .actions
-            .first()
-            .expect("the item then offers an action")
+            .iter()
+            .find(|offered| offered.name != action)
+            .expect("the item then offers the action that gives it back")
             .name
             .clone();
-        for _ in 0..2 {
-            let restored = act_as(
+        let read_under = |lease: &Secret<String>| {
+            read_as(
+                provider,
+                Reading {
+                    lease: Some(lease.clone()),
+                    ..reading(lendable, &[])
+                },
+            )
+        };
+        let check_in = |lease: &Secret<String>| {
+            act_as(
                 provider,
                 Acting {
                     lease: Some(lease.clone()),
                     ..acting(Some(lendable), &back)
                 },
+            )
+        };
+
+        if setup.exclusive_leases {
+            assert_ne!(
+                after.status, before.status,
+                "an exclusive check out changes the status"
             );
             assert_eq!(
-                restored.outcome,
-                Outcome::Done,
-                "checking in a lease is done, and done again"
+                item_info(provider, lendable)
+                    .expect("the item is there")
+                    .status,
+                after.status,
+                "a listing says the status the action left"
             );
+            assert_eq!(
+                read_under(&lease).outcome,
+                Outcome::Done,
+                "a read under the lease works"
+            );
+            for _ in 0..2 {
+                assert_eq!(
+                    check_in(&lease).outcome,
+                    Outcome::Done,
+                    "checking in a lease is done, and done again"
+                );
+            }
+            assert_eq!(
+                item_info(provider, lendable)
+                    .expect("the item is there")
+                    .status,
+                before.status,
+                "the action offered after puts the status back"
+            );
+            return;
         }
+
         assert_eq!(
-            item_info(provider, lendable)
-                .expect("the item is there")
-                .status,
-            before.status,
-            "the action offered after puts the status back"
+            after.status, before.status,
+            "a check out that is not exclusive leaves the status"
         );
+        let second = act_as(provider, acting(Some(lendable), &action));
+        assert_eq!(second.outcome, Outcome::Done, "a second check out is done");
+        let other = second.lease.clone().expect("it answers a lease of its own");
+        assert_ne!(
+            lease.expose(),
+            other.expose(),
+            "two check outs hold two leases"
+        );
+        assert_eq!(read_under(&lease).outcome, Outcome::Done);
+        assert_eq!(read_under(&other).outcome, Outcome::Done);
+        assert_eq!(check_in(&lease).outcome, Outcome::Done);
+        assert_eq!(
+            read_under(&other).outcome,
+            Outcome::Done,
+            "a lease still held reads after another is checked in"
+        );
+        assert_eq!(check_in(&other).outcome, Outcome::Done);
     }
 
     /// An action of the provider itself is named in its state and runs with no item.
@@ -1207,7 +1509,7 @@ pub mod suite {
             "a provider with an action of its own acts"
         );
         open(provider, setup);
-        let state = provider.state(&NoHost).expect("state answers");
+        let state = state_with(provider, &NoHost).expect("state answers");
         assert!(
             state.actions.iter().any(|action| &action.name == name),
             "the provider's own action is named in its state"
@@ -1237,11 +1539,11 @@ pub mod suite {
         let info = provider.describe().expect("describe answers");
         if !info.can_lock {
             assert_eq!(
-                provider.state(&NoHost).expect("state answers").state,
+                state_with(provider, &NoHost).expect("state answers").state,
                 LockState::Unlocked,
                 "a provider that cannot lock is unlocked"
             );
-            let error = provider.lock(&NoHost).expect_err("it cannot lock");
+            let error = lock_with(provider, &NoHost).expect_err("it cannot lock");
             assert!(is_unsupported(&error), "lock is unsupported");
             let request = Unlocking {
                 caller: caller(),
@@ -1314,7 +1616,7 @@ pub mod suite {
                 Err(error) => seen.push(error.message().to_string()),
             }
         }
-        keep(&mut seen, provider.state(host));
+        keep(&mut seen, state_with(provider, host));
         keep(
             &mut seen,
             provider
@@ -1355,7 +1657,7 @@ pub mod suite {
                 .map(|a| Acted::from_answer(&a)),
         );
         if info.can_lock {
-            keep(&mut seen, provider.lock(host));
+            keep(&mut seen, lock_with(provider, host));
             keep(
                 &mut seen,
                 provider

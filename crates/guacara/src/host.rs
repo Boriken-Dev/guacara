@@ -14,7 +14,9 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Value, Wipe};
 use guacara_api::{Answer, Host, Ran, Run};
 
-/// Runs a program to its end, in the person's ordinary environment plus `Run.env` minus `Run.remove_env`.
+/// Runs a program to its end. Its base environment is the calling process's own, plus `Run.env` minus
+/// `Run.remove_env`: right for a person's program, too much for a service, which supplies its own [`Host`] with the
+/// minimal environment it wants its providers to start from.
 ///
 /// `Run.timeout_ms` ends the program (the process it started, by `kill`) and answers a [`Ran`] with no status;
 /// output past `Run.output_limit` ends it too and is a fault. On Windows the program gets no console window.
