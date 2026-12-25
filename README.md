@@ -1,0 +1,67 @@
+# guacara
+
+[![Version](https://img.shields.io/badge/version-planned-lightgrey.svg)](https://github.com/Boriken-Dev/guacara/blob/main/CHANGELOG.md#unreleased)
+[![Rust version](https://img.shields.io/badge/rust-1.89%2B-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/Cargo.toml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
+
+Guácara is **one way to obtain secrets from many providers**: an operating system's credential store, a password
+manager, a vault that lends what it holds. It keeps no secret itself. A provider is a Guatiao plugin of the kind
+`guacara_secrets`; what a host gets back is data (found, missing, locked, waiting, refused), so a caller with
+nobody at the screen can go on instead of waiting.
+
+## Features
+
+- **[`guacara-api`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-api)**: the kinds
+  `guacara_secrets` and `guacara_host`, the models that cross them, `Reference` (`secret:<instance>/<item>#<field>`)
+  and, behind `testing`, the contract suite every provider passes.
+- **[`guacara-secrets-memory`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/memory)**: a
+  provider that keeps items in memory, for tests, with a plugin library beside it.
+- Items are records of typed fields, listed without their values, read several fields at once, written against a
+  revision, and offer actions such as check out and check in.
+
+## Installation
+
+```toml
+[dependencies]
+guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
+```
+
+| Feature | Adds | Needed for |
+| --- | --- | --- |
+| `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
+
+## Quick start
+
+A provider's test runs the whole contract against one instance:
+
+```rust,ignore
+use guacara_api::testing::{Setup, suite};
+
+suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
+```
+
+## API overview
+
+| Crate | Purpose |
+| --- | --- |
+| `guacara-api` | kinds, models, references, the contract suite |
+| `guacara-secrets-memory` | the provider that keeps items in memory |
+| `guacara-secrets-memory-plugin` | that provider as a library a host loads |
+
+## Development
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+```
+
+### Releasing
+
+Nothing is published yet.
+
+## License
+
+[MPL-2.0](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE).

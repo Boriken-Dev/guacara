@@ -1,0 +1,51 @@
+# guacara: contributor orientation
+
+For an agent or a person changing this repository. Each crate's own `AGENTS.md` is its API header; this file says how
+the repository fits together and how to work in it.
+
+| Header | Covers |
+| --- | --- |
+| `crates/guacara-api/AGENTS.md` | the kinds, the models, `Reference`, `Answer`, the `testing` suite |
+| `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
+| `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `crates/guacara-api/` | the kinds and models a host and every provider compile against; re-exports `guatiao` |
+| `crates/guacara-api/include/guacara.kinds.json` | the kinds' description, generated |
+| `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
+| `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
+
+## Commands
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --all-features --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
+GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate the kinds' description
+```
+
+## Rules
+
+- Providers name Guatiao only through `guacara_api::guatiao`, and pass `crate = ::guacara_api::guatiao` to its
+  derives and attributes.
+- A kind grows by appending slots with a default body; a model grows by fields that default. `tests/contract.rs`
+  pins each kind's hash and each model's required keys; a change that breaks providers already built changes them
+  in the same commit.
+- Every answer that is not a fault is an `Outcome`. A `ProviderError` is for a fault; its message names a field or a
+  setting and never holds a value. No model prints a value, and no argument of a program is a secret.
+- The library keeps no process-global state, installs no logger, and neither prints nor exits. `unsafe` is
+  forbidden. `guacara-api` is `no_std` with `alloc`.
+- The plugin crate is a `cdylib` and nothing else; nothing depends on it except a provider's own tests, as a
+  dev-dependency never named in code.
+- Every provider passes `guacara_api::testing::suite::run_all`.
+- Every text file is LF. No binary is committed: tests make their fixtures.
+
+## CI and release
+
+`.github/workflows/test.yml` runs by hand (`workflow_dispatch`, with a `ref`) or on a pushed `ci-*` tag: format,
+clippy with warnings as errors, tests and strict docs on Linux, Windows and macOS, on the newest stable compiler and
+on the minimum one (1.89). Nothing is published; `publish = false` stays until a release is chosen.
