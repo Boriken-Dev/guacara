@@ -1,0 +1,536 @@
+//! The library's front: a [`Guacara`] holds instances built from [`Settings`] and answers every operation.
+
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
+
+use guacara_api::guatiao::library::{Offer, Order, Registry, ScanRules, SearchPath, scan_path};
+use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact};
+use guacara_api::guatiao::{Alloc, Map, Text, TryAsMut, TryAsRef, Value};
+use guacara_api::{Caller, Host, Reference, SecretProvider};
+
+use crate::ask::Asker;
+use crate::cache::Cache;
+use crate::error::Error;
+use crate::host::ProcessHost;
+use crate::report::{InstanceInfo, ProviderEntry, Report};
+use crate::settings::{CacheSettings, InstanceSettings, Settings};
+
+/// What stands for a hidden secret while looking for the places a schema marks sensitive.
+const HIDDEN: &str = "\u{1}guacara-hidden";
+
+/// What `visit_sensitive` calls for each sensitive text: its path and the text; a `Some` answer replaces it.
+type Visit<'a> = dyn FnMut(&str, &str) -> Result<Option<String>, Error> + 'a;
+
+type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
+
+pub(crate) struct Slot {
+    pub(crate) settings: InstanceSettings,
+    built: Mutex<Option<Arc<dyn SecretProvider>>>,
+}
+
+/// One way to obtain secrets from many providers.
+///
+/// Built by [`Guacara::builder`]. Every operation blocks, takes the [`Caller`] that asks, and answers the
+/// provider's own model as data: a locked, missing or refused answer is an `Outcome` inside it, and an [`Error`] is
+/// for what stopped the library from asking. The library starts no runtime, keeps no process-wide state and never
+/// prompts: a person is asked only through the [`Asker`] the host gave, and only for an attended caller.
+///
+/// Instances are built the first time they are used, because building one may need a secret from another.
+pub struct Guacara {
+    pub(crate) registry: Mutex<Registry>,
+    pub(crate) instances: BTreeMap<String, Slot>,
+    pub(crate) host: Arc<dyn Host>,
+    pub(crate) asker: Option<Arc<dyn Asker>>,
+    pub(crate) cache: Cache,
+    pub(crate) cache_settings: CacheSettings,
+    pub(crate) clock: Clock,
+    report: Report,
+}
+
+impl core::fmt::Debug for Guacara {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Guacara")
+            .field("instances", &self.instances.keys().collect::<Vec<_>>())
+            .field("cache", &self.cache_settings.enabled)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Builds a [`Guacara`].
+#[must_use]
+pub struct Builder {
+    registry: Option<Registry>,
+    settings: Settings,
+    host: Option<Arc<dyn Host>>,
+    asker: Option<Arc<dyn Asker>>,
+    clock: Option<Clock>,
+}
+
+impl core::fmt::Debug for Builder {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Builder").finish_non_exhaustive()
+    }
+}
+
+impl Guacara {
+    /// A builder with no settings: no instances, no cache, the default host and no asker.
+    pub fn builder() -> Builder {
+        Builder {
+            registry: None,
+            settings: Settings::default(),
+            host: None,
+            asker: None,
+            clock: None,
+        }
+    }
+
+    /// What loading provider libraries did.
+    #[must_use]
+    pub fn report(&self) -> &Report {
+        &self.report
+    }
+
+    pub(crate) fn registry(&self) -> MutexGuard<'_, Registry> {
+        self.registry.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn now(&self) -> Instant {
+        (self.clock)()
+    }
+
+    /// What the registry offers of the kind: each provider, whether it can run here and, when not, why.
+    #[must_use]
+    pub fn providers(&self) -> Vec<ProviderEntry> {
+        let registry = self.registry();
+        let mut entries: Vec<ProviderEntry> = registry
+            .offers::<dyn SecretProvider>()
+            .map(|offer| {
+                let why = offer.available().err().map(str::to_owned);
+                ProviderEntry {
+                    id: offer.id().to_owned(),
+                    name: offer.display_name().to_owned(),
+                    version: offer.version().to_owned(),
+                    library: offer.library().map(str::to_owned),
+                    available: why.is_none(),
+                    why,
+                }
+            })
+            .collect();
+        for (provider, why) in registry.mismatches::<dyn SecretProvider>() {
+            entries.push(ProviderEntry {
+                id: provider.id().to_owned(),
+                name: provider.display_name().to_owned(),
+                version: provider.version().to_owned(),
+                library: None,
+                available: false,
+                why: Some(format!("its table does not fit the kind: {why:?}")),
+            });
+        }
+        entries
+    }
+
+    /// The configured instances: name, provider, title, whether locked. Never a setting.
+    ///
+    /// Building an instance may need a secret from another; this never asks a person for it, so an instance that
+    /// would need one is listed with the reason instead.
+    #[must_use]
+    pub fn instances(&self, caller: &Caller) -> Vec<InstanceInfo> {
+        let mut caller = caller.clone();
+        caller.attended = false;
+        self.instances
+            .iter()
+            .map(|(name, slot)| {
+                let mut info = InstanceInfo {
+                    name: name.clone(),
+                    provider: slot.settings.provider.clone(),
+                    title: None,
+                    state: None,
+                    why: None,
+                    unlock_with: slot.settings.unlock_with.as_ref().map(ToString::to_string),
+                };
+                match self.provider(name, &caller, &mut Vec::new()) {
+                    Ok(provider) => {
+                        info.title = provider.describe().ok().map(|d| d.title);
+                        match provider.state(&*self.host) {
+                            Ok(lock) => {
+                                info.state = Some(lock.state);
+                                info.why = lock.why;
+                            }
+                            Err(error) => info.why = Some(Error::fault(name, &error).to_string()),
+                        }
+                    }
+                    Err(error) => info.why = Some(error.to_string()),
+                }
+                info
+            })
+            .collect()
+    }
+
+    /// The provider of an instance, built on first use. `stack` is the instances being built or unlocked on this
+    /// thread, which is how a circle is seen.
+    pub(crate) fn provider(
+        &self,
+        name: &str,
+        caller: &Caller,
+        stack: &mut Vec<String>,
+    ) -> Result<Arc<dyn SecretProvider>, Error> {
+        let slot = self
+            .instances
+            .get(name)
+            .ok_or_else(|| Error::UnknownInstance {
+                name: name.to_owned(),
+            })?;
+        if let Some(at) = stack.iter().position(|n| n == name) {
+            let mut instances = stack[at..].to_vec();
+            instances.push(name.to_owned());
+            return Err(Error::Loop { instances });
+        }
+        let mut built = slot.built.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(provider) = built.as_ref() {
+            return Ok(Arc::clone(provider));
+        }
+        stack.push(name.to_owned());
+        let made = self.build(name, &slot.settings, caller, stack);
+        stack.pop();
+        let provider = made?;
+        tracing::debug!(instance = name, provider = %slot.settings.provider, "instance built");
+        *built = Some(Arc::clone(&provider));
+        Ok(provider)
+    }
+
+    fn build(
+        &self,
+        name: &str,
+        config: &InstanceSettings,
+        caller: &Caller,
+        stack: &mut Vec<String>,
+    ) -> Result<Arc<dyn SecretProvider>, Error> {
+        let offer = self.offer(name, &config.provider)?;
+        let mut settings = config
+            .settings
+            .clone_in(Alloc::wiping())
+            .map(Value::from)
+            .map_err(|_| settings_error(name, "the settings could not be copied"))?;
+        if let Some(schema) = offer.config_schema() {
+            visit_sensitive(name, schema, &mut settings, &mut |key, text| {
+                let Some(reference) = as_reference(name, key, text)? else {
+                    return Ok(None);
+                };
+                let read = self.resolve_in(&reference, caller, stack)?;
+                if !read.outcome.is_done() {
+                    return Err(Error::NotGiven {
+                        instance: name.to_owned(),
+                        why: format!(
+                            "setting {key:?} is read from {:?}, which answered {:?}",
+                            reference.instance(),
+                            read.outcome
+                        ),
+                    });
+                }
+                let field = crate::resolve::field_of(&read, &reference)?;
+                Ok(Some(field.value.expose().clone()))
+            })?;
+        }
+        let instance = offer.instantiate(&settings).map_err(|error| {
+            let why = match &error {
+                guacara_api::guatiao::library::InstantiateError::Invalid(invalid) => {
+                    invalid.to_string()
+                }
+                guacara_api::guatiao::library::InstantiateError::Refused(fault) => {
+                    fault.message().to_owned()
+                }
+                other => format!("{other:?}"),
+            };
+            settings_error(name, &why)
+        })?;
+        Ok(Arc::new(instance))
+    }
+
+    fn offer(&self, instance: &str, provider: &str) -> Result<Offer<dyn SecretProvider>, Error> {
+        let registry = self.registry();
+        let offer = match registry.offer::<dyn SecretProvider>(provider) {
+            None => {
+                return Err(Error::UnknownProvider {
+                    instance: instance.to_owned(),
+                    provider: provider.to_owned(),
+                });
+            }
+            Some(Err(mismatch)) => {
+                return Err(Error::ProviderUnavailable {
+                    instance: instance.to_owned(),
+                    provider: provider.to_owned(),
+                    why: format!("its table does not fit the kind: {mismatch:?}"),
+                });
+            }
+            Some(Ok(offer)) => offer,
+        };
+        if let Err(why) = offer.available() {
+            return Err(Error::ProviderUnavailable {
+                instance: instance.to_owned(),
+                provider: provider.to_owned(),
+                why: why.to_owned(),
+            });
+        }
+        Ok(offer)
+    }
+}
+
+fn settings_error(instance: &str, why: &str) -> Error {
+    Error::Settings {
+        instance: instance.to_owned(),
+        why: why.to_owned(),
+    }
+}
+
+/// A sensitive setting's text as a reference: `None` for a text that is not one, an error for one that begins
+/// like one and is not.
+fn as_reference(instance: &str, key: &str, text: &str) -> Result<Option<Reference>, Error> {
+    let Some(rest) = text.strip_prefix(guacara_api::reference::SCHEME) else {
+        return Ok(None);
+    };
+    if !rest.starts_with(':') {
+        return Ok(None);
+    }
+    text.parse::<Reference>().map(Some).map_err(|error| {
+        settings_error(
+            instance,
+            &format!("setting {key:?} begins with `secret:` but is not a reference ({error})"),
+        )
+    })
+}
+
+/// Calls `visit(path, text)` for each text a provider's schema marks sensitive, at any depth; a `Some` answer
+/// replaces the text, in wiped memory.
+fn visit_sensitive(
+    instance: &str,
+    schema: &Value,
+    settings: &mut Value,
+    visit: &mut Visit<'_>,
+) -> Result<(), Error> {
+    let Ok(inlined) = inline_refs(schema) else {
+        return Ok(());
+    };
+    let Some(reader) = SchemaRef::new(&inlined) else {
+        return Ok(());
+    };
+    let Ok(hidden) = redact(reader, settings, HIDDEN) else {
+        return Ok(());
+    };
+    let mut path = String::new();
+    walk(instance, settings, &hidden, &mut path, visit)
+}
+
+fn walk(
+    instance: &str,
+    value: &mut Value,
+    hidden: &Value,
+    path: &mut String,
+    visit: &mut Visit<'_>,
+) -> Result<(), Error> {
+    if TryAsRef::<str>::try_as_ref(hidden) == Some(HIDDEN) {
+        let replacement = match TryAsRef::<str>::try_as_ref(&*value) {
+            Some(text) => visit(path, text)?,
+            None => None,
+        };
+        if let Some(new) = replacement {
+            let text = Text::new_in(Alloc::wiping(), &new)
+                .map_err(|_| settings_error(instance, "a secret could not be placed"))?;
+            *value = Value::from(text);
+        }
+        return Ok(());
+    }
+    if let (Some(map), Some(shown)) = (
+        TryAsMut::<Map>::try_as_mut(value),
+        TryAsRef::<Map>::try_as_ref(hidden),
+    ) {
+        for (key, member) in map.iter_mut() {
+            if let Some(other) = shown.get(key) {
+                let mark = path.len();
+                if !path.is_empty() {
+                    path.push('.');
+                }
+                path.push_str(key);
+                walk(instance, member, other, path, visit)?;
+                path.truncate(mark);
+            }
+        }
+    } else if let (Some(list), Some(shown)) = (
+        TryAsMut::<guacara_api::guatiao::List>::try_as_mut(value),
+        TryAsRef::<guacara_api::guatiao::List>::try_as_ref(hidden),
+    ) {
+        for (at, (member, other)) in list.iter_mut().zip(shown.iter()).enumerate() {
+            let mark = path.len();
+            path.push_str(&format!("[{at}]"));
+            walk(instance, member, other, path, visit)?;
+            path.truncate(mark);
+        }
+    }
+    Ok(())
+}
+
+impl Builder {
+    /// The registry to find providers in. The caller owns what it already holds: libraries it loaded stay. Without
+    /// one, an empty registry is made, and the configuration's `libraries` are scanned into it.
+    pub fn registry(mut self, registry: Registry) -> Self {
+        self.registry = Some(registry);
+        self
+    }
+
+    /// What to build from.
+    pub fn settings(mut self, settings: Settings) -> Self {
+        self.settings = settings;
+        self
+    }
+
+    /// The host lent to every provider call. The default runs programs with `std::process` ([`ProcessHost`]).
+    pub fn host(mut self, host: impl Host + 'static) -> Self {
+        self.host = Some(Arc::new(host));
+        self
+    }
+
+    /// How a person is asked. Without one, a locked instance that needs a person answers `Locked` with
+    /// `needs_person` and the call returns at once.
+    pub fn asker(mut self, asker: impl Asker + 'static) -> Self {
+        self.asker = Some(Arc::new(asker));
+        self
+    }
+
+    /// The clock the cache counts with. For tests of expiry: the default is [`Instant::now`].
+    pub fn clock(mut self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
+        self.clock = Some(Arc::new(clock));
+        self
+    }
+
+    /// Loads the configured libraries, registers the linked providers and checks that no instance needs itself.
+    ///
+    /// A library that fails to load never fails the build: it is in [`Guacara::report`], and an instance that
+    /// names its provider is refused when used.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Loop`] when instances need each other in a circle, through `unlock_with` or through a setting that
+    /// is a reference.
+    pub fn build(self) -> Result<Guacara, Error> {
+        let mut registry = self
+            .registry
+            .unwrap_or_else(|| Registry::new("guacara", env!("CARGO_PKG_VERSION")));
+        let mut report = Report::default();
+        register_linked(&mut registry, &mut report);
+        if !self.settings.libraries.is_empty() {
+            let mut path = SearchPath::new();
+            for dir in &self.settings.libraries {
+                path.push(dir.clone());
+            }
+            let rules = ScanRules::parse(&[format!(
+                "kind={}",
+                <dyn SecretProvider as guacara_api::guatiao::library::Kind>::NAME
+            )])
+            .unwrap_or_default();
+            report.absorb(scan_path(&mut registry, &path, Order::Ascending, &rules));
+        }
+        let instances: BTreeMap<String, Slot> = self
+            .settings
+            .instances
+            .into_iter()
+            .map(|(name, settings)| {
+                (
+                    name,
+                    Slot {
+                        settings,
+                        built: Mutex::new(None),
+                    },
+                )
+            })
+            .collect();
+        let guacara = Guacara {
+            registry: Mutex::new(registry),
+            instances,
+            host: self.host.unwrap_or_else(|| Arc::new(ProcessHost)),
+            asker: self.asker,
+            cache: Cache::default(),
+            cache_settings: self.settings.cache,
+            clock: self.clock.unwrap_or_else(|| Arc::new(Instant::now)),
+            report,
+        };
+        guacara.refuse_circles()?;
+        Ok(guacara)
+    }
+}
+
+fn register_linked(registry: &mut Registry, report: &mut Report) {
+    #[cfg(feature = "memory")]
+    {
+        use guacara_api::guatiao::library::Loading;
+        match registry.register_local("guacara-memory", crate::builtin::memory::library) {
+            Ok(Loading::Loaded(_)) => {}
+            Ok(Loading::Skipped(why)) => report.skipped("<guacara-memory>", &why),
+            Err(error) => report.failed.push(crate::report::Line {
+                source: "<guacara-memory>".to_owned(),
+                what: error.to_string(),
+            }),
+        }
+    }
+    #[cfg(not(feature = "memory"))]
+    let _ = (registry, report);
+}
+
+impl Guacara {
+    /// The instances each instance needs, and an error when they close a circle.
+    fn refuse_circles(&self) -> Result<(), Error> {
+        let mut needs: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+        for (name, slot) in &self.instances {
+            let mut wanted = Vec::new();
+            if let Some(reference) = &slot.settings.unlock_with {
+                wanted.push(reference.instance().to_owned());
+            }
+            if let Ok(offer) = self.offer(name, &slot.settings.provider)
+                && let Some(schema) = offer.config_schema()
+                && let Ok(copy) = slot.settings.settings.clone_in(Alloc::rust())
+            {
+                let mut settings = Value::from(copy);
+                visit_sensitive(name, schema, &mut settings, &mut |key, text| {
+                    if let Ok(Some(reference)) = as_reference(name, key, text) {
+                        wanted.push(reference.instance().to_owned());
+                    }
+                    Ok(None)
+                })?;
+            }
+            needs.insert(name, wanted);
+        }
+        // Depth-first from each instance; `path` is the chain being followed.
+        fn follow<'a>(
+            at: &'a str,
+            needs: &'a BTreeMap<&str, Vec<String>>,
+            path: &mut Vec<&'a str>,
+            done: &mut Vec<&'a str>,
+        ) -> Option<Vec<String>> {
+            if let Some(start) = path.iter().position(|n| *n == at) {
+                let mut circle: Vec<String> =
+                    path[start..].iter().map(|n| (*n).to_owned()).collect();
+                circle.push(at.to_owned());
+                return Some(circle);
+            }
+            if done.contains(&at) {
+                return None;
+            }
+            path.push(at);
+            for next in needs.get(at).into_iter().flatten() {
+                if let Some(circle) = follow(next, needs, path, done) {
+                    return Some(circle);
+                }
+            }
+            path.pop();
+            done.push(at);
+            None
+        }
+        let mut done = Vec::new();
+        for name in needs.keys() {
+            if let Some(instances) = follow(name, &needs, &mut Vec::new(), &mut done) {
+                return Err(Error::Loop { instances });
+            }
+        }
+        Ok(())
+    }
+}

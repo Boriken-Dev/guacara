@@ -24,8 +24,18 @@ guacara-secrets-memory = { path = "providers/secrets/memory" }
 guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "2fdb1114af3c828e0518c1b10b0845b566da89dd", features = ["provider"] }
 # A reference's parts are percent-encoded, so an item's name may hold any character.
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
-# Writes the kinds' description as JSON for the contract test; a test reads a format, the library never does.
+# Text formats over guatiao values: the kinds' description in the contract test, the configuration file, and the command line's JSON.
 guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "2fdb1114af3c828e0518c1b10b0845b566da89dd" }
+# Events from the library; only the binary installs a subscriber.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+# The binary's log, filtered by GUACARA_LOG.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "ansi"] }
+# The command line, by derive; `env` backs a flag with a variable.
+clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "env"] }
+# A secret read from a terminal without echo.
+rpassword = "8"
+# The configuration file, in any format guatiao-serde registers; the revision the owner's other hosts read theirs with.
+anycfg = { git = "https://github.com/jose-pr/anycfg-rs", rev = "bf71f7097a550037972a0651e8bd35747b8dcd11" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
