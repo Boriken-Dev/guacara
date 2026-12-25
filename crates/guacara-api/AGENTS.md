@@ -244,15 +244,19 @@ pub struct NoHost;                                  // Host: run answers unsuppo
 pub struct NoisyHost;                               // Host: run answers a failed program whose error stream is PROGRAM_SECRET
 pub const PROGRAM_SECRET: &str;
 pub struct SharedHost(pub Arc<dyn Host>);           // Clone, Debug; equal when the same host
-pub struct Setup { pub host: Option<SharedHost>, pub password: Option<String>, pub lendable: Option<String>,
-                   pub exclusive_leases: bool, pub provider_action: Option<(String, Option<Value>)> }   // non_exhaustive
-Setup::new();  .with_host(Arc<dyn Host>);  .with_password(impl Into<String>);  .with_lendable(impl Into<String>);
+pub struct Setup { pub host: Option<SharedHost>, pub unlocks_without_secret: bool, pub password: Option<String>,
+                   pub lendable: Option<String>, pub exclusive_leases: bool,
+                   pub provider_action: Option<(String, Option<Value>)> }   // non_exhaustive
+Setup::new();  .with_host(Arc<dyn Host>);  .with_unlock_without_secret();  .with_password(impl Into<String>);  .with_lendable(impl Into<String>);
 .with_exclusive_leases(bool);  .with_provider_action(name: impl Into<String>, input: Option<Value>)
 ```
 
 `Setup` says what the provider under test is: `host` is the host the suite lends it on every call (default
 `NoHost`; a provider that runs programs names its stand-in), except in `why_never_quotes_a_programs_output`, which
-always passes the host it is given; `password` unlocks a provider that starts locked; `lendable` names an
+always passes the host it is given; `password` unlocks a provider that starts locked; `unlocks_without_secret` says the system opens it with its own
+window instead (no password, `lock` may be unsupported): the suite then asks an unattended `unlock` for `Locked` with
+`needs_person` and an attended one for `Waiting` or done within seconds, and runs that check first, while the
+provider is still locked; `lendable` names an
 item that can be checked out (its first action leases it, the action it then offers gives it back; needed when
 `describe` says `can_act` and items offer actions); `exclusive_leases` (default true) says whether a check out is
 exclusive, so it changes the item's status, or many leases of one item stand at once; `provider_action` names an action of the provider itself, with
@@ -266,7 +270,7 @@ also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &S
 | `describe_is_stable` | the same description every call, with a title |
 | `capability_flags_agree_with_the_slots` | each `can_*` flag is true exactly when its slot does not answer unsupported |
 | `an_unknown_item_reads_as_missing` | `Missing`, never an error, with no fields |
-| `a_locked_provider_answers_locked` | when `can_lock`: `Locked` from every slot, without `needs_person` for a provider that takes a secret; a wrong secret is `Refused` as data; no secret is not done; the right one opens it |
+| `a_locked_provider_answers_locked` | when `can_lock` and the setup names no system window: `Locked` from every slot, without `needs_person` for a provider that takes a secret; a wrong secret is `Refused` as data; no secret is not done; the right one opens it |
 | `a_write_then_a_read_returns_the_fields` | fields in the order asked, the ones there are; an empty value is there; unnamed fields stay; `Written::item` |
 | `a_read_that_names_no_field_reads_the_main_field` | at most one main field, and an unnamed read gives exactly it |
 | `the_main_field_is_never_a_seed_or_a_key` | no main field of kind `totp_seed` or `key`, and an unnamed read never answers one |

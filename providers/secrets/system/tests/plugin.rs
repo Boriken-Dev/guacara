@@ -64,7 +64,7 @@ fn the_library_loaded_from_a_file_describes_its_provider_through_the_kinds_table
     let (_registry, instance) = instance(&map).expect("the settings fit the schema");
     let info = instance.describe().expect("describes");
     assert_eq!(info.title, "System store");
-    assert!(info.can_look && info.can_write && !info.can_lock && !info.can_act);
+    assert!(info.can_look && info.can_write && info.can_lock && !info.can_act);
 }
 
 #[test]

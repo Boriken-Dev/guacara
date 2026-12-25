@@ -128,7 +128,7 @@ impl Guacara {
         Ok(if unlocked.outcome.is_done() {
             Opened::Yes
         } else {
-            stays(unlocked.outcome, unlocked.why, false)
+            stays(unlocked.outcome, unlocked.why, unlocked.needs_person)
         })
     }
 
@@ -146,7 +146,7 @@ impl Guacara {
         Ok(if unlocked.outcome.is_done() {
             Opened::Yes
         } else {
-            stays(unlocked.outcome, unlocked.why, false)
+            stays(unlocked.outcome, unlocked.why, unlocked.needs_person)
         })
     }
 }

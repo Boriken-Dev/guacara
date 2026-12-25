@@ -558,6 +558,26 @@ fn a_system_lock_is_waited_for_once_when_attended_and_never_called_when_not() {
 }
 
 #[test]
+fn a_system_that_cannot_be_asked_ahead_answers_locked_for_a_person_when_attended() {
+    let mut settings = common::ProbeSettings::default();
+    settings.tag = "system-by-use".to_owned();
+    settings.system_lock = true;
+    settings.system_by_use = true;
+    settings.memory.items = vec![item("a", "password", "x")];
+    let guacara = build(vec![("sys", instance("probe", &settings))]);
+    let control = control("system-by-use");
+    let read = guacara
+        .resolve(&reference("secret:sys/a"), &attended())
+        .unwrap();
+    assert_eq!(read.outcome, Outcome::Locked);
+    assert!(
+        read.needs_person,
+        "the provider's own answer reaches the caller"
+    );
+    assert_eq!(control.unlocks.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn providers_lists_what_is_offered_and_instances_never_a_setting() {
     let guacara = build(vec![(
         "vault",

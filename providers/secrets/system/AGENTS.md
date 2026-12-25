@@ -6,7 +6,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 
 No Cargo features. MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `percent-encoding`, `zeroize`
 and `keyring-core`, and on one store crate for the system it is built for: `windows-native-keyring-store`,
-`apple-native-keyring-store` or `zbus-secret-service-keyring-store`. The crate forbids `unsafe`. The crate root
+`apple-native-keyring-store` or `zbus-secret-service-keyring-store` (with `secret-service`, to read the lock). The crate forbids `unsafe`. The crate root
 exports everything below; there are no public modules.
 
 ```rust
@@ -26,13 +26,14 @@ the first call that needs it.
 
 | Slot | Answer |
 | --- | --- |
-| `describe` | title `System store`; `can_look` and `can_write` true; `can_list` true where the system's store can name its entries (Windows, macOS, Linux with D-Bus) and false elsewhere; `can_lock` and `can_act` false. Never opens the store |
-| `state` | `Unlocked` when the store answers; `Locked` with `takes_secret: false` when it refuses access; `Unavailable` with a why when there is no store, the variable below is set, or it did not answer |
+| `describe` | title `System store`; `can_look` and `can_write` true; `can_list` true where the system's store can name its entries (Windows, macOS, Linux with D-Bus) and false elsewhere; `can_lock` true (the system locks its store; see Locked) and `can_act` false. Never opens the store |
+| `state` | reads the lock first, by a call that never prompts (see Locked): `Locked` with `takes_secret: false` (also when there is no keyring yet); `Unlocked` when the store answers, or when the system gives no way to read its lock (macOS); `Unavailable` with a why when there is no store, the variable below is set, or it did not answer |
 | `read`, `look` | one item; `Missing` for one not there; `unless_revision` answers `unchanged` |
 | `list` | items by id, a page at a time (default 100, most 1000), `query` loose over id, title and hosts, `host` equal to one host without regard to case; unsupported when `can_list` is false |
 | `write` | makes or changes an item; `Written::item` is its id; a new id is `item-<32 hex digits>` |
 | `remove` | `Missing` for an item not there |
-| `lock`, `unlock`, `act` | unsupported |
+| `unlock` | asks the system to open its store; see Locked. A secret is `Refused` |
+| `lock`, `act` | unsupported |
 
 Every slot that needs the store answers, as data and never a fault: `Locked` with `needs_person` (the store is locked,
 and only a person at the system can open it), `Unavailable` (no store, or refused: see below), `Unreachable` (the
@@ -59,8 +60,23 @@ holds under this service that is not one this provider wrote. A `why` never quot
 - **The lock file.** `<escaped service>.lock` in `%LOCALAPPDATA%\guacara`, `~/Library/Application Support/guacara` or
   `$XDG_DATA_HOME/guacara` (else `~/.local/share/guacara`; the temporary directory when none is known). It is empty.
   A writer waits up to 15 seconds for another, then answers `Unreachable`.
-- **Locked.** The provider cannot lock or unlock the store. On the Secret Service a call on a locked collection asks
-  the system for its own prompt and waits for it, so call from a thread of your own.
+- **Locked.** Only the system locks its store, so `lock` is unsupported and `unlock` asks the system to open it. It
+  takes no secret (`Refused`). Unattended it answers `Locked` with `needs_person` and shows nothing; attended it asks
+  for the system's window and answers `Waiting` at once (one window at a time; one closed without opening the store
+  is `Refused` once). A slot that needs the store answers `Locked` with `needs_person` without making the call that
+  would wait for a person.
+  - Windows (run): never locked for a person who is logged on; `state` unlocked, `unlock` done.
+  - macOS (not run): no read of the Keychain's lock exists that cannot prompt, so `state` calls nothing and answers
+    unlocked, and `unlock` answers `Locked` with `needs_person` and a why saying the system's prompt appears when
+    the store is next used; that call waits for the person, so call from a thread of your own.
+  - Linux Secret Service (not run): the default collection's `Locked` property is read on the session bus before each
+    call (kept 2 s); a locked collection, or a bus with no keyring yet, answers `Locked`; `unlock` attended runs the
+    collection's unlock on a thread of its own and answers `Waiting`. A call that goes ahead is limited to 30 s.
+  - No Secret Service on the bus, or no session bus (Linux, not run): every slot answers `Unavailable` at once; a
+    probe that takes over 3 s counts as none; the answer is kept for 10 s.
+- **Tests of the Secret Service.** `src/tests/real.rs` holds an ignored test that needs a session bus and
+  `GUACARA_TEST_SECRET_SERVICE` set to the state to expect: `unlocked`, `locked`, `none` or `unavailable`. A bus
+  without a desktop: `dbus-run-session` around a started `gnome-keyring-daemon`. Not run: only Windows ran.
 - **Refusing the real store.** In a test process of this crate, and in any process with `GUACARA_NO_REAL_STORE=1`,
   every slot that needs the store answers `Unavailable`; `describe` still answers.
 

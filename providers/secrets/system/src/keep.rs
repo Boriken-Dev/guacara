@@ -14,7 +14,7 @@ use zeroize::Zeroizing;
 
 use crate::lock::{Held, ServiceLock};
 use crate::record::{CHUNK, Head, Record};
-use crate::vault::{Fault, Vault};
+use crate::vault::{Fault, Requested, Standing, Vault};
 
 /// What stays unescaped in the name of an entry, a service or a lock file: letters, digits, `-` and `_`. A `.` or a
 /// `/` is always escaped, so the parts of a name can be told apart whatever the item is called.
@@ -62,6 +62,16 @@ impl Keep {
     /// Asks the store something that changes nothing, to see whether it answers.
     pub(crate) fn probe(&self) -> Result<(), Fault> {
         self.vault.get(COUNTER).map(|_| ())
+    }
+
+    /// Whether the store is locked, asked without a call that could prompt.
+    pub(crate) fn is_locked(&self) -> Result<Standing, Fault> {
+        self.vault.is_locked()
+    }
+
+    /// Asks the system to show the window that opens the store, and returns at once.
+    pub(crate) fn request_unlock(&self) -> Result<Requested, Fault> {
+        self.vault.request_unlock()
     }
 
     /// Takes the lock of the service until the guard drops.

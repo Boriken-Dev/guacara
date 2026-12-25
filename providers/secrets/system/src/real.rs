@@ -9,7 +9,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use keyring_core::{CredentialStore, Entry, Error as KeyError};
 use zeroize::Zeroizing;
 
-use crate::vault::{Fault, Vault};
+use crate::platform::Native;
+use crate::vault::{Fault, Requested, Standing, Vault};
 
 /// The variable that makes every call answer unavailable instead of opening the real store: a host's test harness
 /// sets it so no test reaches a person's credentials.
@@ -18,6 +19,8 @@ pub const NO_REAL_STORE: &str = "GUACARA_NO_REAL_STORE";
 /// How many times a call is made again after the platform failed it, and how long to wait between.
 const RETRIES: u32 = 3;
 const PAUSE: Duration = Duration::from_millis(150);
+/// How long one call to the store may take where a call can wait on a bus, once it is known the store is open.
+const CALL_LIMIT: Duration = Duration::from_secs(30);
 
 /// The store this process opened, and the one call being made on it: Credential Manager answers "no such
 /// credential" for an entry that is there when two threads call it at once, so one call goes at a time.
@@ -29,6 +32,8 @@ pub(crate) struct Real {
     service: String,
     /// Set when this instance must not open the store at all, and why.
     refusal: Option<&'static str>,
+    /// What this instance has learned of the system's store, and the window it asked for.
+    native: Native,
 }
 
 impl fmt::Debug for Real {
@@ -45,6 +50,7 @@ impl Real {
         Self {
             service: service.to_owned(),
             refusal: None,
+            native: Native::new(),
         }
     }
 
@@ -53,14 +59,12 @@ impl Real {
         Self {
             service: service.to_owned(),
             refusal: Some(why),
+            native: Native::new(),
         }
     }
 
-    /// Runs `call` on the opened store, one call at a time, after checking nothing forbids opening it.
-    fn with_store<T>(
-        &self,
-        call: impl Fn(&Arc<CredentialStore>) -> Result<T, KeyError>,
-    ) -> Result<T, Fault> {
+    /// Nothing forbids opening the store: this instance is not a refusing one and the variable is not set.
+    fn allowed(&self) -> Result<(), Fault> {
         if let Some(why) = self.refusal {
             return Err(Fault::Unavailable(why.to_owned()));
         }
@@ -69,36 +73,57 @@ impl Real {
                 "the system's store is not opened: {NO_REAL_STORE} is set"
             )));
         }
+        Ok(())
+    }
+
+    /// Runs `call` on the opened store, one call at a time, after checking nothing forbids opening it and that the
+    /// store is not locked or missing, which a call would wait on.
+    fn with_store<T: Send + 'static>(
+        &self,
+        call: impl Fn(&Arc<CredentialStore>) -> Result<T, KeyError> + Send + 'static,
+    ) -> Result<T, Fault> {
+        self.allowed()?;
+        self.native.before_call()?;
         let mut held: MutexGuard<'_, Option<Arc<CredentialStore>>> =
             STORE.lock().unwrap_or_else(PoisonError::into_inner);
         if held.is_none() {
-            *held = Some(open()?);
+            *held = Some(self.native.limited(CALL_LIMIT, open)??);
         }
-        let Some(store) = held.as_ref() else {
+        let Some(store) = held.as_ref().map(Arc::clone) else {
             return Err(Fault::Unreachable);
         };
-        let mut tried = 0;
-        loop {
-            match call(store) {
-                Err(KeyError::PlatformFailure(_)) if tried < RETRIES => {
-                    tried += 1;
-                    std::thread::sleep(PAUSE);
-                }
-                Ok(done) => return Ok(done),
-                Err(error) => return Err(fault_of(&error)),
+        self.native
+            .limited(CALL_LIMIT, move || retrying(&store, &call))?
+    }
+}
+
+/// `call` on `store`, again after a failure of the platform.
+fn retrying<T>(
+    store: &Arc<CredentialStore>,
+    call: &impl Fn(&Arc<CredentialStore>) -> Result<T, KeyError>,
+) -> Result<T, Fault> {
+    let mut tried = 0;
+    loop {
+        match call(store) {
+            Err(KeyError::PlatformFailure(_)) if tried < RETRIES => {
+                tried += 1;
+                std::thread::sleep(PAUSE);
             }
+            Ok(done) => return Ok(done),
+            Err(error) => return Err(fault_of(&error)),
         }
     }
+}
 
-    fn entry(&self, store: &Arc<CredentialStore>, user: &str) -> Result<Entry, KeyError> {
-        // Windows would keep an entry for the whole enterprise by default; this one stays on this machine.
-        let modifiers: HashMap<&str, &str> = if cfg!(windows) {
-            HashMap::from([("persistence", "local")])
-        } else {
-            HashMap::new()
-        };
-        store.build(&self.service, user, Some(&modifiers))
-    }
+/// The entry `user` of `service`.
+fn entry(store: &Arc<CredentialStore>, service: &str, user: &str) -> Result<Entry, KeyError> {
+    // Windows would keep an entry for the whole enterprise by default; this one stays on this machine.
+    let modifiers: HashMap<&str, &str> = if cfg!(windows) {
+        HashMap::from([("persistence", "local")])
+    } else {
+        HashMap::new()
+    };
+    store.build(service, user, Some(&modifiers))
 }
 
 /// The store of the system, once, for this process.
@@ -143,23 +168,30 @@ fn fault_of(error: &KeyError) -> Fault {
 
 impl Vault for Real {
     fn get(&self, user: &str) -> Result<Option<Zeroizing<Vec<u8>>>, Fault> {
-        let read = self.with_store(|store| match self.entry(store, user)?.get_secret() {
-            Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
-            Err(KeyError::NoEntry) => Ok(None),
-            Err(error) => Err(error),
-        })?;
-        Ok(read)
+        let (service, user) = (self.service.clone(), user.to_owned());
+        self.with_store(
+            move |store| match entry(store, &service, &user)?.get_secret() {
+                Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+                Err(KeyError::NoEntry) => Ok(None),
+                Err(error) => Err(error),
+            },
+        )
     }
 
     fn set(&self, user: &str, bytes: &[u8]) -> Result<(), Fault> {
-        self.with_store(|store| self.entry(store, user)?.set_secret(bytes))
+        let (service, user) = (self.service.clone(), user.to_owned());
+        let bytes = Zeroizing::new(bytes.to_vec());
+        self.with_store(move |store| entry(store, &service, &user)?.set_secret(&bytes))
     }
 
     fn delete(&self, user: &str) -> Result<(), Fault> {
-        self.with_store(|store| match self.entry(store, user)?.delete_credential() {
-            Ok(()) | Err(KeyError::NoEntry) => Ok(()),
-            Err(error) => Err(error),
-        })
+        let (service, user) = (self.service.clone(), user.to_owned());
+        self.with_store(
+            move |store| match entry(store, &service, &user)?.delete_credential() {
+                Ok(()) | Err(KeyError::NoEntry) => Ok(()),
+                Err(error) => Err(error),
+            },
+        )
     }
 
     fn can_list(&self) -> bool {
@@ -171,20 +203,31 @@ impl Vault for Real {
     }
 
     fn users(&self) -> Result<Vec<String>, Fault> {
-        let pattern = format!(r"\.{}$", self.service);
-        self.with_store(|store| {
+        let service = self.service.clone();
+        let pattern = format!(r"\.{service}$");
+        self.with_store(move |store| {
             let spec: HashMap<&str, &str> = if cfg!(windows) {
                 HashMap::from([("pattern", pattern.as_str())])
             } else {
-                HashMap::from([("service", self.service.as_str())])
+                HashMap::from([("service", service.as_str())])
             };
             let found = store.search(&spec)?;
             Ok(found
                 .iter()
                 .filter_map(Entry::get_specifiers)
-                .filter(|(service, _)| *service == self.service)
+                .filter(|(found, _)| *found == service)
                 .map(|(_, user)| user)
-                .collect())
+                .collect::<Vec<String>>())
         })
+    }
+
+    fn is_locked(&self) -> Result<Standing, Fault> {
+        self.allowed()?;
+        self.native.is_locked()
+    }
+
+    fn request_unlock(&self) -> Result<Requested, Fault> {
+        self.allowed()?;
+        self.native.request_unlock()
     }
 }

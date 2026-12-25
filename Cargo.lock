@@ -445,6 +445,7 @@ dependencies = [
  "guatiao",
  "keyring-core",
  "percent-encoding",
+ "secret-service",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
  "zeroize",

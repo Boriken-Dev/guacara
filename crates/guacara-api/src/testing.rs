@@ -71,6 +71,9 @@ pub struct Setup {
     /// The host the suite lends the provider on every call but the one that checks no answer quotes a program: absent
     /// is [`NoHost`]. A provider driven through programs (a command line) names the stand-in it runs them through.
     pub host: Option<SharedHost>,
+    /// Whether the system opens it, with its own window, and no secret does: `unlock` with no secret asks the system,
+    /// and `lock` may be unsupported. Replaces `password` for what the suite asks of a locked provider.
+    pub unlocks_without_secret: bool,
     /// What unlocks it, for a provider that starts locked; absent for one that is not locked when built.
     pub password: Option<String>,
     /// An item it holds that can be checked out, for a provider that says it can act on items: its first action
@@ -87,6 +90,7 @@ impl Default for Setup {
     fn default() -> Self {
         Self {
             host: None,
+            unlocks_without_secret: false,
             password: None,
             lendable: None,
             exclusive_leases: true,
@@ -114,6 +118,15 @@ impl Setup {
     #[must_use]
     pub fn with_host(mut self, host: Arc<dyn Host>) -> Self {
         self.host = Some(SharedHost(host));
+        self
+    }
+
+    /// This, for a provider whose lock is the system's: no secret opens it, and `unlock` with none asks the system to
+    /// show its own window. The suite then holds it to this: unattended, `unlock` answers `Locked` with
+    /// `needs_person`; attended, it answers `Waiting` (or done) at once, and a locked provider says it takes no secret.
+    #[must_use]
+    pub fn with_unlock_without_secret(mut self) -> Self {
+        self.unlocks_without_secret = true;
         self
     }
 
@@ -146,7 +159,9 @@ pub mod suite {
     use alloc::vec;
     use alloc::vec::Vec;
 
+    use core::time::Duration;
     use std::sync::Barrier;
+    use std::time::Instant;
 
     use alloc::sync::Arc;
 
@@ -213,6 +228,9 @@ pub mod suite {
         }
     }
 
+    /// How long the suite waits for a person's window to be answered, and the most an attended `unlock` may take.
+    const SYSTEM_WINDOW: Duration = Duration::from_secs(10);
+
     /// An item no provider holds.
     const NOBODY: &str = "guacara-suite/no-such-item";
 
@@ -235,6 +253,10 @@ pub mod suite {
     /// When the provider breaks the contract.
     pub fn run_all(provider: &dyn SecretProvider, setup: &Setup) {
         describe_is_stable(provider);
+        if setup.unlocks_without_secret {
+            // Only a provider still locked shows what asking the system does.
+            a_locked_provider_answers_locked(provider, setup);
+        }
         capability_flags_agree_with_the_slots(provider, setup);
         an_unknown_item_reads_as_missing(provider, setup);
         a_locked_provider_answers_locked(provider, setup);
@@ -271,6 +293,20 @@ pub mod suite {
         let lock = state_with(provider, &NoHost).expect("state answers");
         match lock.state {
             LockState::Unlocked => {}
+            LockState::Locked if setup.unlocks_without_secret => {
+                let answer = unlock_as(provider, None, true);
+                assert!(
+                    answer.outcome.is_done() || answer.outcome == Outcome::Waiting,
+                    "an attended unlock with no secret asks the system and answers waiting or done"
+                );
+                let until = Instant::now() + SYSTEM_WINDOW;
+                while Instant::now() < until
+                    && state_with(provider, &NoHost).expect("state answers").state
+                        != LockState::Unlocked
+                {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
             LockState::Locked => {
                 let password = setup
                     .password
@@ -289,9 +325,15 @@ pub mod suite {
     }
 
     fn unlock(provider: &dyn SecretProvider, secret: Option<&str>) -> Unlocked {
+        unlock_as(provider, secret, false)
+    }
+
+    fn unlock_as(provider: &dyn SecretProvider, secret: Option<&str>, attended: bool) -> Unlocked {
+        let mut who = caller();
+        who.attended = attended;
         let request = Unlocking {
             secret: secret.map(|secret| secret.to_string().into()),
-            caller: caller(),
+            caller: who,
             ..Unlocking::default()
         };
         let answer = provider
@@ -513,8 +555,11 @@ pub mod suite {
         let acted = provider.act(acting(Some(NOBODY), "check_out"), &NoHost);
         agrees(info.can_act, "act", acted.as_ref().err());
 
+        // A provider the system locks need not offer `lock`: only the system closes its store.
         let locked = lock_with(provider, &NoHost);
-        agrees(info.can_lock, "lock", locked.as_ref().err());
+        if !setup.unlocks_without_secret {
+            agrees(info.can_lock, "lock", locked.as_ref().err());
+        }
         let unlocked = provider.unlock(
             Unlocking {
                 caller: caller(),
@@ -553,6 +598,9 @@ pub mod suite {
         let info = provider.describe().expect("describe answers");
         if !info.can_lock {
             return;
+        }
+        if setup.unlocks_without_secret {
+            return the_system_opens_what_it_locks(provider, setup);
         }
         open(provider, setup);
         let password = setup
@@ -631,6 +679,52 @@ pub mod suite {
             LockState::Unlocked
         );
         assert_eq!(provider.describe().expect("describe answers"), info);
+    }
+
+    /// A provider the system locks (see [`Setup::with_unlock_without_secret`]): locked, it says it takes no secret and
+    /// that only a person can open it; an unattended `unlock` answers `Locked` with `needs_person` and shows nothing;
+    /// an attended one asks the system and answers `Waiting` (or done) at once. Open, `unlock` is done.
+    fn the_system_opens_what_it_locks(provider: &dyn SecretProvider, setup: &Setup) {
+        let locked = state_with(provider, &NoHost).expect("state answers");
+        if locked.state == LockState::Unlocked {
+            assert!(
+                unlock_as(provider, None, false).outcome.is_done(),
+                "an open provider unlocks as done"
+            );
+            return;
+        }
+        assert_eq!(locked.state, LockState::Locked);
+        assert!(
+            !locked.takes_secret,
+            "a provider the system locks takes no secret"
+        );
+        let read = read(provider, NOBODY, &["password"]);
+        assert_eq!(read.outcome, Outcome::Locked);
+        assert!(read.needs_person, "only a person can open it");
+
+        let unattended = unlock_as(provider, None, false);
+        assert_eq!(unattended.outcome, Outcome::Locked);
+        assert!(
+            unattended.needs_person,
+            "an unattended unlock says a person is needed"
+        );
+        assert_eq!(
+            state_with(provider, &NoHost).expect("state answers").state,
+            LockState::Locked,
+            "an unattended unlock opens nothing"
+        );
+
+        let started = Instant::now();
+        let attended = unlock_as(provider, None, true);
+        assert!(
+            started.elapsed() < SYSTEM_WINDOW,
+            "an attended unlock answers at once, whatever the person does"
+        );
+        assert!(
+            attended.outcome.is_done() || attended.outcome == Outcome::Waiting,
+            "an attended unlock with no secret answers waiting or done"
+        );
+        open(provider, setup);
     }
 
     /// What a write keeps, a read returns: the fields named, in the order asked; a read of several fields is done

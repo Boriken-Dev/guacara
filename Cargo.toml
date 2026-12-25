@@ -55,6 +55,10 @@ apple-native-keyring-store = { version = "1", default-features = false, features
 # The Secret Service (GNOME Keyring, KWallet) behind keyring-core, in pure Rust: its own runtime and its own cipher.
 zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
 
+# The Secret Service's own client, to read whether its default collection is locked and to ask for its window without
+# waiting; the store crate above uses the same one. MIT OR Apache-2.0.
+secret-service = { version = "6", default-features = false, features = ["rt-default"] }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"

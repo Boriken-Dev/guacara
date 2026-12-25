@@ -32,7 +32,8 @@ All notable changes to this project are documented here. The format is based on
   one done and one conflict, the main field is never a seed or a key, an encoded field comes back as written, leases
   are exclusive or not as `Setup::exclusive_leases` says, and no answer quotes a program's output.
   `Setup::with_host` lends the provider a host of its own (a stand-in for the program it runs) on every call but the
-  noisy-host check.
+  noisy-host check, and `Setup::with_unlock_without_secret` says a provider is opened by the system's own window:
+  unattended `unlock` answers `locked` with `needs_person`, attended it answers `waiting` or done at once.
 - `guacara-api`: `include/guacara.kinds.json`, the description other languages' kinds are generated from, and
   `include/guacara.schemas.json`, each model's schema by name for script SDKs; the kinds' tables, the models'
   required keys and both documents are pinned by a test.
@@ -71,7 +72,12 @@ All notable changes to this project are documented here. The format is based on
   them, so a write that stops half way leaves the old value. Revisions are a counter of the service, which goes with its last item (so an emptied service leaves nothing in the
   store and counts again from 1), and a check and its write hold a lock file shared between processes. A locked store answers `locked` with `needs_person`. It never
   opens the real store in a test process or when `GUACARA_NO_REAL_STORE=1` is set (every call answers `unavailable`).
-  Run on Windows; the macOS and Linux stores are type-checked and run by CI.
+  `unlock` asks the system to open its store: unattended it answers `locked` with `needs_person`, attended it asks for
+  the system's own window and answers `waiting` at once (`lock` is unsupported, `can_lock` is true). Credential
+  Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
+  service answers `unavailable` at once (kept for ten seconds) and a call is time-limited; the Keychain has no read of
+  its lock that cannot prompt, so its prompt appears when the store is next used. Run on Windows; the macOS and Linux
+  stores are type-checked, not run.
 - `guacara` feature `system` links the system provider in; `cli` turns it on.
 - `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault through the `bw`
   command line, with the id `bitwarden`. It lists, looks at and reads items (`username`, `password`, the current `totp`

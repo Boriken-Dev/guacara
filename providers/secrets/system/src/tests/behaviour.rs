@@ -9,11 +9,11 @@ use guacara_api::guatiao::{FromValue, Map, Value};
 use guacara_api::testing::NoHost;
 use guacara_api::{
     Answer, Field, ItemInfo, Listing, LockState, Looking, Outcome, Read, Reading, Removing,
-    SecretProvider, Stating, Writing, Written,
+    SecretProvider, Stating, Unlocked, Unlocking, Writing, Written,
 };
 
 use super::Rig;
-use super::double::ENTRY_LIMIT;
+use super::double::{ENTRY_LIMIT, Person};
 use crate::lock::ServiceLock;
 use crate::{System, SystemSettings};
 
@@ -270,20 +270,16 @@ fn a_locked_store_answers_locked_and_says_only_a_person_can_open_it() {
 }
 
 #[test]
-fn a_provider_that_cannot_lock_or_unlock_says_so() {
+fn only_the_system_locks_its_store_so_lock_is_unsupported_and_unlock_asks_the_system() {
     let rig = Rig::new(true);
     let info = rig.system.describe().expect("describes");
-    assert!(!info.can_lock && !info.can_act && info.can_write && info.can_look && info.can_list);
+    assert!(info.can_lock && !info.can_act && info.can_write && info.can_look && info.can_list);
     let lock = rig
         .system
         .lock(Default::default(), &NoHost)
         .expect_err("unsupported");
     assert!(guacara_api::error::is_unsupported(&lock));
-    let unlock = rig
-        .system
-        .unlock(Default::default(), &NoHost)
-        .expect_err("unsupported");
-    assert!(guacara_api::error::is_unsupported(&unlock));
+    assert_eq!(unlock(&rig, false, None).outcome, Outcome::Done);
 }
 
 #[test]
@@ -479,4 +475,85 @@ fn a_query_and_an_exact_host_pick_items_from_the_store() {
     let listed = rig.system.list(by_query, &NoHost).expect("answers");
     let ids: Vec<_> = listed.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, ["one"]);
+}
+
+fn unlock(rig: &Rig, attended: bool, secret: Option<&str>) -> Unlocked {
+    let mut request = Unlocking::default();
+    request.caller.attended = attended;
+    request.secret = secret.map(|secret| secret.to_owned().into());
+    Unlocked::from_answer(&rig.system.unlock(request, &NoHost).expect("answers")).expect("Unlocked")
+}
+
+#[test]
+fn an_unattended_unlock_of_a_locked_store_asks_for_nothing() {
+    let rig = Rig::new(true);
+    rig.double.lock(true);
+    let answer = unlock(&rig, false, None);
+    assert_eq!(answer.outcome, Outcome::Locked);
+    assert!(answer.needs_person);
+    assert_eq!(rig.double.windows(), 0, "no window was asked for");
+}
+
+#[test]
+fn an_attended_unlock_asks_the_system_once_and_answers_waiting_at_once() {
+    let rig = Rig::new(true);
+    rig.double.lock(true);
+    let answer = unlock(&rig, true, None);
+    assert_eq!(answer.outcome, Outcome::Waiting);
+    assert!(!answer.needs_person);
+    assert_eq!(rig.double.windows(), 1);
+    let state = rig
+        .system
+        .state(Stating::default(), &NoHost)
+        .expect("state");
+    assert_eq!(
+        state.state,
+        LockState::Locked,
+        "the person has not answered"
+    );
+    rig.double.lock(false);
+    let state = rig
+        .system
+        .state(Stating::default(), &NoHost)
+        .expect("state");
+    assert_eq!(state.state, LockState::Unlocked);
+    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Done);
+}
+
+#[test]
+fn a_window_closed_without_opening_the_store_is_refused() {
+    let rig = Rig::new(true);
+    rig.double.lock(true);
+    rig.double.person_will(Person::Closes);
+    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Refused);
+}
+
+#[test]
+fn a_secret_is_not_what_opens_the_system_store() {
+    let rig = Rig::new(true);
+    rig.double.lock(true);
+    let answer = unlock(&rig, true, Some("guess"));
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert!(!answer.why.unwrap_or_default().contains("guess"));
+    assert_eq!(rig.double.windows(), 0);
+}
+
+#[test]
+fn a_store_that_cannot_be_asked_says_its_prompt_comes_when_it_is_used() {
+    let rig = Rig::new(true);
+    rig.double.stop_probing();
+    let state = rig
+        .system
+        .state(Stating::default(), &NoHost)
+        .expect("state");
+    assert_eq!(
+        state.state,
+        LockState::Unlocked,
+        "nothing says it is locked"
+    );
+    let answer = unlock(&rig, true, None);
+    assert_eq!(answer.outcome, Outcome::Locked);
+    assert!(answer.needs_person);
+    assert!(answer.why.expect("a why").contains("next used"));
+    assert_eq!(rig.double.windows(), 0);
 }

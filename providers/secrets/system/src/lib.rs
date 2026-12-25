@@ -13,13 +13,14 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
     Answer, Host, Listed, Listing, Lock, Looked, Looking, Outcome, ProviderInfo, Read, Reading,
-    Removing, SecretProvider, Stating, Writing, Written,
+    Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing, Written,
 };
 use percent_encoding::utf8_percent_encode;
 
 mod items;
 mod keep;
 mod lock;
+mod platform;
 mod real;
 mod record;
 mod settings;
@@ -34,7 +35,7 @@ pub use settings::SystemSettings;
 use keep::{Keep, SAFE, id_fits};
 use real::Real;
 use record::Record;
-use vault::Fault;
+use vault::{Fault, Requested, Standing};
 
 /// The most of a service's escaped form: the store limits how long an entry's name may be.
 const LONGEST_SERVICE: usize = 64;
@@ -45,6 +46,11 @@ const MOST: usize = 1000;
 
 /// What a caller is told when the store is locked: only a person at the system can open it.
 const LOCKED: &str = "the system's store is locked: open it in the system";
+/// What a caller is told when there is no keyring to open: the first password a person gives makes one.
+const NO_KEYRING: &str = "the system has no keyring yet: its own window asks for a password when the store is first written";
+/// What an attended caller is told when the store cannot be asked to open: the system shows its own prompt when the
+/// store is next used.
+const BY_USE: &str = "the system's own prompt opens the store when it is next used; this provider cannot ask for it ahead";
 
 /// A provider over the system's own credential store: Credential Manager on Windows, the Keychain on macOS and the
 /// Secret Service on Linux.
@@ -129,7 +135,74 @@ fn fresh_id() -> String {
     format!("item-{:016x}{:016x}", a.hash_one(0u8), b.hash_one(1u8))
 }
 
+/// What an unlock answers when the store faulted: the outcome the fault reads as.
+fn refused_by(fault: Fault) -> Result<Unlocked, ProviderError> {
+    let (outcome, why, person) = trouble(fault)?;
+    let mut answer = Unlocked::not(outcome, why);
+    answer.needs_person = person;
+    Ok(answer)
+}
+
+/// How a fault of the store reads as the lock it is in.
+fn unfit(fault: Fault) -> Result<Lock, ProviderError> {
+    Ok(match fault {
+        Fault::Locked => Lock::locked(LOCKED, false),
+        Fault::Damaged(why) => return Err(internal(why)),
+        Fault::Unavailable(why) => Lock::unavailable(why),
+        Fault::Unreachable | Fault::Refused => {
+            Lock::unavailable("the system's store did not answer just now")
+        }
+    })
+}
+
 impl System {
+    /// Asks the system to open its store: done when it is open, `Waiting` at once when its window is up, `Locked`
+    /// with `needs_person` when nobody is there to answer a window or the store cannot be asked.
+    fn unlock_store(&self, request: &Unlocking) -> Result<Unlocked, ProviderError> {
+        if request.secret.is_some() {
+            return Ok(Unlocked::not(
+                Outcome::Refused,
+                "the system's store takes no secret from here: it asks the person itself",
+            ));
+        }
+        let standing = match self.keep.is_locked() {
+            Ok(standing) => standing,
+            Err(fault) => return refused_by(fault),
+        };
+        if standing == Standing::Open {
+            return Ok(Unlocked::done(Lock::unlocked()));
+        }
+        let shut = |why: &str| {
+            let mut answer = Unlocked::not(Outcome::Locked, why);
+            answer.needs_person = true;
+            answer
+        };
+        if !request.caller.attended {
+            return Ok(shut(match standing {
+                Standing::NoKeyring => NO_KEYRING,
+                Standing::Unknown => BY_USE,
+                _ => LOCKED,
+            }));
+        }
+        Ok(match self.keep.request_unlock() {
+            Ok(Requested::Open) => Unlocked::done(Lock::unlocked()),
+            Ok(Requested::Asked) => Unlocked::not(
+                Outcome::Waiting,
+                "the system's window is up: the person opens the store there",
+            ),
+            Ok(Requested::Dismissed) => Unlocked::not(
+                Outcome::Refused,
+                "the system's window was closed without opening the store",
+            ),
+            Ok(Requested::ByUse) => shut(if standing == Standing::NoKeyring {
+                NO_KEYRING
+            } else {
+                BY_USE
+            }),
+            Err(fault) => return refused_by(fault),
+        })
+    }
+
     fn read_item(&self, request: &Reading) -> Result<Read, ProviderError> {
         let found = match self.keep.read(&request.item) {
             Ok(found) => found,
@@ -347,6 +420,8 @@ impl SecretProvider for System {
         info.can_list = self.keep.can_list();
         info.can_look = true;
         info.can_write = true;
+        // The system locks its store, not this provider: `unlock` asks the system to open it and `lock` is unsupported.
+        info.can_lock = true;
         Ok(info)
     }
 
@@ -355,15 +430,25 @@ impl SecretProvider for System {
     }
 
     fn state(&self, _request: Stating, _host: &dyn Host) -> Result<Lock, ProviderError> {
-        Ok(match self.keep.probe() {
-            Ok(()) => Lock::unlocked(),
-            Err(Fault::Locked) => Lock::locked(LOCKED, false),
-            Err(Fault::Damaged(why)) => return Err(internal(why)),
-            Err(Fault::Unavailable(why)) => Lock::unavailable(why),
-            Err(Fault::Unreachable | Fault::Refused) => {
-                Lock::unavailable("the system's store did not answer just now")
-            }
+        // The lock is read first, by a call that never prompts; only a store known to be open, or one that cannot
+        // say, is then asked for an entry.
+        let standing = match self.keep.is_locked() {
+            Ok(standing) => standing,
+            Err(fault) => return unfit(fault),
+        };
+        Ok(match standing {
+            Standing::Locked => Lock::locked(LOCKED, false),
+            Standing::NoKeyring => Lock::locked(NO_KEYRING, false),
+            Standing::Unknown => Lock::unlocked(),
+            Standing::Open => match self.keep.probe() {
+                Ok(()) => Lock::unlocked(),
+                Err(fault) => unfit(fault)?,
+            },
         })
+    }
+
+    fn unlock(&self, request: Unlocking, _host: &dyn Host) -> Result<Value, ProviderError> {
+        self.unlock_store(&request)?.to_answer()
     }
 
     fn list(&self, request: Listing, _host: &dyn Host) -> Result<Listed, ProviderError> {

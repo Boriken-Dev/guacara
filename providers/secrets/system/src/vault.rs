@@ -31,4 +31,43 @@ pub(crate) trait Vault: Send + Sync + fmt::Debug {
     fn can_list(&self) -> bool;
     /// The names of every entry under the service. Only a store that [`can_list`](Vault::can_list) answers.
     fn users(&self) -> Result<Vec<String>, Fault>;
+    /// Whether the store is locked, asked without a call that could prompt or wait for a person.
+    fn is_locked(&self) -> Result<Standing, Fault>;
+    /// Asks the system to show its window that opens the store, and returns at once without waiting for the person.
+    /// A window already up is not made again.
+    fn request_unlock(&self) -> Result<Requested, Fault>;
+}
+
+/// What a store can say of its lock without a call that could ask a person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    dead_code,
+    reason = "Locked and NoKeyring are read only where the store can be asked"
+)]
+pub(crate) enum Standing {
+    /// It is open: a call is answered.
+    Open,
+    /// It is locked: a call would ask the person to open it.
+    Locked,
+    /// There is no keyring yet: the first password a person gives makes one.
+    NoKeyring,
+    /// The store has no way to say without a call that may prompt.
+    Unknown,
+}
+
+/// What asking the system to open its store came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(
+    dead_code,
+    reason = "Asked and Dismissed come only from a store with a window to ask for"
+)]
+pub(crate) enum Requested {
+    /// It is open already, or is never locked.
+    Open,
+    /// The system's window is up (this call or an earlier one made it); a person answers it there.
+    Asked,
+    /// The person closed the window without opening the store.
+    Dismissed,
+    /// The store cannot be asked: its own prompt appears when it is next used.
+    ByUse,
 }

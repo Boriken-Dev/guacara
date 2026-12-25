@@ -139,3 +139,59 @@ fn the_real_store_writes_reads_lists_and_removes_an_item_across_chunks() {
     let counter = real.get("n/revision").expect("the store answers");
     assert!(counter.is_none(), "the revision counter is left behind");
 }
+
+/// The Secret Service on a real session bus, which a person or a harness sets up: `GUACARA_TEST_SECRET_SERVICE`
+/// names the state this test expects (`unlocked`, `locked`, `none` for a bus with no keyring yet, `unavailable` for
+/// a bus with no service or no bus at all). A bus with no desktop: `dbus-run-session -- sh -c '<start
+/// gnome-keyring-daemon, then run this test>'`. Nothing is written to the store.
+#[cfg(all(
+    unix,
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
+#[test]
+#[ignore = "needs a session bus: set GUACARA_TEST_SECRET_SERVICE to unlocked, locked, none or unavailable"]
+fn the_secret_service_is_seen_as_the_environment_says_and_never_slowly() {
+    use core::time::Duration;
+    use std::time::Instant;
+
+    use guacara_api::{Unlocked, Unlocking};
+
+    let expected = std::env::var("GUACARA_TEST_SECRET_SERVICE").expect("the state to expect");
+    let real = Real::new("guacara-test-bus");
+    let system = System {
+        keep: Keep::new(
+            Arc::new(real),
+            &std::env::temp_dir().join("guacara-bus-test"),
+            "guacara-test-bus",
+        ),
+    };
+    for _ in 0..3 {
+        let started = Instant::now();
+        let state = system.state(Stating::default(), &NoHost).expect("state");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "state answers at once"
+        );
+        let want = match expected.as_str() {
+            "unlocked" => LockState::Unlocked,
+            "locked" | "none" => LockState::Locked,
+            "unavailable" => LockState::Unavailable,
+            other => panic!("GUACARA_TEST_SECRET_SERVICE names no state: {other}"),
+        };
+        assert_eq!(state.state, want);
+    }
+    if expected == "locked" || expected == "none" {
+        let started = Instant::now();
+        let mut request = Unlocking::default();
+        let answer =
+            Unlocked::from_answer(&system.unlock(request.clone(), &NoHost).expect("unlock"))
+                .expect("Unlocked");
+        assert_eq!(answer.outcome, Outcome::Locked);
+        assert!(answer.needs_person);
+        request.caller.attended = true;
+        let answer = Unlocked::from_answer(&system.unlock(request, &NoHost).expect("unlock"))
+            .expect("Unlocked");
+        assert!(answer.outcome == Outcome::Waiting || answer.outcome == Outcome::Locked);
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+}

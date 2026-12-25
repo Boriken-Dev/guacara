@@ -44,6 +44,8 @@ pub struct ProbeSettings {
     pub memory: MemorySettings,
     /// Locked until the system opens it: `unlock` with no secret answers waiting.
     pub system_lock: bool,
+    /// With `system_lock`: the system cannot show a window ahead, so `unlock` answers `Locked` for a person.
+    pub system_by_use: bool,
     /// A setting that is a secret, to be given by reference.
     pub api_key: Option<guacara_api::guatiao::Secret<String>>,
 }
@@ -54,6 +56,7 @@ pub struct Probe {
     memory: Arc<Memory>,
     control: Arc<Control>,
     system_lock: bool,
+    system_by_use: bool,
     api_key: Option<String>,
 }
 
@@ -81,6 +84,7 @@ impl TryFrom<ProbeSettings> for Probe {
             memory,
             control,
             system_lock: settings.system_lock,
+            system_by_use: settings.system_by_use,
             api_key: settings.api_key.map(|k| k.expose().clone()),
         })
     }
@@ -139,6 +143,11 @@ impl SecretProvider for Probe {
 
     fn unlock(&self, request: Unlocking, host: &dyn Host) -> Result<Value, ProviderError> {
         self.control.unlocks.fetch_add(1, Ordering::SeqCst);
+        if self.system_lock && self.system_by_use {
+            let mut answer = Unlocked::not(guacara_api::Outcome::Locked, "the prompt comes on use");
+            answer.needs_person = true;
+            return answer.to_answer();
+        }
         if self.system_lock {
             return Unlocked::not(
                 guacara_api::Outcome::Waiting,
