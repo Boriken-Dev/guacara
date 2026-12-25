@@ -1,0 +1,214 @@
+{
+  "kinds": [
+    {
+      "name": "guacara_secrets",
+      "floor_hash": 422400643,
+      "object": false,
+      "doc": "A provider of secrets. One instance is one configuration of one provider: one vault, one store.\n\nIts settings are a schema the provider declares; a setting that is itself a secret is marked sensitive, and a\nhost fills it from another instance. Every setting has a default, so a host can build an instance to describe\nthe provider before anyone has set it up.\n\nAn item is a record of named fields. No slot answers a whole store's values: a listing holds names, kinds and\nstates, and a read names one item.\n\nWhat is not a fault is an [`Outcome`](crate::Outcome) in the answer. A provider never opens a prompt of its\nown and never waits for a person: it says locked, waiting or refused, and the host decides who to ask.",
+      "slots": [
+        {
+          "name": "describe",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "What it is and can do. Cheap, and the same on every call."
+        },
+        {
+          "name": "read",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Reads fields of one item and answers a [`Read`](crate::Read) as a value, in memory that is wiped."
+        },
+        {
+          "name": "state",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Whether it can be read now, asked without changing anything. The default: unlocked."
+        },
+        {
+          "name": "unlock",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "sensitive": true,
+          "doc": "Unlocks it. A secret that does not unlock it is a bad value and leaves it locked; `state` says how it\nstands after. The default: unsupported, for a provider that is never locked."
+        },
+        {
+          "name": "lock",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Locks it, forgetting what unlocked it, and answers its state after. The default: unsupported."
+        },
+        {
+          "name": "list",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "The items it holds, a page at a time: what each is, never a value. The default: unsupported, for a provider\nthat cannot say what it holds."
+        },
+        {
+          "name": "write",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Keeps fields of one item, making it when it is not there, and answers a [`Written`] as a value. The\ndefault: unsupported, for a provider that keeps nothing it is given."
+        },
+        {
+          "name": "remove",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Removes one item; one that is not there is answered as missing, not as a fault. The default: unsupported."
+        },
+        {
+          "name": "act",
+          "required": false,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "host",
+              "type": "object",
+              "kind": "guacara_host",
+              "pass": "lent"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Does one of the actions an item's listing names (check out, check in, request) and answers an\n[`Acted`](crate::Acted) as a value: the item as it is after. An action somebody else must approve answers waiting at once; one that needs more from the caller\n(a reason, a second factor) answers needs input with a form and a token to go on with. The default:\nunsupported."
+        }
+      ]
+    },
+    {
+      "name": "guacara_host",
+      "floor_hash": 557659212,
+      "object": true,
+      "doc": "What a host lends a provider for the length of one call.\n\nA provider that needs a program (a password manager's command) starts it here and nowhere else, so the program\nruns with the host's proxy, in the host's place, and with no console window of its own.",
+      "slots": [
+        {
+          "name": "run",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "run",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Runs a program to its end and answers a [`Ran`](crate::Ran) as a value: what it wrote, in memory that is\nwiped. Its environment is what `run` names and nothing the host's own process holds. Unsupported from a\nhost that runs none."
+        }
+      ]
+    }
+  ]
+}

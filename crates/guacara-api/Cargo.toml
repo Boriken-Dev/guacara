@@ -12,12 +12,19 @@ exclude = [".*", "*.local.*"]
 
 [features]
 default = []
-# The suite every provider passes, and a host that runs no program.
+# `testing::NoHost` and the contract suite every provider passes.
 testing = []
 
 [dependencies]
 guatiao = { workspace = true }
 percent-encoding = { workspace = true }
+
+[dev-dependencies]
+guatiao-serde = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]
 workspace = true

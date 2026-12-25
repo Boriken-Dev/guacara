@@ -1,26 +1,22 @@
-//! The kinds and models of Guácara: what a provider of secrets implements and a host calls.
-//!
-//! A provider is somewhere secrets come from: an operating system's store, a password manager, a vault that lends
-//! what it holds. [`SecretProvider`] is the kind each of them implements; the models in [`model`] are what crosses
-//! it; a [`Reference`] is the text a configuration keeps in a secret's place. Guácara keeps no secret itself.
-//!
-//! Every answer that is not a fault is data: an item that is not there, a store that is locked, a request somebody
-//! else must approve are an [`Outcome`], so a caller with nobody at the screen can go on instead of waiting.
-//!
-//! No model prints a value: `Debug` shows names, states and revisions.
-
+#![doc = include_str!("../README.md")]
 #![no_std]
 #![forbid(unsafe_code)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 extern crate alloc;
 
+pub mod answer;
 pub mod error;
 pub mod kinds;
 pub mod model;
 pub mod reference;
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub mod testing;
 
 pub use guatiao;
 
+pub use answer::Answer;
 pub use kinds::{Host, SecretProvider};
 pub use model::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Field, FieldInfo, ItemInfo, Listed, Listing, Lock,
