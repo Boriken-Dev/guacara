@@ -41,6 +41,9 @@ rpassword = "8"
 # The configuration file, in any format guatiao-serde registers; the revision the owner's other hosts read theirs with.
 anycfg = { git = "https://github.com/jose-pr/anycfg-rs", rev = "bf71f7097a550037972a0651e8bd35747b8dcd11" }
 
+# Ends every process a program started, not only the program: a job object on Windows, a process group on Unix, both
+# safe to call (this workspace forbids `unsafe`). MIT OR Apache-2.0.
+process-wrap = { version = "11", default-features = false, features = ["std", "job-object", "creation-flags", "kill-on-drop", "process-group"] }
 # Memory that held a secret or an encoded item is wiped when dropped.
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
 # One interface over the system's credential stores; the system provider opens each store through it. MIT OR Apache-2.0.

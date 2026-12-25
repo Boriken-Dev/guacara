@@ -49,7 +49,8 @@ All notable changes to this project are documented here. The format is based on
 - `guacara`: a locked instance is unlocked by the secret of another (`unlock_with`), by the host's `Asker` for an
   attended caller, or by calling `unlock` once for a system that shows its own window; otherwise it answers `Locked`
   with `needs_person` and returns at once. The library never prompts. `ProcessHost` starts programs from the calling
-  process's environment; a service supplies its own host.
+  process's environment and ends every process a program started when its time or output limit is passed (a job
+  object on Windows, a process group on Unix); a service supplies its own host.
 - `guacara`: a cache in memory, off unless turned on: wiped entries keyed by instance, item and field, dropped at the
   sooner of the provider's end and the configured ceiling, asked again at `ask_again_in` (an unreachable provider is
   answered from the entry only when the settings allow it), replaced by a new revision, emptied by `lock`, and never

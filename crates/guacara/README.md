@@ -120,7 +120,7 @@ argument. `--format json` never holds a value unless `get --show` is given. Diag
 | `Guacara`, `Builder` | the instances and every operation; `Guacara::builder()` |
 | `Settings`, `InstanceSettings`, `CacheSettings` | what it is built from, described by Guatiao |
 | `Asker`, `Ask`, `Asked` | the host's callback for a person |
-| `ProcessHost` | the default host: runs programs with `std::process` |
+| `ProcessHost` | the default host: runs programs with `std::process`; a time or output limit ends the whole process tree |
 | `Report`, `ProviderEntry`, `InstanceInfo` | what loaded, what is offered, what is configured |
 | `Error`, `field_of` | the library's errors, and the field a reference names in an answer |
 | `cli` | the command line (feature `cli`) |

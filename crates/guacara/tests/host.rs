@@ -84,3 +84,91 @@ fn a_program_that_cannot_start_is_a_fault() {
     let run = Run::new("guacara-no-such-program", vec![]);
     assert!(ProcessHost.run(run).is_err());
 }
+
+/// A program that starts a long-lived child, writes the child's pid to `pid_file`, then prints `echo` and stays.
+fn parent_of_a_sleeper(pid_file: &std::path::Path, echo: &str) -> Run {
+    let pid_file = pid_file.display();
+    if cfg!(windows) {
+        let script = format!(
+            "$p = Start-Process ping -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden; \
+             Set-Content -Path '{pid_file}' -Value $p.Id; Write-Output '{echo}'; Start-Sleep 60"
+        );
+        Run::new(
+            "powershell",
+            vec!["-NoProfile".into(), "-Command".into(), script],
+        )
+    } else {
+        let script = format!("sleep 60 & echo $! > '{pid_file}'; echo '{echo}'; wait");
+        Run::new("sh", vec!["-c".into(), script])
+    }
+}
+
+fn alive(pid: u32) -> bool {
+    use std::process::Command;
+    if cfg!(windows) {
+        let out = Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+            .output()
+            .expect("tasklist runs");
+        String::from_utf8_lossy(&out.stdout).contains(&format!("\"{pid}\""))
+    } else {
+        Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .status()
+            .expect("kill runs")
+            .success()
+    }
+}
+
+fn pid_in(file: &std::path::Path) -> u32 {
+    std::fs::read_to_string(file)
+        .expect("the program wrote its child's pid")
+        .trim_matches(|c: char| !c.is_ascii_digit())
+        .parse()
+        .expect("a pid")
+}
+
+fn gone_within_seconds(pid: u32) -> bool {
+    for _ in 0..50 {
+        if !alive(pid) {
+            return true;
+        }
+        std::thread::sleep(core::time::Duration::from_millis(100));
+    }
+    false
+}
+
+fn temp_pid_file(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("guacara-host-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a temp dir");
+    dir.join("pid")
+}
+
+#[test]
+fn the_time_limit_ends_what_the_program_started() {
+    let file = temp_pid_file("timeout");
+    let mut run = parent_of_a_sleeper(&file, "started");
+    run.timeout_ms = Some(6000);
+    let ran = ran(run);
+    assert_eq!(ran.status, None);
+    let pid = pid_in(&file);
+    let ended = gone_within_seconds(pid);
+    let _ = std::fs::remove_dir_all(file.parent().expect("a dir"));
+    assert!(ended, "the grandchild {pid} outlived the time limit");
+}
+
+#[test]
+fn output_past_the_limit_ends_what_the_program_started() {
+    let file = temp_pid_file("output");
+    let mut run = parent_of_a_sleeper(
+        &file,
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    );
+    run.output_limit = Some(8);
+    run.timeout_ms = Some(30_000);
+    assert!(ProcessHost.run(run).is_err());
+    let pid = pid_in(&file);
+    let ended = gone_within_seconds(pid);
+    let _ = std::fs::remove_dir_all(file.parent().expect("a dir"));
+    assert!(ended, "the grandchild {pid} outlived the output limit");
+}

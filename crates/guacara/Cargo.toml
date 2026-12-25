@@ -46,6 +46,7 @@ guacara-api = { workspace = true }
 # Turns on `Registry` and the scans; named in code only through `guacara_api::guatiao`.
 guatiao = { workspace = true, features = ["load"] }
 tracing = { workspace = true }
+process-wrap = { workspace = true }
 guacara-secrets-memory = { workspace = true, optional = true }
 guacara-secrets-system = { workspace = true, optional = true }
 guacara-secrets-bitwarden = { workspace = true, optional = true }

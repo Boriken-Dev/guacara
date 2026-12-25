@@ -132,10 +132,12 @@ Called from the calling thread, for an attended caller only, and the call waits 
 
 `ProcessHost` is a `Host` (`Debug, Clone, Copy, Default`): its base environment is the calling process's own, plus
 `Run.env` minus `Run.remove_env`; a service supplies its own `Host` with the minimal environment it wants. It
-writes `Run.input` to its standard input, and answers a `Ran` in wiped memory. `timeout_ms` ends the program with `kill` and answers a `Ran` with no status; output past
-`output_limit` ends it and is a fault (the output is wiped, the message quotes nothing); a program that cannot start
-is a fault. On Windows it has no console window. It does not end processes the program started in turn, search
-anywhere but the calling process's `PATH`, or limit what the program may touch.
+writes `Run.input` to its standard input, and answers a `Ran` in wiped memory. `timeout_ms` ends the program and every process it started (a job object on Windows, a process group on Unix) and
+answers a `Ran` with no status; output past `output_limit` ends them too and is a fault (the output is wiped, the
+message quotes nothing); a program that cannot start is a fault. A program that exits but leaves a process behind is
+not done until that process ends. On Windows it has no console window. It does not end a process that left the job or
+the group on its own (a daemon in its own session), search anywhere but the calling process's `PATH`, or limit what
+the program may touch. The Unix behaviour is written and cross-checked, not run.
 
 ## Reports (`guacara::{Report, Line, ProviderEntry, InstanceInfo}`)
 

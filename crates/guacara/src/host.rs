@@ -5,6 +5,8 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
+
+use process_wrap::std::{CommandWrap, KillOnDrop};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Instant;
@@ -18,12 +20,13 @@ use guacara_api::{Answer, Host, Ran, Run};
 /// `Run.remove_env`: right for a person's program, too much for a service, which supplies its own [`Host`] with the
 /// minimal environment it wants its providers to start from.
 ///
-/// `Run.timeout_ms` ends the program (the process it started, by `kill`) and answers a [`Ran`] with no status;
-/// output past `Run.output_limit` ends it too and is a fault. On Windows the program gets no console window.
+/// `Run.timeout_ms` ends the program and every process it started (a job object on Windows, a process group on
+/// Unix) and answers a [`Ran`] with no status; output past `Run.output_limit` ends them too and is a fault. A
+/// program that exits but leaves a process behind is not done until that process ends. On Windows the program gets
+/// no console window.
 ///
-/// What it does not do: end processes the program started in turn (a program that leaves a child holding its
-/// output keeps the host's reader threads alive until that child exits), find programs anywhere but the person's
-/// `PATH`, or limit what the program may touch.
+/// What it does not do: end a process that left the job or the group on its own (a daemon that starts its own
+/// session), find programs anywhere but the person's `PATH`, or limit what the program may touch.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ProcessHost;
 
@@ -49,17 +52,21 @@ impl Host for ProcessHost {
         for name in &run.remove_env {
             command.env_remove(name);
         }
+        let mut command = CommandWrap::from(command);
+        command.wrap(KillOnDrop);
         #[cfg(windows)]
         {
-            use std::os::windows::process::CommandExt;
             // CREATE_NO_WINDOW
-            command.creation_flags(0x0800_0000);
+            command.wrap(process_wrap::std::CreationFlags(0x0800_0000));
+            command.wrap(process_wrap::std::JobObject);
         }
+        #[cfg(unix)]
+        command.wrap(process_wrap::std::ProcessGroup::leader());
         let mut child = command
             .spawn()
             .map_err(|_| internal("the program could not be started"))?;
 
-        if let (Some(input), Some(mut stdin)) = (run.input.as_ref(), child.stdin.take()) {
+        if let (Some(input), Some(mut stdin)) = (run.input.as_ref(), child.stdin().take()) {
             let mut bytes = input.expose().clone().into_bytes();
             thread::spawn(move || {
                 let _ = stdin.write_all(&bytes);
@@ -74,8 +81,8 @@ impl Host for ProcessHost {
         let out: Shared = Arc::default();
         let err: Shared = Arc::default();
         let readers = [
-            child.stdout.take().map(|s| pump(s, &out, limit, &over)),
-            child.stderr.take().map(|s| pump(s, &err, limit, &over)),
+            child.stdout().take().map(|s| pump(s, &out, limit, &over)),
+            child.stderr().take().map(|s| pump(s, &err, limit, &over)),
         ];
 
         let started = Instant::now();
@@ -93,7 +100,7 @@ impl Host for ProcessHost {
             }
             let timed_out = deadline.is_some_and(|d| started.elapsed() >= d);
             if over.load(Ordering::Relaxed) || timed_out {
-                let _ = child.kill();
+                let _ = child.start_kill();
                 let _ = child.wait();
                 stopped = true;
                 break;
