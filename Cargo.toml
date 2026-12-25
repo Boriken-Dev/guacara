@@ -18,6 +18,8 @@ publish = false
 guacara-api = { path = "crates/guacara-api" }
 # The memory provider, for tests and for a host's own tests; its plugin crate names it for Guatiao.
 guacara-secrets-memory = { path = "providers/secrets/memory" }
+# The provider over the system's own store (Credential Manager, Keychain, Secret Service), linked in behind a feature.
+guacara-secrets-system = { path = "providers/secrets/system" }
 
 # Values, schemas and the plugin interface, pinned by commit. `guatiao` declares `links`, so a build holds one
 # revision of it: a host that links this pins the same one.
@@ -36,6 +38,17 @@ clap = { version = "4", default-features = false, features = ["std", "derive", "
 rpassword = "8"
 # The configuration file, in any format guatiao-serde registers; the revision the owner's other hosts read theirs with.
 anycfg = { git = "https://github.com/jose-pr/anycfg-rs", rev = "bf71f7097a550037972a0651e8bd35747b8dcd11" }
+
+# Memory that held a secret or an encoded item is wiped when dropped.
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
+# One interface over the system's credential stores; the system provider opens each store through it. MIT OR Apache-2.0.
+keyring-core = "1.1"
+# The Windows Credential Manager behind keyring-core; `search` lists the entries of one service.
+windows-native-keyring-store = { version = "1.1", default-features = false, features = ["search"] }
+# The macOS Keychain behind keyring-core.
+apple-native-keyring-store = { version = "1", default-features = false, features = ["keychain"] }
+# The Secret Service (GNOME Keyring, KWallet) behind keyring-core, in pure Rust: its own runtime and its own cipher.
+zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

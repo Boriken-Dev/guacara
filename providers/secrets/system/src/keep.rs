@@ -1,0 +1,195 @@
+//! Items kept as entries of a store: a head that names the current copy, and the chunks of that copy.
+//!
+//! An item is the entry `h/<id>` (its [`Head`]) and the entries `c/<id>/<revision>/<n>` (its record, cut into chunks).
+//! A new copy's chunks are written before the head points at them, so a write that stops half way leaves the old
+//! copy whole. One counter of the service hands out every revision, so a removed item written again never repeats
+//! one and a revision says nothing of the value. A check and the write it guards hold a file lock.
+
+use alloc::sync::Arc;
+use std::path::Path;
+
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use zeroize::Zeroizing;
+
+use crate::lock::{Held, ServiceLock};
+use crate::record::{CHUNK, Head, Record};
+use crate::vault::{Fault, Vault};
+
+/// What stays unescaped in the name of an entry, a service or a lock file: letters, digits, `-` and `_`. A `.` or a
+/// `/` is always escaped, so the parts of a name can be told apart whatever the item is called.
+pub(crate) const SAFE: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_');
+
+/// The entry of the counter that hands out revisions.
+const COUNTER: &str = "n/revision";
+/// How many times a read starts again when a writer replaced the item under it.
+const ATTEMPTS: usize = 4;
+/// The most of an id's escaped form: the store limits how long an entry's name may be.
+const LONGEST_ID: usize = 200;
+
+/// The items of one service in one store.
+#[derive(Debug, Clone)]
+pub(crate) struct Keep {
+    vault: Arc<dyn Vault>,
+    lock: ServiceLock,
+}
+
+fn head_user(id: &str) -> String {
+    format!("h/{}", utf8_percent_encode(id, SAFE))
+}
+
+fn chunk_user(id: &str, revision: u64, number: u64) -> String {
+    format!("c/{}/{revision}/{number}", utf8_percent_encode(id, SAFE))
+}
+
+/// Whether an id fits in the name of an entry.
+pub(crate) fn id_fits(id: &str) -> bool {
+    utf8_percent_encode(id, SAFE).to_string().len() <= LONGEST_ID
+}
+
+impl Keep {
+    pub(crate) fn new(vault: Arc<dyn Vault>, lock_dir: &Path, service: &str) -> Self {
+        Self {
+            vault,
+            lock: ServiceLock::new(lock_dir, service),
+        }
+    }
+
+    pub(crate) fn can_list(&self) -> bool {
+        self.vault.can_list()
+    }
+
+    /// Asks the store something that changes nothing, to see whether it answers.
+    pub(crate) fn probe(&self) -> Result<(), Fault> {
+        self.vault.get(COUNTER).map(|_| ())
+    }
+
+    /// Takes the lock of the service until the guard drops.
+    pub(crate) fn locked(&self) -> Result<Held, Fault> {
+        self.lock.take().map_err(|_| Fault::Unreachable)
+    }
+
+    /// The head of an item: which revision is current.
+    pub(crate) fn head(&self, id: &str) -> Result<Option<Head>, Fault> {
+        match self.vault.get(&head_user(id))? {
+            None => Ok(None),
+            Some(bytes) => Head::decode(&bytes)
+                .map(Some)
+                .ok_or(Fault::Damaged("an item's head in the store is damaged")),
+        }
+    }
+
+    /// An item: its head and its record, put together from the chunks.
+    pub(crate) fn read(&self, id: &str) -> Result<Option<(Head, Record)>, Fault> {
+        'again: for _ in 0..ATTEMPTS {
+            let Some(head) = self.head(id)? else {
+                return Ok(None);
+            };
+            let mut whole: Zeroizing<Vec<u8>> =
+                Zeroizing::new(Vec::with_capacity(usize::try_from(head.len).unwrap_or(0)));
+            for number in 0..head.chunks {
+                match self.vault.get(&chunk_user(id, head.revision, number))? {
+                    Some(chunk) => whole.extend_from_slice(&chunk),
+                    // A writer replaced the item and took this copy away: look at the head again.
+                    None => continue 'again,
+                }
+            }
+            if u64::try_from(whole.len()).ok() != Some(head.len) {
+                return Err(Fault::Damaged("an item in the store is the wrong length"));
+            }
+            let record = Record::decode(&whole)
+                .ok_or(Fault::Damaged("an item in the store is not one of ours"))?;
+            return Ok(Some((head, record)));
+        }
+        Err(Fault::Damaged("an item in the store lost a chunk"))
+    }
+
+    /// The id of every item, in order. Only a store that can list answers.
+    pub(crate) fn ids(&self) -> Result<Vec<String>, Fault> {
+        let mut ids: Vec<String> = self
+            .vault
+            .users()?
+            .iter()
+            .filter_map(|user| user.strip_prefix("h/"))
+            .filter_map(|escaped| percent_decode_str(escaped).decode_utf8().ok())
+            .map(|id| id.into_owned())
+            .collect();
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
+    /// Keeps `record` as item `id` under a new revision, which it answers. The caller holds the lock; `before` is the
+    /// head the item had, whose chunks go once the new copy is current.
+    pub(crate) fn store(
+        &self,
+        id: &str,
+        record: &Record,
+        before: Option<Head>,
+    ) -> Result<u64, Fault> {
+        let bytes = record
+            .encode()
+            .ok_or(Fault::Damaged("an item could not be encoded"))?;
+        let revision = self.next_revision()?;
+        let chunks: Vec<&[u8]> = bytes.chunks(CHUNK).collect();
+        let count = chunks.len() as u64;
+        let written = (|| {
+            for (number, chunk) in chunks.iter().enumerate() {
+                self.vault
+                    .set(&chunk_user(id, revision, number as u64), chunk)?;
+            }
+            let head = Head {
+                revision,
+                chunks: count,
+                len: bytes.len() as u64,
+            };
+            self.vault.set(&head_user(id), &head.encode())
+        })();
+        if let Err(fault) = written {
+            self.forget_chunks(id, revision, count);
+            return Err(fault);
+        }
+        if let Some(old) = before {
+            self.forget_chunks(id, old.revision, old.chunks);
+        }
+        Ok(revision)
+    }
+
+    /// Takes item `id` away, as `head` says it stands. The caller holds the lock.
+    pub(crate) fn erase(&self, id: &str, head: Head) -> Result<(), Fault> {
+        self.vault.delete(&head_user(id))?;
+        self.forget_chunks(id, head.revision, head.chunks);
+        Ok(())
+    }
+
+    /// Takes a copy's chunks away; what cannot be taken is left, and never read again.
+    fn forget_chunks(&self, id: &str, revision: u64, count: u64) {
+        for number in 0..count {
+            let _ = self.vault.delete(&chunk_user(id, revision, number));
+        }
+    }
+
+    /// The next revision of the service.
+    fn next_revision(&self) -> Result<u64, Fault> {
+        let last = match self.vault.get(COUNTER)? {
+            None => 0,
+            Some(bytes) => {
+                let bytes: [u8; 8] = bytes
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| Fault::Damaged("the store's revision counter is damaged"))?;
+                u64::from_le_bytes(bytes)
+            }
+        };
+        let next = last.saturating_add(1);
+        self.vault.set(COUNTER, &next.to_le_bytes())?;
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+impl Keep {
+    /// Takes the service's counter away, which a test of the real store does last to leave nothing behind.
+    pub(crate) fn forget_counter(&self) -> Result<(), Fault> {
+        self.vault.delete(COUNTER)
+    }
+}

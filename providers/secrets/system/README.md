@@ -1,0 +1,110 @@
+# guacara-secrets-system
+
+[![Version](https://img.shields.io/badge/version-planned-lightgrey.svg)](https://github.com/Boriken-Dev/guacara/blob/main/CHANGELOG.md#unreleased)
+[![Rust version](https://img.shields.io/badge/rust-1.89%2B-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/Cargo.toml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
+
+A Guácara provider over **the system's own credential store**: Windows Credential Manager, the macOS Keychain and the
+Linux Secret Service. It keeps nothing itself; what a person keeps through it is in the store every desktop already
+has, where the system's own tools can see it.
+
+## Features
+
+- Lists (where the system's store can name its entries), looks at, reads, writes and removes items. An item is an
+  entry of the store under the instance's `service`, kept as one encoded record: several fields, their kinds,
+  `public`, `encoding`, the hosts and the title all survive.
+- A record over what Credential Manager holds in one entry (2,560 bytes) is cut into chunks of 2,048 bytes and put
+  together when it is read. The chunks are written before the head that names them, so a write that stops half way
+  leaves the old value whole.
+- Revisions are a counter of the service, never a digest of a value. `expect` and `create_only` hold a lock file
+  between processes, so two writers never both win.
+- A locked Secret Service or Keychain answers `locked` with `needs_person`: only a person at the system can open it.
+- Never opens the real store in a test process.
+
+## Installation
+
+```bash
+cargo add guacara-secrets-system --git https://github.com/Boriken-Dev/guacara
+```
+
+With the `guacara` library, turn on its feature `system` (the `cli` feature does); a host that loads providers from
+files loads the plugin crate `guacara-secrets-system-plugin`. Either way the provider's id is `system`.
+
+| System | Store | Crate | Lists |
+| --- | --- | --- | --- |
+| Windows | Credential Manager | `windows-native-keyring-store` | yes |
+| macOS | Keychain | `apple-native-keyring-store` | yes |
+| Linux and other Unix with D-Bus | Secret Service | `zbus-secret-service-keyring-store` | yes |
+| anything else | none | | answers `unavailable` |
+
+Windows was run; macOS and Linux were type-checked only, and CI is where they run.
+
+## Quick start
+
+```toml
+[instances.keys]
+provider = "system"
+[instances.keys.settings]
+service = "guacara"      # the default
+```
+
+```bash
+guacara set secret:keys/github#token < token.txt
+guacara get --show secret:keys/github#token
+guacara list keys
+```
+
+## Configuration
+
+| field | default | what |
+| --- | --- | --- |
+| `service` | `guacara` | the name every entry of the instance lives under, so another program's entries and these never meet, and two installations never share an entry; at most 64 characters once escaped |
+
+An unknown key is refused.
+
+## Behaviour worth knowing
+
+- **Locked.** `state` answers `locked` with `takes_secret: false`, and `read`, `list`, `look`, `write` and `remove`
+  answer `locked` with `needs_person`. The provider cannot lock or unlock the system's store (`can_lock` is false, and
+  `lock` and `unlock` are unsupported): the library it uses opens the system's own prompt itself when the Secret
+  Service is locked and the call waits for it, so a host calls from a thread of its own. It cannot show the prompt
+  and answer `waiting` at once.
+- **No store.** A system with no store, or a Linux session with no Secret Service on the bus, answers `unavailable`
+  with a reason.
+- **Test processes.** `GUACARA_NO_REAL_STORE=1` makes every call answer `unavailable` ("the system's store is not
+  opened: GUACARA_NO_REAL_STORE is set") without touching the store. A host's test harness sets it; the provider's
+  own tests never open the store at all.
+- **The lock file** is `<service>.lock`, in `%LOCALAPPDATA%\guacara`, `~/Library/Application Support/guacara` or
+  `$XDG_DATA_HOME/guacara` (else `~/.local/share/guacara`), and is always empty.
+- **Names in the store.** An item `a.b/c` is the entry `h/a%2Eb%2Fc` (its head) and `c/a%2Eb%2Fc/<revision>/<n>` (its
+  chunks) under the escaped service, plus `n/revision`, the counter. An id is at most 200 characters once escaped.
+- **Not done.** The item kind `session`, `act`, and entries other programs wrote under the same service (they are not
+  listed and a head that is not ours reads as a fault).
+
+## API overview
+
+| Item | Purpose |
+| --- | --- |
+| `System` | the provider, `SecretProvider` and a Guatiao provider with the id `system` |
+| `SystemSettings` | its settings |
+| `NO_REAL_STORE` | the name of the variable that keeps the real store closed |
+
+## Development
+
+```bash
+cargo test -p guacara-secrets-system
+GUACARA_TEST_REAL_STORE=1 cargo test -p guacara-secrets-system real_store -- --ignored
+```
+
+The contract suite and the behaviour tests run on an in-memory store with the limits of Credential Manager. The one
+test of the real store is ignored unless asked for; it uses a service name of its own, made at random, and takes every
+entry it made away. It needs a store that answers (a Linux session with a running, unlocked Secret Service).
+
+### Releasing
+
+Nothing is published yet.
+
+## License
+
+[MPL-2.0](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE).
