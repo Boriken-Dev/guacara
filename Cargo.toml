@@ -2,7 +2,7 @@
 resolver = "3"
 # The kinds a host and every provider compile against, the library, and each provider with its `plugin/` beside it:
 # a provider is an ordinary library and its plugin crate only names it for Guatiao.
-members = ["crates/*"]
+members = ["crates/*", "providers/secrets/*", "providers/secrets/*/plugin"]
 
 [workspace.package]
 version = "0.0.0"
@@ -16,7 +16,8 @@ publish = false
 [workspace.dependencies]
 # The kinds and models, which a host and every provider compile against.
 guacara-api = { path = "crates/guacara-api" }
-
+# The memory provider, for tests and for a host's own tests; its plugin crate names it for Guatiao.
+guacara-secrets-memory = { path = "providers/secrets/memory" }
 
 # Values, schemas and the plugin interface, pinned by commit. `guatiao` declares `links`, so a build holds one
 # revision of it: a host that links this pins the same one.

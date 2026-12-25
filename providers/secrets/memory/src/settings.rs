@@ -1,0 +1,58 @@
+//! The memory provider's settings: what an instance starts with.
+
+use guacara_api::guatiao::{FromValue, Schema, Secret, ToValue};
+
+/// One field of an item an instance starts with.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct SeedField {
+    /// Its name within the item (`password`, `username`).
+    pub name: String,
+    /// Its value.
+    pub value: Secret<String>,
+    /// Whether the value is a secret; a listing says so and never holds the value either way.
+    #[map(default = true)]
+    pub secret: bool,
+}
+
+/// One item an instance starts with.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct SeedItem {
+    /// What every request names it by.
+    pub id: String,
+    /// Its name for people.
+    pub title: Option<String>,
+    /// What it is (`login`, `token`, `note`); empty means `login`.
+    pub kind: String,
+    /// The hosts or addresses it is for.
+    pub hosts: Vec<String>,
+    /// Its fields.
+    pub fields: Vec<SeedField>,
+    /// Whether it can be checked out and checked in.
+    pub lendable: bool,
+}
+
+/// What an instance of the memory provider is built from. Every setting has a default: an instance with none is
+/// open, empty and keeps what it is given.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct MemorySettings {
+    /// What unlocks it. When set, the instance starts locked, `unlock` takes this and `lock` closes it again; when
+    /// absent it is never locked.
+    pub password: Option<Secret<String>>,
+    /// The items it starts with.
+    pub items: Vec<SeedItem>,
+    /// How many seconds a check out lasts at most.
+    pub lend_seconds: u64,
+}
+
+impl Default for MemorySettings {
+    fn default() -> Self {
+        Self {
+            password: None,
+            items: Vec::new(),
+            lend_seconds: 3600,
+        }
+    }
+}

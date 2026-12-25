@@ -1,0 +1,85 @@
+# guacara-secrets-memory
+
+[![Version](https://img.shields.io/badge/version-planned-lightgrey.svg)](https://github.com/Boriken-Dev/guacara/blob/main/CHANGELOG.md#unreleased)
+[![Rust version](https://img.shields.io/badge/rust-1.89%2B-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/Cargo.toml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
+
+A Guácara provider that **keeps its items in the instance that was built and nowhere else**. It is for tests and for
+a host's own tests: nothing reaches a person's store, and it passes the whole contract suite of `guacara-api`.
+
+## Features
+
+- Lists items a page at a time, reads several fields in one call, writes with revisions and an `expect` to compare
+  against, and removes.
+- Starts locked when it has a password: `unlock` takes it (a wrong one is a bad value and leaves it locked) and
+  `lock` closes it again.
+- Offers `check_out` and `check_in` on items marked lendable. A check out has the status `checked_out` and a
+  `status_ends_in`; a second check out by another `Caller.who` answers `waiting`; the lease ends by itself.
+- Items it starts with, from its settings. A listing holds names, kinds and states, never a value.
+
+## Installation
+
+```bash
+cargo add guacara-secrets-memory --git https://github.com/Boriken-Dev/guacara
+```
+
+The library has no Cargo features and depends on `guacara-api`. A host that loads providers from files loads the
+plugin crate `guacara-secrets-memory-plugin`, which offers `Memory` with the id `guacara_secrets_memory`.
+
+## Quick start
+
+```rust
+use guacara_api::testing::NoHost;
+use guacara_api::{Answer, Field, Outcome, Read, Reading, SecretProvider, Writing};
+use guacara_secrets_memory::Memory;
+
+# fn main() -> Result<(), guacara_api::guatiao::library::ProviderError> {
+let memory = Memory::new();
+let mut write = Writing::default();
+write.item = "github".into();
+write.fields = vec![Field::new("token", "ghp_example")];
+memory.write(write, &NoHost)?;
+
+let mut ask = Reading::default();
+ask.item = "github".into();
+let read = Read::from_answer(&memory.read(ask, &NoHost)?)?;
+assert_eq!(read.outcome, Outcome::Done);
+assert_eq!(read.fields[0].value.expose(), "ghp_example");
+# Ok(())
+# }
+```
+
+## Configuration
+
+| field | default | what |
+| --- | --- | --- |
+| `password` | none | what unlocks it; when set the instance starts locked (sensitive) |
+| `items` | none | items it starts with: `id`, `title`, `kind`, `hosts`, `fields` (`name`, `value`, `secret`), `lendable` |
+| `lend_seconds` | 3600 | the longest a check out lasts |
+
+An unknown key is refused.
+
+## API overview
+
+| Item | Purpose |
+| --- | --- |
+| `Memory` | the provider, `SecretProvider` and a Guatiao provider with the id `guacara_secrets_memory` |
+| `MemorySettings`, `SeedItem`, `SeedField` | its settings |
+| `CHECK_OUT`, `CHECK_IN`, `CHECKED_OUT` | the action and status names |
+
+## Development
+
+```bash
+cargo test -p guacara-secrets-memory
+```
+
+The tests run the contract suite against the library and against its plugin library loaded as a host loads it.
+
+### Releasing
+
+Nothing is published yet.
+
+## License
+
+[MPL-2.0](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE).

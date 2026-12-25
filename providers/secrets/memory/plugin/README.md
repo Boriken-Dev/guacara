@@ -1,0 +1,52 @@
+# guacara-secrets-memory-plugin
+
+[![Version](https://img.shields.io/badge/version-planned-lightgrey.svg)](https://github.com/Boriken-Dev/guacara/blob/main/CHANGELOG.md#unreleased)
+[![Rust version](https://img.shields.io/badge/rust-1.89%2B-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/Cargo.toml)
+[![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
+
+The [memory provider](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/memory) as a library a host
+loads. **It is a `cdylib` and nothing else**: one `providers!` line that exports the Guatiao entry symbol and offers
+`Memory` with the id `guacara_secrets_memory`.
+
+## Features
+
+- One provider of the kind `guacara_secrets`, built from the settings `guacara-secrets-memory` documents.
+
+## Installation
+
+Build the crate and put the library it makes on the host's search path:
+
+```bash
+cargo build -p guacara-secrets-memory-plugin --release
+```
+
+It has no Cargo features. Nothing depends on this crate except a host's tests, which name it as a dev-dependency
+so cargo builds its library beside them.
+
+## Quick start
+
+A host maps the library with Guatiao's `Registry::load_file`, finds the offer `guacara_secrets_memory` among
+`registry.offers::<dyn SecretProvider>()` and calls `offer.instantiate(&settings)`.
+
+## API overview
+
+| Item | Purpose |
+| --- | --- |
+| `guatiao_library_entry`, `guatiao_declares` | the symbols Guatiao's loader reads; written by `providers!` |
+
+## Development
+
+```bash
+cargo test -p guacara-secrets-memory
+```
+
+The provider's tests load this library and run the contract suite through the kind's table.
+
+### Releasing
+
+Nothing is published yet.
+
+## License
+
+[MPL-2.0](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE).
