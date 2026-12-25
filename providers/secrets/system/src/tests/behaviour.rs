@@ -183,6 +183,42 @@ fn a_revision_counts_up_across_items_and_a_removed_item_never_repeats_one() {
 }
 
 #[test]
+fn the_counter_goes_with_the_last_item_and_a_new_first_write_starts_again() {
+    let rig = Rig::new(true);
+    put(&rig, "a", vec![Field::new("password", SECRET)]);
+    put(&rig, "b", vec![Field::new("password", SECRET)]);
+    for (item, counter_stays) in [("a", true), ("b", false)] {
+        let mut remove = Removing::default();
+        remove.item = item.to_owned();
+        assert_eq!(
+            rig.system.remove(remove, &NoHost).expect("answers").outcome,
+            Outcome::Done
+        );
+        let held = rig.double.names();
+        assert_eq!(
+            held.iter().any(|name| name == "n/revision"),
+            counter_stays,
+            "entries: {held:?}"
+        );
+    }
+    assert!(rig.double.names().is_empty(), "nothing is left");
+    let restarted = put(&rig, "c", vec![Field::new("password", SECRET)])
+        .revision
+        .expect("a revision");
+    assert_eq!(restarted, "1");
+}
+
+#[test]
+fn a_store_that_cannot_list_keeps_its_counter() {
+    let rig = Rig::new(false);
+    put(&rig, "a", vec![Field::new("password", SECRET)]);
+    let mut remove = Removing::default();
+    remove.item = "a".to_owned();
+    rig.system.remove(remove, &NoHost).expect("answers");
+    assert_eq!(rig.double.names(), ["n/revision"]);
+}
+
+#[test]
 fn a_locked_store_answers_locked_and_says_only_a_person_can_open_it() {
     let rig = Rig::new(true);
     put(&rig, "item", vec![Field::new("password", SECRET)]);

@@ -68,8 +68,8 @@ All notable changes to this project are documented here. The format is based on
   Credential Manager, the macOS Keychain, the Linux Secret Service through `keyring-core`), with the id `system` and a
   `service` setting that names the entries it keeps. An item is one encoded record, so its fields, kinds, hosts and
   title survive; a record over what Credential Manager holds is cut into chunks, written before the head that names
-  them, so a write that stops half way leaves the old value. Revisions are a counter of the service and a check and
-  its write hold a lock file shared between processes. A locked store answers `locked` with `needs_person`. It never
+  them, so a write that stops half way leaves the old value. Revisions are a counter of the service, which goes with its last item (so an emptied service leaves nothing in the
+  store and counts again from 1), and a check and its write hold a lock file shared between processes. A locked store answers `locked` with `needs_person`. It never
   opens the real store in a test process or when `GUACARA_NO_REAL_STORE=1` is set (every call answers `unavailable`).
   Run on Windows; the macOS and Linux stores are type-checked and run by CI.
 - `guacara` feature `system` links the system provider in; `cli` turns it on.

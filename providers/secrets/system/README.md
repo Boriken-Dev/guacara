@@ -78,7 +78,8 @@ An unknown key is refused.
 - **The lock file** is `<service>.lock`, in `%LOCALAPPDATA%\guacara`, `~/Library/Application Support/guacara` or
   `$XDG_DATA_HOME/guacara` (else `~/.local/share/guacara`), and is always empty.
 - **Names in the store.** An item `a.b/c` is the entry `h/a%2Eb%2Fc` (its head) and `c/a%2Eb%2Fc/<revision>/<n>` (its
-  chunks) under the escaped service, plus `n/revision`, the counter. An id is at most 200 characters once escaped.
+  chunks) under the escaped service, plus `n/revision`, the counter, which goes with the last item (revisions of an emptied service start again at 1). An id
+  is at most 200 characters once escaped.
 - **Not done.** The item kind `session`, `act`, and entries other programs wrote under the same service (they are not
   listed and a head that is not ours reads as a fault).
 

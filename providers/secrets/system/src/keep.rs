@@ -3,7 +3,8 @@
 //! An item is the entry `h/<id>` (its [`Head`]) and the entries `c/<id>/<revision>/<n>` (its record, cut into chunks).
 //! A new copy's chunks are written before the head points at them, so a write that stops half way leaves the old
 //! copy whole. One counter of the service hands out every revision, so a removed item written again never repeats
-//! one and a revision says nothing of the value. A check and the write it guards hold a file lock.
+//! one and a revision says nothing of the value; the counter goes with the last item, so revisions start again only
+//! once a service is empty. A check and the write it guards hold a file lock.
 
 use alloc::sync::Arc;
 use std::path::Path;
@@ -158,7 +159,22 @@ impl Keep {
     pub(crate) fn erase(&self, id: &str, head: Head) -> Result<(), Fault> {
         self.vault.delete(&head_user(id))?;
         self.forget_chunks(id, head.revision, head.chunks);
+        self.forget_counter_if_empty();
         Ok(())
+    }
+
+    /// Takes the revision counter away when no item is left, so an emptied service leaves nothing in the store. A
+    /// store that cannot list keeps it, and so does one that does not answer: a counter left is harmless. The caller
+    /// holds the lock, so no writer takes a revision between the check and the delete.
+    fn forget_counter_if_empty(&self) {
+        if !self.vault.can_list() {
+            return;
+        }
+        if let Ok(users) = self.vault.users()
+            && !users.iter().any(|user| user.starts_with("h/"))
+        {
+            let _ = self.vault.delete(COUNTER);
+        }
     }
 
     /// Takes a copy's chunks away; what cannot be taken is left, and never read again.

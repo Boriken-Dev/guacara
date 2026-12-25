@@ -130,4 +130,12 @@ fn the_real_store_writes_reads_lists_and_removes_an_item_across_chunks() {
     ask.item = id.to_owned();
     let gone = Read::from_answer(&system.read(ask, &NoHost).expect("read")).expect("Read");
     assert_eq!(gone.outcome, Outcome::Missing);
+
+    // The last item is gone, so nothing is left under the service, the revision counter included.
+    if real.can_list() {
+        let left = real.users().expect("the store lists");
+        assert!(left.is_empty(), "entries left under the service: {left:?}");
+    }
+    let counter = real.get("n/revision").expect("the store answers");
+    assert!(counter.is_none(), "the revision counter is left behind");
 }
