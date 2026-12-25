@@ -4,10 +4,6 @@
 //! generation with a default body. Every call blocks; a host calls from a thread of its own, never from an async
 //! worker.
 
-// The kind attribute's expansion calls `to_string`, which a crate without `std` must bring into scope.
-#[allow(unused_imports)]
-use alloc::string::ToString;
-
 use guatiao::Value;
 use guatiao::library::ProviderError;
 
