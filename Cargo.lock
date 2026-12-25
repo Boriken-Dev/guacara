@@ -373,6 +373,7 @@ dependencies = [
  "anycfg",
  "clap",
  "guacara-api",
+ "guacara-secrets-bitwarden",
  "guacara-secrets-memory",
  "guacara-secrets-memory-plugin",
  "guacara-secrets-system",

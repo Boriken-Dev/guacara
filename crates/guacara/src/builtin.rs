@@ -13,3 +13,12 @@ pub(crate) mod system {
         providers = [guacara_secrets_system::System],
     );
 }
+
+#[cfg(feature = "bitwarden")]
+pub(crate) mod bitwarden {
+    guacara_api::guatiao::local_providers!(
+        id = "guacara-secrets-bitwarden",
+        version = ::core::env!("CARGO_PKG_VERSION"),
+        providers = [guacara_secrets_bitwarden::Bitwarden],
+    );
+}
