@@ -11,7 +11,8 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden`; implies `http` | off |
 | `http` | `ProcessHost::fetch` (`ureq` through `coqui-syshttp`: system proxy, OS certificate verifier) | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `http`, `system` and `bitwarden` | off |
+| `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `system` and `bitwarden` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -85,6 +86,49 @@ field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
   cannot be built is listed with `why` and no state. It never shows a setting.
 - `providers` lists what the registry offers of the kind, available or not, with the reason; a provider whose table
   does not fit the kind is listed unavailable.
+
+## Using a secret without reading it (feature `inject`: `guacara::inject`)
+
+```rust
+pub enum Target { Env(String), Stdin, File(String) }
+pub struct Binding { pub target: Target, pub reference: Reference }
+pub fn resolve(&Guacara, &[Binding], &Caller) -> Result<Resolved, ResolveError>
+pub enum ResolveError { Invalid(String), NotDone { reference, outcome, why, needs_person }, Failed { reference, error: Box<Error> } }
+Resolved::short_values(&self) -> usize          // values under MIN_MASKED (4) bytes, which are not masked
+
+#[non_exhaustive] pub struct Program { pub program: String, pub args: Vec<String>, pub timeout: Option<Duration>,
+                                       pub mask: bool /* true */, pub inherit_stdin: bool /* false */ }
+Program::new(program, args) -> Program
+pub fn launch(&Program, Resolved, interrupt: &AtomicBool, sink: &mut dyn FnMut(Stream, &[u8]) -> bool)
+    -> Result<Ended, LaunchError>
+pub enum Stream { Out, Err }
+pub enum Ended { Exited(i32), TimedOut, Interrupted, Stopped }
+pub enum LaunchError { Scratch, Start(String), Wait }
+
+pub struct Patterns; Patterns::new(values) -> Patterns; Patterns::masker() -> Masker   // Masker::{push, finish}
+pub const MASK: &[u8] = b"****"; pub const MIN_MASKED: usize = 4;
+pub fn generate(length: Option<usize>, charset: Option<&str>) -> Result<Secret<String>, GenerateError>
+pub fn charset(name: &str) -> String            // alnum alpha lower upper digits hex symbols; else the characters themselves
+pub const DEFAULT_LENGTH: usize = 24; pub const MAX_LENGTH: usize = 4096;
+```
+
+- `resolve` reads each binding with `Guacara::resolve` (the unlocking rules above) and stops at the first that is not
+  done. An environment variable name twice, an empty one, one with `=`, or two for standard input is `Invalid`.
+  Nothing it returns prints a value.
+- `launch` runs the program over the calling process's environment plus the named variables, never an argument. A
+  value for `Stdin` is written to a pipe that is then closed; without one the program's input is null, or this
+  process's own with `inherit_stdin`. A `File` value is written to `secret-<n>` in a new directory (`0700`; files
+  `0600` on Unix; on Windows the user's own temporary directory's permissions) whose path is the value of the
+  variable; the directory is removed when `launch` returns. Output goes to `sink` in the order it arrives, masked
+  when `Program::mask`: every value of 4 bytes or more, longest first, also when split across reads (a value is held
+  back only while it could still become one). `sink` answering `false` ends the program.
+- The program and everything it started (a job object on Windows, a process group on Unix) end at the time limit,
+  when `interrupt` is raised, or when `sink` says stop. `Exited` is the code, or 128 plus the signal on Unix. A
+  program that exits but leaves a process holding its output is waited for until that ends or a limit passes.
+- Not promised: a value printed in another encoding is not masked; files stay after a hard kill of the calling
+  process (owner-only).
+- `generate` draws evenly (no modulo bias) from the operating system's random source; a charset of fewer than two
+  different characters, or a length of 0 or over 4096, is refused.
 
 ## Settings (`guacara::Settings`)
 
@@ -191,7 +235,7 @@ the default path; a missing default file is no instances), prompts only when sta
 terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, `instances`, `state [instance]`,
 `list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set [--expect <revision>]
 [--create-only] <reference>`, `remove (--yes | --dry-run) [--expect <revision>] <reference>`, `act <reference or
-instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`.
+instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`, `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`.
 
 - A secret (`set`, `unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
   trailing newline dropped), else from a prompt that does not echo; never from an argument.
@@ -204,6 +248,12 @@ instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance
 - Status: 0 done, 1 failed (also conflict, ambiguous and faults), 2 wrong invocation (also an unknown instance),
   3 locked, 4 missing (also a field that is not there), 5 waiting or needs input, 6 refused, 7 unavailable or
   unreachable, 130 interrupted at a prompt. `state` with no name answers the highest status of any instance.
+- `run` resolves every reference first (the unlocking rules of `get`); one that is not done ends the command with
+  that outcome's status, a line on standard error naming the reference ("not started") and no program. Then the
+  program's output passes through masked (`inject`), and the status is the program's: its code (255 when it does not
+  fit a byte), 128 plus the signal on Unix. When it does not run to its end: 124 past `--timeout`, 130 interrupted
+  (the program is ended and its files removed), 127 not found, 126 could not be started. No `env` subcommand prints
+  `export` lines: that would show the values.
 
 ## Environment variables
 

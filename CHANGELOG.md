@@ -102,3 +102,8 @@ All notable changes to this project are documented here. The format is based on
   `client_secret`, `device_id`, `timeout_secs`, `ttl_secs`. Tested against a stand-in server whose vault is encrypted
   in the test, and against published vectors; a test against a real account is ignored unless asked.
 - `guacara` feature `bitwarden` links the Bitwarden provider in and turns on `http`; `cli` turns both on.
+- `guacara`: the feature `inject` and the command `guacara run`: a program is run with secrets handed to it (`--env
+  NAME=<reference>`, `--stdin <reference>`, `--file NAME=<reference>`) and its output passes through with every value
+  replaced by `****`, also when a value is split across reads. Every reference is resolved first and one that is not
+  done ends the command with its status before the program starts. A file is private to its owner and removed when the
+  program ends or is interrupted; `--timeout` ends the program and everything it started. No value is an argument.

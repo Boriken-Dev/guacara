@@ -26,6 +26,8 @@ own prompt, keeps an optional cache in memory, and ships the `guacara` command.
 - **Providers loaded or linked.** Libraries are loaded from directories the settings name, and the registry is the
   caller's to share; a library that fails to load is in the report and takes nothing else down.
 - **A host that runs programs** with `std::process` by default, for providers that drive a command.
+- **Use without reading.** `inject` runs a program with secrets in its environment, on its input or in a file, and
+  masks them in its output; `guacara run` is that on the command line.
 - **The `guacara` command**, behind the feature `cli`.
 
 ## Installation
@@ -95,6 +97,7 @@ guacara remove --yes secret:vault/github           # --dry-run says what would g
 guacara act secret:vault/github check_out
 echo "$PASSWORD" | guacara unlock vault
 guacara lock vault
+guacara run --env TOKEN=secret:vault/github#password -- ./deploy.sh   # use a secret without reading it
 ```
 
 Global flags: `--config <path>` (or `GUACARA_CONFIG`), `--format text|json`, `--who <name>`, `--no-prompt`. A secret
@@ -113,6 +116,37 @@ argument. `--format json` never holds a value unless `get --show` is given. Diag
 | 6 | refused |
 | 7 | the provider is unavailable here or unreachable now |
 | 130 | interrupted at a prompt |
+
+### Using a secret without reading it
+
+`guacara run` hands secrets to a program and never shows them to the caller, so a script or an agent can use a
+secret it is not meant to read:
+
+```bash
+guacara run --env DB_PASSWORD=secret:vault/db#password -- psql -h db.example.org app
+guacara run --stdin secret:vault/token -- docker login --password-stdin registry.example.org
+guacara run --file KUBECONFIG=secret:vault/cluster#config --timeout 60 -- kubectl get pods
+```
+
+- `--env NAME=<reference>` puts the value in the program's environment only. `--stdin <reference>` writes it to the
+  program's standard input and closes it (this command's own input is then not passed on). `--file NAME=<reference>`
+  writes it to a new file only its owner can read (mode 0600 in a 0700 directory on Unix; the user's own temporary
+  directory on Windows), gives the path in the variable `NAME`, and removes the file when the program ends.
+- Every reference is resolved first, with the same unlocking rules as `get`. One that is not done ends the command
+  with that outcome's status, naming the reference and never a value, and the program is not started.
+- The program's output passes through with every value replaced by `****` (`--no-mask` turns that off), also when a
+  value is split across the chunks it is written in. A value shorter than 4 bytes is not masked, and a warning on
+  standard error says so once. The program's output is no longer a terminal.
+- The status is the program's (128 plus the signal on Unix; one that does not fit a byte is 255). Before the
+  program starts, and when it cannot start (127 not found, 126 not startable) or is ended (124 by `--timeout`, which
+  ends everything it started; 130 by an interrupt), the status is as the table says. The program gets this
+  process's environment plus the named variables, and no value is ever an argument, a log line or an error.
+- What it cannot promise: a program can print its secret in another form (base64, hex, split over lines, a hash) and
+  that is not masked; a program that hands the value to something else, or writes it to a file of its own, is beyond
+  it; a file is removed when the program ends, on an interrupt or a time limit, but not when this process is killed
+  hard, in which case it stays readable by its owner only.
+
+There is no `guacara env` that prints `export` lines: that would show the values. `run` is the way.
 
 ## API overview
 
