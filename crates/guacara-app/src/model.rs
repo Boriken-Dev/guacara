@@ -18,6 +18,34 @@ pub struct AppSettings {
     /// The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one
     /// `GUACARA_LINK` names.
     pub link: Option<String>,
+    /// The `guacara` command browsers and agents start. Absent: the one in `bin/` beside the app.
+    pub command: Option<String>,
+    /// A Chromium `--user-data-dir` whose browser alone is told of the command. Absent: every browser of this user.
+    pub browser_profile: Option<String>,
+}
+
+/// Which program each browser starts for the extension.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct BrowserSetup {
+    /// The `guacara` command this app came with, when it did.
+    pub command: Option<String>,
+    /// The browsers that were told of one.
+    pub browsers: Vec<RegisteredBrowser>,
+    /// What went wrong, in words.
+    pub why: Option<String>,
+}
+
+/// A browser that was told what to start.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredBrowser {
+    /// Its name.
+    pub browser: String,
+    /// The program it starts; absent when what it was told cannot be read.
+    pub program: Option<String>,
+    /// Whether that program is there.
+    pub works: bool,
+    /// Whether it is the command this app came with.
+    pub own: bool,
 }
 
 /// The browser link.
@@ -823,4 +851,6 @@ pub struct Agents {
     /// The arguments an agent host starts `guacara` with to be served by these settings.
     #[map(default)]
     pub arguments: Vec<String>,
+    /// The whole path of the `guacara` command this app came with, when it did.
+    pub command: Option<String>,
 }

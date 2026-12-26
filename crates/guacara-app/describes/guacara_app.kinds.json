@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 1837408086,
+      "floor_hash": 1329359108,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -367,6 +367,31 @@
             "type": "value"
           },
           "doc": "Forgets a paired browser. The link it has ends, and it must be paired again."
+        },
+        {
+          "name": "browser_setup",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Which program each browser of this user starts for the extension."
+        },
+        {
+          "name": "set_up_browsers",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "on",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Has every browser of this user start the command this app came with, or, turned off, start none. What failed is\nin the answer's `why`."
         },
         {
           "name": "sharing",

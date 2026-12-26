@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The `guacara` command this app came with, when it did."
+    },
+    "browsers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "browser": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "program": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The program it starts; absent when what it was told cannot be read."
+          },
+          "works": {
+            "type": "boolean",
+            "description": "Whether that program is there."
+          },
+          "own": {
+            "type": "boolean",
+            "description": "Whether it is the command this app came with."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "browser",
+          "works",
+          "own"
+        ]
+      },
+      "description": "The browsers that were told of one."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What went wrong, in words."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "browsers"
+  ]
+}

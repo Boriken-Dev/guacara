@@ -38,6 +38,8 @@ pub trait App: Send + Sync {
     fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError>;            // off when the library starts
     fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError>;
     fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError>;
+    fn browser_setup(&self) -> Result<BrowserSetup, ProviderError>;                  // which program each browser starts
+    fn set_up_browsers(&self, on: bool) -> Result<BrowserSetup, ProviderError>;       // the command the app came with, or none
     fn sharing(&self) -> Result<Sharing, ProviderError>;                              // waits for nothing: poll it
     fn answer_request(&self, request: u32, yes: bool) -> Result<Sharing, ProviderError>;   // only the one shown
     fn refuse_requests(&self, request: u32) -> Result<Sharing, ProviderError>;        // it and all of its machine or program
@@ -70,7 +72,11 @@ pub const KINDS: &[Describe];   // the kind's description, for the committed doc
 
 ```rust
 pub struct AppSettings { pub config: Option<String> /* the file; none: Settings::default_path() */,
-    pub link: Option<String> /* where browsers reach the app, pipe:NAME or unix:PATH; none: GUACARA_LINK or this user's own */ }
+    pub link: Option<String> /* where browsers reach the app, pipe:NAME or unix:PATH; none: GUACARA_LINK or this user's own */,
+    pub command: Option<String> /* the guacara command; none: bin/guacara beside the running program */,
+    pub browser_profile: Option<String> /* a Chromium --user-data-dir told in place of this user's browsers */ }
+pub struct BrowserSetup { pub command: Option<String> /* when it is there */, pub browsers: Vec<RegisteredBrowser>, pub why: Option<String> }
+pub struct RegisteredBrowser { pub browser: String, pub program: Option<String>, pub works, pub own: bool }
 pub struct Browsers { pub on: bool, pub why: Option<String>, pub paired: Vec<PairedBrowser>, pub question: Option<BrowserQuestion>, pub shows: u32 }
 pub struct PairedBrowser { pub peer, pub name: String, pub paired_at: Option<u64> }
 pub enum Asked { Pair, Fill, Unknown }
@@ -133,7 +139,8 @@ pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub
     pub wrong: u32 /* PINs a wrong guess has spent */ }
 pub enum Running { Never, Allowlist, Any }
 pub struct Agents { pub reveal: Vec<Grant>, pub run: Running, pub programs: Vec<String>, pub accept_values: bool,
-    pub variables: Vec<String>, pub write: Vec<Grant>, pub hosts: bool, pub arguments: Vec<String> }
+    pub variables: Vec<String>, pub write: Vec<Grant>, pub hosts: bool, pub arguments: Vec<String>,
+    pub command: Option<String> /* the whole path of the one the app came with */ }
 ```
 
 ## The browser link

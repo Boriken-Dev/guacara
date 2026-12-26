@@ -10,6 +10,8 @@ final class AppSettings {
   const AppSettings({
     this.config,
     this.link,
+    this.command,
+    this.browserProfile,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -28,6 +30,18 @@ final class AppSettings {
         g.nullable(g.readString),
       ),
       link: g.optional<String?>(map, 'link', path, g.nullable(g.readString)),
+      command: g.optional<String?>(
+        map,
+        'command',
+        path,
+        g.nullable(g.readString),
+      ),
+      browserProfile: g.optional<String?>(
+        map,
+        'browser_profile',
+        path,
+        g.nullable(g.readString),
+      ),
     );
   }
 
@@ -37,10 +51,18 @@ final class AppSettings {
   /// The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one `GUACARA_LINK` names.
   final String? link;
 
+  /// The `guacara` command browsers and agents start. Absent: the one in `bin/` beside the app.
+  final String? command;
+
+  /// A Chromium `--user-data-dir` whose browser alone is told of the command. Absent: every browser of this user.
+  final String? browserProfile;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'config': ?config,
     'link': ?link,
+    'command': ?command,
+    'browser_profile': ?browserProfile,
   };
 
   /// This as a value.
@@ -51,17 +73,23 @@ final class AppSettings {
       identical(this, other) ||
       other is AppSettings &&
           g.equal(config, other.config) &&
-          g.equal(link, other.link);
+          g.equal(link, other.link) &&
+          g.equal(command, other.command) &&
+          g.equal(browserProfile, other.browserProfile);
 
   @override
   int get hashCode => g.hashAll([
     AppSettings,
     config,
     link,
+    command,
+    browserProfile,
   ]);
 
   @override
   String toString() =>
       'AppSettings(config: $config, '
-      'link: $link)';
+      'link: $link, '
+      'command: $command, '
+      'browserProfile: $browserProfile)';
 }

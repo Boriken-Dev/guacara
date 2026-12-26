@@ -81,6 +81,7 @@ fn open(config: &Path, link: &str) -> AppProvider {
     AppProvider::try_from(AppSettings {
         config: Some(config.display().to_string()),
         link: Some(link.to_owned()),
+        ..AppSettings::default()
     })
     .expect("opens")
 }
@@ -313,4 +314,61 @@ fn paired_in_the_app_filled_from_an_open_vault_and_forgotten() {
     let answer = browser.ask(fill(url, "secret:home/mail"));
     assert_eq!(answer.outcome, Outcome::Unpaired);
     assert_eq!(browser.open(&id).outcome, Outcome::Unpaired);
+}
+
+/// Registers with a profile of the test's own, never with the user's browsers.
+fn with_command(folder: &Path, command: &Path) -> AppProvider {
+    AppProvider::try_from(AppSettings {
+        config: Some(config(folder).display().to_string()),
+        link: Some(link(folder, "setup")),
+        command: Some(command.display().to_string()),
+        browser_profile: Some(folder.join("profile").display().to_string()),
+    })
+    .expect("opens")
+}
+
+#[test]
+fn a_browser_is_told_of_the_command_only_when_asked_and_told_to_forget_it() {
+    let folder = folder("setup");
+    let (command, other) = (folder.join("guacara"), folder.join("another"));
+    std::fs::write(&command, "").expect("written");
+    std::fs::write(&other, "").expect("written");
+    let app = with_command(&folder, &command);
+    let before = app.browser_setup().expect("answers");
+    assert_eq!(before.command, Some(command.display().to_string()));
+    assert!(before.browsers.is_empty() && before.why.is_none());
+    assert!(!folder.join("profile").exists(), "looking writes nothing");
+    assert_eq!(app.agents().expect("answers").command, before.command);
+
+    let after = app.set_up_browsers(true).expect("answers");
+    assert_eq!(after.why, None);
+    assert_eq!(after.browsers.len(), 1);
+    assert!(after.browsers[0].works && after.browsers[0].own);
+    assert_eq!(after.browsers[0].program, before.command);
+
+    // To another copy of the app, that is another one's command.
+    let seen = with_command(&folder, &other).browser_setup();
+    let seen = seen.expect("answers").browsers;
+    assert!(seen[0].works && !seen[0].own);
+    std::fs::remove_file(&command).expect("removed");
+    let gone = app.browser_setup().expect("answers");
+    assert_eq!(gone.command, None);
+    assert!(!gone.browsers[0].works && !gone.browsers[0].own);
+
+    let over = app.set_up_browsers(false).expect("answers");
+    assert!(over.browsers.is_empty() && over.why.is_none());
+}
+
+#[test]
+fn an_app_that_came_without_the_command_tells_no_browser_anything() {
+    let folder = folder("no-command");
+    let app = with_command(&folder, &folder.join("guacara"));
+    let answer = app.set_up_browsers(true).expect("answers");
+    assert!(
+        answer
+            .why
+            .expect("says so")
+            .contains("without the guacara command")
+    );
+    assert!(answer.browsers.is_empty() && !folder.join("profile").exists());
 }

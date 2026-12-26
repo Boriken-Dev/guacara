@@ -9,7 +9,8 @@ workspace around this folder, built into one native file, `crates/guacara-native
 ## Build and run
 
 Flutter at the revision caney names (`tool/flutter.lock` in caney), and Rust ([rustup](https://rustup.rs)): a run, a
-build and a test build the native file from source, so the first takes minutes.
+build and a test build the native file from source, so the first takes minutes. On Windows and Linux they also build the
+`guacara` command, into `bin/` beside the app (`command.cmake`).
 
 ```
 flutter run -d windows                      # or macos, linux
@@ -58,7 +59,7 @@ guacara.exe --config demo.toml
 - **Settings, Providers:** the types of vault on offer, and the provider libraries that add more. A library is added after
   a warning, since its code runs inside the app; its type can be chosen at once, with nothing written for it here.
 - **Settings, General:** the theme, the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
-  paired and Remove for each. The extension and how to set it up are in
+  paired and Remove for each, and Set up, which has your browsers start the `guacara` command beside the app. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,
   or for a login of another site, opens a dialog here; with the window out of sight a system notice says so.
 - **Settings, SSH keys:** off until it is turned on; then the app is an SSH agent while it is open, for the keys named

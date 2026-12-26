@@ -317,3 +317,6 @@ All notable changes to this project are documented here. The format is based on
 - `guacara-api`: `ItemInfo::username`, the user name an item signs in as when a public field holds it. Every provider says
   it, a `query` finds it, and `guacara list` and the app's list show it, so two logins of one site can be told apart. An
   agent and a paired machine are still given no value: their listings leave it out, and no query of theirs finds it. `Listing::admits` is the whole test of a listing (`query`, `host`, `under`), one for every provider.
+- The desktop app brings the `guacara` command, in `bin/` beside it, on Windows and Linux. Its settings have the browsers
+  start it (`browser_setup`, `set_up_browsers`), only when the person chooses so, and give its whole path for an agent
+  (`Agents::command`).

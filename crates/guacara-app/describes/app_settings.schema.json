@@ -15,6 +15,20 @@
         "null"
       ],
       "description": "The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one `GUACARA_LINK` names."
+    },
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The `guacara` command browsers and agents start. Absent: the one in `bin/` beside the app."
+    },
+    "browser_profile": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A Chromium `--user-data-dir` whose browser alone is told of the command. Absent: every browser of this user."
     }
   },
   "additionalProperties": false

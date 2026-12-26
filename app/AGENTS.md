@@ -17,7 +17,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/dialogs.dart` | `showVaultDialog`: every dialog opens through it, and a revealed value is hidden as one opens |
 | `lib/src/detail.dart` | the item: where it sits (a link per folder), fields, reveal, copy, one-time codes, actions, edit, remove |
 | `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items; the Create form of a store not made yet (`set_up`) |
-| `lib/src/browsers.dart` | `BrowserLink` (follows the setting, asks the library twice a second what waits), the settings page's part |
+| `lib/src/browsers.dart` | `BrowserLink` (follows the setting, asks the library twice a second what waits), the settings page's part and its Set up (which program the browsers start) |
 | `lib/src/sharing.dart` | `SharingLink`: what programs and paired machines may use, asked twice a second while something is on |
 | `lib/src/questions.dart` | `Questions`: the dialog for whatever waits for the person, a browser, a program or a machine, one at a time |
 | `lib/src/plain_text.dart` | `oneLine`, `siteEnd`, `Fact`, `Warnings`, `choices`: text of somebody else in a dialog, and its two ways out |
@@ -28,6 +28,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `lib/src/brand.dart`, `lib/src/about.dart` | the mark (`GuacaraMark`), the drawing behind a page with no secret on it (`CaveBackdrop`: unlock and first run only), the app's id and version; the settings page's About |
+| `command.cmake` | builds the `guacara` command with cargo and installs it as `bin/guacara` in the bundle; `windows/` and `linux/` include it |
 | `brand/` | the drawings: `mark.svg`, `small.svg`, `wordmark.svg` and `background.svg` are drawn by hand, the rest is written |
 | `tool/brand.py` | writes every icon and image, the runners' and the extension's too; `--check` fails on a stale one |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |

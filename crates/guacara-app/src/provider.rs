@@ -23,12 +23,13 @@ use crate::generate;
 use crate::grants;
 use crate::kinds::App;
 use crate::model::{
-    Acted, Acting, Action, Agents, AppSettings, Browsers, Config, FieldRow, Generated, Generating,
-    InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked, Machine, MachineSettings,
-    Machines, Outcome, PairingRequest, PlaceRow, Places, ProviderRow, Providers, PublicField,
-    Removing, Revealed, Saved, SavingInstance, Sharing, Spot, SshKeys, State, Unlocked, Unlocking,
-    Writing, Written,
+    Acted, Acting, Action, Agents, AppSettings, BrowserSetup, Browsers, Config, FieldRow,
+    Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked,
+    Machine, MachineSettings, Machines, Outcome, PairingRequest, PlaceRow, Places, ProviderRow,
+    Providers, PublicField, Removing, Revealed, Saved, SavingInstance, Sharing, Spot, SshKeys,
+    State, Unlocked, Unlocking, Writing, Written,
 };
+use crate::registering::Registering;
 use crate::serving::{Sharer, machine_id};
 
 /// Who every call is made for.
@@ -120,6 +121,7 @@ pub struct AppProvider {
     opened: Arc<RwLock<Opened>>,
     held: Mutex<Held>,
     link: Link,
+    registering: Registering,
     sharer: Sharer,
 }
 
@@ -142,6 +144,7 @@ impl TryFrom<AppSettings> for AppProvider {
             None => Settings::default_path().map_err(|error| refused(&error))?,
         };
         let link = Link::new(&path, settings.link);
+        let registering = Registering::new(settings.command, settings.browser_profile);
         let (settings, mut problem) = if path.exists() {
             match Settings::from_file(&path) {
                 Ok(settings) => (settings, None),
@@ -169,6 +172,7 @@ impl TryFrom<AppSettings> for AppProvider {
             opened,
             held: Mutex::default(),
             link,
+            registering,
             sharer,
         })
     }
@@ -1113,6 +1117,14 @@ impl App for AppProvider {
         Ok(self.link.browsers())
     }
 
+    fn browser_setup(&self) -> Result<BrowserSetup, ProviderError> {
+        Ok(self.registering.setup())
+    }
+
+    fn set_up_browsers(&self, on: bool) -> Result<BrowserSetup, ProviderError> {
+        Ok(self.registering.set_up(on))
+    }
+
     fn sharing(&self) -> Result<Sharing, ProviderError> {
         Ok(self.sharer.sharing())
     }
@@ -1278,6 +1290,8 @@ impl App for AppProvider {
             agents.arguments = vec!["--config".to_owned(), opened.path.display().to_string()];
         }
         agents.arguments.push("mcp".to_owned());
+        let command = self.registering.command();
+        agents.command = command.map(|path| path.display().to_string());
         Ok(agents)
     }
 

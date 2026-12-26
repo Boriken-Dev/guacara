@@ -96,6 +96,13 @@
       },
       "description": "The arguments an agent host starts `guacara` with to be served by these settings.",
       "default": []
+    },
+    "command": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The whole path of the `guacara` command this app came with, when it did."
     }
   },
   "additionalProperties": false,

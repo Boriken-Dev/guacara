@@ -514,6 +514,29 @@ class FakeCore implements Core {
     question: link.question,
   );
 
+  /// Which program the browsers start, and whether this app came with the command.
+  var setup = const BrowserSetup(command: '/app/bin/guacara', browsers: []);
+
+  @override
+  Future<BrowserSetup> browserSetup() async => setup;
+
+  @override
+  Future<BrowserSetup> setUpBrowsers(bool on) async => setup = BrowserSetup(
+    command: setup.command,
+    browsers: [if (on) startedBy(setup.command!, own: true)],
+  );
+
+  /// Chrome, which starts [program].
+  static BrowserSetupBrowsersItem startedBy(
+    String program, {
+    bool own = false,
+  }) => BrowserSetupBrowsersItem(
+    browser: 'Chrome',
+    program: program,
+    works: true,
+    own: own,
+  );
+
   /// What the app lets others use: a test changes it as a program or a machine would.
   var shared = const Sharing(
     keys: SharingKeys(on: false),

@@ -10,6 +10,7 @@ import 'acted.g.dart' as w;
 import 'agents.g.dart';
 import 'answers.dart';
 import 'app_settings.g.dart';
+import 'browser_setup.g.dart';
 import 'browsers.g.dart';
 import 'generated.g.dart';
 import 'instances.g.dart';
@@ -34,6 +35,7 @@ import 'written.g.dart';
 
 export 'agents.g.dart';
 export 'answers.dart';
+export 'browser_setup.g.dart';
 export 'browsers.g.dart';
 export 'machine.g.dart';
 export 'pairing.g.dart';
@@ -108,6 +110,12 @@ abstract interface class Core {
 
   /// Forgets a paired browser.
   Future<Browsers> forgetBrowser(String peer);
+
+  /// Which program each browser of this user starts for the extension.
+  Future<BrowserSetup> browserSetup();
+
+  /// Has the browsers of this user start the command this app came with, or, turned off, start none.
+  Future<BrowserSetup> setUpBrowsers(bool on);
 
   /// What this app lets others use: whether programs may use its SSH keys and paired machines may ask, and the
   /// request that waits for the person. Answered at once, so it is asked again and again.
@@ -247,9 +255,18 @@ class NativeCore implements Core {
 
   /// Opens the configuration file at [config], else the person's own. Browsers reach it at [link] (`pipe:NAME`,
   /// `unix:PATH`), else at the person's own place.
-  static Future<NativeCore> start({String? config, String? link}) async {
+  /// With [browserProfile], a Chromium `--user-data-dir`, only its browser is told what to start.
+  static Future<NativeCore> start({
+    String? config,
+    String? link,
+    String? browserProfile,
+  }) async {
     final core = NativeCore._();
-    final settings = AppSettings(config: config, link: link).toDart();
+    final settings = AppSettings(
+      config: config,
+      link: link,
+      browserProfile: browserProfile,
+    ).toDart();
     final app = await core._library.begin('library', _serve, settings);
     try {
       await core._person.begin('questions', _servePerson, app! as _Bound);
@@ -457,6 +474,14 @@ class NativeCore implements Core {
   @override
   Future<Browsers> forgetBrowser(String peer) async =>
       Browsers.fromDart(await _ask('forget_browser', [peer]));
+
+  @override
+  Future<BrowserSetup> browserSetup() async =>
+      BrowserSetup.fromDart(await _ask('browser_setup'));
+
+  @override
+  Future<BrowserSetup> setUpBrowsers(bool on) async =>
+      BrowserSetup.fromDart(await _ask('set_up_browsers', [on]));
 
   Future<InstanceSaved> _saved(String slot, [List<Object?> args = const []]) =>
       _ask(slot, args).then((plain) {
@@ -667,6 +692,8 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'serve_browsers' => app.serveBrowsers(a[0]! as bool),
       'answer_browser' => app.answerBrowser(a[0]! as int, a[1]! as bool),
       'forget_browser' => app.forgetBrowser(a[0]! as String),
+      'browser_setup' => app.browserSetup(),
+      'set_up_browsers' => app.setUpBrowsers(a[0]! as bool),
       'sharing' => app.sharing(),
       'answer_request' => app.answerRequest(a[0]! as int, a[1]! as bool),
       'refuse_requests' => app.refuseRequests(a[0]! as int),

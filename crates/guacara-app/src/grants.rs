@@ -135,6 +135,7 @@ pub(crate) fn agents(settings: &AgentSettings) -> Agents {
         write: grants(&settings.write),
         hosts: settings.hosts,
         arguments: Vec::new(),
+        command: None,
     }
 }
 

@@ -56,8 +56,11 @@ fields = [{ name = "password", value = "forge-secret" }]
         WindowsHost.wrap(
           App(
             open: (name) => MemoryStore(kept, name),
-            start: () async =>
-                core = await NativeCore.start(config: config.path, link: link),
+            start: () async => core = await NativeCore.start(
+              config: config.path,
+              link: link,
+              browserProfile: '${folder.path}/profile',
+            ),
           ),
         ),
       );
@@ -75,6 +78,19 @@ fields = [{ name = "password", value = "forge-secret" }]
 
       await until(find.text('vault is locked'));
       expect(find.text('vault is locked'), findsOneWidget);
+
+      // The build brought the command, and a browser of the run's own is told of it. The macOS app brings none.
+      if (!Platform.isMacOS) {
+        final before = await core.browserSetup();
+        expect(before.command, isNotNull);
+        expect(before.browsers, isEmpty);
+        final told = (await core.setUpBrowsers(true)).browsers.single;
+        expect((told.works, told.own), (true, true));
+        final version = await Process.run(told.program!, ['--version']);
+        expect('${version.stdout}', startsWith('guacara '));
+        expect((await core.agents()).command, before.command);
+        expect((await core.setUpBrowsers(false)).browsers, isEmpty);
+      }
 
       Future<void> unlock(String password) async {
         await tester.enterText(

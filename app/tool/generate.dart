@@ -31,6 +31,7 @@ const _types = [
   ('saving_instance', 'SavingInstance'),
   ('saved', 'Saved'),
   ('browsers', 'Browsers'),
+  ('browser_setup', 'BrowserSetup'),
   ('sharing', 'Sharing'),
   ('ssh_keys', 'SshKeys'),
   ('machines', 'Machines'),

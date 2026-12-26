@@ -216,6 +216,51 @@ void main() {
     expect(find.text('No browser is paired'), findsOneWidget);
   });
 
+  testWidgets('the browsers are told what to start only by the button', (
+    tester,
+  ) async {
+    await start(tester);
+    await openSettings(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('The browsers cannot start Guácara yet'), findsOneWidget);
+    expect(core.setup.browsers, isEmpty);
+    await tester.tap(find.text('Set up'));
+    await tester.pumpAndSettle();
+    expect(core.setup.browsers, hasLength(1));
+    expect(find.text('The browsers can start Guácara'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(core.setup.browsers, isEmpty);
+  });
+
+  testWidgets(
+    'another copy the browsers start is named, not replaced unasked',
+    (tester) async {
+      core.setup = BrowserSetup(
+        command: '/app/bin/guacara',
+        browsers: [FakeCore.startedBy('/old/guacara')],
+      );
+      await start(tester);
+      await openSettings(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Chrome: /old/guacara'), findsOneWidget);
+      await tester.tap(find.text('Use this copy'));
+      await tester.pumpAndSettle();
+      expect(core.setup.browsers.single.program, '/app/bin/guacara');
+    },
+  );
+
+  testWidgets('an app without the command says how to do it by hand', (
+    tester,
+  ) async {
+    core.setup = const BrowserSetup(browsers: []);
+    await start(tester);
+    await openSettings(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('guacara native install'), findsOneWidget);
+    expect(find.text('Set up'), findsNothing);
+  });
+
   testWidgets('what waits is told outside a window nobody looks at', (
     tester,
   ) async {

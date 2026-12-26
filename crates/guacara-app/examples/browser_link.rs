@@ -20,7 +20,7 @@ use guatiao_serde::text::json;
 fn main() -> Result<(), Box<dyn Error>> {
     let app = AppProvider::try_from(AppSettings {
         config: std::env::args().nth(1),
-        link: None,
+        ..AppSettings::default()
     })?;
     let served = app.serve_browsers(true)?;
     if let Some(why) = served.why {

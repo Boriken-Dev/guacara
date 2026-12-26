@@ -62,6 +62,7 @@ class _AgentsPageState extends LoadedPageState<AgentsPage, Agents> {
               ],
         hosts: hosts ?? held.hosts,
         arguments: held.arguments,
+        command: held.command,
       ),
     ),
   );
@@ -211,12 +212,15 @@ class _AgentsPageState extends LoadedPageState<AgentsPage, Agents> {
             SettingsRow(
               title: 'The command it starts',
               description:
-                  'In the agent’s own settings, add an MCP server with this command. It needs the guacara command on '
-                  'this computer, and works whether this app is open or not.',
+                  'In the agent’s own settings, add an MCP server with this command. It works whether this app is open '
+                  'or not${held.command == null ? ', and needs the guacara command on this computer' : ''}.',
               below: Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: CommandLine(
-                  commandOf('guacara', held.arguments ?? const ['mcp']),
+                  commandOf(
+                    held.command ?? 'guacara',
+                    held.arguments ?? const ['mcp'],
+                  ),
                 ),
               ),
             ),
@@ -317,6 +321,6 @@ class _AgentsPageState extends LoadedPageState<AgentsPage, Agents> {
 
 /// A command as it is typed, each argument with a space in it between quotes.
 String commandOf(String program, List<String> arguments) => [
-  program,
-  for (final each in arguments) each.contains(RegExp(r'\s')) ? '"$each"' : each,
+  for (final each in [program, ...arguments])
+    each.contains(RegExp(r'\s')) ? '"$each"' : each,
 ].join(' ');

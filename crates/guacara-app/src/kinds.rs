@@ -9,9 +9,9 @@ use guatiao::library::ProviderError;
 use guatiao::library::kind::{Describe, Kind};
 
 use crate::model::{
-    Acting, Agents, Browsers, Config, Generating, InstanceForm, InstanceRow, Instances, Items,
-    Listing, Looked, Machine, Machines, PairingRequest, Places, Providers, Removing, Saved,
-    SavingInstance, Sharing, SshKeys, Unlocking, Writing, Written,
+    Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
+    Instances, Items, Listing, Looked, Machine, Machines, PairingRequest, Places, Providers,
+    Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -109,6 +109,13 @@ pub trait App: Send + Sync {
 
     /// Forgets a paired browser. The link it has ends, and it must be paired again.
     fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError>;
+
+    /// Which program each browser of this user starts for the extension.
+    fn browser_setup(&self) -> Result<BrowserSetup, ProviderError>;
+
+    /// Has every browser of this user start the command this app came with, or, turned off, start none. What failed is
+    /// in the answer's `why`.
+    fn set_up_browsers(&self, on: bool) -> Result<BrowserSetup, ProviderError>;
 
     /// What this app serves to programs and machines, and the request that waits for the person. Waits for nothing: an
     /// app asks again and again while anything is served.

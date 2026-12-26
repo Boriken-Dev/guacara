@@ -33,6 +33,31 @@ class BrowserLink extends ChangeNotifier {
   var _asking = false;
   var _over = false;
 
+  BrowserSetup? _setup;
+  String? _setupFailed;
+
+  /// Which program each browser starts for the extension; null before [readSetup] was answered.
+  BrowserSetup? get setup => _setup;
+
+  /// Why the browsers could not be told, or not be asked.
+  String? get setupProblem => _setupFailed ?? _setup?.why;
+
+  /// Looks at which program each browser starts.
+  Future<void> readSetup() => _takeSetup(_core.browserSetup);
+
+  /// Has the browsers start the command this app came with, or none.
+  Future<void> setUp(bool on) => _takeSetup(() => _core.setUpBrowsers(on));
+
+  Future<void> _takeSetup(Future<BrowserSetup> Function() ask) async {
+    try {
+      _setup = await ask();
+      _setupFailed = null;
+    } on CoreFailure catch (failure) {
+      _setupFailed = failure.message;
+    }
+    if (!_over) notifyListeners();
+  }
+
   /// The link as it stood when it was last asked; null before the first answer.
   Browsers? get now => _now;
 
@@ -175,6 +200,7 @@ class BrowserSettings extends StatelessWidget {
                 style: TextStyle(color: LookTokens.of(context).danger),
               ),
             ),
+          _Setup(link),
           for (final each in paired)
             SettingsRow(
               key: ValueKey('paired ${each.peer}'),
@@ -194,12 +220,84 @@ class BrowserSettings extends StatelessWidget {
           if (paired.isEmpty)
             const SettingsRow(
               title: 'No browser is paired',
-              description:
-                  'Run “guacara native install” once so that the browsers find Guácara, then choose Pair in the '
-                  'extension.',
+              description: 'Once the browsers can start Guácara, choose Pair in the extension.',
             ),
         ],
       );
     },
   );
+}
+
+/// Whether the browsers know which program to start, and the button that tells them.
+class _Setup extends StatefulWidget {
+  const _Setup(this.link);
+
+  final BrowserLink link;
+
+  @override
+  State<_Setup> createState() => _SetupState();
+}
+
+class _SetupState extends State<_Setup> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.link.readSetup());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final link = widget.link;
+    final setup = link.setup;
+    final problem = link.setupProblem;
+    if (setup == null && problem == null) return const SizedBox.shrink();
+    final works = [...?setup?.browsers.where((each) => each.works)];
+    final others = [...works.where((each) => !each.own)];
+    final brought = setup?.command != null;
+    final (title, about) = switch (null) {
+      _ when works.isEmpty && brought => (
+        'The browsers cannot start Guácara yet',
+        'Setting it up tells your browsers where this app’s guacara command is, for your user only.',
+      ),
+      _ when works.isEmpty => (
+        'The browsers cannot start Guácara yet',
+        'This copy of the app came without the guacara command. Where you have it, run “guacara native install” once.',
+      ),
+      _ when others.isNotEmpty && brought => (
+        'Browsers start another copy of Guácara',
+        [for (final each in others) '${each.browser}: ${each.program}']
+            .join('\n'),
+      ),
+      _ => (
+        'The browsers can start Guácara',
+        works.map((each) => each.browser).join(', '),
+      ),
+    };
+    final own = works.isNotEmpty && others.isEmpty;
+    return SettingsRow(
+      title: title,
+      description: about,
+      control: !brought
+          ? null
+          : TextButton(
+              onPressed: () => link.setUp(!own),
+              child: Text(
+                own
+                    ? 'Undo'
+                    : works.isEmpty
+                    ? 'Set up'
+                    : 'Use this copy',
+                semanticsLabel: own
+                    ? 'Undo: the browsers no longer start Guácara'
+                    : null,
+              ),
+            ),
+      below: problem == null
+          ? null
+          : Text(
+              problem,
+              style: TextStyle(color: LookTokens.of(context).danger),
+            ),
+    );
+  }
 }

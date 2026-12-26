@@ -9,6 +9,7 @@ mod grants;
 pub mod kinds;
 pub mod model;
 mod provider;
+mod registering;
 mod requests;
 mod serving;
 

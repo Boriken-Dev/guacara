@@ -16,6 +16,7 @@ final class Agents {
     this.write,
     this.hosts,
     this.arguments,
+    this.command,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -40,6 +41,12 @@ final class Agents {
       write: g.optional(map, 'write', path, g.listOf(AgentsWriteItem.fromDart)),
       hosts: g.optional(map, 'hosts', path, g.readBool),
       arguments: g.optional(map, 'arguments', path, g.listOf(g.readString)),
+      command: g.optional<String?>(
+        map,
+        'command',
+        path,
+        g.nullable(g.readString),
+      ),
     );
   }
 
@@ -67,6 +74,9 @@ final class Agents {
   /// The arguments an agent host starts `guacara` with to be served by these settings.
   final List<String>? arguments;
 
+  /// The whole path of the `guacara` command this app came with, when it did.
+  final String? command;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'reveal': [for (final x1 in reveal) x1.toDart()],
@@ -77,6 +87,7 @@ final class Agents {
     if (write case final v?) 'write': [for (final x5 in v) x5.toDart()],
     'hosts': ?hosts,
     'arguments': ?arguments,
+    'command': ?command,
   };
 
   /// This as a value.
@@ -93,7 +104,8 @@ final class Agents {
           g.equal(variables, other.variables) &&
           g.equal(write, other.write) &&
           g.equal(hosts, other.hosts) &&
-          g.equal(arguments, other.arguments);
+          g.equal(arguments, other.arguments) &&
+          g.equal(command, other.command);
 
   @override
   int get hashCode => g.hashAll([
@@ -106,6 +118,7 @@ final class Agents {
     write,
     hosts,
     arguments,
+    command,
   ]);
 
   @override
@@ -117,7 +130,8 @@ final class Agents {
       'variables: $variables, '
       'write: $write, '
       'hosts: $hosts, '
-      'arguments: $arguments)';
+      'arguments: $arguments, '
+      'command: $command)';
 }
 
 final class AgentsRevealItem {

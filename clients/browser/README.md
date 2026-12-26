@@ -16,19 +16,21 @@ Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the s
 
 ## Set it up
 
-1. Build the command and tell the browsers where it is. The program must stay where it was when this ran:
+1. In the app, under **Settings, General, Browser extension**, turn on **Fill logins in a browser** and choose **Set up**: it
+   tells your browsers where the `guacara` command beside the app is. The app must stay where it was; after moving it,
+   choose **Set up** again. The macOS app does not bring the command yet: build it and run it once, and leave it there:
 
    ```bash
    cargo build --release -p guacara-cli
-   target/release/guacara native install --browser chrome     # or edge, chromium, firefox
+   target/release/guacara native install     # --browser chrome, edge, chromium or firefox for only one
    ```
 
 2. In the browser open `chrome://extensions` (`edge://extensions`), turn on **Developer mode**, choose **Load unpacked**
    and this folder.
-3. In the app turn on **Settings, Browser extension, Fill logins in a browser**.
-4. Open the extension's settings, choose **Pair with Guácara**, and accept in the app if both show the same six digits.
+3. Open the extension's settings, choose **Pair with Guácara**, and accept in the app if both show the same six digits.
 
-To undo it: remove the browser in the app's settings, remove the extension, and run `guacara native uninstall`.
+To undo it: in the app's settings remove the browser and choose **Undo**, and remove the extension. `guacara native
+uninstall` does what **Undo** does.
 
 Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox**, **Load Temporary Add-on**, and
 `build/firefox/manifest.json`. A browser from a snap or a Flatpak may not be allowed to start programs of the computer.
