@@ -6,19 +6,9 @@ use guacara_api::guatiao::library::Registry;
 use guacara_api::guatiao::{Map, Value};
 use guacara_api::{Outcome, SecretProvider, Stating, testing::NoHost};
 
-/// The library cargo built for the plugin crate, beside the test binary.
+/// The library cargo built for the plugin crate, found as `guacara_api::testing::plugin_library` does.
 fn library() -> PathBuf {
-    let file = format!(
-        "{}guacara_secrets_remote_plugin{}",
-        std::env::consts::DLL_PREFIX,
-        std::env::consts::DLL_SUFFIX
-    );
-    let exe = std::env::current_exe().expect("the test binary");
-    exe.ancestors()
-        .skip(1)
-        .flat_map(|dir| [dir.join(&file), dir.join("deps").join(&file)])
-        .find(|path| path.is_file())
-        .expect("the plugin library is built: build the workspace in this profile")
+    guacara_api::testing::plugin_library("guacara-secrets-remote-plugin")
 }
 
 fn settings(key: &str) -> Value {
