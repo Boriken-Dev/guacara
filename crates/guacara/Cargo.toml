@@ -39,6 +39,10 @@ name = "cli"
 required-features = ["cli", "memory"]
 
 [[test]]
+name = "inject"
+required-features = ["inject"]
+
+[[test]]
 name = "config"
 required-features = ["config-file"]
 

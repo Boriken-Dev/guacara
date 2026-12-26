@@ -502,3 +502,258 @@ fn run_takes_no_secret_as_an_argument_and_needs_a_program() {
     check(&["run", "--env", "not-a-pair", "--", "x"], None, 2);
     check(&["run", "--mask", "--no-mask", "--", "x"], None, 2);
 }
+
+/// Like `run`, with one more variable in the command's own environment.
+fn run_with_env(args: &[&str], name: &str, value: &str) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_guacara"));
+    command
+        .arg("--config")
+        .arg(config())
+        .args(args)
+        .env_remove("GUACARA_LOG")
+        .env_remove("GUACARA_CONFIG")
+        .env(name, value)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command.output().expect("the binary runs")
+}
+
+#[test]
+fn set_keeps_fields_from_the_environment_a_file_and_the_random_source() {
+    const FROM_ENV: &str = "ENV-VALUE-98765";
+    const FROM_FILE: &str = "FILE-VALUE-54321";
+    let file = scratch("value.txt");
+    std::fs::write(&file, format!("{FROM_FILE}\n")).unwrap();
+    let path = file.to_string_lossy().into_owned();
+
+    let output = run_with_env(
+        &[
+            "set",
+            "secret:vault/made",
+            "--from-env",
+            "token=GUACARA_TEST_VALUE",
+            "--from-file",
+            &format!("key={path}"),
+            "--generate",
+            "generated=20",
+            "--public",
+            "user=octo",
+            "--title",
+            "Made",
+            "--kind",
+            "login",
+            "--host",
+            "example.org",
+        ],
+        "GUACARA_TEST_VALUE",
+        FROM_ENV,
+    );
+    assert_eq!(status(&output), 0, "{}", err(&output));
+    let (shown, errors) = (out(&output), err(&output));
+    for value in [FROM_ENV, FROM_FILE] {
+        assert!(!shown.contains(value) && !errors.contains(value));
+    }
+    assert!(shown.contains("done") && shown.contains("item: made"));
+
+    // A value that is generated is printed only when asked, alone on a line.
+    let hidden = check(&["set", "secret:vault/made2", "--generate", "pw"], None, 0);
+    assert!(out(&hidden).starts_with("done"));
+    let alone = check(
+        &[
+            "set",
+            "secret:vault/made3",
+            "--generate",
+            "pw=30",
+            "--charset",
+            "digits",
+            "--show",
+        ],
+        None,
+        0,
+    );
+    let line = out(&alone);
+    assert_eq!(line.trim_end().len(), 30, "{line}");
+    assert!(line.trim_end().chars().all(|c| c.is_ascii_digit()));
+    let json = check(
+        &[
+            "--format",
+            "json",
+            "set",
+            "secret:vault/made4",
+            "--generate",
+            "pw=12",
+            "--show",
+        ],
+        None,
+        0,
+    );
+    assert!(out(&json).contains("\"generated\"") && out(&json).contains("\"pw\""));
+    let json = check(
+        &[
+            "--format",
+            "json",
+            "set",
+            "secret:vault/made4",
+            "--generate",
+            "pw=12",
+        ],
+        None,
+        0,
+    );
+    assert!(!out(&json).contains("\"pw\""));
+}
+
+#[test]
+fn set_meets_its_conditions_and_refuses_what_it_cannot_read() {
+    // The item is there: create-only and a stale revision are conflicts.
+    check(
+        &[
+            "set",
+            "--create-only",
+            "secret:vault/github",
+            "--generate",
+            "pw",
+        ],
+        None,
+        1,
+    );
+    check(
+        &[
+            "set",
+            "--expect",
+            "stale",
+            "secret:vault/github",
+            "--generate",
+            "pw",
+        ],
+        None,
+        1,
+    );
+    // Changing the item's own words and taking a field away needs no value.
+    check(
+        &[
+            "set",
+            "secret:vault/github",
+            "--title",
+            "Octo",
+            "--host",
+            "a.org",
+            "--host",
+            "b.org",
+        ],
+        None,
+        0,
+    );
+    check(
+        &["set", "secret:vault/github", "--drop", "username"],
+        None,
+        0,
+    );
+    // A variable or a file that is not there, a name twice, an empty name, and a value that cannot be made.
+    let missing = check(
+        &[
+            "set",
+            "secret:vault/x",
+            "--from-env",
+            "a=GUACARA_NOT_SET_ANYWHERE",
+        ],
+        None,
+        2,
+    );
+    assert!(err(&missing).contains("GUACARA_NOT_SET_ANYWHERE"));
+    check(
+        &["set", "secret:vault/x", "--from-file", "a=/no/such/file"],
+        None,
+        2,
+    );
+    check(
+        &[
+            "set",
+            "secret:vault/x",
+            "--generate",
+            "a",
+            "--public",
+            "a=b",
+        ],
+        None,
+        2,
+    );
+    check(&["set", "secret:vault/x", "--generate", "a=0"], None, 2);
+    check(
+        &["set", "secret:vault/x", "--generate", "a", "--charset", "q"],
+        None,
+        2,
+    );
+    check(&["set", "secret:vault/x", "--generate", "=3"], None, 2);
+    check(&["set", "secret:locked/x", "--generate", "a"], None, 3);
+    // A value on standard input goes to the field `--field` names.
+    check(
+        &[
+            "set",
+            "secret:vault/viastdin",
+            "--field",
+            "token",
+            "--public",
+            "user=u",
+        ],
+        Some("typed\n"),
+        0,
+    );
+}
+
+#[test]
+fn copy_reads_one_and_writes_the_other_and_prints_no_value() {
+    let copied = check(
+        &["copy", "secret:vault/github#password", "secret:vault/dup"],
+        None,
+        0,
+    );
+    assert!(!out(&copied).contains(MARKER) && out(&copied).contains("item: dup"));
+    let json = check(
+        &[
+            "--format",
+            "json",
+            "copy",
+            "secret:vault/github",
+            "secret:vault/dup#token",
+        ],
+        None,
+        0,
+    );
+    assert!(!out(&json).contains(MARKER));
+    check(
+        &[
+            "copy",
+            "--create-only",
+            "secret:vault/github",
+            "secret:vault/pin",
+        ],
+        None,
+        1,
+    );
+    let missing = check(&["copy", "secret:vault/none", "secret:vault/dup"], None, 4);
+    assert!(err(&missing).contains("nothing was copied"));
+    check(&["copy", "secret:locked/x", "secret:vault/dup"], None, 3);
+    check(&["copy", "secret:vault/github", "secret:locked/y"], None, 3);
+    check(&["copy", "secret:vault/github", "secret:nope/y"], None, 2);
+}
+
+#[test]
+fn list_and_look_in_json_hold_no_secret_field_value_and_mark_public_ones() {
+    for args in [
+        vec!["--format", "json", "list", "vault"],
+        vec!["--format", "json", "look", "secret:vault/github"],
+    ] {
+        let output = check(&args, None, 0);
+        let text = out(&output);
+        assert!(!text.contains(MARKER), "{args:?}: {text}");
+        // The public user name is a value: it is described (name, kind, public) and never given.
+        assert!(text.contains("\"public\": true") && text.contains("\"username\""));
+        assert!(!text.contains("octo\""), "{args:?}: {text}");
+        let document =
+            guatiao_serde::text::json::from_str(&text, Alloc::rust(), Presentation::new())
+                .expect("one JSON document");
+        let _ = document;
+    }
+}
