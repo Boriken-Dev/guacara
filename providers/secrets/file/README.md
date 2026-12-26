@@ -95,8 +95,9 @@ An unknown key is refused.
 
 - Removing or changing a password does not lock out a copy of the file kept from before: the old password still
   opens that copy and gives the master key the file still uses.
-- A whole older copy of the file put back in its place opens as it is; the file alone cannot tell. The file's write
-  counter is verified once it is open; a host that wants to notice a rollback keeps it elsewhere.
+- A whole older copy of the file put back in its place before it was opened opens as it is; the file alone cannot
+  tell. While an instance holds it open, an older copy put in its place is a fault, until the instance is locked and
+  unlocked again. A host that wants to notice a rollback across opens keeps the write counter elsewhere.
 - On Unix the file is made readable by its owner only; on Windows it takes its directory's access list.
 
 ## Development

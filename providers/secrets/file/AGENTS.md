@@ -53,7 +53,8 @@ base64. It touches no file.
   Revisions are one counter for the whole file, so a revision is never repeated, even for a removed item.
 - **Writers.** A write over another writer's change (another instance, another process) reads the file again and
   applies the request again, up to 32 times, then fails with an internal error. `expect` is checked against the
-  file as it stands, not against what this instance last saw.
+  file as it stands, not against what this instance last saw. A write waits for another writer's lock for the
+  caller's `deadline_ms`, else 5 seconds, then fails with a fault that names the lock.
 - **A re-keyed file.** When the file was re-keyed (a new master key) by someone else, the open instance answers
   `Locked` and drops what it held; the new password opens it again.
 - **Faults** name the setting `path`, never a value: unreadable or unwritable file, a file that does not verify,
@@ -85,7 +86,9 @@ is decoded and encoded in wiped memory, into a buffer sized once.
 - Removing or changing a password does not lock out a copy of the file kept from before: the old password still
   opens that copy and learns the master key the file still uses. Only a re-key (`guacara-sealed`'s `rekey`) ends
   that.
-- A whole older copy of the file put back in its place opens as it is: rollback is not detected.
+- A whole older copy of the file put back in its place before the instance opened it opens as it is. While the
+  instance is open, a call that finds an older copy of the file (a lower write counter) is a fault that says an older
+  copy was put in its place, never a value, until `lock` and `unlock` open it again.
 - Only the master key is held while open; the items are decoded per call and wiped when the call ends. Guatiao
   exposes no count of wiped allocations, so the tests check what the instance holds, not the allocator.
 - Every call pays one file read and one payload decryption; a write pays one write and an fsync.

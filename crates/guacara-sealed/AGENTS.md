@@ -16,6 +16,7 @@ key under a password or a 32-byte key. Every call blocks and does its own file I
 
 ```rust
 pub fn create(path: impl AsRef<Path>, first: NewSlot<'_>) -> Result<Sealed, Error>
+pub fn create_within(path: impl AsRef<Path>, first: NewSlot<'_>, limit: Duration) -> Result<Sealed, Error>
 pub fn open(path: impl AsRef<Path>) -> Result<Locked, Error>
 
 pub struct NewSlot<'a> { /* private */ }        // Clone, Copy; Debug shows label and kind only
@@ -25,10 +26,13 @@ NewSlot::key(label: &'a str, key: &'a [u8; 32]) -> NewSlot<'a>
 
 - `create` makes the file with `first` as slot 1 and an empty payload, under the file's lock, and answers it open
   (counter 0). `Error::Exists` when anything is at `path`; `Error::Argument` for a label over `MAX_LABEL` bytes or
-  an empty password; `Error::Io` when the directory is missing or not writable. Nothing is made on an error.
+  an empty password; `Error::Busy` when another writer holds the file's lock past `DEFAULT_LOCK_TIMEOUT`;
+  `Error::Io` when the directory is missing or not writable. Nothing is made on an error. `create_within` is `create`
+  with the lock waited for up to `limit`; the `Sealed` it answers keeps that limit for its changes.
 - `open` reads the file (refused past the largest file before it is read whole) and checks its header's shape: magic
   (`Error::NotSealed`), version and cipher (`Error::Unsupported`), every length and count (`Error::Malformed`), and
-  every password slot's cost against `FLOOR` and `CEILING` (`Error::Cost`). Nothing is verified: that needs a slot.
+  every password slot's cost against `FLOOR` and `CEILING` (`Error::Cost`), and the sum of the password slots' memory
+  times passes against `MAX_UNLOCK_WORK` (`Error::Malformed`). Nothing is verified: that needs a slot.
 
 ## Locked (`guacara_sealed::Locked`)
 
@@ -37,13 +41,17 @@ Locked::slots(&self) -> Vec<SlotInfo>
 Locked::counter(&self) -> u64                    // as read, not yet verified
 Locked::path(&self) -> &Path
 Locked::unlock_password(&self, password: &[u8]) -> Result<Sealed, Error>
+Locked::unlock_password_slot(&self, id: u16, password: &[u8]) -> Result<Sealed, Error>
 Locked::unlock_key(&self, key: &[u8; 32]) -> Result<Sealed, Error>
+Locked::set_lock_timeout(&mut self, limit: Duration)   // how long what it opens waits for the lock
 ```
 
 Unlocking tries every slot of that kind in order until one opens. None opening is `Error::Refused`, the same for a
 wrong secret and for a damaged slot. After a slot opens, the header code is checked and the payload is opened once:
 either failing is `Error::Damaged`. A refusal leaves the `Locked` usable for another try. `Debug` shows the path,
-counter and slot count.
+counter and slot count. `unlock_password_slot` derives for the one password slot `id` only (`Error::NoSlot` when `id`
+is not a password slot), for a caller that knows which slot its password opens; `unlock_password` may derive once
+per password slot, at most `MAX_UNLOCK_WORK` in all.
 
 ## Sealed (`guacara_sealed::Sealed`)
 
@@ -51,6 +59,7 @@ counter and slot count.
 Sealed::slots(&self) -> Vec<SlotInfo>
 Sealed::counter(&self) -> u64                    // verified; one more on every write
 Sealed::path(&self) -> &Path
+Sealed::set_lock_timeout(&mut self, limit: Duration)   // default DEFAULT_LOCK_TIMEOUT
 Sealed::opened_by(&self) -> Option<u16>          // the slot that opened it; None once removed or re-keyed
 Sealed::read(&mut self) -> Result<Plaintext, Error>
 Sealed::write(&mut self, plain: &[u8]) -> Result<(), Error>
@@ -68,11 +77,17 @@ Plaintext::as_slice(&self) -> &[u8]
   shows the path, counter and slot count.
 - `read` reads the file again, checks it is the same file (`Error::Replaced` when its id changed: re-keyed or
   replaced), verifies the header code and opens the payload (`Error::Damaged` otherwise), and remembers that state.
-- Every change (`write`, the slot calls, `rekey`) takes the lock file `<path>.lock`, reads the file, answers
-  `Error::Replaced` for another id and `Error::Changed` when its counter is not the one held (another writer wrote
-  since this one last read or wrote: `read`, then change again), applies the change, adds one to the counter,
+  A valid file with a counter under the one verified here is `Error::RolledBack` (an older copy was put back) and
+  nothing held changes. The first read after an unlock or `create` takes the payload that call already opened, when
+  the file is still exactly that one; every later read decrypts.
+- Every change (`write`, the slot calls, `rekey`) takes the lock file `<path>.lock` (waiting up to the lock timeout,
+  then `Error::Busy`), reads the file, answers `Error::Replaced` for another id, `Error::RolledBack` for a valid file
+  with a lower counter, and `Error::Changed` when its counter or its header code is not the one held (another
+  writer wrote since this one last read or wrote: `read`, then change again), applies the change, adds one to the counter,
   computes the header code and replaces the file: a temporary file `<path>.<random>.tmp` in the same directory,
-  flushed to disk and renamed over it. What the `Sealed` holds changes only when the file did.
+  flushed to disk and renamed over it. What the `Sealed` holds changes only when the file did. A symbolic link at the
+  path is resolved first (`std::fs::canonicalize`, on Windows too): the file it leads to is replaced, the link stays,
+  and the lock file sits beside that file; a path with nothing at it is written as given.
 - `write` encrypts under a fresh payload key and nonce; `Error::TooLarge` past `MAX_PAYLOAD`.
 - `add_password`, `add_key`, `remove_slot` and `change_password` rewrite the header only: the payload's bytes on disk
   stay as they were. A new slot's id is one more than the highest (an id freed by removing the highest slot may be
@@ -101,6 +116,8 @@ pub struct Cost { pub memory_kib: u32, pub iterations: u32, pub lanes: u32 }    
 pub const DEFAULT_COST: Cost;   // 64 MiB, 3 passes, 1 lane: every password slot made
 pub const FLOOR: Cost;          // 19 MiB, 2 passes, 1 lane: a slot under it is refused on open
 pub const CEILING: Cost;        // 1 GiB, 32 passes, 16 lanes: a slot over it is refused on open
+pub const MAX_UNLOCK_WORK: u64 = 32 * 1024 * 1024;   // KiB x passes, summed over a file's password slots
+pub const DEFAULT_LOCK_TIMEOUT: Duration;            // 5 seconds
 pub const MAX_SLOTS: usize = 32;
 pub const MAX_LABEL: usize = 64;            // bytes of UTF-8
 pub const MAX_PAYLOAD: usize = 64 * 1024 * 1024;
@@ -149,8 +166,9 @@ spliced in, or an older payload put under a newer header, is `Error::Damaged` on
 
 - Removing or changing a slot does not lock out an old copy of the file: its old secret still opens that copy and
   gives the master key, which the file keeps using. Only `rekey` ends that, for what is written after it.
-- A whole older file put back in its place is not detected by the file alone; `Sealed::counter` is verified, and a
-  caller that keeps it elsewhere can compare.
+- A whole older file put back before a file is opened is not detected by the file alone: the first open cannot know.
+  Once open, a lower counter is `Error::RolledBack`; a caller that keeps `Sealed::counter` elsewhere can also compare
+  across opens.
 - On Unix the file, its temporary files and its lock are made 0600. On Windows they take the default access list of
   their directory (in a user's own profile, that user's).
 
@@ -168,8 +186,10 @@ No variant holds a key, a password or any payload.
 | `Cost` | a password slot's cost is under `FLOOR` or over `CEILING` |
 | `Refused` | no slot of the kind tried opens with the secret given |
 | `Damaged` | a slot opened, the header code or the payload does not verify |
-| `Changed` | another writer wrote the file since it was read here |
+| `Changed` | the file on disk is not the one last read or written here: another counter or another header code |
 | `Replaced` | the file at the path has another id now |
+| `RolledBack` | the file at the path is valid and its counter is under the one verified here: an older copy was put back |
+| `Busy` | another writer held the lock for the whole time limit |
 | `Exists` | `create` found something at the path |
 | `NoSlot`, `LastSlot`, `TooManySlots` | as the slot calls say |
 | `TooLarge` | a payload past `MAX_PAYLOAD` |
@@ -180,4 +200,7 @@ No variant holds a key, a password or any payload.
 
 - The lock file `<path>.lock` stays beside the file; deleting it while a writer holds it lets a second writer in.
 - A `Sealed` does not notice another writer until it reads or writes; `read` before deciding what to write.
-- Opening runs Argon2id once per password slot tried: at `DEFAULT_COST` that is 64 MiB of memory each time.
+- Opening runs Argon2id once per password slot tried: at `DEFAULT_COST` that is 64 MiB of memory each time, and
+  `unlock_password_slot` tries one slot only.
+- A change that finds the lock held waits `DEFAULT_LOCK_TIMEOUT` (5 seconds) unless `set_lock_timeout` says otherwise,
+  then answers `Error::Busy` and leaves the file as it was.

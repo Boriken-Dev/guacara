@@ -253,7 +253,9 @@ which wins. An entry loaded from it answers only when its provider answers `Unre
 `serve_when_unreachable` is on, or, with `serve_fresh_from_file`, until its `ask_again_in`; once the provider
 answers, it is an ordinary entry. `cache_lock` wipes every entry and closes the file, and the key opens it again
 only through `cache_unlock`. A write that fails closes the file and is logged; the cache answers all the same.
-Two processes on one file: each writes what it holds, so the last writer's entries are what the file keeps.
+An older copy of the file put in its place while it is open drops what the file had given the cache, closes it and
+logs a warning; the cache goes on from memory. A write that cannot take the file's lock within 5 seconds is skipped
+and logged. Two processes on one file: each writes what it holds, so the last writer's entries are what the file keeps.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 

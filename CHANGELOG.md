@@ -96,15 +96,24 @@ All notable changes to this project are documented here. The format is based on
   altered or spliced in is found once a slot opens; Argon2id costs under a floor or over a ceiling and lengths past
   their bounds are refused before anything is derived or allocated. Adding, changing and removing a slot rewrite only
   the header; `rekey` draws a new master key. Writes are whole (a temporary file renamed over the file), one at a time
-  through a lock file, and answer `Changed` when another writer wrote since the file was read. The master key and the
-  opened payload are wiped when dropped. The format is documented field by field and pinned by a known-answer test.
+  through a lock file, and answer `Changed` when the file on disk is not the one last read or written here (a
+  different counter or a different header code, so two copies that reached one counter are told apart) and
+  `RolledBack` when a valid file with a lower counter than the one verified here was put back (the first open cannot
+  know). The lock is waited for within a time limit (`DEFAULT_LOCK_TIMEOUT`, 5 seconds; `set_lock_timeout`,
+  `create_within`) and then answers `Busy`. A header whose password slots together cost more than `MAX_UNLOCK_WORK`
+  (memory times passes, summed) is refused before anything is derived, and `Locked::unlock_password_slot` tries one
+  slot by its id. A symbolic link at the path is followed: its target is replaced and the link stays. Unlocking hands
+  the payload it opened to the first read, which does not decrypt it again. The master key and the opened payload are
+  wiped when dropped. The format is documented field by field and pinned by a known-answer test.
 - `guacara-secrets-file` and its plugin library: a provider with the id `file` that keeps its items in a sealed file,
   as one Guatiao value in its wire encoding. It lists, looks at, reads, writes with revisions from one counter and
   removes; every call reads the file again, and a write that meets another writer's change reads again and retries,
   so two instances on one file lose no update. It starts locked and opens with a password, or by itself with a
   32-byte `key` (base64, usually a reference) until it is locked by hand. Its own actions are `set_up` (make the
   file, offered when `create` is set), `add_password`, `change_password` and `remove_password` (never the last).
-  Settings: `path`, `create`, `locks_after_secs`, `key`.
+  Settings: `path`, `create`, `locks_after_secs`, `key`. A write waits for another writer's lock for the caller's
+  `deadline_ms`, else 5 seconds, and then is a fault; an older copy of the file put in its place while it is open is
+  a fault that says so, until the instance is locked and unlocked again.
 - `guacara` feature `file` links the sealed-file provider in; `cli` turns it on.
 - `guacara`'s cache keeps an offline copy in a sealed file (`cache.file = { path, key }`, feature `file`): while
   it is open every change to the entries is written to it, and opening it loads them, so they outlive the
@@ -112,7 +121,10 @@ All notable changes to this project are documented here. The format is based on
   itself on first use); `cache_state` says off, locked or open, `cache_lock` wipes memory and closes it, and
   `cache_clear` forgets every entry. A lease read never lands in it and an entry never answers past its end; an
   entry loaded from it answers when its provider is unreachable and `serve_when_unreachable` allows it, or
-  while fresh with `serve_fresh_from_file`. `cache.file_allowed = false` refuses it. New error `Error::Cache`.
+  while fresh with `serve_fresh_from_file`. An older copy of the file put in its place while it is open drops what
+  the file had given the cache, closes it and logs a warning; the cache goes on from memory. A write that cannot take
+  the file's lock in 5 seconds is skipped and logged. `cache.file_allowed = false` refuses it. New error
+  `Error::Cache`.
 - `guacara cache state|unlock|lock|clear` on the command line; the password comes from standard input or a
   prompt that does not echo.
 - `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault, with the id

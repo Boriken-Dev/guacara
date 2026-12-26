@@ -17,11 +17,13 @@ a slot rewrites only the header. The payload is opaque bytes; the crate knows no
   192-bit random nonce on every write.
 - The header's slots are bound by a code under a key derived from the master key: a slot added, removed, altered or
   spliced in from another file without the master key is found as soon as a slot opens.
-- Argon2id costs a file may ask for are bounded on both sides before anything is derived, and every length and count
-  is checked before memory is taken for it.
+- Argon2id costs a file may ask for are bounded on both sides before anything is derived, and so is the sum a
+  password unlock may spend over all a file's password slots (`MAX_UNLOCK_WORK`); `Locked::unlock_password_slot`
+  tries one slot by its id. Every length and count is checked before memory is taken for it.
 - Writes are whole and one at a time: a temporary file in the same directory, flushed and renamed over the file,
-  under a lock file beside it; a write over a file another writer changed since it was read answers
-  `Error::Changed`.
+  under a lock file beside it, waited for within a time limit (`Error::Busy` after it); a write over a file another
+  writer changed since it was read answers `Error::Changed` (another counter or another header code), and one over an
+  older copy put back answers `Error::RolledBack`. A symbolic link at the path is followed: its target is replaced.
 - The master key, derived keys and the opened payload live in memory that is wiped when dropped; no `Debug`,
   `Display` or error holds any of them.
 
@@ -62,8 +64,8 @@ assert_eq!(opened.read()?.as_slice(), b"what the payload holds");
 
 | Item | Purpose |
 | --- | --- |
-| `create`, `open` | make a file with its first slot; read one and check its header's shape |
-| `Locked` | a file before a slot opened: `slots`, `counter`, `unlock_password`, `unlock_key` |
+| `create`, `create_within`, `open` | make a file with its first slot (waiting for its lock within a limit); read one and check its header's shape |
+| `Locked` | a file before a slot opened: `slots`, `counter`, `unlock_password`, `unlock_password_slot`, `unlock_key`, `set_lock_timeout` |
 | `Sealed` | a file open: `read`, `write`, `add_password`, `add_key`, `remove_slot`, `change_password`, `rekey`, `counter`, `opened_by` |
 | `NewSlot`, `SlotInfo`, `SlotKind` | a slot to make, and a slot as anyone may see it |
 | `Cost`, `DEFAULT_COST`, `FLOOR`, `CEILING` | Argon2id's cost and its bounds |
@@ -74,8 +76,10 @@ assert_eq!(opened.read()?.as_slice(), b"what the payload holds");
 - **Removing or changing a password does not lock out an old copy.** Whoever kept a copy of the file and its old
   password still opens that copy and learns the master key, which the file goes on using. `Sealed::rekey` gives the
   file a new master key and file id, which ends that for every write after it.
-- **A whole older file put back is not detected by the file alone.** `Sealed::counter` grows by one on every write
-  and is verified once a slot opens; a caller that keeps it elsewhere can compare.
+- **A whole older file put back before the file is opened is not detected by the file alone.** `Sealed::counter`
+  grows by one on every write and is verified once a slot opens: while the file is open, a read or a write that finds
+  a valid file with a lower counter answers `Error::RolledBack`. A caller that keeps the counter elsewhere can also
+  compare across opens.
 - **Access to the file is the system's.** On Unix the file and its lock are made readable by their owner only
   (0600). On Windows they take the default access list of their directory, which in a user's own profile is that
   user's.
