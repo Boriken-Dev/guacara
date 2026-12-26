@@ -79,6 +79,9 @@ test("a tab and its page are the extension's only after a click", { skip, timeou
     const { targetId } = await browser.call("Target.createTarget", { url: address });
     const tab = await until(() => find((each) => each.type === "tab" && each.url === address), "the tab");
     await browser.call("Target.activateTarget", { targetId });
+    // The tab says its address before its page is there, and a page that comes after the click ends what it gave.
+    const there = `document.readyState === "complete" && location.href === "${address}"`;
+    await until(() => browser.run(targetId, there), "the page");
 
     const query = "chrome.tabs.query({ active: true, lastFocusedWindow: true })";
     const seen = () => browser.run(worker.targetId, `${query}.then(([tab]) => tab?.url ?? null)`);
