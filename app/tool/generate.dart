@@ -30,6 +30,7 @@ const _types = [
   ('instance_form', 'InstanceForm'),
   ('saving_instance', 'SavingInstance'),
   ('saved', 'Saved'),
+  ('browsers', 'Browsers'),
 ];
 
 Future<void> main(List<String> arguments) async {

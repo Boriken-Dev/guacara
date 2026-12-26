@@ -170,7 +170,9 @@ spliced in, or an older payload put under a newer header, is `Error::Damaged` on
   Once open, a lower counter is `Error::RolledBack`; a caller that keeps `Sealed::counter` elsewhere can also compare
   across opens.
 - On Unix the file, its temporary files and its lock are made 0600. On Windows they take the default access list of
-  their directory (in a user's own profile, that user's).
+  their directory (in a user's own profile, that user's). The Unix checks (`the_file_and_its_lock_are_readable_by_their_owner_only`
+  and `a_write_through_a_symbolic_link_replaces_its_target_and_the_link_stays`) passed on Linux (aarch64 and x86-64)
+  and macOS 15 (x86-64).
 
 ## Errors
 

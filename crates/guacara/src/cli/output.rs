@@ -14,15 +14,25 @@ pub(crate) fn print<T: ToValue>(
     model: &T,
     text: impl FnOnce(&mut dyn Write) -> std::io::Result<()>,
 ) -> Result<(), Fail> {
-    match context.format {
-        Format::Text => text(&mut *context.out)?,
+    write(context.format, context.out, model, text)
+}
+
+/// [`print`], for a command that opens no vault.
+pub(crate) fn write<T: ToValue>(
+    format: Format,
+    out: &mut dyn Write,
+    model: &T,
+    text: impl FnOnce(&mut dyn Write) -> std::io::Result<()>,
+) -> Result<(), Fail> {
+    match format {
+        Format::Text => text(out)?,
         Format::Json => {
             let value = model
                 .to_value()
                 .map_err(|_| Fail::new(super::FAILED, "the result could not be written"))?;
             let json = guatiao_serde::text::json::to_string_pretty(&value, Presentation::new())
                 .map_err(|_| Fail::new(super::FAILED, "the result could not be written as JSON"))?;
-            writeln!(context.out, "{json}")?;
+            writeln!(out, "{json}")?;
         }
     }
     Ok(())

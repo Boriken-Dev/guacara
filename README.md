@@ -34,11 +34,15 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)**: the link between two
   machines: pairing by a PIN, proven keys, and signing and reading over it. What a paired machine may use is nothing
   until the other's configuration grants it.
+- **[`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)**: the link a browser's
+  extension asks the running desktop app for a login over: paired once in the app, every request decided there.
 - **[`guacara-sealed`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-sealed)**: the encrypted file
   itself, one master key under password and key slots, with nothing of Guácara in it.
 - **[`guacara-app`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-app)** and
   **[`guacara-native`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-native)**: what the desktop
   app asks of the library, as one Guatiao kind, and the native file the app ships it in.
+- **[`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser)**: the browser extension that
+  fills logins from the running desktop app, for Chrome and Edge.
 - **[`app/`](https://github.com/Boriken-Dev/guacara/tree/main/app)**: the desktop app (Windows, macOS, Linux) on
   caney: the instances and their locks, the items of each, and one item at a time, a secret read only when it is
   revealed or copied.
@@ -92,6 +96,7 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-remote` | the provider over another machine's Guácara |
 | `guacara-secrets-remote-plugin` | that provider as a library a host loads |
 | `guacara-link` | the paired link between two machines |
+| `guacara-browser` | the browser link: pairing, which logins match a site, the relay a browser starts |
 | `guacara-sealed` | the sealed file: one master key under password and key slots |
 
 ## Development

@@ -182,6 +182,50 @@ impl Setup {
     }
 }
 
+/// The library cargo built for the plugin crate `package`, as a test of a crate that names it as a dev-dependency
+/// finds it.
+///
+/// Cargo keeps it in one of three places, by version: beside the test binary, in its `deps/`, or, where each
+/// package's output has a directory of its own, in `build/<package>/<hash>/out/`. All of them are searched from the
+/// test binary upwards and the newest file is taken, so no separate build step is needed.
+///
+/// # Panics
+///
+/// When no such library is found: the message says to build the workspace in this profile.
+#[must_use]
+pub fn plugin_library(package: &str) -> std::path::PathBuf {
+    use std::path::PathBuf;
+
+    let file = alloc::format!(
+        "{}{}{}",
+        std::env::consts::DLL_PREFIX,
+        package.replace('-', "_"),
+        std::env::consts::DLL_SUFFIX
+    );
+    let exe = std::env::current_exe().expect("the test binary");
+    let mut found: alloc::vec::Vec<PathBuf> = alloc::vec::Vec::new();
+    for dir in exe.ancestors().skip(1) {
+        found.push(dir.join(&file));
+        found.push(dir.join("deps").join(&file));
+        let own = dir.join("build").join(package);
+        for hash in std::fs::read_dir(own).into_iter().flatten().flatten() {
+            found.push(hash.path().join("out").join(&file));
+        }
+    }
+    found
+        .into_iter()
+        .filter(|path| path.is_file())
+        .max_by_key(|path| {
+            std::fs::metadata(path)
+                .and_then(|meta| meta.modified())
+                .ok()
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the plugin library of {package} is not built: build the workspace in this profile"
+            )
+        })
+}
 /// The contract, as functions that panic when a provider breaks it.
 pub mod suite {
     use alloc::format;

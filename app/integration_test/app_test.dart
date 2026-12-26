@@ -47,11 +47,17 @@ places = ["Work/Servers"]
 fields = [{ name = "password", value = "forge-secret" }]
 ''');
       final kept = <String, String>{};
+      late final NativeCore core;
+      // Browsers of the person's own are never let in: the link has a place of the run's own.
+      final link = Platform.isWindows
+          ? 'pipe:guacara-app-walk-$pid'
+          : 'unix:${folder.path}/link';
       await tester.pumpWidget(
         WindowsHost.wrap(
           App(
             open: (name) => MemoryStore(kept, name),
-            start: () => NativeCore.start(config: config.path),
+            start: () async =>
+                core = await NativeCore.start(config: config.path, link: link),
           ),
         ),
       );
@@ -120,6 +126,23 @@ fields = [{ name = "password", value = "forge-secret" }]
       await until(find.text('vault is locked'));
       expect(find.text('vault is locked'), findsOneWidget);
       expect(find.text(_secret), findsNothing);
+
+      // The browser link, through every slot it has.
+      expect((await core.browsers()).on, isFalse);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await until(find.text('Fill logins in a browser'));
+      expect(find.text('No browser is paired'), findsOneWidget);
+      await tester.tap(find.text('Fill logins in a browser'));
+      await settle();
+      final on = await core.browsers();
+      expect((on.on, on.why, on.question), (true, null, null));
+      expect((await core.answerBrowser(7, true)).question, isNull);
+      expect((await core.forgetBrowser('nobody')).paired, isEmpty);
+      await tester.tap(find.text('Fill logins in a browser'));
+      await settle();
+      expect((await core.browsers()).on, isFalse);
     },
   );
 }

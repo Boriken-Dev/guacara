@@ -1,0 +1,72 @@
+# Guácara for the browser
+
+Fills the logins of the [Guácara](https://github.com/Boriken-Dev/guacara) app that runs on the same computer. For
+Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the same source and has not been run.
+
+## What it does
+
+- Click its button, or press Ctrl+Shift+L (Command+Shift+L on a Mac): it lists the logins saved for the site in front, and
+  **Fill** puts one in the page. It never fills by itself and never submits a form.
+- It has no vault. The app decides each request: a login saved for another host, or an `http` page, is filled only after
+  a yes in the app's own window.
+- It fills only the page itself or a frame of the same origin, and only fields that can be seen. A form that asks for a
+  new password is left alone.
+- **Copy user name**, and **One-time code** for a login that has one: shown, copied, and gone when it runs out.
+
+## Set it up
+
+1. Build the command and tell the browsers where it is. The program must stay where it was when this ran:
+
+   ```bash
+   cargo build --release -p guacara --features cli
+   target/release/guacara native install --browser chrome     # or edge, chromium, firefox
+   ```
+
+2. In the browser open `chrome://extensions` (`edge://extensions`), turn on **Developer mode**, choose **Load unpacked**
+   and this folder.
+3. In the app turn on **Settings, Browser extension, Fill logins in a browser**.
+4. Open the extension's settings, choose **Pair with Guácara**, and accept in the app if both show the same six digits.
+
+To undo it: remove the browser in the app's settings, remove the extension, and run `guacara native uninstall`.
+
+Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox**, **Load Temporary Add-on**, and
+`build/firefox/manifest.json`. A browser from a snap or a Flatpak may not be allowed to start programs of the computer.
+
+## What it asks the browser for
+
+| Permission | Why |
+| --- | --- |
+| `nativeMessaging` | to start `guacara native-host`, the way to the app |
+| `activeTab` | the address and the page of the tab in front, only after your click or shortcut there |
+| `scripting` | to look for the fields and fill them in that tab |
+| `storage` | its own key and the app's public id; no login, no password |
+
+It asks for no site: it cannot read a page you did not click it on.
+
+## What it cannot stop
+
+- The browser tells the extension, and so the app, which site is in front. A compromised browser can lie about it and
+  is given the login saved for the site it names.
+- A program that runs as you can read the browser's profile, with the key this extension proves itself by.
+- Once a field is filled, the page's own scripts can read it.
+- A page can hide a field in ways that are not looked for, such as text of the background's colour. Fields that are
+  invisible, tiny, off the screen or covered by something else are not filled.
+
+## Work on it
+
+Plain JavaScript modules, no dependency and no build step; Node 22 or later for the tools.
+
+```bash
+node tools/lint.mjs                 # syntax, forbidden calls, the manifest
+node --test "test/*.test.mjs"       # an installed Chrome, Chromium or Edge, headless, with a profile of its own
+node tools/build.mjs                # build/chrome and build/firefox
+node tools/icons.mjs                # the PNG icons from icons/icon.svg
+```
+
+`test/whole.test.mjs` goes the whole way, from the extension through the relay to the app's library, on Linux and macOS;
+its first lines say how to build what it needs. On Windows a browser finds the relay through the user's own registry
+only, which no test writes.
+
+## License
+
+MPL-2.0.

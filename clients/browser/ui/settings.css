@@ -1,0 +1,81 @@
+main {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 20px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+section {
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+form,
+#waiting,
+#paired {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+#paired {
+  margin-top: 0;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+
+input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+}
+
+#code {
+  font: 600 34px ui-monospace, monospace;
+  letter-spacing: 3px;
+}
+
+#said {
+  margin-top: 12px;
+  color: var(--warn);
+}
+
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: var(--text);
+  font: 12px ui-monospace, monospace;
+}
+
+section ul {
+  margin: 0;
+  padding-left: 18px;
+}

@@ -75,6 +75,23 @@ All notable changes to this project are documented here. The format is based on
   built before it. The contract test pins the generation's hash beside the unchanged floor hash, and the suite holds
   a provider that keeps places to listing by place, `deep`, moves, an item in two places, segments holding `/`, and
   `places` naming every place above an item. A reference still names an item by its id.
+- The browser extension (`clients/browser`, Chrome and Edge; Firefox builds from the same source): it lists the logins of
+  the site in front and fills one after a click, from the running app. It has no vault, no permission for any site and
+  no dependency, fills only fields that can be seen, in the page or a frame of its own origin, and never submits.
+- The desktop app: **Settings, Browser extension** turns the link on, lists the paired browsers and removes them; a dialog
+  asks about a pairing, showing the code, and about a login for a page it is not plainly saved for.
+- The desktop app begins a new vault as a file, and a release build no longer offers Memory, which forgets everything when
+  the app closes, unless the configuration already has a memory vault.
+- `guacara-browser`: the link between a browser's extension and the running desktop app, over cabuya on a pipe or socket
+  only this user can open. A browser is paired once, by a code both sides show and the person accepts in the app; the app
+  keeps its public id only. A paired browser may ask whether a vault is open, which logins match a site (never a
+  secret), and for one of them to fill, and each request is decided on its own. An exact host over `https` is filled; another
+  host of the same registered domain, another port and a plain `http` page need the person's yes in the app. The relay
+  between the browser's own JSON framing and the link, and its registration, are here too.
+- `guacara-app`: `browsers`, `serve_browsers`, `answer_browser` and `forget_browser`: the browser link served beside the
+  app's calls, off until it is turned on, with the question that waits for the person as data.
+- `guacara native install|uninstall|status` registers the command with this user's Chrome, Chromium, Edge and Firefox,
+  and `guacara native-host` is what the browser then starts for the extension.
 - Places in the providers: `memory` keeps an item's places (seeded as paths people write) and `file` keeps them in
   its payload, a defaulted field so a file written before reads its items at the top; both list by place and answer
   the folders their items make, writable, with counts (an empty folder is not kept: no action makes one).

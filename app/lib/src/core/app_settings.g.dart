@@ -9,6 +9,7 @@ import 'package:guatiao/types.dart' as g;
 final class AppSettings {
   const AppSettings({
     this.config,
+    this.link,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -26,15 +27,20 @@ final class AppSettings {
         path,
         g.nullable(g.readString),
       ),
+      link: g.optional<String?>(map, 'link', path, g.nullable(g.readString)),
     );
   }
 
   /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara.toml`, `$XDG_CONFIG_HOME/guacara.toml`).
   final String? config;
 
+  /// The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one `GUACARA_LINK` names.
+  final String? link;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'config': ?config,
+    'link': ?link,
   };
 
   /// This as a value.
@@ -44,15 +50,18 @@ final class AppSettings {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is AppSettings &&
-          g.equal(config, other.config);
+          g.equal(config, other.config) &&
+          g.equal(link, other.link);
 
   @override
   int get hashCode => g.hashAll([
     AppSettings,
     config,
+    link,
   ]);
 
   @override
   String toString() =>
-      'AppSettings(config: $config)';
+      'AppSettings(config: $config, '
+      'link: $link)';
 }

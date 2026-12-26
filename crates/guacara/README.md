@@ -304,6 +304,24 @@ reveal = ["lab", "vault/github"]   # read_secret may give a value of these insta
 - `reveal` is the only way a value reaches an agent: an entry is an instance (`lab`) or one item of it
   (`vault/github`). Otherwise `read_secret` is refused and the answer points to `use_secret`.
 
+### For a browser: `guacara native`
+
+The browser extension reaches the desktop app through this command, which the browser starts itself. Say once where
+it is:
+
+```bash
+guacara native install                     # Chrome, Chromium, Edge and Firefox of this user
+guacara native install --browser edge      # only that one; can be repeated
+guacara native install --extension <id>    # also an id a store gave the extension
+guacara native status                      # which browsers know it, and whether the program is still there
+guacara native uninstall
+```
+
+It writes one manifest for each browser and, on Windows, a key of the current user that names it; nothing outside this
+user's own places. The manifest names the program that ran `install`, so run it again after moving that. What the
+browser starts (`guacara native-host`) opens no vault: it relays to the app, which decides
+([`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)).
+
 ## API overview
 
 | Item | Purpose |

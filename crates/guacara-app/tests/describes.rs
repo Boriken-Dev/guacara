@@ -59,6 +59,7 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("instance_form.schema.json", &schema::<InstanceForm>());
     held("saving_instance.schema.json", &schema::<SavingInstance>());
     held("saved.schema.json", &schema::<Saved>());
+    held("browsers.schema.json", &schema::<Browsers>());
 }
 
 /// The schemas the app draws as forms, as the library serves them: each provider's settings and the form of each
@@ -81,6 +82,7 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
     .expect("written");
     let app = AppProvider::try_from(AppSettings {
         config: Some(config.display().to_string()),
+        ..AppSettings::default()
     })
     .expect("opens");
 

@@ -8,6 +8,7 @@ import 'package:guatiao/guatiao.dart'
 import 'acted.g.dart' as w;
 import 'answers.dart';
 import 'app_settings.g.dart';
+import 'browsers.g.dart';
 import 'generated.g.dart';
 import 'instances.g.dart';
 import 'items.g.dart';
@@ -24,6 +25,7 @@ import 'unlocking.g.dart' as w;
 import 'written.g.dart';
 
 export 'answers.dart';
+export 'browsers.g.dart';
 
 /// What the app asks of the library. Every answer is data: a locked instance, a refusal and a missing item are
 /// outcomes, and a call throws [CoreFailure] only when the library could not answer at all.
@@ -80,6 +82,19 @@ abstract interface class Core {
   /// Takes an instance out, and out of the configuration file.
   Future<InstanceSaved> removeInstance(String name);
 
+  /// The browser link as it stands: whether it is on, the paired browsers, what waits for the person. Answered at
+  /// once, so it is asked again and again.
+  Future<Browsers> browsers();
+
+  /// Turns the browser link on or off. It is off when the library starts.
+  Future<Browsers> serveBrowsers(bool on);
+
+  /// Gives the person's answer to a question of [browsers]; nothing for one that no longer waits.
+  Future<Browsers> answerBrowser(int question, bool yes);
+
+  /// Forgets a paired browser.
+  Future<Browsers> forgetBrowser(String peer);
+
   /// Ends the library. Nothing is asked of it afterwards.
   Future<void> close();
 }
@@ -99,10 +114,11 @@ class CoreFailure implements Exception {
 class NativeCore implements Core {
   NativeCore._();
 
-  /// Opens the configuration file at [config], else the person's own.
-  static Future<NativeCore> start({String? config}) async {
+  /// Opens the configuration file at [config], else the person's own. Browsers reach it at [link] (`pipe:NAME`,
+  /// `unix:PATH`), else at the person's own place.
+  static Future<NativeCore> start({String? config, String? link}) async {
     final core = NativeCore._();
-    await core._begin(AppSettings(config: config));
+    await core._begin(AppSettings(config: config, link: link));
     return core;
   }
 
@@ -325,6 +341,22 @@ class NativeCore implements Core {
   }
 
   @override
+  Future<Browsers> browsers() async =>
+      Browsers.fromDart(await _ask('browsers'));
+
+  @override
+  Future<Browsers> serveBrowsers(bool on) async =>
+      Browsers.fromDart(await _ask('serve_browsers', [on]));
+
+  @override
+  Future<Browsers> answerBrowser(int question, bool yes) async =>
+      Browsers.fromDart(await _ask('answer_browser', [question, yes]));
+
+  @override
+  Future<Browsers> forgetBrowser(String peer) async =>
+      Browsers.fromDart(await _ask('forget_browser', [peer]));
+
+  @override
   Future<void> close() async {
     if (!_over.isCompleted) {
       _worker.send(null);
@@ -417,5 +449,9 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'instance_settings' => app.instanceSettings(a[0]! as String),
       'save_instance' => app.saveInstance(a[0]),
       'remove_instance' => app.removeInstance(a[0]! as String),
+      'browsers' => app.browsers(),
+      'serve_browsers' => app.serveBrowsers(a[0]! as bool),
+      'answer_browser' => app.answerBrowser(a[0]! as int, a[1]! as bool),
+      'forget_browser' => app.forgetBrowser(a[0]! as String),
       _ => throw ArgumentError.value(slot, 'slot'),
     };

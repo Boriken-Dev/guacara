@@ -48,3 +48,27 @@ jobs:
       - run: cargo doc --workspace --no-deps --all-features --locked
         env:
           RUSTDOCFLAGS: -D warnings
+
+  browser-extension:
+    name: Browser extension
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # The relay a browser starts, and the app's side without its window.
+      - run: cargo build -p guacara --features cli --locked
+      - run: cargo build -p guacara-app --example browser_link --locked
+      # Chromium's own sandbox needs user namespaces, which this Ubuntu keeps from programs it does not know.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: node clients/browser/tools/lint.mjs
+      - run: node --test "clients/browser/test/*.test.mjs"
+        env:
+          GUACARA_BUILT: target/debug

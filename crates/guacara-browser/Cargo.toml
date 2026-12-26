@@ -1,0 +1,33 @@
+[package]
+name = "guacara-browser"
+description = "A paired link between a browser's extension and the running Guácara app: which logins match a site, and one of them to fill"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[dependencies]
+# Items, references and answers; `guatiao` is named only through it.
+guacara-api = { workspace = true }
+guatiao = { workspace = true }
+# The browser's side of the relay and a native host's manifest are JSON because the browser demands it.
+guatiao-serde = { workspace = true, features = ["json"] }
+cabuya = { workspace = true }
+coqui-peer = { workspace = true }
+coqui-transport = { workspace = true }
+coqui-transport-pipe = { workspace = true }
+psl = { workspace = true }
+url = { workspace = true }
+base64 = { workspace = true }
+tracing = { workspace = true }
+zeroize = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = { workspace = true }
+
+[lints]
+workspace = true

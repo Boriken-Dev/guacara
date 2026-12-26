@@ -15,6 +15,75 @@ pub struct AppSettings {
     /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara.toml`,
     /// `$XDG_CONFIG_HOME/guacara.toml`).
     pub config: Option<String>,
+    /// The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one
+    /// `GUACARA_LINK` names.
+    pub link: Option<String>,
+}
+
+/// The browser link.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Browsers {
+    /// Whether it serves.
+    pub on: bool,
+    /// Why it does not, when it was asked to, or what is wrong with it.
+    pub why: Option<String>,
+    /// The browsers the person paired, whether or not the link is on.
+    pub paired: Vec<PairedBrowser>,
+    /// What waits for the person.
+    pub question: Option<BrowserQuestion>,
+    /// How many times a browser has asked for the app's window; it only grows while the link is on.
+    pub shows: u32,
+}
+
+/// A browser the person paired.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct PairedBrowser {
+    /// Its key's id, which [`App::forget_browser`](crate::App::forget_browser) names it by.
+    pub peer: String,
+    /// What it calls itself.
+    pub name: String,
+    /// When, in seconds since the Unix epoch.
+    pub paired_at: Option<u64>,
+}
+
+/// What a browser's question is about.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+#[map(rename_all = "snake_case")]
+pub enum Asked {
+    /// Whether to pair it, by the code both sides show.
+    Pair,
+    /// Whether to give a login to a page it does not plainly belong to.
+    Fill,
+    /// Something this build has no words for: refuse it.
+    Unknown,
+}
+
+/// A question that waits for the person.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct BrowserQuestion {
+    /// What [`App::answer_browser`](crate::App::answer_browser) names it by.
+    pub id: u32,
+    /// What it is about.
+    pub kind: Asked,
+    /// What the browser calls itself.
+    pub browser: String,
+    /// Of a pairing: the six digits the browser shows too.
+    pub code: Option<String>,
+    /// Of a login: its title.
+    pub title: Option<String>,
+    /// Of a login: its vault.
+    pub vault: Option<String>,
+    /// Of a login: the page's origin, as the browser reports it.
+    pub site: Option<String>,
+    /// Of a login: the hosts it is saved for.
+    #[map(default)]
+    pub saved_for: Vec<String>,
+    /// Of a login: whether one of those shares the page's registered domain.
+    #[map(default)]
+    pub related: bool,
+    /// Of a login: whether the page is plain `http`, which anyone on the way can read.
+    #[map(default)]
+    pub exposed: bool,
 }
 
 /// How a call ended, when it did not fail. The words of the library's own outcome, and `unknown` for one this build

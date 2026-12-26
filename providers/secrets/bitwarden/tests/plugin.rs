@@ -14,33 +14,9 @@ use guacara_api::SecretProvider;
 use guacara_api::guatiao::Map;
 use guacara_api::guatiao::library::{Instance, Registry};
 
-/// The library cargo built for the plugin crate: beside the test binary, or where cargo keeps a dependency's own
-/// build (`build/<package>/<hash>/out/`) when only this package is tested. The newest one is taken.
+/// The library cargo built for the plugin crate, found as `guacara_api::testing::plugin_library` does.
 fn library() -> PathBuf {
-    let file = format!(
-        "{}guacara_secrets_bitwarden_plugin{}",
-        std::env::consts::DLL_PREFIX,
-        std::env::consts::DLL_SUFFIX
-    );
-    let exe = std::env::current_exe().expect("the test binary");
-    let mut found: Vec<PathBuf> = Vec::new();
-    for dir in exe.ancestors().skip(1) {
-        found.push(dir.join(&file));
-        found.push(dir.join("deps").join(&file));
-        let own = dir.join("build").join("guacara-secrets-bitwarden-plugin");
-        for hash in std::fs::read_dir(own).into_iter().flatten().flatten() {
-            found.push(hash.path().join("out").join(&file));
-        }
-    }
-    found
-        .into_iter()
-        .filter(|path| path.is_file())
-        .max_by_key(|path| {
-            std::fs::metadata(path)
-                .and_then(|meta| meta.modified())
-                .ok()
-        })
-        .expect("the plugin library is built: build the workspace in this profile")
+    guacara_api::testing::plugin_library("guacara-secrets-bitwarden-plugin")
 }
 
 /// The instance the settings build through the loaded library, with the registry that keeps the library mapped.

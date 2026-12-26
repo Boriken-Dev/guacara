@@ -23,12 +23,16 @@ generator, and adding, changing and removing instances in the configuration file
   (`secret:<instance>/<item>#<field>`); one written as a value is refused, naming the setting. A form is given the
   settings with each secret replaced by a placeholder, and the placeholder is put back on save.
 
+- **Browsers are let in by the person.** The link the browser extension uses
+  ([`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)) is off until the app turns it
+  on, and gives nothing from a vault that is not already unlocked.
+
 ## Usage
 
 ```rust
 use guacara_app::{App, AppProvider, AppSettings, Listing};
 
-let app = AppProvider::try_from(AppSettings { config: Some("guacara.toml".into()) })?;
+let app = AppProvider::try_from(AppSettings { config: Some("guacara.toml".into()), link: None })?;
 for row in app.instances()?.instances {
     println!("{} ({}): {:?}", row.name, row.provider_name, row.state);
 }

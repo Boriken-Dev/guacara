@@ -436,6 +436,43 @@ class FakeCore implements Core {
     return const Wrote(Outcome.done);
   }
 
+  /// The browser link: a test changes it as a browser would.
+  var link = const Browsers(on: false, paired: [], shows: 0);
+
+  /// Each answer given to a browser's question.
+  final answered = <(int, bool)>[];
+
+  /// [link] with what is given changed; the question is kept only where [question] says it.
+  Browsers linkWith({
+    bool? on,
+    List<BrowsersPairedItem>? paired,
+    BrowsersQuestion? question,
+    int? shows,
+  }) => link = Browsers(
+    on: on ?? link.on,
+    paired: paired ?? link.paired,
+    question: question,
+    shows: shows ?? link.shows,
+  );
+
+  @override
+  Future<Browsers> browsers() async => link;
+
+  @override
+  Future<Browsers> serveBrowsers(bool on) async => linkWith(on: on);
+
+  @override
+  Future<Browsers> answerBrowser(int question, bool yes) async {
+    answered.add((question, yes));
+    return linkWith();
+  }
+
+  @override
+  Future<Browsers> forgetBrowser(String peer) async => linkWith(
+    paired: [...link.paired.where((each) => each.peer != peer)],
+    question: link.question,
+  );
+
   /// Every action asked, with its input.
   final acted = <Acting>[];
 

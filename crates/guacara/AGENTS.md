@@ -18,7 +18,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
 | `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` | off |
 | `remote` | the remote provider linked in, offered as `remote` | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file`, and brings `guacara-browser` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -434,6 +434,8 @@ pub struct Line { pub source: String, pub what: String }
 ```rust
 pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8     // the exit status
 pub fn status_of(&Outcome) -> u8
+pub fn started_by_browser(&[String]) -> bool
+pub fn native_host() -> u8
 pub struct Cli { pub config, pub format: Format, pub who, pub no_prompt, pub command: Command }   // clap Parser
 pub enum Format { Text, Json }
 pub const DONE: u8 = 0; FAILED = 1; USAGE = 2; LOCKED = 3; MISSING = 4; WAITING = 5; REFUSED = 6; UNAVAILABLE = 7; INTERRUPTED = 130;
@@ -452,6 +454,7 @@ PLACE]... [--no-place] [--show]`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
 `ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDR:PORT]`, `peers list`,
 `peers pair <name> [--listen ADDR:PORT | --to HOST:PORT [--address HOST:PORT]]`, `peers remove <name>`,
+`native install [--browser B]... [--extension ID]... [--profile DIR]`, `native uninstall`, `native status`, `native-host`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
@@ -482,6 +485,11 @@ PLACE]... [--no-place] [--show]`,
 - Status: 0 done, 1 failed (also conflict, ambiguous and faults), 2 wrong invocation (also an unknown instance),
   3 locked, 4 missing (also a field that is not there), 5 waiting or needs input, 6 refused, 7 unavailable or
   unreachable, 130 interrupted at a prompt. `state` with no name answers the highest status of any instance.
+- `native` and `native-host` read no configuration and open no vault. `native install` registers the running program
+  with this user's browsers (`guacara-browser`'s `registration`); `--profile` writes into one Chromium `--user-data-dir`
+  instead. `native status` ends with 4 when no browser knows it. `native-host` is the relay a browser starts for the
+  extension: the binary also takes a browser's own arguments for it (`started_by_browser`) before parsing, and
+  `cli::native_host()` runs it. It owns standard input and output, so the caller may hold no lock on either.
 - `cache` prints the cache file's state word (`off`, `locked`, `open`). Each run is its own process: `cache
   unlock` checks the password (or with `--key` the key) and makes the file when it is not there, and the next run
   finds it locked; `cache lock` wipes only that run's memory; `cache clear` opens it first. A run that reads
@@ -502,6 +510,14 @@ PLACE]... [--no-place] [--show]`,
   fit a byte), 128 plus the signal on Unix. When it does not run to its end: 124 past `--timeout`, 130 interrupted
   (the program is ended and its files removed), 127 not found, 126 could not be started. No `env` subcommand prints
   `export` lines: that would show the values.
+- Run by hand on Linux (aarch64 and x86-64) and macOS 15 (x86-64), with throwaway data: `run` with `--env`, `--stdin`
+  and `--file` (the file 0600 in a 0700 directory while the program ran, gone after it ended, after `--timeout` (124)
+  and after SIGINT and SIGTERM (130), no sleeper it started left; output masked, and shown with `--no-mask`); a
+  reference that is missing ends it with status 4 and no program; `mcp` answered `initialize`, `tools/list`,
+  `list_instances` and a refused `read_secret` (it names `agents.reveal`, no value on either stream); the offline
+  cache opened by `cache unlock --key`, 0600, no plaintext in it, and with `serve_fresh_from_file` it answered a read
+  while the instance's file was away. A command that reads a password (`cache clear` without `--key`) waits on a
+  standard input that is not a terminal until it ends.
 
 ## Environment variables
 

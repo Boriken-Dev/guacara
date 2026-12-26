@@ -114,8 +114,9 @@ signature = { version = "3", default-features = false }
 ssh-agent-lib = { version = "=0.7.0-rc.0", default-features = false }
 # The encoding those messages are read and written in, at the version `ssh-key` names. Apache-2.0 OR MIT.
 ssh-encoding = { version = "0.4", default-features = false, features = ["alloc"] }
-# The SSH agent's local endpoint: a Unix socket or a Windows named pipe that only this user opens.
-coqui-transport-pipe = { git = "https://github.com/Boriken-Dev/coqui-transport-pipe", rev = "2b91122b51c2088be5003942863ee685a4ad45c4" }
+# The SSH agent's local endpoint and the browser link's: a Unix socket or a Windows named pipe that only this user opens;
+# `channel` lets the browser link run a cabuya session over one.
+coqui-transport-pipe = { git = "https://github.com/Boriken-Dev/coqui-transport-pipe", rev = "2b91122b51c2088be5003942863ee685a4ad45c4", features = ["channel"] }
 # The link between two machines and what is asked over it: identities, pairing, the two protocols.
 guacara-link = { path = "crates/guacara-link" }
 # The proven, sealed link itself and the named streams over it; `sealed` is identities, proofs and pairing by PIN.
@@ -126,6 +127,15 @@ coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev 
 coqui-peer = { git = "https://github.com/Boriken-Dev/coqui-peer", rev = "77490317988a2e90b72f3a877e321f16a7f6271b" }
 # One-time code seeds are base32. MIT.
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
+
+# The link between the desktop app and a browser's extension.
+guacara-browser = { path = "crates/guacara-browser" }
+# The public suffix list, compiled in: which part of a host name one owner registered. MIT/Apache-2.0.
+psl = "2.1"
+# A page's address read as a browser reads it: IDNA, IPv4 and IPv6 forms, default ports. MIT OR Apache-2.0.
+url = "2.5"
+# Where a Windows browser looks for a native messaging host: a key of the user's registry. MIT OR Apache-2.0.
+windows-registry = "0.6"
 
 # One `PeerId` across the graph needs one source: the proof methods under cabuya name coqui-peer by version.
 [patch.crates-io]

@@ -8,6 +8,13 @@
         "null"
       ],
       "description": "The configuration file to read and to write. Absent: the person's own (`%APPDATA%\\guacara.toml`, `$XDG_CONFIG_HOME/guacara.toml`)."
+    },
+    "link": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one `GUACARA_LINK` names."
     }
   },
   "additionalProperties": false

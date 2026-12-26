@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'look.dart';
 import 'settings.dart';
 import 'shell.dart';
+import 'src/browsers.dart';
 import 'src/core/core.dart';
 import 'src/vault.dart';
 import 'store.dart';
@@ -23,6 +24,7 @@ Future<void> main(List<String> arguments) async {
     App(
       open: open,
       start: () => NativeCore.start(config: config),
+      notifier: AppNotifier(appName: 'Guácara'),
     ),
     // The macOS runner makes no window, so that the app can open more than one.
     mainWindow: defaultTargetPlatform == TargetPlatform.macOS
@@ -45,15 +47,32 @@ String? configFrom(List<String> arguments) {
 }
 
 class App extends StatefulWidget {
-  const App({super.key, required this.open, required this.start});
+  const App({
+    super.key,
+    required this.open,
+    required this.start,
+    this.notifier,
+  });
 
   final OpenStore open;
 
   /// Opens the library; a test gives one of its own.
   final Future<Core> Function() start;
 
+  /// Tells the person, while no window is looked at, that a browser asks something. The app disposes it. Null tells
+  /// nothing outside the window.
+  final AppNotifier? notifier;
+
   @override
   State<App> createState() => _AppState();
+}
+
+/// The library once it is open, as the screens use it.
+class _Library {
+  const _Library(this.vault, this.link);
+
+  final Vault vault;
+  final BrowserLink link;
 }
 
 class _AppState extends State<App> {
@@ -61,16 +80,19 @@ class _AppState extends State<App> {
   late final _layout = ShellLayout(store: widget.open('layout'));
 
   /// The library once it is open, or why it could not be.
-  final _opened = ValueNotifier<(Vault?, String?)>((null, null));
+  final _opened = ValueNotifier<(_Library?, String?)>((null, null));
+
+  NotifyWhenAway? _notices;
   late final ShellRoutes _routes = ShellRoutes(
     home: (context) => ValueListenableBuilder(
       valueListenable: _opened,
       builder: (context, opened, _) => switch (opened) {
-        (final vault?, _) => Shell(
+        (_Library(:final vault, :final link)?, _) => Shell(
           settings: _settings,
           layout: _layout,
           routes: _routes,
           vault: vault,
+          link: link,
         ),
         (null, final failed?) => Material(
           child: EmptyState(
@@ -99,7 +121,14 @@ class _AppState extends State<App> {
         await core.close();
         return;
       }
-      _opened.value = (vault, null);
+      if (widget.notifier case final notifier?) {
+        _notices = NotifyWhenAway(
+          notifier: notifier,
+          attended: AppWindows.of(context).attended,
+        );
+      }
+      final link = BrowserLink(core, _settings, notices: _notices);
+      _opened.value = (_Library(vault, link), null);
       await vault.refresh();
     } on Object catch (error) {
       if (mounted) _opened.value = (null, '$error');
@@ -108,11 +137,13 @@ class _AppState extends State<App> {
 
   @override
   void dispose() {
-    final (vault, _) = _opened.value;
-    if (vault != null) {
+    if (_opened.value case (_Library(:final vault, :final link)?, _)) {
+      link.dispose();
       unawaited(vault.core.close());
       vault.dispose();
     }
+    _notices?.dispose();
+    widget.notifier?.dispose();
     _opened.dispose();
     _routes.dispose();
     _layout.dispose();

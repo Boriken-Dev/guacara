@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Guácara settings</title>
+    <link rel="icon" href="../icons/32.png">
+    <link rel="stylesheet" href="look.css">
+    <link rel="stylesheet" href="settings.css">
+    <script type="module" src="settings.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="../icons/icon.svg" alt="" width="32" height="32">
+        <h1>Guácara in this browser</h1>
+      </header>
+
+      <section id="pairing">
+        <h2>Pairing</h2>
+        <div id="unpaired" hidden>
+          <p class="muted">
+            This browser gets nothing from Guácara until you pair it, once, in the app. Open Guácara and turn on
+            <b>Settings, Browser extension</b> first.
+          </p>
+          <form id="pair">
+            <label>What the app should call this browser <input id="name" maxlength="60" required></label>
+            <button class="main">Pair with Guácara</button>
+          </form>
+          <div id="waiting" hidden>
+            <p>Guácara shows a code. Accept there only if it is this one:</p>
+            <output id="code"></output>
+            <button id="stop">Stop</button>
+          </div>
+        </div>
+        <div id="paired" hidden>
+          <p>Paired as <b id="paired-name"></b>.</p>
+          <p class="muted">
+            To pair again, forget the pairing here. Take this browser out of the list in the app's settings as well:
+            that is what ends its access.
+          </p>
+          <button id="forget">Forget the pairing</button>
+        </div>
+        <p id="said" role="status" hidden></p>
+      </section>
+
+      <section>
+        <h2>Shortcut</h2>
+        <p class="muted">
+          <kbd id="keys">Ctrl+Shift+L</kbd> fills the login of the site in front when exactly one is saved for it;
+          otherwise it opens the popup. The browser's own list of extension shortcuts changes the keys.
+        </p>
+      </section>
+
+      <section>
+        <h2>What it can see</h2>
+        <ul class="muted">
+          <li>
+            The address of a tab, and the page in it, only after you click the button or press the shortcut there.
+          </li>
+          <li>
+            Which logins match that site, by name. A password reaches it only when you fill it, and is not kept.
+          </li>
+          <li>Never the vault, and nothing while it is locked.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

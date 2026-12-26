@@ -1,4 +1,5 @@
 import 'package:caney/caney.dart';
+import 'package:flutter/foundation.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +17,7 @@ Future<void> editInstance(BuildContext context, Vault vault, String name) =>
     _open(context, vault, name);
 
 Future<void> _open(BuildContext context, Vault vault, String? name) async {
-  final List<ProviderRow> providers;
+  List<ProviderRow> providers;
   InstanceForm? stored;
   try {
     providers = await vault.core.providers();
@@ -29,15 +30,46 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
     return;
   }
   if (!context.mounted) return;
+  if (name == null) {
+    providers = offeredProviders(providers, vault.rows ?? const []);
+  }
+  final offered = providers;
   final saved = await showVaultDialog<bool>(
     context,
     vault,
     maxWidth: 620,
     label: name == null ? 'Add a vault' : 'Edit $name',
     builder: (context) =>
-        InstanceDialog(vault: vault, providers: providers, stored: stored),
+        InstanceDialog(vault: vault, providers: offered, stored: stored),
   );
   if (saved == true) await vault.refresh();
+}
+
+/// The provider that forgets everything when the app closes.
+const _memory = 'guacara_secrets_memory';
+
+/// The types of vault a new one can be. A [release] build leaves out the one that keeps nothing, unless the
+/// configuration already has such a vault, as a demonstration does.
+List<ProviderRow> offeredProviders(
+  List<ProviderRow> all,
+  List<InstanceRow> configured, {
+  bool release = kReleaseMode,
+}) => [
+  for (final each in all)
+    if (!release ||
+        each.id != _memory ||
+        configured.any((row) => row.provider == _memory))
+      each,
+];
+
+/// The type a new vault begins as: a file, which every machine has room for, else the first there is that keeps what
+/// it is given.
+String? _firstChoice(List<ProviderRow> offered) {
+  final there = offered.where((each) => each.available != false).toList();
+  return (there.where((each) => each.id == 'file').firstOrNull ??
+          there.where((each) => each.id != _memory).firstOrNull ??
+          there.firstOrNull)
+      ?.id;
 }
 
 /// Takes the vault [name] out, after asking.
@@ -127,8 +159,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
     text: widget.stored?.unlockWith ?? '',
   );
   late String? _provider =
-      widget.stored?.provider ??
-      widget.providers.where((each) => each.available != false).firstOrNull?.id;
+      widget.stored?.provider ?? _firstChoice(widget.providers);
   FormModel? _form;
   String? _said;
   var _busy = false;

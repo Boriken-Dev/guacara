@@ -32,6 +32,10 @@ pub trait App: Send + Sync {
     fn instance_settings(&self, name: &str) -> Result<InstanceForm, ProviderError>;   // not_found for an unknown name
     #[sensitive] fn save_instance(&self, request: SavingInstance) -> Result<Value, ProviderError>;      // a Saved
     fn remove_instance(&self, name: &str) -> Result<Saved, ProviderError>;
+    fn browsers(&self) -> Result<Browsers, ProviderError>;                            // waits for nothing: poll it
+    fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError>;            // off when the library starts
+    fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError>;
+    fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError>;
 }
 pub const KINDS: &[Describe];   // the kind's description, for the committed document
 ```
@@ -48,7 +52,13 @@ pub const KINDS: &[Describe];   // the kind's description, for the committed doc
 ## Models (`ToValue`, `FromValue`, `Schema`, `Debug`, `Clone`)
 
 ```rust
-pub struct AppSettings { pub config: Option<String> }        // the provider's settings: the file; none: Settings::default_path()
+pub struct AppSettings { pub config: Option<String> /* the file; none: Settings::default_path() */,
+    pub link: Option<String> /* where browsers reach the app, pipe:NAME or unix:PATH; none: GUACARA_LINK or this user's own */ }
+pub struct Browsers { pub on: bool, pub why: Option<String>, pub paired: Vec<PairedBrowser>, pub question: Option<BrowserQuestion>, pub shows: u32 }
+pub struct PairedBrowser { pub peer, pub name: String, pub paired_at: Option<u64> }
+pub enum Asked { Pair, Fill, Unknown }
+pub struct BrowserQuestion { pub id: u32, pub kind: Asked, pub browser: String, pub code, pub title, pub vault, pub site: Option<String>,
+    pub saved_for: Vec<String>, pub related: bool, pub exposed: bool }
 pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Refused, Conflict, NeedsInput, Ambiguous, Unknown }
 pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
 pub struct Config { pub path: String, pub problem: Option<String>, pub failed: Vec<String> }
@@ -88,6 +98,15 @@ pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, p
 pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String> }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 ```
+
+## The browser link
+
+`serve_browsers(true)` serves `guacara-browser` on threads of the library's own until `serve_browsers(false)` or the
+provider is dropped; the four slots answer at once and never wait for a person. A question stays in `question` until
+`answer_browser` or until it is withdrawn (it ran out of time, or the browser went). `browser` and `site` are what the
+browser says. A browser gets logins of vaults that are unlocked at that moment: its request never unlocks one, not
+even one that `unlock_with` would open. Its reads are made as the caller `guacara-browser`. `<configuration without
+its extension>.browsers/` holds `app.key` (the app's own key) and `paired.json` (public ids, names, dates).
 
 ## `AppProvider`
 

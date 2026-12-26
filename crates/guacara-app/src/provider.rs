@@ -2,6 +2,7 @@
 
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 use std::path::PathBuf;
@@ -15,13 +16,14 @@ use guatiao::library::ProviderError;
 use guatiao::schema::{SchemaRef, inline_refs, redact, unredact};
 use guatiao::{Alloc, FromValue, List, Map, Provider, Secret, ToValue, TryAsMut, TryAsRef, Value};
 
+use crate::browsers::Link;
 use crate::generate;
 use crate::kinds::App;
 use crate::model::{
-    Acted, Acting, Action, AppSettings, Config, FieldRow, Generated, Generating, InstanceForm,
-    InstanceRow, Instances, Item, Items, Listing, Looked, Outcome, PlaceRow, Places, ProviderRow,
-    Providers, PublicField, Removing, Revealed, Saved, SavingInstance, Spot, State, Unlocked,
-    Unlocking, Writing, Written,
+    Acted, Acting, Action, AppSettings, Browsers, Config, FieldRow, Generated, Generating,
+    InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked, Outcome, PlaceRow, Places,
+    ProviderRow, Providers, PublicField, Removing, Revealed, Saved, SavingInstance, Spot, State,
+    Unlocked, Unlocking, Writing, Written,
 };
 
 /// Who every call is made for.
@@ -31,10 +33,10 @@ pub const CALLER: &str = "guacara-app";
 pub const PLACEHOLDER: &str = "\u{1}guacara-held\u{1}";
 
 /// The most pages of a listing taken in one `list`.
-const PAGES: usize = 50;
+pub(crate) const PAGES: usize = 50;
 
 /// One page of a listing.
-const PAGE: u32 = 1000;
+pub(crate) const PAGE: u32 = 1000;
 
 fn caller() -> Caller {
     let mut caller = Caller::new(CALLER);
@@ -43,11 +45,11 @@ fn caller() -> Caller {
 }
 
 /// What the configuration holds, and the library built from it.
-struct Opened {
+pub(crate) struct Opened {
     path: PathBuf,
     settings: Settings,
     problem: Option<String>,
-    guacara: Guacara,
+    pub(crate) guacara: Guacara,
 }
 
 /// What a provider handed back that the app must not hold: a second step's token, a lease. Kept until used, until
@@ -73,8 +75,9 @@ impl Held {
 #[derive(Provider)]
 #[provider(kinds(App), id = "guacara_app", name = "Guácara", config = AppSettings)]
 pub struct AppProvider {
-    opened: RwLock<Opened>,
+    opened: Arc<RwLock<Opened>>,
     held: Mutex<Held>,
+    link: Link,
 }
 
 impl fmt::Debug for AppProvider {
@@ -95,6 +98,7 @@ impl TryFrom<AppSettings> for AppProvider {
             Some(path) => PathBuf::from(path),
             None => Settings::default_path().map_err(|error| refused(&error))?,
         };
+        let link = Link::new(&path, settings.link);
         let (settings, mut problem) = if path.exists() {
             match Settings::from_file(&path) {
                 Ok(settings) => (settings, None),
@@ -113,13 +117,14 @@ impl TryFrom<AppSettings> for AppProvider {
             }
         };
         Ok(Self {
-            opened: RwLock::new(Opened {
+            opened: Arc::new(RwLock::new(Opened {
                 path,
                 settings,
                 problem,
                 guacara,
-            }),
+            })),
             held: Mutex::default(),
+            link,
         })
     }
 }
@@ -954,5 +959,26 @@ impl App for AppProvider {
             outcome: Outcome::Done,
             why: None,
         })
+    }
+
+    fn browsers(&self) -> Result<Browsers, ProviderError> {
+        Ok(self.link.browsers())
+    }
+
+    fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError> {
+        self.link.serve(on, &self.opened);
+        Ok(self.link.browsers())
+    }
+
+    fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError> {
+        self.link.answer(question, yes);
+        Ok(self.link.browsers())
+    }
+
+    fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError> {
+        self.link
+            .forget(peer)
+            .map_err(|error| ProviderError::refused(&error.to_string()))?;
+        Ok(self.link.browsers())
     }
 }

@@ -1,0 +1,153 @@
+body {
+  width: 340px;
+  min-height: 140px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.names {
+  flex: 1;
+  min-width: 0;
+}
+
+#site {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.plain {
+  padding: 4px 6px;
+  border-color: transparent;
+  background: transparent;
+}
+
+button.plain:hover {
+  border-color: var(--line);
+}
+
+#settings {
+  display: flex;
+  color: var(--muted);
+}
+
+#state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px 20px;
+  text-align: center;
+}
+
+#state h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+#state button {
+  margin-top: 6px;
+}
+
+#state code {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  user-select: all;
+}
+
+ul {
+  display: grid;
+  gap: 8px;
+  max-height: 420px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+ul:empty {
+  display: none;
+}
+
+li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 10px 12px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.who {
+  display: grid;
+  min-width: 0;
+}
+
+.who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault {
+  font-size: 12px;
+}
+
+.other {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--warn-card);
+  color: var(--warn);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.other:empty {
+  display: none;
+}
+
+.more {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin-left: -6px;
+  font-size: 12px;
+}
+
+.digits {
+  margin-left: auto;
+  font: 600 15px ui-monospace, monospace;
+  letter-spacing: 1px;
+}
+
+#said {
+  margin: 0 12px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-card);
+  color: var(--warn);
+}
+
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 6px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}

@@ -98,3 +98,12 @@ is decoded and encoded in wiped memory, into a buffer sized once.
 - Only the master key is held while open; the items are decoded per call and wiped when the call ends. Guatiao
   exposes no count of wiped allocations, so the tests check what the instance holds, not the allocator.
 - Every call pays one file read and one payload decryption; a write pays one write and an fsync.
+
+## Run on
+
+The suite, the plugin test and the concurrency test `instances_writing_at_once_on_one_file_lose_no_update` (30 runs in
+a row on each system, none failed) passed on Windows, Linux (aarch64 and x86-64) and macOS 15 (x86-64). By hand with the
+`guacara` command, on Linux and on macOS: `act <instance> set_up` with the password on standard input made the file
+(0600, beside a 0600 lock); `set`, `list`, `places`, `get` and `copy` worked through an instance whose `unlock_with`
+reads the password from another instance, and a wrong password there answered refused (status 6); a file behind a
+symbolic link stayed a link while its target changed; no secret text was in the file.
