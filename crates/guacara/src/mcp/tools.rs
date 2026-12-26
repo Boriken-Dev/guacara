@@ -10,6 +10,7 @@ use guacara_api::{
 use guatiao_serde::Presentation;
 
 use super::Server;
+use crate::agents::names_whole;
 use crate::inject::{
     Binding, Ended, FieldSpec, ResolveError, Source, Stream, Target, build_fields, launch, resolve,
 };
@@ -62,7 +63,7 @@ const DEFS: [Def; 9] = [
     },
     Def {
         name: "add_item",
-        description: "Make a new item. Each field takes its value from exactly one of: reference (another secret, read inside the server), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
+        description: "Make a new item. Each field takes its value from exactly one of: reference (another secret, read inside the server; when the host lets agents read some secrets, only one of those), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
         schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string","description":"The new item's id; the provider names it when absent."},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"},"description":"The places the item sits in (Work/Servers; \\/ for a slash inside a name); an empty list is the top."},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string","description":"alnum (default), alpha, lower, upper, digits, hex, symbols, or the characters themselves."}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"purpose":{"type":"string"}},"required":["instance"]}"#,
         read_only: false,
     },
@@ -303,6 +304,35 @@ fn refused(why: &crate::Denied) -> Reply {
     failure("refused", &why.why)
 }
 
+/// The item of `reference`, held to its stored id, once `agents.reveal` was found to name it: an entry for one item
+/// says nothing of an item the provider finds by another spelling.
+fn held_to_its_id(
+    server: &Server<'_>,
+    caller: &Caller,
+    reference: &Reference,
+) -> Result<(), Reply> {
+    if names_whole(&server.agents.reveal, reference.instance()) {
+        return Ok(());
+    }
+    find(server, caller, reference.instance(), reference.item()).map_err(|mut reply| {
+        reply.body.set("reference", reference.to_string());
+        reply
+    })
+}
+
+/// Whether `instance` holds an item whose stored id is exactly `item`; what to answer when it does not.
+fn find(server: &Server<'_>, caller: &Caller, instance: &str, item: &str) -> Result<(), Reply> {
+    match server.guacara.find(instance, item, caller) {
+        Ok(looked) if looked.outcome.is_done() => Ok(()),
+        Ok(looked) => Err(not_done(
+            &looked.outcome,
+            looked.why.as_deref(),
+            looked.needs_person,
+        )),
+        Err(error) => Err(from_error(&error)),
+    }
+}
+
 fn parse_reference(text: &str) -> Result<Reference, Reply> {
     text.parse::<Reference>()
         .map_err(|error| failure("invalid", &format!("not a reference: {error}")))
@@ -460,6 +490,7 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
         return failure("invalid", "item is required");
     }
     let mut specs = Vec::new();
+    let mut copied = Vec::new();
     for field in args.fields {
         let given = usize::from(field.reference.is_some())
             + usize::from(field.generate.is_some())
@@ -475,10 +506,18 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
             );
         }
         let source = if let Some(text) = &field.reference {
-            match parse_reference(text) {
-                Ok(reference) => Source::Reference(reference),
+            let reference = match parse_reference(text) {
+                Ok(reference) => reference,
                 Err(reply) => return reply,
+            };
+            if let Err(denied) = server
+                .agents
+                .check_copy(reference.instance(), reference.item())
+            {
+                return refused(&denied);
             }
+            copied.push(reference.clone());
+            Source::Reference(reference)
         } else if let Some(generate) = field.generate {
             Source::Generate {
                 length: generate.length.and_then(|n| usize::try_from(n).ok()),
@@ -512,6 +551,14 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
                 return not_done(&looked.outcome, looked.why.as_deref(), looked.needs_person);
             }
             Err(error) => return from_error(&error),
+        }
+    }
+    // While nothing may be read, a copy goes nowhere an agent reads, and its source needs no exact id.
+    if !server.agents.reveal.iter().all(String::is_empty) {
+        for reference in &copied {
+            if let Err(reply) = held_to_its_id(server, caller, reference) {
+                return reply;
+            }
         }
     }
     let built = match build_fields(server.guacara, &specs, caller) {
@@ -659,6 +706,9 @@ fn read_secret(server: &Server<'_>, caller: &Caller, args: &ReferenceArgs) -> Re
     let policy = server.agents;
     if let Err(denied) = policy.check_reveal(reference.instance(), reference.item()) {
         return refused(&denied);
+    }
+    if let Err(reply) = held_to_its_id(server, caller, &reference) {
+        return reply;
     }
     let read = match server.guacara.resolve(&reference, caller) {
         Ok(read) => read,

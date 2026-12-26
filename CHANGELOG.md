@@ -252,6 +252,9 @@ All notable changes to this project are documented here. The format is based on
   grant, confirmation and signature goes by it: a provider that finds an item by its title or another spelling opens
   nothing and skips no question. An entry of `ssh_agent.confirm` that is no stored id asks about every key of its
   instance, and `SshAgent::confirming_every_use` asks about every key.
+- `guacara mcp`: once `agents.reveal` names anything, an agent may copy (a `reference` in `add_item` or `update_item`)
+  only what it names, so no copy can be read where it was written, and an entry for one item counts only for the item
+  stored under exactly that id.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

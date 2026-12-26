@@ -19,7 +19,9 @@ pub struct AgentSettings {
     pub run: RunPolicy,
     /// With `run = "allowlist"`: the programs, each written exactly as the agent will name it (`git`, or a full path).
     pub programs: Vec<String>,
-    /// What `read_secret` may give an agent: an instance (`vault`) or one item of it (`vault/github`). Empty, nothing.
+    /// What `read_secret` may give an agent: an instance (`vault`) or one item of it (`vault/github`, its id letter for
+    /// letter as it is stored). Empty, nothing. When it names anything, an agent may copy only what it names: a copy
+    /// of anything else could be read where it was written.
     pub reveal: Vec<String>,
 }
 
@@ -64,6 +66,11 @@ pub(crate) fn names(entries: &[String], instance: &str, item: &str) -> bool {
         Some((i, it)) => i == instance && it == item,
         None => !entry.is_empty() && entry == instance,
     })
+}
+
+/// Whether `entries` name the whole of `instance`.
+pub(crate) fn names_whole(entries: &[String], instance: &str) -> bool {
+    !instance.is_empty() && !instance.contains('/') && entries.iter().any(|e| e == instance)
 }
 
 impl AgentSettings {
@@ -114,6 +121,25 @@ impl AgentSettings {
             Err(denied(
                 "revealing this secret to an agent is not allowed (setting agents.reveal does not name its instance or \
                  item): use use_secret to hand it to a program without reading it, or add it to agents.reveal",
+            ))
+        }
+    }
+
+    /// Whether an agent may copy a value of `item` in `instance` into another item (a `reference` in `add_item` or
+    /// `update_item`): anything while `reveal` is empty, else only what `reveal` names. Where the copy goes does not
+    /// matter, since two instances may be one store.
+    ///
+    /// # Errors
+    ///
+    /// [`Denied`] naming `agents.reveal` when it may not.
+    pub fn check_copy(&self, instance: &str, item: &str) -> Result<(), Denied> {
+        if self.reveal.iter().all(String::is_empty) || names(&self.reveal, instance, item) {
+            Ok(())
+        } else {
+            Err(denied(
+                "copying this secret is not allowed: the setting agents.reveal lets agents read values and does not name \
+                 this one's instance or item, so its copy could be read; use use_secret to hand it to a program, or \
+                 add it to agents.reveal",
             ))
         }
     }
@@ -184,6 +210,22 @@ mod tests {
                 .check_run("git")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn only_what_may_be_read_is_copied_once_anything_may_be_read() {
+        let nothing = settings(RunPolicy::Never, &[], &[""]);
+        assert!(nothing.check_copy("vault", "github").is_ok());
+        let some = settings(RunPolicy::Never, &[], &["lab", "vault/github"]);
+        assert!(some.check_copy("lab", "x").is_ok() && some.check_copy("vault", "github").is_ok());
+        for (instance, item) in [("vault", "GitHub"), ("vault", "other"), ("other", "github")] {
+            let why = some.check_copy(instance, item).unwrap_err().why;
+            assert!(why.contains("agents.reveal"), "{instance}/{item}");
+        }
+        assert!(names_whole(&some.reveal, "lab"));
+        for other in ["vault", "vault/github", ""] {
+            assert!(!names_whole(&some.reveal, other), "{other}");
+        }
     }
 
     #[test]

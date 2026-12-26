@@ -229,7 +229,7 @@ The `agents` settings (all refuse by default; unknown keys are refused):
 | `agents.accept_values` | `false` | a plain secret value in an `add_item`/`update_item` call; refused, the answer says to use a reference or `generate` |
 | `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
 | `agents.programs` | `[]` | with `run = "allowlist"`, the programs |
-| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries; refused, the answer names the setting and suggests `use_secret` |
+| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries, the item by its stored id letter for letter; refused, the answer names the setting and suggests `use_secret`. Once it names anything, a `reference` in `add_item` and `update_item` is accepted only for what it names, wherever the copy goes |
 
 The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
 interrupt or termination ends a running program, removes its files and ends the server one second later. A program
@@ -260,6 +260,7 @@ pub enum RunPolicy { Never, Allowlist, Any }          // "never" | "allowlist" |
 AgentSettings::check_value(&self) -> Result<(), Denied>
 AgentSettings::check_run(&self, program: &str) -> Result<(), Denied>
 AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied>
+AgentSettings::check_copy(&self, instance: &str, item: &str) -> Result<(), Denied>   // of a `reference` source
 pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/

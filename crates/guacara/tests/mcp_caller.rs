@@ -1,4 +1,5 @@
-//! What a provider is told about an agent: every call the server makes carries a caller named `mcp`.
+//! What an agent's calls come to at a provider: whom they are made for, and what the settings let through when the
+//! provider finds items by more than their id.
 
 // The models are `#[non_exhaustive]`: assigning their fields is how a test builds one.
 #![allow(clippy::field_reassign_with_default)]
@@ -14,6 +15,8 @@ use core::sync::atomic::AtomicBool;
 use guacara::{AgentSettings, Guacara, InstanceSettings, Settings};
 use guacara_api::guatiao::{FromValue, Map, ToValue};
 use guacara_secrets_memory::MemorySettings;
+
+const MARKER: &str = "MARKER-SECRET-123";
 
 fn serve(input: &str) -> String {
     let probe = common::ProbeSettings {
@@ -44,6 +47,129 @@ fn serve(input: &str) -> String {
     )
     .unwrap();
     String::from_utf8(output).unwrap()
+}
+
+/// The answers to `calls` (a tool and its arguments), over `vault`, which finds an item by any spelling of its id and
+/// by its title, and `other`, a strict one.
+fn answers(tag: &str, agents: &AgentSettings, calls: &[(&str, &str)]) -> Vec<String> {
+    let mut titled = common::item("github", "password", MARKER);
+    titled.title = Some("Git forge".to_owned());
+    let mut settings = Settings::default();
+    settings
+        .instances
+        .insert("vault".to_owned(), common::loose(tag, vec![titled]));
+    let other = MemorySettings {
+        items: vec![common::item("mine", "password", "of-the-agent")],
+        ..MemorySettings::default()
+    };
+    settings.instances.insert(
+        "other".to_owned(),
+        common::instance("guacara_secrets_memory", other.to_value().unwrap()),
+    );
+    let guacara = Guacara::builder()
+        .registry(registry())
+        .settings(settings)
+        .build()
+        .unwrap();
+    let mut input = String::new();
+    for (tool, arguments) in calls {
+        input.push_str(&format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{tool}","arguments":{arguments}}}}}"#
+        ));
+        input.push('\n');
+    }
+    let mut output = Vec::new();
+    guacara::mcp::serve(
+        &guacara,
+        agents,
+        &AtomicBool::new(false),
+        Cursor::new(input),
+        &mut output,
+    )
+    .unwrap();
+    let output = String::from_utf8(output).unwrap();
+    let lines: Vec<String> = output.lines().map(str::to_owned).collect();
+    assert_eq!(lines.len(), calls.len(), "{output}");
+    lines
+}
+
+fn is(line: &str, outcome: &str) -> bool {
+    line.contains(&format!(r#""structuredContent":{{"outcome":"{outcome}""#))
+}
+
+fn named(entries: &[&str]) -> Vec<String> {
+    entries.iter().map(|e| (*e).to_owned()).collect()
+}
+
+#[test]
+fn copying_a_secret_never_brings_it_where_an_agent_may_read_it() {
+    let mut agents = AgentSettings::default();
+    agents.reveal = named(&["other"]);
+    let lines = answers(
+        "mcp-copy",
+        &agents,
+        &[
+            (
+                "add_item",
+                r#"{"instance":"other","item":"copy","fields":[{"name":"password","reference":"secret:vault/github"}]}"#,
+            ),
+            ("read_secret", r#"{"reference":"secret:other/copy"}"#),
+            (
+                "update_item",
+                r#"{"instance":"other","item":"mine","fields":[{"name":"password","reference":"secret:vault/github"}]}"#,
+            ),
+            ("read_secret", r#"{"reference":"secret:other/mine"}"#),
+            // Not even where nothing may be read: another instance may be the same store.
+            (
+                "add_item",
+                r#"{"instance":"vault","item":"copy","fields":[{"name":"password","reference":"secret:vault/github"}]}"#,
+            ),
+            // What may be read may be copied.
+            (
+                "add_item",
+                r#"{"instance":"vault","item":"copy","fields":[{"name":"password","reference":"secret:other/mine"}]}"#,
+            ),
+        ],
+    );
+    for refused in [0, 2, 4] {
+        assert!(is(&lines[refused], "refused"), "{}", lines[refused]);
+        assert!(lines[refused].contains("agents.reveal"));
+    }
+    assert!(is(&lines[1], "missing"), "{}", lines[1]);
+    assert!(is(&lines[3], "done") && is(&lines[5], "done"), "{lines:?}");
+    assert!(!lines.concat().contains(MARKER), "{lines:?}");
+}
+
+#[test]
+fn a_reveal_in_another_spelling_than_the_stored_id_reveals_nothing() {
+    let read = |id: &str| format!(r#"{{"reference":"secret:vault/{id}"}}"#);
+    let copy = |id: &str| {
+        format!(
+            r#"{{"instance":"other","item":"copy","fields":[{{"name":"password","reference":"secret:vault/{id}"}}]}}"#
+        )
+    };
+    let mut agents = AgentSettings::default();
+    for id in ["GitHub", "Git%20forge"] {
+        agents.reveal = named(&["vault/GitHub", "vault/Git forge"]);
+        let lines = answers(
+            "mcp-spelling",
+            &agents,
+            &[
+                ("read_secret", &read(id)),
+                ("add_item", &copy(id)),
+                ("read_secret", &read("github")),
+            ],
+        );
+        assert!(
+            is(&lines[0], "missing") && is(&lines[1], "missing"),
+            "{lines:?}"
+        );
+        assert!(is(&lines[2], "refused"), "{lines:?}");
+        assert!(!lines.concat().contains(MARKER), "{lines:?}");
+    }
+    agents.reveal = named(&["vault/github"]);
+    let lines = answers("mcp-spelling", &agents, &[("read_secret", &read("github"))]);
+    assert!(lines[0].contains(MARKER), "{lines:?}");
 }
 
 #[test]
