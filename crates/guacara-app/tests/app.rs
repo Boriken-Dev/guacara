@@ -388,11 +388,11 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
     );
     assert_eq!(taken.outcome, Outcome::Conflict);
 
-    // The form shows the placeholder where a secret is kept, and giving it back keeps the reference.
+    // A reference names where a secret is kept and is no secret: the form shows it, and giving it back keeps it.
     let form = app.instance_settings("keys").expect("answers");
     let shown = json::to_string(&form.settings, Presentation::new()).unwrap();
-    assert!(!shown.contains("secret:vault"), "{shown}");
-    assert!(shown.contains("guacara-held"), "{shown}");
+    assert!(shown.contains("secret:vault/mail#password"), "{shown}");
+    assert!(!shown.contains("guacara-held"), "{shown}");
     let renamed = save(
         &app,
         SavingInstance {

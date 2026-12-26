@@ -88,6 +88,9 @@ class FakeCore implements Core {
   /// Instances whose store is not made yet: `set_up` with this password makes it.
   final unmade = <String>{};
 
+  /// The settings an instance's form starts from, by name.
+  final settingsOf = <String, InstanceForm>{};
+
   void add(
     String name, {
     String? password,
@@ -455,12 +458,14 @@ class FakeCore implements Core {
       'G' * (request.length ?? 20);
 
   @override
-  Future<InstanceForm> instanceSettings(String name) async => InstanceForm(
-    name: name,
-    provider: 'guacara_secrets_memory',
-    settings: const {'password': '\u0001held\u0001'},
-    placeholder: '\u0001held\u0001',
-  );
+  Future<InstanceForm> instanceSettings(String name) async =>
+      settingsOf[name] ??
+      InstanceForm(
+        name: name,
+        provider: 'guacara_secrets_memory',
+        settings: const {'password': '\u0001held\u0001'},
+        placeholder: '\u0001held\u0001',
+      );
 
   /// What the last write was asked.
   Writing? wrote;

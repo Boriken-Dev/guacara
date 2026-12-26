@@ -74,6 +74,9 @@ All notable changes to this project are documented here. The format is based on
   tooltip.
 - `guacara-app` links the `file` provider, so the desktop app offers Memory, Bitwarden, the system's store and a file.
   `app/`: a file vault not made yet shows its `set_up` form, a password and Create, in place of the unlock form.
+- `guacara-app`: `instance_settings` answers a reference held in a sensitive setting as it is (only a secret held as a
+  value is replaced by the placeholder). `app/`: such a setting is drawn as text, never dots, with a picker of the open
+  vaults, their items and a field that writes `secret:<vault>/<item>#<field>` and reads no value.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that

@@ -106,7 +106,9 @@ instance, is told by `config().problem`, and is never written (`save_instance` a
   text (no `encoding`).
 - `read_field` reads one field (none named: the item's main field) under the lease held for the item.
 - `act` keeps a lease it answers and reads under it; a done action given the lease (a check-in) forgets it.
-- `instance_settings` answers the settings redacted against the provider's schema, `placeholder` = `PLACEHOLDER`.
+- `instance_settings` answers the settings redacted against the provider's schema, `placeholder` = `PLACEHOLDER`,
+  except a sensitive setting that is a reference (`secret:...`, as every one saved here is): it names where a secret
+  is kept, is no secret itself, and is answered as it is.
 - `save_instance`: `previous` names the instance changed (absent: a new one; another name: a rename). The settings
   sent are unredacted against what the file holds for `previous` with the same provider, so a secret left as the
   placeholder keeps its reference; then `Guacara::check_instance`, the file written whole (`Settings::write_file`),

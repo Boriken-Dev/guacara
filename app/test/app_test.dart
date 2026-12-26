@@ -402,7 +402,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('instance-name')), 'keys');
     await tester.enterText(
-      find.byKey(const Key('form-field-password')),
+      find.byKey(const Key('reference-password')),
       'secret:vault/mail#password',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
@@ -490,6 +490,75 @@ void main() {
     expect(core.acted.single.action, 'set_up');
     expect(core.passwords['notes'], 'new-file-pass');
     expect(find.text('Nothing in notes yet'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a secret setting holds a reference: plain text, chosen from a vault, an item and a field',
+    (tester) async {
+      core.add('vault', unlocked: true, holds: [_mail(), _bank()]);
+      await start(tester);
+      await tester.tap(find.byTooltip('Add a vault'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('instance-name')), 'bw');
+      await chooseType(tester, 'Bitwarden');
+      final master = find.byKey(const Key('reference-password'));
+      expect(master, findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: master, matching: find.byType(EditableText)),
+            )
+            .obscureText,
+        isFalse,
+        reason: 'a reference is not a secret: no dots',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('pick-reference-password')),
+      );
+      await tester.tap(find.byKey(const Key('pick-reference-password')));
+      await tester.pumpAndSettle();
+      // The only open vault is chosen; its items are listed, and the item's main field is taken.
+      await tester.tap(find.byKey(const Key('pick-item-mail')));
+      await tester.pumpAndSettle();
+      expect(find.text('secret:vault/mail#password'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('pick-field-username')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('pick-field-password')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('use-reference')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(master).controller!.text,
+        'secret:vault/mail#password',
+      );
+      // No value was read to choose it.
+      expect(core.reads, isEmpty);
+    },
+  );
+
+  testWidgets('a vault changed shows the reference it keeps, as it is', (
+    tester,
+  ) async {
+    core.add('keys', unlocked: true);
+    core.settingsOf['keys'] = const InstanceForm(
+      name: 'keys',
+      provider: 'guacara_secrets_memory',
+      settings: {'password': 'secret:vault/mail#password'},
+      placeholder: '\u0001held\u0001',
+    );
+    await start(tester);
+    await tester.tap(find.byTooltip('More for keys'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('reference-password'));
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'secret:vault/mail#password',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(core.saved!.settings, {'password': 'secret:vault/mail#password'});
   });
 
   group('folders', () {

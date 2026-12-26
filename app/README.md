@@ -47,7 +47,8 @@ guacara.exe --config demo.toml
 - **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
   of item where it has none; a search over titles and hosts; and a button that adds a vault: Memory, Bitwarden, the
   system's store or a file, its settings drawn from the provider's schema, what few people change folded under
-  Advanced.
+  Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
+  or chosen from the open vaults.
 - **Middle:** the items, those directly in the folder chosen (or everything beneath it), or the unlock form in their
   place while the vault is locked (a password, the form a provider asks for next, a button that asks the system for
   its own window, or the password that creates a file vault not made yet).

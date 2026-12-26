@@ -296,6 +296,53 @@ void main() {
       }
     });
 
+    testWidgets(
+      'a vault\'s secret settings are references: plain text with a picker, never dots',
+      (tester) async {
+        await start(tester);
+        for (final (type, file) in [
+          ('Bitwarden', 'settings.bitwarden.json'),
+          ('File', 'settings.file.json'),
+          ('Memory', 'settings.guacara_secrets_memory.json'),
+        ]) {
+          await tester.tap(find.widgetWithText(FilledButton, 'Add a vault'));
+          await tester.pumpAndSettle();
+          if (find.text(type).evaluate().isEmpty) {
+            await tester.tap(find.byType(SegmentedChoice<String>));
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(find.text(type).last);
+          await tester.pumpAndSettle();
+          if (find.text('Advanced').evaluate().isNotEmpty) {
+            await tester.ensureVisible(find.text('Advanced'));
+            await tester.tap(find.text('Advanced'));
+            await tester.pumpAndSettle();
+          }
+          final schema = served[file]!;
+          var checked = 0;
+          for (final (path, node, secret) in _walk(schema)) {
+            // An entry of a list is drawn once the person adds one: the walk of the forms above covers it.
+            if (!secret || !_text(node) || path.contains('[')) continue;
+            final field = find.byKey(Key('reference-$path'));
+            expect(field, findsOneWidget, reason: '$type: $path');
+            final box = tester.widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            );
+            expect(box.obscureText, isFalse, reason: '$type: $path');
+            expect(
+              find.byKey(Key('pick-reference-$path')),
+              findsOneWidget,
+              reason: '$type: $path has a picker',
+            );
+            checked++;
+          }
+          expect(checked, greaterThan(0), reason: type);
+          await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+
     testWidgets('the item editor obscures every value that is not public', (
       tester,
     ) async {

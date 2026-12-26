@@ -18,6 +18,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/detail.dart` | the item: where it sits (a link per folder), fields, reveal, copy, one-time codes, actions, edit, remove |
 | `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items; the Create form of a store not made yet (`set_up`) |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
+| `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |
 | `integration_test/` | one walk over the real native file and a memory instance |
 
@@ -63,13 +64,16 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   instance's form is in that form's field until the dialog closes.
 - A stored secret is never sent back into a form: `instance_settings` answers the settings with each secret replaced
   by a placeholder, the form holds those paths (`FormModel(held:)`), and `value(placeholder:)` gives the placeholder
-  back where the person left them, which the library puts back. An item's secret fields start empty and are written
+  back where the person left them, which the library puts back. A setting the provider marks secret holds a reference
+  (`secret:<vault>/<item>#<field>`) and is answered as it is: the vault form draws it with `ReferenceField` (plain
+  text, a picker that reads no value) through `IntakeFormView(fieldBuilder:)`, never as dots. An item's secret fields start empty and are written
   only when a new value is typed.
 - **A form obscures a secret field by the schema's mark**, on the field or on the object, list or map that holds it
   (guatiao_flutter at the pinned commit pushes a container's mark down to what it draws).
   `test/secret_fields_test.dart` walks every served form (`crates/guacara-app/describes/forms/`, kept current by
   `tests/describes.rs`) and schemas marked only as a whole, and fails on any secret text field drawn unobscured; a new
-  form the app draws belongs in that walk.
+  form the app draws belongs in that walk. The vault form is the one exception, and the same file checks it the other
+  way: each secret setting there is a `ReferenceField`, unobscured, with its picker.
 - Generated classes print `[sensitive]` for a sensitive field (`toString`); `Revealed` here does the same. Never
   log, `debugPrint` or put in a widget's key or semantics label a value read from the library.
 - Tests never touch a real store, the network or the clipboard: the widget tests use `FakeCore`, the integration test a

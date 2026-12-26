@@ -13,7 +13,7 @@ use guacara_api::{
 };
 use guatiao::library::ProviderError;
 use guatiao::schema::{SchemaRef, inline_refs, redact, unredact};
-use guatiao::{Alloc, FromValue, Map, Provider, Secret, ToValue, Value};
+use guatiao::{Alloc, FromValue, List, Map, Provider, Secret, ToValue, TryAsMut, TryAsRef, Value};
 
 use crate::generate;
 use crate::kinds::App;
@@ -211,6 +211,36 @@ fn spot(place: &Place) -> Spot {
     Spot {
         text: place.to_string(),
         segments: place.segments.clone(),
+    }
+}
+
+/// Puts back, where `redacted` holds the placeholder, each setting of `stored` that is a reference: it names where a
+/// secret is kept and is no secret itself, so the form shows it as it is.
+fn show_references(redacted: &mut Value, stored: &Value) {
+    if TryAsRef::<str>::try_as_ref(&*redacted) == Some(PLACEHOLDER) {
+        if let Some(text) = TryAsRef::<str>::try_as_ref(stored)
+            && text.parse::<Reference>().is_ok()
+        {
+            *redacted = Value::from(text);
+        }
+        return;
+    }
+    if let (Some(map), Some(kept)) = (
+        TryAsMut::<Map>::try_as_mut(redacted),
+        TryAsRef::<Map>::try_as_ref(stored),
+    ) {
+        for (key, member) in map.iter_mut() {
+            if let Some(other) = kept.get(key) {
+                show_references(member, other);
+            }
+        }
+    } else if let (Some(list), Some(kept)) = (
+        TryAsMut::<List>::try_as_mut(redacted),
+        TryAsRef::<List>::try_as_ref(stored),
+    ) {
+        for (member, other) in list.iter_mut().zip(kept.iter()) {
+            show_references(member, other);
+        }
     }
 }
 
@@ -826,9 +856,13 @@ impl App for AppProvider {
                     ProviderError::internal("the provider's schema could not be read")
                 })?;
                 match SchemaRef::new(&inlined) {
-                    Some(reader) => redact(reader, &value, PLACEHOLDER).map_err(|_| {
-                        ProviderError::internal("the settings could not be redacted")
-                    })?,
+                    Some(reader) => {
+                        let mut redacted = redact(reader, &value, PLACEHOLDER).map_err(|_| {
+                            ProviderError::internal("the settings could not be redacted")
+                        })?;
+                        show_references(&mut redacted, &value);
+                        redacted
+                    }
                     None => empty(),
                 }
             }

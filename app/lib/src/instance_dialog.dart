@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
+import 'reference_field.dart';
 import 'vault.dart';
 
 /// Asks for a new vault and keeps it.
@@ -272,7 +273,20 @@ class _InstanceDialogState extends State<InstanceDialog> {
           ),
           const SizedBox(height: 8),
           if (form != null)
-            IntakeFormView(model: form)
+            IntakeFormView(
+              model: form,
+              // A secret setting holds a reference to where it is kept: text to read, with a picker.
+              fieldBuilder: (context, slot, standard) =>
+                  isReferenceSetting(slot)
+                  ? ReferenceField(
+                      key: ValueKey('$_provider ${slot.path}'),
+                      slot: slot,
+                      vault: widget.vault,
+                      placeholder: stored?.placeholder,
+                      except: stored?.name,
+                    )
+                  : standard,
+            )
           else
             Text(
               'This provider takes no settings.',
@@ -287,10 +301,24 @@ class _InstanceDialogState extends State<InstanceDialog> {
             children: [
               TextField(
                 controller: _unlockWith,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Where the password is kept',
                   helperText: 'Optional. A place in another vault, written secret:<vault>/<item>#<field>',
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: 'Choose where it is kept',
+                    icon: const Icon(Icons.manage_search, size: 20),
+                    onPressed: () async {
+                      final chosen = await pickReference(
+                        context,
+                        widget.vault,
+                        except: stored?.name,
+                      );
+                      if (chosen != null && mounted) {
+                        setState(() => _unlockWith.text = chosen);
+                      }
+                    },
+                  ),
                 ),
               ),
             ],
