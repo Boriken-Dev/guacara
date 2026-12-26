@@ -1,0 +1,279 @@
+import 'dart:async';
+
+import 'package:caney/caney.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/core.dart';
+import 'sharing.dart';
+
+/// Pairs this machine with another: one of the two shows a PIN, which is typed on the other. Answers the name of the
+/// machine paired. The PIN is held only while this dialog is open.
+class PairingDialog extends StatefulWidget {
+  const PairingDialog({super.key, required this.core, required this.sharing});
+
+  final Core core;
+  final SharingLink sharing;
+
+  /// How often the library is asked how the pairing goes.
+  static const every = Duration(milliseconds: 500);
+
+  @override
+  State<PairingDialog> createState() => _PairingDialogState();
+}
+
+class _PairingDialogState extends State<PairingDialog> {
+  final _name = TextEditingController();
+  final _to = TextEditingController();
+  final _pin = TextEditingController();
+
+  /// Whether the PIN is shown here, or typed here.
+  var _shows = true;
+
+  Pairing? _now;
+  String? _failed;
+  Timer? _next;
+
+  bool get _runs => switch (_now?.step) {
+    PairingStep.working || PairingStep.shown => true,
+    _ => false,
+  };
+
+  @override
+  void dispose() {
+    _next?.cancel();
+    // Whatever way the dialog closed, no PIN stays good behind it.
+    if (_runs) {
+      unawaited(widget.core.stopPairing().then((_) {}, onError: (_) {}));
+    }
+    _name.dispose();
+    _to.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _take(Future<Pairing> Function() ask) async {
+    Pairing? now;
+    String? failed;
+    try {
+      now = await ask();
+    } on CoreFailure catch (failure) {
+      failed = failure.message;
+    }
+    if (!mounted) return;
+    setState(() {
+      _now = now;
+      _failed = failed;
+    });
+    _next?.cancel();
+    if (_runs) {
+      _next = Timer(PairingDialog.every, () => _take(widget.core.pairing));
+    }
+  }
+
+  void _begin() {
+    if (_missing != null) return;
+    final pin = _pin.text.trim();
+    _pin.clear();
+    unawaited(
+      _take(
+        () => widget.core.pairMachine(
+          PairingRequest(
+            name: _name.text.trim(),
+            to: _shows ? null : _to.text.trim(),
+            pin: _shows ? null : pin,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// What is still to be filled in; null when the pairing can begin.
+  String? get _missing => _name.text.trim().isEmpty
+      ? 'Give the other machine a name.'
+      : _shows || (_to.text.trim().isNotEmpty && _pin.text.trim().isNotEmpty)
+      ? null
+      : 'Type the address and the PIN the other machine shows.';
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.sharing, _name, _to, _pin]),
+    builder: (context, _) => switch (_now?.step) {
+      PairingStep.shown => _shown(context, _now!),
+      PairingStep.done => _done(_now!),
+      _ => _ask(context),
+    },
+  );
+
+  Widget _ask(BuildContext context) {
+    final look = LookTokens.of(context);
+    final served = widget.sharing.now?.machines;
+    final listens = served?.at != null;
+    final works = _now?.step == PairingStep.working;
+    final why = _failed ?? _now?.why;
+    return ShellDialog(
+      title: 'Pair a machine',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Open Guácara on both machines. One shows a PIN, and it is typed on the other.',
+          ),
+          const SizedBox(height: 16),
+          SegmentedChoice<bool>(
+            label: 'Where the PIN is shown',
+            options: const [
+              SegmentOption(value: true, label: 'Show a PIN here'),
+              SegmentOption(value: false, label: 'Type a PIN here'),
+            ],
+            selected: _shows,
+            onChanged: works
+                ? null
+                : (shows) => setState(() {
+                    _shows = shows;
+                    _now = null;
+                  }),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            key: const Key('pairing-name'),
+            controller: _name,
+            autofocus: true,
+            enabled: !works,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'What you call the other machine',
+              helperText: 'Letters, digits, - and _',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (_shows && !listens)
+            Text(
+              'To show a PIN here, turn on “Let paired machines in” first. A PIN the other machine shows can be typed '
+              'here without it.',
+              style: TextStyle(color: look.danger),
+            ),
+          if (!_shows) ...[
+            TextField(
+              key: const Key('pairing-address'),
+              controller: _to,
+              enabled: !works,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Address and port of the other machine',
+                helperText: 'Such as 192.168.1.20:7722',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              key: const Key('pairing-pin'),
+              controller: _pin,
+              enabled: !works,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _begin(),
+              decoration: const InputDecoration(
+                labelText: 'PIN it shows',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+          if (works) ...[
+            const SizedBox(height: 16),
+            const LinearProgressIndicator(),
+            const SizedBox(height: 8),
+            Text(
+              _shows ? 'Making a PIN' : 'Asking the other machine',
+              style: TextStyle(color: look.muted),
+            ),
+          ] else if (why != null) ...[
+            const SizedBox(height: 16),
+            Text('Not paired: $why', style: TextStyle(color: look.danger)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: works || _missing != null || (_shows && !listens)
+              ? null
+              : _begin,
+          child: Text(_shows ? 'Show a PIN' : 'Pair'),
+        ),
+      ],
+    );
+  }
+
+  Widget _shown(BuildContext context, Pairing now) {
+    final look = LookTokens.of(context);
+    final at = widget.sharing.now?.machines.at;
+    final port = at?.substring(at.lastIndexOf(':') + 1);
+    final left = now.endsIn;
+    return ShellDialog(
+      title: 'Type this PIN on the other machine',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 8),
+          Center(
+            child: Text(
+              now.pin ?? '',
+              key: const Key('pin'),
+              style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+                letterSpacing: 2,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            port == null
+                ? 'There, choose to type a PIN, and give this machine’s address.'
+                : 'There, choose to type a PIN, and give this machine’s address with the port $port.',
+          ),
+          const SizedBox(height: 8),
+          Text(
+            [
+              if (left != null) 'It ends in $left seconds.',
+              'Paired machines wait until then.',
+            ].join(' '),
+            style: TextStyle(color: look.muted),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+
+  Widget _done(Pairing now) {
+    final name = now.name ?? _name.text.trim();
+    return ShellDialog(
+      title: '$name is paired',
+      body: const Text(
+        'It may use nothing yet. Choose on its page which keys it may sign in with and which secrets it may read.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+        FilledButton(
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(name),
+          child: const Text('Choose what it may use'),
+        ),
+      ],
+    );
+  }
+}

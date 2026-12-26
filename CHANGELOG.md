@@ -62,6 +62,12 @@ All notable changes to this project are documented here. The format is based on
   own (`Guacara::with_asker`) or opening nothing (`Guacara::without_unlocking`), so a request served on another thread
   can wait for a person while the first handle is used. `ssh_agent.in_app` and `serve.in_app` say whether the desktop
   app serves them.
+- Desktop app, Settings: **SSH keys** (the app as an SSH agent, for the keys chosen), **Other machines** (pairing by a PIN, and
+  for each machine the keys it may sign in with and the secrets it may read) and **Agents** (what an agent may do, and
+  the command to register). "Add a vault" offers another Guácara on a paired machine.
+- Desktop app: a question that comes by itself takes no key or press in its first moments, shows its warnings above
+  everything an item holds, and where there is a warning refusing is the prominent button. Titles, hosts and names in it
+  are one line each.
 - `guacara-app`: the app runs the SSH agent and lets paired machines in while it is open, each off until it is turned on.
   Requests that need the person wait in a queue without holding up the library; machines are paired by a PIN shown here or
   typed here; what each may use, and what agents may do, is read and written as grants of a vault or an item.

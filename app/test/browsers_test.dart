@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/main.dart';
 import 'package:guacara/src/browsers.dart';
 import 'package:guacara/src/core/core.dart';
+import 'package:guacara/src/questions.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_core.dart';
@@ -93,6 +94,7 @@ void main() {
   Future<void> polled(WidgetTester tester) async {
     await tester.pump(BrowserLink.every);
     await tester.pumpAndSettle();
+    await tester.pump(questionSettles);
   }
 
   testWidgets('the link is off until it is turned on in the settings', (
@@ -171,7 +173,7 @@ void main() {
     await polled(tester);
     expect(find.text('https://mail.example.org.evil.test'), findsOneWidget);
     expect(find.text('mail.example.org'), findsOneWidget);
-    expect(find.text('Mail (personal)'), findsOneWidget);
+    expect(find.text('Mail'), findsOneWidget);
     expect(find.textContaining('not saved for this page'), findsOneWidget);
     expect(find.textContaining('not encrypted'), findsNothing);
     await tester.tap(find.text('Do not fill'));

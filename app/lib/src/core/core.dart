@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Pointer;
 import 'dart:isolate';
 
 import 'package:guatiao/ffi.dart' show bundledLibraryPath;
@@ -6,6 +7,7 @@ import 'package:guatiao/guatiao.dart'
     show GuatiaoException, Instance, Registry, Value;
 
 import 'acted.g.dart' as w;
+import 'agents.g.dart';
 import 'answers.dart';
 import 'app_settings.g.dart';
 import 'browsers.g.dart';
@@ -15,17 +17,29 @@ import 'items.g.dart';
 import 'kinds.g.dart';
 import 'listing.g.dart';
 import 'looked.g.dart';
+import 'machine.g.dart';
+import 'machines.g.dart';
+import 'pairing.g.dart';
+import 'pairing_request.g.dart';
 import 'places.g.dart';
 import 'providers.g.dart';
 import 'removing.g.dart';
 import 'revealed.g.dart' as w;
 import 'saved.g.dart' as w;
+import 'sharing.g.dart';
+import 'ssh_keys.g.dart';
 import 'unlocked.g.dart';
 import 'unlocking.g.dart' as w;
 import 'written.g.dart';
 
+export 'agents.g.dart';
 export 'answers.dart';
 export 'browsers.g.dart';
+export 'machine.g.dart';
+export 'pairing.g.dart';
+export 'pairing_request.g.dart';
+export 'sharing.g.dart';
+export 'ssh_keys.g.dart';
 
 /// What the app asks of the library. Every answer is data: a locked instance, a refusal and a missing item are
 /// outcomes, and a call throws [CoreFailure] only when the library could not answer at all.
@@ -95,6 +109,46 @@ abstract interface class Core {
   /// Forgets a paired browser.
   Future<Browsers> forgetBrowser(String peer);
 
+  /// What this app lets others use: whether programs may use its SSH keys and paired machines may ask, and the
+  /// request that waits for the person. Answered at once, so it is asked again and again.
+  Future<Sharing> sharing();
+
+  /// Gives the person's answer to the request [sharing] shows; nothing for any other.
+  Future<Sharing> answerRequest(int request, bool yes);
+
+  /// Refuses that request and every one that waits from the same machine or program.
+  Future<Sharing> refuseRequests(int request);
+
+  /// Turns the SSH agent on or off, now and when the app next starts. On again tries again.
+  Future<InstanceSaved> serveKeys(bool on);
+
+  /// The SSH keys programs of this computer may use.
+  Future<List<SshKeysKeysItem>> sshKeys();
+  Future<InstanceSaved> saveSshKeys(List<SshKeysKeysItem> keys);
+
+  /// Lets paired machines in at [listen] (`HOST:PORT`; empty for the address kept), or no longer.
+  Future<InstanceSaved> serveMachines(bool on, [String listen = '']);
+
+  /// This machine, and the ones paired with it.
+  Future<KnownMachines> machines();
+
+  /// Changes what a paired machine may use, by its name.
+  Future<InstanceSaved> saveMachine(Machine machine);
+
+  /// Forgets a paired machine.
+  Future<InstanceSaved> removeMachine(String name);
+
+  /// Begins to pair with a machine, at once: [pairing] says how it goes on.
+  Future<Pairing> pairMachine(PairingRequest request);
+
+  /// The pairing that runs. Answered at once.
+  Future<Pairing> pairing();
+  Future<Pairing> stopPairing();
+
+  /// What an agent (an assistant that uses tools) may do.
+  Future<Agents> agents();
+  Future<InstanceSaved> saveAgents(Agents agents);
+
   /// Ends the library. Nothing is asked of it afterwards.
   Future<void> close();
 }
@@ -109,31 +163,25 @@ class CoreFailure implements Exception {
   String toString() => message;
 }
 
-/// The library in the app's own native file, owned by one isolate of its own: every call blocks there, and the
-/// window never waits for a server.
-class NativeCore implements Core {
-  NativeCore._();
-
-  /// Opens the configuration file at [config], else the person's own. Browsers reach it at [link] (`pipe:NAME`,
-  /// `unix:PATH`), else at the person's own place.
-  static Future<NativeCore> start({String? config, String? link}) async {
-    final core = NativeCore._();
-    await core._begin(AppSettings(config: config, link: link));
-    return core;
-  }
-
+/// Calls to an isolate that serves the library, answered one after the other.
+class _Lane {
   final _told = ReceivePort();
   final _waiting = <int, Completer<Object?>>{};
   final _over = Completer<void>();
   late final SendPort _worker;
   var _next = 0;
 
-  Future<void> _begin(AppSettings settings) async {
-    final ready = Completer<SendPort>();
+  /// Starts [serve] with [given] and answers what it says when it is ready.
+  Future<Object?> begin<T>(
+    String name,
+    Future<void> Function((T, SendPort)) serve,
+    T given,
+  ) async {
+    final ready = Completer<_Ready>();
     _told.listen((message) {
       switch (message) {
-        case final SendPort port:
-          ready.complete(port);
+        case final _Ready says:
+          ready.complete(says);
         case _Reply(:final id, :final plain):
           _waiting.remove(id)?.complete(plain);
         case _Failed(:final id, :final message):
@@ -149,13 +197,15 @@ class NativeCore implements Core {
       }
     });
     await Isolate.spawn(
-      _serve,
-      (settings.toDart(), _told.sendPort),
-      debugName: 'library',
+      serve,
+      (given, _told.sendPort),
+      debugName: name,
       onError: _told.sendPort,
       onExit: _told.sendPort,
     );
-    _worker = await ready.future;
+    final says = await ready.future;
+    _worker = says.port;
+    return says.given;
   }
 
   void _fail(String why) {
@@ -165,7 +215,7 @@ class NativeCore implements Core {
     _waiting.clear();
   }
 
-  Future<Object?> _ask(String slot, [List<Object?> args = const []]) {
+  Future<Object?> ask(String slot, List<Object?> args) {
     if (_over.isCompleted) {
       return Future.error(const CoreFailure('the library has stopped'));
     }
@@ -174,6 +224,54 @@ class NativeCore implements Core {
     _worker.send(_Call(id, slot, args));
     return answer.future;
   }
+
+  /// Ends the isolate, once it has answered what it was asked.
+  Future<void> close() async {
+    if (!_over.isCompleted) {
+      _worker.send(null);
+      await _over.future;
+    }
+    _told.close();
+  }
+}
+
+/// The library in the app's own native file, owned by one isolate of its own: every call blocks there, and the
+/// window never waits for a server. A call there can take minutes (another machine asks its person), so what waits for
+/// the person here is asked and answered from a second isolate over the same instance.
+class NativeCore implements Core {
+  NativeCore._();
+
+  /// Opens the configuration file at [config], else the person's own. Browsers reach it at [link] (`pipe:NAME`,
+  /// `unix:PATH`), else at the person's own place.
+  static Future<NativeCore> start({String? config, String? link}) async {
+    final core = NativeCore._();
+    final settings = AppSettings(config: config, link: link).toDart();
+    final app = await core._library.begin('library', _serve, settings);
+    try {
+      await core._person.begin('questions', _servePerson, app! as _Bound);
+    } on Object {
+      await core._library.close();
+      rethrow;
+    }
+    return core;
+  }
+
+  final _library = _Lane();
+  final _person = _Lane();
+
+  /// The slots that answer at once and hold no lock another call can keep: safe beside one that runs.
+  static const _quick = {
+    'browsers',
+    'answer_browser',
+    'sharing',
+    'answer_request',
+    'refuse_requests',
+    'pairing',
+    'stop_pairing',
+  };
+
+  Future<Object?> _ask(String slot, [List<Object?> args = const []]) =>
+      (_quick.contains(slot) ? _person : _library).ask(slot, args);
 
   @override
   Future<Config> config() async => Config.fromDart(await _ask('config'));
@@ -356,14 +454,94 @@ class NativeCore implements Core {
   Future<Browsers> forgetBrowser(String peer) async =>
       Browsers.fromDart(await _ask('forget_browser', [peer]));
 
+  Future<InstanceSaved> _saved(String slot, [List<Object?> args = const []]) =>
+      _ask(slot, args).then((plain) {
+        final answer = w.Saved.fromDart(plain);
+        return InstanceSaved(Outcome.of(answer.outcome.wire), why: answer.why);
+      });
+
+  @override
+  Future<Sharing> sharing() async => Sharing.fromDart(await _ask('sharing'));
+
+  @override
+  Future<Sharing> answerRequest(int request, bool yes) async =>
+      Sharing.fromDart(await _ask('answer_request', [request, yes]));
+
+  @override
+  Future<Sharing> refuseRequests(int request) async =>
+      Sharing.fromDart(await _ask('refuse_requests', [request]));
+
+  @override
+  Future<InstanceSaved> serveKeys(bool on) => _saved('serve_keys', [on]);
+
+  @override
+  Future<List<SshKeysKeysItem>> sshKeys() async =>
+      SshKeys.fromDart(await _ask('ssh_keys')).keys;
+
+  @override
+  Future<InstanceSaved> saveSshKeys(List<SshKeysKeysItem> keys) =>
+      _saved('save_ssh_keys', [SshKeys(keys: keys).toDart()]);
+
+  @override
+  Future<InstanceSaved> serveMachines(bool on, [String listen = '']) =>
+      _saved('serve_machines', [on, listen]);
+
+  @override
+  Future<KnownMachines> machines() async {
+    final answer = Machines.fromDart(await _ask('machines'));
+    return KnownMachines(
+      name: answer.name,
+      id: answer.id,
+      listen: answer.listen,
+      machines: [
+        for (final each in answer.machines) Machine.fromDart(each.toDart()),
+      ],
+    );
+  }
+
+  @override
+  Future<InstanceSaved> saveMachine(Machine machine) =>
+      _saved('save_machine', [machine.toDart()]);
+
+  @override
+  Future<InstanceSaved> removeMachine(String name) =>
+      _saved('remove_machine', [name]);
+
+  @override
+  Future<Pairing> pairMachine(PairingRequest request) async =>
+      Pairing.fromDart(await _ask('pair_machine', [request.toDart()]));
+
+  @override
+  Future<Pairing> pairing() async => Pairing.fromDart(await _ask('pairing'));
+
+  @override
+  Future<Pairing> stopPairing() async =>
+      Pairing.fromDart(await _ask('stop_pairing'));
+
+  @override
+  Future<Agents> agents() async => Agents.fromDart(await _ask('agents'));
+
+  @override
+  Future<InstanceSaved> saveAgents(Agents agents) =>
+      _saved('save_agents', [agents.toDart()]);
+
+  // The second isolate uses the instance the first one owns, so it ends before that is closed.
   @override
   Future<void> close() async {
-    if (!_over.isCompleted) {
-      _worker.send(null);
-      await _over.future;
-    }
-    _told.close();
+    await _person.close();
+    await _library.close();
   }
+}
+
+/// The app's provider bound to its kind, as another isolate of this process can use it: a call on it may be made from
+/// any thread.
+typedef _Bound = ({int table, int size, int ctx});
+
+/// An isolate is ready to be asked at [port].
+class _Ready {
+  const _Ready(this.port, [this.given]);
+  final SendPort port;
+  final Object? given;
 }
 
 class _Call {
@@ -404,8 +582,35 @@ Future<void> _serve((Object?, SendPort) given) async {
     throw StateError('the library could not be opened: ${error.message}');
   }
   final app = instance.bind(GuacaraApp.kind);
+  await _answer(app, tell, (
+    table: app.table.address,
+    size: app.size,
+    ctx: app.ctx.address,
+  ));
+  app.destroy();
+  instance.close();
+  registry.close();
+}
+
+/// The isolate for what waits for the person: the same instance, which the other one owns and closes.
+Future<void> _servePerson((_Bound, SendPort) given) async {
+  final (bound, tell) = given;
+  final app = GuacaraApp.kind.remote(
+    Pointer.fromAddress(bound.table),
+    bound.size,
+    Pointer.fromAddress(bound.ctx),
+  );
+  await _answer(app, tell);
+}
+
+/// Answers calls on [app] until it is told to end.
+Future<void> _answer(
+  GuacaraAppRemote app,
+  SendPort tell, [
+  _Bound? bound,
+]) async {
   final asked = ReceivePort();
-  tell.send(asked.sendPort);
+  tell.send(_Ready(asked.sendPort, bound));
   await for (final message in asked) {
     if (message is! _Call) break;
     try {
@@ -425,9 +630,6 @@ Future<void> _serve((Object?, SendPort) given) async {
     }
   }
   asked.close();
-  app.destroy();
-  instance.close();
-  registry.close();
 }
 
 Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
@@ -453,5 +655,20 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'serve_browsers' => app.serveBrowsers(a[0]! as bool),
       'answer_browser' => app.answerBrowser(a[0]! as int, a[1]! as bool),
       'forget_browser' => app.forgetBrowser(a[0]! as String),
+      'sharing' => app.sharing(),
+      'answer_request' => app.answerRequest(a[0]! as int, a[1]! as bool),
+      'refuse_requests' => app.refuseRequests(a[0]! as int),
+      'serve_keys' => app.serveKeys(a[0]! as bool),
+      'ssh_keys' => app.sshKeys(),
+      'save_ssh_keys' => app.saveSshKeys(a[0]),
+      'serve_machines' => app.serveMachines(a[0]! as bool, a[1]! as String),
+      'machines' => app.machines(),
+      'save_machine' => app.saveMachine(a[0]),
+      'remove_machine' => app.removeMachine(a[0]! as String),
+      'pair_machine' => app.pairMachine(a[0]),
+      'pairing' => app.pairing(),
+      'stop_pairing' => app.stopPairing(),
+      'agents' => app.agents(),
+      'save_agents' => app.saveAgents(a[0]),
       _ => throw ArgumentError.value(slot, 'slot'),
     };

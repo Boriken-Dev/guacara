@@ -2,10 +2,15 @@ import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings.dart';
+import 'src/agents.dart';
 import 'src/browsers.dart';
 import 'src/core/core.dart';
 import 'src/instance_dialog.dart';
 import 'src/item_dialog.dart';
+import 'src/machines.dart';
+import 'src/questions.dart';
+import 'src/sharing.dart';
+import 'src/ssh_keys.dart';
 import 'src/vault.dart';
 
 /// The app's window: the vaults and their items, the settings, the shortcuts and the command palette.
@@ -17,6 +22,7 @@ class Shell extends StatefulWidget {
     required this.routes,
     required this.vault,
     required this.link,
+    required this.sharing,
   });
 
   final Settings settings;
@@ -24,6 +30,7 @@ class Shell extends StatefulWidget {
   final ShellRoutes routes;
   final Vault vault;
   final BrowserLink link;
+  final SharingLink sharing;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -32,6 +39,9 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   final _frame = ShellFrameController();
   final _search = FocusNode(debugLabel: 'search');
+
+  /// The page of the settings that is open.
+  final _page = ValueNotifier(SettingsPart.general);
 
   Vault get vault => widget.vault;
 
@@ -49,13 +59,33 @@ class _ShellState extends State<Shell> {
       label: 'Settings',
       icon: Icons.settings_outlined,
       atFoot: true,
-      main: (_) => SettingsPage(widget.settings, link: widget.link),
+      side: (_) => SettingsPane(_page),
+      sideMin: 180,
+      main: (_) => ValueListenableBuilder(
+        valueListenable: _page,
+        builder: (context, page, _) => switch (page) {
+          SettingsPart.general => SettingsPage(
+            widget.settings,
+            link: widget.link,
+          ),
+          SettingsPart.sshKeys => SshKeysPage(
+            vault: vault,
+            sharing: widget.sharing,
+          ),
+          SettingsPart.machines => MachinesPage(
+            vault: vault,
+            sharing: widget.sharing,
+          ),
+          SettingsPart.agents => AgentsPage(vault: vault),
+        },
+      ),
     ),
   ];
 
   @override
   void dispose() {
     _search.dispose();
+    _page.dispose();
     super.dispose();
   }
 
@@ -155,6 +185,16 @@ class _ShellState extends State<Shell> {
           icon: Icons.settings_outlined,
           run: () => _go('settings'),
         ),
+        for (final page in SettingsPart.values.skip(1))
+          CommandItem(
+            label: 'Settings: ${page.label}',
+            icon: page.icon,
+            group: 'Settings',
+            run: () {
+              _page.value = page;
+              _go('settings');
+            },
+          ),
       ],
     );
   }
@@ -172,8 +212,9 @@ class _ShellState extends State<Shell> {
           'add': _add,
           'settings': () => _go('settings'),
         }),
-        child: BrowserQuestions(
+        child: Questions(
           link: widget.link,
+          sharing: widget.sharing,
           vault: vault,
           child: ShellFrame(
             controller: _frame,

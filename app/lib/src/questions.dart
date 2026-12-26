@@ -1,0 +1,410 @@
+import 'dart:async';
+
+import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'browsers.dart';
+import 'core/core.dart';
+import 'dialogs.dart';
+import 'plain_text.dart';
+import 'sharing.dart';
+import 'vault.dart';
+
+/// How long a question takes no key and no press after it comes: what a person did at that moment was meant for what
+/// was there before.
+const questionSettles = Duration(milliseconds: 700);
+
+/// The most hosts of an item a question names.
+const _mostHosts = 3;
+
+/// What waits for the person: a browser's question or a request of a program or a machine.
+sealed class _Waiting {
+  const _Waiting();
+
+  bool same(_Waiting? other);
+}
+
+class _OfBrowser extends _Waiting {
+  const _OfBrowser(this.question);
+  final BrowsersQuestion question;
+
+  @override
+  bool same(_Waiting? other) =>
+      other is _OfBrowser && other.question.id == question.id;
+}
+
+class _OfSharing extends _Waiting {
+  const _OfSharing(this.question);
+  final SharingQuestion question;
+
+  @override
+  bool same(_Waiting? other) =>
+      other is _OfSharing && other.question.id == question.id;
+}
+
+enum _Answer { yes, no, noToAll }
+
+/// Puts a dialog over [child] for each thing that waits for the person, one at a time, and takes it away when it no
+/// longer waits.
+class Questions extends StatefulWidget {
+  const Questions({
+    super.key,
+    required this.link,
+    required this.sharing,
+    required this.vault,
+    required this.child,
+  });
+
+  final BrowserLink link;
+  final SharingLink sharing;
+  final Vault vault;
+  final Widget child;
+
+  @override
+  State<Questions> createState() => _QuestionsState();
+}
+
+class _QuestionsState extends State<Questions> {
+  /// The last question answered here, of each kind: one the library still tells of must not be asked again.
+  _OfBrowser? _browser;
+  _OfSharing? _shared;
+  var _open = false;
+  var _lastOfBrowser = false;
+
+  late final _both = Listenable.merge([widget.link, widget.sharing]);
+
+  @override
+  void initState() {
+    super.initState();
+    _both.addListener(_look);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+  }
+
+  @override
+  void dispose() {
+    _both.removeListener(_look);
+    super.dispose();
+  }
+
+  /// What to ask next: of the two kinds in turn where both wait.
+  _Waiting? _next() {
+    final browser = switch (widget.link.question) {
+      final question? => _OfBrowser(question),
+      null => null,
+    };
+    final shared = switch (widget.sharing.question) {
+      final question? => _OfSharing(question),
+      null => null,
+    };
+    final one = browser == null || browser.same(_browser) ? null : browser;
+    final other = shared == null || shared.same(_shared) ? null : shared;
+    return _lastOfBrowser ? other ?? one : one ?? other;
+  }
+
+  Future<void> _look() async {
+    if (!mounted || _open) return;
+    final waiting = _next();
+    if (waiting == null) return;
+    _open = true;
+    _lastOfBrowser = waiting is _OfBrowser;
+    // False until the question has been on screen for a moment.
+    final settled = ValueNotifier(false);
+    final answer = await showVaultDialog<_Answer>(
+      context,
+      widget.vault,
+      label: 'A question for you',
+      dismissible: (_) => settled.value,
+      builder: (context) => _QuestionDialog(
+        waiting,
+        link: widget.link,
+        sharing: widget.sharing,
+        settled: settled,
+      ),
+    );
+    switch (waiting) {
+      case _OfBrowser(:final question):
+        _browser = waiting;
+        // No answer from the person and the question gone: there is nothing to answer.
+        if (widget.link.question?.id == question.id) {
+          await widget.link.answer(question, answer == _Answer.yes);
+        }
+      case _OfSharing(:final question):
+        _shared = waiting;
+        if (widget.sharing.question?.id == question.id) {
+          await (answer == _Answer.noToAll
+              ? widget.sharing.refuseAll(question)
+              : widget.sharing.answer(question, answer == _Answer.yes));
+        }
+    }
+    _open = false;
+    unawaited(_look());
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// What a question says, whatever asks.
+class _Words {
+  const _Words({
+    required this.title,
+    required this.icon,
+    this.warnings = const [],
+    required this.body,
+    this.yes,
+    required this.no,
+  });
+
+  final String title;
+  final IconData icon;
+  final List<String> warnings;
+  final List<Widget> body;
+
+  /// Null where there is nothing to agree to.
+  final String? yes;
+  final String no;
+}
+
+class _QuestionDialog extends StatefulWidget {
+  const _QuestionDialog(
+    this.waiting, {
+    required this.link,
+    required this.sharing,
+    required this.settled,
+  });
+
+  final _Waiting waiting;
+  final BrowserLink link;
+  final SharingLink sharing;
+
+  /// Set once it takes what the person does.
+  final ValueNotifier<bool> settled;
+
+  @override
+  State<_QuestionDialog> createState() => _QuestionDialogState();
+}
+
+class _QuestionDialogState extends State<_QuestionDialog> {
+  late final Listenable _source = switch (widget.waiting) {
+    _OfBrowser() => widget.link,
+    _OfSharing() => widget.sharing,
+  };
+  late final Timer _settles;
+
+  @override
+  void initState() {
+    super.initState();
+    _source.addListener(_look);
+    _settles = Timer(questionSettles, () => widget.settled.value = true);
+  }
+
+  @override
+  void dispose() {
+    _settles.cancel();
+    _source.removeListener(_look);
+    super.dispose();
+  }
+
+  bool get _waits => switch (widget.waiting) {
+    _OfBrowser(:final question) => widget.link.question?.id == question.id,
+    _OfSharing(:final question) => widget.sharing.question?.id == question.id,
+  };
+
+  /// Closes the dialog once its question no longer waits: it ran out of time, or whoever asked went.
+  void _look() {
+    if (_waits) {
+      setState(() {});
+      return;
+    }
+    _source.removeListener(_look);
+    if (ModalRoute.of(context) case final route? when route.isActive) {
+      Navigator.of(context).removeRoute(route);
+    }
+  }
+
+  void _end(_Answer answer) => Navigator.of(context).pop(answer);
+
+  /// Takes every key while the question is new, and a key held down since before it came for as long as it is held.
+  KeyEventResult _key(FocusNode _, KeyEvent event) =>
+      !widget.settled.value || event is KeyRepeatEvent
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = switch (widget.waiting) {
+      _OfBrowser(:final question) => switch (question.kind) {
+        BrowsersQuestionKind.pair => _pair(context, question),
+        BrowsersQuestionKind.fill => _fill(question),
+        BrowsersQuestionKind.unknown => const _Words(
+          title: 'A browser asks for something this version does not know',
+          icon: Icons.language,
+          body: [Text('Update Guácara to answer it.')],
+          no: 'Refuse',
+        ),
+      },
+      _OfSharing(:final question) => _request(question),
+    };
+    final (behind, same) = switch (widget.waiting) {
+      _OfBrowser() => (0, 0),
+      _OfSharing() => (
+        widget.sharing.now?.behind ?? 0,
+        widget.sharing.now?.same ?? 0,
+      ),
+    };
+    final who = switch (widget.waiting) {
+      _OfSharing(:final question) => switch (question.machine) {
+        final machine? => oneLine(machine, most: 24),
+        null => 'this program',
+      },
+      _OfBrowser() => '',
+    };
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _key,
+      child: ValueListenableBuilder(
+        valueListenable: widget.settled,
+        builder: (context, settled, dialog) =>
+            AbsorbPointer(absorbing: !settled, child: dialog),
+        child: ShellDialog(
+          title: words.title,
+          leading: Icon(words.icon),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Warnings(words.warnings),
+              ...words.body,
+              if (behind > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    behind == 1 ? '1 more waits.' : '$behind more wait.',
+                    style: TextStyle(color: LookTokens.of(context).muted),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            if (same > 0)
+              TextButton(
+                onPressed: () => _end(_Answer.noToAll),
+                child: Text('Refuse all from $who'),
+              ),
+            ...choices(
+              warned: words.warnings.isNotEmpty,
+              no: words.no,
+              onNo: () => _end(_Answer.no),
+              yes: words.yes,
+              onYes: () => _end(_Answer.yes),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+_Words _pair(BuildContext context, BrowsersQuestion question) => _Words(
+  title: 'Pair this browser?',
+  icon: Icons.language,
+  yes: 'Pair',
+  no: 'Do not pair',
+  body: [
+    Center(
+      child: Text(
+        question.code ?? '',
+        style: Theme.of(context).textTheme.displaySmall?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+          letterSpacing: 2,
+        ),
+      ),
+    ),
+    const SizedBox(height: 16),
+    const Text(
+      'Pair it only if you started this in the browser and the extension shows the same code.',
+    ),
+    const SizedBox(height: 12),
+    Fact('Calls itself', [oneLine(question.browser)]),
+    const SizedBox(height: 6),
+    Text(
+      'A paired browser may ask which logins match the site in front of you, and for the one you choose. You can '
+      'remove it in the settings.',
+      style: TextStyle(color: LookTokens.of(context).muted),
+    ),
+  ],
+);
+
+_Words _fill(BrowsersQuestion question) {
+  final hosts = question.savedFor ?? const <String>[];
+  final exposed = question.exposed ?? false;
+  final related = question.related ?? false;
+  final more = hosts.length - _mostHosts;
+  return _Words(
+    title: 'Fill this login?',
+    icon: Icons.language,
+    yes: 'Fill it',
+    no: 'Do not fill',
+    warnings: [
+      if (!related)
+        'This login is not saved for this page. A page that looks like another one is how passwords are stolen.'
+      else if (!exposed)
+        'The page is another address of the site this login is saved for.',
+      if (exposed) 'The page is not encrypted (http): anyone on the way can read what is filled in.',
+    ],
+    body: [
+      Fact('Page', [siteEnd(question.site ?? '')], whole: true),
+      Fact('Login', [oneLine(question.title ?? '')]),
+      Fact('Vault', [oneLine(question.vault ?? '')]),
+      Fact(
+        'Saved for',
+        [for (final host in hosts.take(_mostHosts)) oneLine(host)],
+        note: hosts.isEmpty
+            ? 'no site'
+            : more > 0
+            ? 'and $more more'
+            : null,
+      ),
+      Fact('Asked by', [oneLine(question.browser)]),
+    ],
+  );
+}
+
+_Words _request(SharingQuestion question) {
+  final machine = question.machine;
+  final signs = question.wants == SharingQuestionWants.sign;
+  final secret = question.privateKey ?? false;
+  final fields = question.fields ?? const <String>[];
+  return _Words(
+    title: signs
+        ? 'Use this key to sign in?'
+        : machine == null
+        ? 'Give this secret?'
+        : 'Give this secret to another machine?',
+    icon: signs ? Icons.vpn_key_outlined : Icons.devices_outlined,
+    yes: signs ? 'Use it' : 'Give it',
+    no: signs ? 'Do not use it' : 'Do not give it',
+    warnings: [
+      if (secret)
+        'This hands over the private key itself: whoever has it can use it for ever, without asking. A machine that '
+            'only signs in with the key does not need it.',
+    ],
+    body: [
+      Fact(signs ? 'Key' : 'Secret', [
+        oneLine(question.title ?? question.item),
+      ]),
+      Fact('Vault', [oneLine(question.vault)]),
+      if (!signs && fields.isNotEmpty)
+        Fact('Fields', [
+          oneLine(fields.take(5).join(', ')),
+        ], note: fields.length > 5 ? 'and ${fields.length - 5} more' : null),
+      if (machine != null)
+        Fact('Machine', [oneLine(machine)])
+      else
+        Fact('Program', [oneLine(question.program ?? 'not known')]),
+      if (question.machineId case final id?) Fact('Its id', [oneLine(id)]),
+    ],
+  );
+}

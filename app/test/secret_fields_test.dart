@@ -249,7 +249,8 @@ void main() {
         }
         checked++;
       }
-      if (name != 'settings.system.json') {
+      const none = {'settings.system.json', 'settings.remote.json'};
+      if (!none.contains(name)) {
         expect(checked, greaterThan(0), reason: '$name has a secret to check');
       }
     });
