@@ -122,3 +122,25 @@ All notable changes to this project are documented here. The format is based on
   checks are `AgentSettings::{check_value, check_run, check_reveal}` in the library, and `guacara::mcp::serve` serves
   any reader and writer, so a service can offer the same tools. The server is written here over Guatiao's JSON, as
   it is synchronous and needs no runtime.
+- `guacara`: instances changed while the library runs: `Guacara::check_instance`, `set_instance` and
+  `remove_instance`, with `settings_schema`, `instance_settings` and `describe` for a host that edits the
+  configuration. A sensitive setting saved this way must be a reference to another instance; one written as a value
+  is refused, naming the setting. `Settings::to_text` and `write_file` (feature `config-file`) write the
+  configuration in TOML or JSON, replacing the file whole.
+- `guacara-app`: the Guatiao kind `guacara_app`, what the desktop app asks of the library (the configuration, the
+  providers with their settings schemas, the instances and their locks, `unlock`, `lock`, `list`, `look`, one value at
+  a time with `read_field`, `write`, `remove`, `act`, a password generator, and saving and removing instances in the
+  configuration file), served by `AppProvider` over one configuration file. Every call is made for the caller
+  `guacara-app`, attended, with no `Asker`: a locked answer comes back as data. Tokens and leases stay in the provider.
+  `describes/` holds the kind's description, its models' schemas and the forms it serves, pinned by a test.
+- `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
+  of guatiao and its forms.
+- `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the
+  kinds under each and a search over titles and hosts; the items of the instance chosen, or its unlock form in their
+  place (a password, a provider's next form, or the system's own window); the item with its hosts as links, its
+  public fields, its secrets as dots with Reveal and Copy (one value read at that moment, hidden again after 30
+  seconds or on leaving the item; a one-time code with the seconds it has left; a copy marked private for the
+  clipboard history, and not cleared afterwards), its actions, Edit and Remove. Instances are added and changed
+  through their provider's settings schema, and items with a password generator. The library runs in an isolate of
+  its own. Light and dark; Ctrl+K, Ctrl+F, Ctrl+L, Ctrl+N and Enter. A form drawn from a provider's schema obscures
+  every field under a mark of secret, also one set on a whole object, list or map.

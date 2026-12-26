@@ -13,6 +13,9 @@ the repository fits together and how to work in it.
 | `providers/secrets/system/plugin/AGENTS.md` | the system provider's plugin library |
 | `providers/secrets/bitwarden/AGENTS.md` | the Bitwarden provider (the server's API, through the host's `fetch`) and its settings |
 | `providers/secrets/bitwarden/plugin/AGENTS.md` | the Bitwarden provider's plugin library |
+| `crates/guacara-app/AGENTS.md` | the kind `guacara_app` the desktop app calls, its models and `AppProvider` |
+| `crates/guacara-native/AGENTS.md` | the desktop app's native file |
+| `app/AGENTS.md` | the desktop app: its layout, the library's isolate, the rules for secrets in Dart |
 
 ## Layout
 
@@ -24,6 +27,9 @@ the repository fits together and how to work in it.
 | `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
+| `crates/guacara-app/` | the kind the desktop app calls, over the library; `describes/` is what the app's Dart is generated from |
+| `crates/guacara-native/` | the desktop app's native file: the app's kind and guatiao's C surfaces |
+| `app/` | the desktop app (Flutter on caney); its build output stays in `app/build/`, ignored |
 
 ## Commands
 
@@ -34,7 +40,10 @@ cargo test --workspace --all-features --locked
 cargo build -p guacara --locked   # the default build: no clap, anycfg or rpassword
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate the kinds' and the models' descriptions
+GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes   # the app kind's documents; then, in app/: dart run tool/generate.dart
 ```
+
+The app's own commands (Flutter at caney's revision) are in `app/README.md`.
 
 ## Rules
 

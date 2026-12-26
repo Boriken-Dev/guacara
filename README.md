@@ -26,6 +26,12 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-secrets-bitwarden`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/bitwarden)**: a
   provider over a Bitwarden or Vaultwarden vault that speaks the server's API itself, with a plugin library beside
   it.
+- **[`guacara-app`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-app)** and
+  **[`guacara-native`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-native)**: what the desktop
+  app asks of the library, as one Guatiao kind, and the native file the app ships it in.
+- **[`app/`](https://github.com/Boriken-Dev/guacara/tree/main/app)**: the desktop app (Windows, macOS, Linux) on
+  caney: the instances and their locks, the items of each, and one item at a time, a secret read only when it is
+  revealed or copied.
 - Items are records of typed fields, listed without their values, read several fields at once, written against a
   revision, and offer actions such as check out and check in.
 
