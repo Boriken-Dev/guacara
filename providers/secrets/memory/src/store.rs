@@ -11,7 +11,8 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Schema, Secret};
 use guacara_api::{
     Acted, Acting, ActionInfo, Field, FieldInfo, ItemInfo, Listed, Listing, Lock, Looked, Looking,
-    Outcome, Read, Reading, Removing, Unlocked, Unlocking, Writing, Written,
+    Outcome, Place, Placed, Placing, Read, Reading, Removing, Unlocked, Unlocking, Writing,
+    Written,
 };
 
 use crate::settings::MemorySettings;
@@ -44,6 +45,7 @@ struct Stored {
     kind: String,
     fields: Vec<StoredField>,
     hosts: Vec<String>,
+    places: Vec<Place>,
     revision: u64,
     lendable: bool,
     leases: Vec<Lent>,
@@ -144,6 +146,9 @@ impl Store {
                     },
                     fields,
                     hosts: seed.hosts,
+                    places: Place::tidy(
+                        seed.places.iter().map(|text| Place::parse(text)).collect(),
+                    ),
                     revision: store.revisions,
                     lendable: seed.lendable,
                     leases: Vec::new(),
@@ -284,13 +289,26 @@ impl Store {
             {
                 continue;
             }
+            let info = info(id, item, self.exclusive);
+            if !request.admits(&info) {
+                continue;
+            }
             if items.len() == limit {
                 next = items.last().map(|last| last.id.clone());
                 break;
             }
-            items.push(info(id, item, self.exclusive));
+            items.push(info);
         }
         Listed::of(items, next)
+    }
+
+    /// The places its items sit in, beneath the one asked: folders made by the items in them, each writable.
+    pub fn places(&self, request: &Placing) -> Placed {
+        if self.locked {
+            return Placed::not(Outcome::Locked, "locked");
+        }
+        let items = self.items.values().map(|item| item.places.as_slice());
+        Placed::gathered(request, items, [], true)
     }
 
     /// One item as it stands.
@@ -352,6 +370,7 @@ impl Store {
             kind: "login".to_owned(),
             fields: Vec::new(),
             hosts: Vec::new(),
+            places: Vec::new(),
             revision,
             lendable: false,
             leases: Vec::new(),
@@ -365,6 +384,9 @@ impl Store {
         }
         if let Some(hosts) = request.hosts {
             item.hosts = hosts;
+        }
+        if let Some(places) = request.places {
+            item.places = Place::tidy(places);
         }
         item.fields
             .retain(|field| !request.drop.contains(&field.name));
@@ -636,6 +658,7 @@ fn info(id: &str, item: &Stored, exclusive: bool) -> ItemInfo {
         .with_fields(fields, item.hosts.clone())
         .with_revision(item.revision.to_string())
         .with_status(status, ends_in, actions)
+        .with_places(item.places.clone())
 }
 
 /// Whole seconds from now to `end`, rounded up.

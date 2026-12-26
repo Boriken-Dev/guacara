@@ -16,7 +16,7 @@ impl TryFrom<MemorySettings> for Memory { type Error = ProviderError; }
 pub struct MemorySettings { pub password: Option<Secret<String>>, pub items: Vec<SeedItem>, pub lend_seconds: u64,
                             pub exclusive_leases: bool }
 pub struct SeedItem { pub id: String, pub title: Option<String>, pub kind: String, pub hosts: Vec<String>,
-                      pub fields: Vec<SeedField>, pub lendable: bool }
+                      pub fields: Vec<SeedField>, pub lendable: bool, pub places: Vec<String> }
 pub struct SeedField { pub name: String, pub value: Secret<String>, pub kind: String, pub public: bool }
 
 pub const CHECK_OUT: &str = "check_out";
@@ -28,7 +28,8 @@ pub const SET_PASSWORD: &str = "set_password";
 The settings derive `ToValue`, `FromValue`, `Schema`, `Debug`, `Clone`, `PartialEq`, `Eq` and `Default`
 (`lend_seconds` 3600, `exclusive_leases` true, everything else empty); an unknown key is refused. The password and every seed value are
 sensitive in the schema and print as nothing. A seed field's empty `kind` is chosen from its name, and `public`
-defaults to false: a field is secret unless it says so.
+defaults to false: a field is secret unless it says so. A seed item's `places` are written as people write a path
+(`Place::parse`: `Work/Servers`, `\/` for a slash inside a name).
 
 `TryFrom` errors with a bad value for an item with no id, two items with one id, a field with no name, or
 `lend_seconds` of 0. An empty `kind` means `login`.
@@ -40,13 +41,18 @@ defaults to false: a field is secret unless it says so.
   `Refused` as data (the message quotes nothing) and leaves it locked; `lock` closes it. A locked instance answers
   `Locked` from read, list, look, write, remove and act (without `needs_person`: it takes a secret, which the host
   can give), and `describe` and `state` still answer.
-  `describe` says `can_look`, and `can_act` when the instance has a lendable item or a password.
+  `describe` says `can_look`, `can_place` and `can_write_places`, and `can_act` when the instance has a lendable item
+  or a password.
 - **The instance's own action.** While open, an instance with a password lists `set_password` in `state().actions`,
   with the schema of its input (`{ password }`); `act` with no item runs it. An empty password or other input is a
   bad value; an instance with no password answers `Refused`.
 - **Items.** Ordered by id. `list` takes `query` (case-insensitive text in the id, title or a host), `host` (equal
   to one of an item's hosts without regard to case), `after` and `limit` (default 100, at most 1000, at least 1);
   `next` is the last id of a full page that has more after it. `look` answers one item or `Missing`.
+- **Places.** Kept with the item (`Place::tidy`d): `places` on a write absent leaves them, a list replaces them, an
+  empty list moves the item to the top. `list` takes `under` and `deep`. `places` answers the folders the items
+  make (`Placed::gathered`), each `folder`, writable, with the count of items directly in it; a folder with no item
+  in or beneath it is not kept. Locked, it answers `Locked`.
 - **Read.** Fields named come in the order asked and are the ones there are; an unknown item is `Missing`; an
   unknown field is just absent. No field named reads the main field: `password`, else the first secret field; never a field of kind
   `totp_seed` or `key`; an item with none reads done with no fields. `look` marks it `main`. A field's `encoding` is

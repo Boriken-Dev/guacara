@@ -26,7 +26,7 @@ fn new_password(password: &str) -> Value {
 
 #[test]
 fn an_open_instance_passes_the_suite() {
-    suite::run_all(&Memory::new(), &Setup::new());
+    suite::run_all(&Memory::new(), &Setup::new().with_places(true));
 }
 
 #[test]
@@ -36,7 +36,10 @@ fn an_open_instance_with_a_lendable_item_passes_the_suite() {
         ..MemorySettings::default()
     };
     let memory = Memory::try_from(settings).expect("built");
-    suite::run_all(&memory, &Setup::new().with_lendable("vault/admin"));
+    suite::run_all(
+        &memory,
+        &Setup::new().with_places(true).with_lendable("vault/admin"),
+    );
 }
 
 #[test]
@@ -50,6 +53,7 @@ fn an_instance_whose_leases_are_not_exclusive_passes_the_suite() {
     suite::run_all(
         &memory,
         &Setup::new()
+            .with_places(true)
             .with_lendable("vault/admin")
             .with_exclusive_leases(false),
     );
@@ -66,6 +70,7 @@ fn a_locked_instance_passes_the_suite() {
     suite::run_all(
         &memory,
         &Setup::new()
+            .with_places(true)
             .with_password("open sesame")
             .with_lendable("vault/admin")
             .with_provider_action(SET_PASSWORD, Some(new_password("open sesame"))),
@@ -79,5 +84,8 @@ fn a_locked_instance_with_no_lendable_item_passes_the_suite() {
         ..MemorySettings::default()
     };
     let memory = Memory::try_from(settings).expect("built");
-    suite::run_all(&memory, &Setup::new().with_password("open sesame"));
+    suite::run_all(
+        &memory,
+        &Setup::new().with_places(true).with_password("open sesame"),
+    );
 }

@@ -6,8 +6,8 @@ use std::thread::sleep;
 use guacara_api::guatiao::{FromValue, Map, Secret, ToValue, Value};
 use guacara_api::testing::NoHost;
 use guacara_api::{
-    Acted, Acting, Answer, Caller, LockState, Locking, Looking, Outcome, Read, Reading,
-    SecretProvider, Stating, Unlocked, Unlocking,
+    Acted, Acting, Answer, Caller, Listing, LockState, Locking, Looking, Outcome, Place, Placing,
+    Read, Reading, SecretProvider, Stating, Unlocked, Unlocking,
 };
 use guacara_secrets_memory::{
     CHECK_IN, CHECK_OUT, CHECKED_OUT, Memory, MemorySettings, SET_PASSWORD, SeedField, SeedItem,
@@ -444,4 +444,74 @@ fn leases_that_are_not_exclusive_are_held_by_many_at_once() {
         ask(&memory, "bob", &["password"], Some(leases[0].expose())).outcome,
         Outcome::Refused
     );
+}
+
+#[test]
+fn seeded_folders_are_kept_with_their_items_and_answered_as_places() {
+    let seed = |id: &str, places: &[&str]| SeedItem {
+        id: id.to_owned(),
+        places: places.iter().map(|place| (*place).to_owned()).collect(),
+        ..SeedItem::default()
+    };
+    let settings = MemorySettings {
+        items: vec![
+            seed("a", &["Work/Servers", "Shared"]),
+            seed("b", &["Work"]),
+            seed("c", &[]),
+        ],
+        ..MemorySettings::default()
+    };
+    let memory = Memory::try_from(settings).expect("built");
+    let mut looking = Looking::default();
+    looking.item = "a".to_owned();
+    let item = memory
+        .look(looking, &NoHost)
+        .expect("answers")
+        .item
+        .expect("there");
+    assert_eq!(
+        item.places,
+        [Place::parse("Work/Servers"), Place::parse("Shared")]
+    );
+    let mut placing = Placing::new(Caller::new("test"));
+    placing.deep = true;
+    let placed = memory.places(placing, &NoHost).expect("answers");
+    let found: Vec<(String, Option<u64>)> = placed
+        .places
+        .iter()
+        .map(|info| (info.place.to_string(), info.items))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Shared".to_owned(), Some(1)),
+            ("Work".to_owned(), Some(1)),
+            ("Work/Servers".to_owned(), Some(1)),
+        ]
+    );
+    assert!(
+        placed
+            .places
+            .iter()
+            .all(|info| info.writable && info.kind.as_deref() == Some("folder"))
+    );
+    let mut listing = Listing::default();
+    listing.under = Some(Place::top());
+    let top: Vec<String> = memory
+        .list(listing, &NoHost)
+        .expect("answers")
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(top, ["c"], "only the item with no place is at the top");
+}
+
+#[test]
+fn a_locked_instance_names_no_place() {
+    let memory = locked("open sesame");
+    let placed = memory
+        .places(Placing::new(Caller::new("test")), &NoHost)
+        .expect("answers");
+    assert_eq!(placed.outcome, Outcome::Locked);
 }

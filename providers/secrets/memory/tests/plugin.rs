@@ -51,6 +51,7 @@ fn the_library_loaded_from_a_file_passes_the_suite_through_the_kinds_table() {
         .instantiate(&settings.to_value().expect("a value"))
         .expect("the settings fit the schema");
     let setup = Setup::new()
+        .with_places(true)
         .with_password("open sesame")
         .with_lendable("vault/admin")
         .with_provider_action(

@@ -10,8 +10,8 @@ use guacara_api::error::unsupported;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
-    Acting, Answer, Host, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Reading,
-    Removing, SecretProvider, Stating, Unlocking, Writing, Written,
+    Acting, Answer, Host, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing,
+    ProviderInfo, Reading, Removing, SecretProvider, Stating, Unlocking, Writing, Written,
 };
 
 mod settings;
@@ -92,6 +92,8 @@ impl SecretProvider for Memory {
         info.can_look = true;
         info.can_lock = self.can_lock;
         info.can_act = self.can_act;
+        info.can_place = true;
+        info.can_write_places = true;
         Ok(info)
     }
 
@@ -132,5 +134,9 @@ impl SecretProvider for Memory {
             return Err(unsupported("no item of this instance is lent"));
         }
         self.store().act(request)?.to_answer()
+    }
+
+    fn places(&self, request: Placing, _host: &dyn Host) -> Result<Placed, ProviderError> {
+        Ok(self.store().places(&request))
     }
 }

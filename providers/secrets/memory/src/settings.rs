@@ -33,6 +33,9 @@ pub struct SeedItem {
     pub fields: Vec<SeedField>,
     /// Whether it can be checked out and checked in.
     pub lendable: bool,
+    /// The folders it sits in, each written as people write a path (`Work/Servers`, `\/` for a slash inside a
+    /// name); none is the top.
+    pub places: Vec<String>,
 }
 
 /// What an instance of the memory provider is built from. Every setting has a default: an instance with none is
