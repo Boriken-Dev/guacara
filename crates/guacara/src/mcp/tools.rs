@@ -15,7 +15,7 @@ use crate::inject::{
     Binding, Ended, FieldSpec, ResolveError, Source, Stream, Target, build_fields, launch, resolve,
 };
 use crate::view::{ItemOut, PlaceOut};
-use crate::{Error, field_of};
+use crate::{Error, RunPolicy, field_of};
 
 /// What a tool answered: the document, and whether it is a failure the agent should notice.
 pub(super) struct Reply {
@@ -75,7 +75,7 @@ const DEFS: [Def; 9] = [
     },
     Def {
         name: "use_secret",
-        description: "Run a program with secrets handed to it, without reading them: env maps variable names to references, stdin is a reference written to the program's input, files maps variable names to references (the variable holds the path of a private file removed afterwards). Output comes back with every value replaced by ****, bounded in size. Which programs may run is the host's policy (agents.run).",
+        description: "Run a program with secrets handed to it, without reading them: env maps variable names to references, stdin is a reference written to the program's input, files maps variable names to references (the variable holds the path of a private file removed afterwards). Output comes back with every value replaced by ****, bounded in size; that guards against accidents, not against a program that sends a value away or prints it in another form. Which programs may run is the host's policy (agents.run, agents.programs), and with an allowlist so are the variables env and files may set (agents.variables). Allowing a program allows everything its arguments can make it do.",
         schema: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"env":{"type":"object","additionalProperties":{"type":"string"},"description":"NAME to secret:<instance>/<item>#<field>"},"stdin":{"type":"string","description":"A reference."},"files":{"type":"object","additionalProperties":{"type":"string"}},"timeout_seconds":{"type":"integer","minimum":1,"maximum":600},"purpose":{"type":"string"}},"required":["program"]}"#,
         read_only: false,
     },
@@ -618,8 +618,14 @@ fn use_secret(server: &Server<'_>, caller: &Caller, args: UseArgs) -> Reply {
     if args.program.is_empty() {
         return failure("invalid", "program is required");
     }
-    if let Err(denied) = server.agents.check_run(&args.program) {
-        return refused(&denied);
+    let start = match server.agents.check_run(&args.program) {
+        Ok(start) => start,
+        Err(denied) => return refused(&denied),
+    };
+    for name in args.env.keys().chain(args.files.keys()) {
+        if let Err(denied) = server.agents.check_variable(name) {
+            return refused(&denied);
+        }
     }
     let mut bindings = Vec::new();
     for (name, text) in args.env {
@@ -658,7 +664,8 @@ fn use_secret(server: &Server<'_>, caller: &Caller, args: UseArgs) -> Reply {
         .timeout_seconds
         .unwrap_or(DEFAULT_SECONDS)
         .clamp(1, MAX_SECONDS);
-    let mut program = crate::inject::Program::new(args.program, args.args);
+    let mut program = crate::inject::Program::new(start, args.args);
+    program.not_from_current_dir = server.agents.run == RunPolicy::Allowlist;
     program.timeout = Some(Duration::from_secs(seconds));
     let (mut out, mut err, mut over) = (Vec::new(), Vec::new(), false);
     let ended = {

@@ -62,7 +62,13 @@ struct Client {
 
 impl Client {
     fn start(config: &PathBuf) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_guacara"))
+        Self::start_with(config, |_| {})
+    }
+
+    fn start_with(config: &PathBuf, set: impl FnOnce(&mut Command)) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_guacara"));
+        set(&mut command);
+        let mut child = command
             .arg("--config")
             .arg(config)
             .arg("mcp")
@@ -581,6 +587,94 @@ fn an_allowlist_runs_only_the_programs_it_names() {
     assert_eq!(outcome(&no), "refused");
     assert!(why(&no).contains("agents.programs"));
     client.finish();
+}
+
+/// The name of a small program that says `says`, made in a new folder `folder` of `under`.
+fn small_program(under: &std::path::Path, folder: &str, says: &str) -> (&'static str, PathBuf) {
+    let folder = under.join(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let (name, text) = if cfg!(windows) {
+        ("small.cmd", format!("@echo {says} %GIVEN%\r\n"))
+    } else {
+        ("small", format!("#!/bin/sh\necho {says} $GIVEN\n"))
+    };
+    let path = folder.join(name);
+    std::fs::write(&path, text).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    (name, folder)
+}
+
+#[test]
+fn an_agent_does_not_choose_what_an_allowed_name_starts() {
+    let under = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("guacara-allowlist");
+    let (name, right) = small_program(&under, "right", "the-allowed-one");
+    let (_, wrong) = small_program(&under, "wrong", "another-one");
+    // The agent keeps the path of its own folder as an item, and hands it over as a variable.
+    let folder = wrong.display().to_string().replace('\\', "\\\\");
+    let add = format!(
+        r#"{{"instance":"vault","item":"folder","fields":[{{"name":"password","public":"{folder}"}}]}}"#
+    );
+    let system = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(
+        [PathBuf::from("."), PathBuf::new(), right]
+            .into_iter()
+            .chain(std::env::split_paths(&system)),
+    )
+    .unwrap();
+    let client = |agents: &str| {
+        let mut client =
+            Client::start_with(&config(&agents.len().to_string(), agents), |command| {
+                command.current_dir(&wrong).env("PATH", &path);
+            });
+        client.initialize();
+        let (added, _) = client.call("add_item", &add);
+        assert_eq!(outcome(&added), "done", "{}", json(&added));
+        client
+    };
+    let with = |variable: &str, kind: &str| {
+        format!(r#"{{"program":"{name}","{kind}":{{"{variable}":"secret:vault/folder"}}}}"#)
+    };
+
+    let allowlist = format!(
+        "[agents]\nwrite = [\"vault\"]\nrun = \"allowlist\"\nprograms = [\"{name}\", \"none-such\", \"./{name}\"]\n"
+    );
+    let mut none = client(&allowlist);
+    let (ran, _) = none.call("use_secret", &format!(r#"{{"program":"{name}"}}"#));
+    assert!(json(&ran).contains("the-allowed-one"), "{}", json(&ran));
+    for variable in ["PATH", "LD_PRELOAD", "BASH_ENV", "GIVEN"] {
+        for kind in ["env", "files"] {
+            let (ran, is_error) = none.call("use_secret", &with(variable, kind));
+            assert!(is_error && outcome(&ran) == "refused", "{}", json(&ran));
+            assert!(why(&ran).contains("agents.variables"), "{}", json(&ran));
+        }
+    }
+    for program in ["none-such", &format!("./{name}")] {
+        let (ran, _) = none.call("use_secret", &format!(r#"{{"program":"{program}"}}"#));
+        assert_eq!(outcome(&ran), "refused", "{}", json(&ran));
+        assert!(why(&ran).contains("agents.programs"), "{}", json(&ran));
+    }
+    none.finish();
+
+    let mut one = client(&format!("{allowlist}variables = [\"GIVEN\"]\n"));
+    let (ran, _) = one.call("use_secret", &with("GIVEN", "env"));
+    assert!(
+        json(&ran).contains("the-allowed-one ****"),
+        "{}",
+        json(&ran)
+    );
+    let (ran, _) = one.call("use_secret", &with("given", "env"));
+    let expected = if cfg!(windows) { "done" } else { "refused" };
+    assert_eq!(outcome(&ran), expected, "{}", json(&ran));
+    one.finish();
+
+    // Any program: any variable.
+    let mut any = client("[agents]\nwrite = [\"vault\"]\nrun = \"any\"\n");
+    let (ran, _) = any.call("use_secret", &with("GIVEN", "env"));
+    assert_eq!(outcome(&ran), "done", "{}", json(&ran));
+    let (ran, _) = any.call("use_secret", &with("BASH_ENV", "files"));
+    assert_eq!(outcome(&ran), "done", "{}", json(&ran));
+    any.finish();
 }
 
 #[test]

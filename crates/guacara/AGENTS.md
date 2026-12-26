@@ -137,7 +137,8 @@ pub enum ResolveError { Invalid(String), NotDone { reference, outcome, why, need
 Resolved::short_values(&self) -> usize          // values under MIN_MASKED (4) bytes, which are not masked
 
 #[non_exhaustive] pub struct Program { pub program: String, pub args: Vec<String>, pub timeout: Option<Duration>,
-                                       pub mask: bool /* true */, pub inherit_stdin: bool /* false */ }
+                                       pub mask: bool /* true */, pub inherit_stdin: bool /* false */,
+                                       pub not_from_current_dir: bool /* false; Windows */ }
 Program::new(program, args) -> Program
 pub fn launch(&Program, Resolved, interrupt: &AtomicBool, sink: &mut dyn FnMut(Stream, &[u8]) -> bool)
     -> Result<Ended, LaunchError>
@@ -229,14 +230,18 @@ The `agents` settings (all refuse by default; unknown keys are refused; a tool t
 | --- | --- | --- |
 | `agents.accept_values` | `false` | a plain secret value in an `add_item`/`update_item` call; refused, the answer says to use a reference or `generate` |
 | `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
-| `agents.programs` | `[]` | with `run = "allowlist"`, the programs |
+| `agents.programs` | `[]` | with `run = "allowlist"`, the programs: a bare name, looked for in the absolute folders of the server's own `PATH` and never in the current directory (on Windows a `.bat` or `.cmd` with its extension), or an absolute path. The file found is what starts |
+| `agents.variables` | `[]` | with `run = "allowlist"`, the names `env` and `files` may use, exactly (on Windows in any letter case); with `"any"`, every name |
 | `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries, the item by its stored id letter for letter; refused, the answer names the setting and suggests `use_secret`. Once it names anything, a `reference` in `add_item` and `update_item` is accepted only for what it names, wherever the copy goes |
 | `agents.write` | `[]` | writing: `"<instance>"` (`add_item`, and `update_item` of any item) or `"<instance>/<item>"` (`update_item` of the item stored under exactly that id) |
 | `agents.hosts` | `false` | `hosts` in `add_item` and `update_item`, also an empty list: an item's hosts decide which sites its login is filled in on |
 
 The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
 interrupt or termination ends a running program, removes its files and ends the server one second later. A program
-`use_secret` runs has the server's environment plus the named variables, and its output is masked as `run` masks it.
+`use_secret` runs has the server's environment and current directory plus the named variables, and its output is masked
+as `run` masks it; with an allowlist, on Windows, `NoDefaultCurrentDirectoryInExePath` too. Allowing a program allows
+everything its arguments, its configuration and the files of the current directory can make it do: an allowlist does
+not hold back a shell, an interpreter or a program that starts others (`git -c alias.x=!…`).
 
 ## Settings (`guacara::Settings`)
 
@@ -258,11 +263,12 @@ pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 30
                            pub serve_fresh_from_file: bool /* false */ }
 pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */ }
 pub struct AgentSettings { pub accept_values: bool /* false */, pub run: RunPolicy /* never */,
-                           pub programs: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */,
+                           pub programs: Vec<String> /* [] */, pub variables: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */,
                            pub write: Vec<String> /* [] */, pub hosts: bool /* false */ }
 pub enum RunPolicy { Never, Allowlist, Any }          // "never" | "allowlist" | "any" in a file
 AgentSettings::check_value(&self) -> Result<(), Denied>
-AgentSettings::check_run(&self, program: &str) -> Result<(), Denied>
+AgentSettings::check_run(&self, program: &str) -> Result<String, Denied>   // what to start: with an allowlist an absolute file
+AgentSettings::check_variable(&self, name: &str) -> Result<(), Denied>     // a name in `env` or `files`
 AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied>
 AgentSettings::check_copy(&self, instance: &str, item: &str) -> Result<(), Denied>   // of a `reference` source
 AgentSettings::check_write(&self, instance: &str, item: Option<&str>) -> Result<(), Denied>   // no item: adding one

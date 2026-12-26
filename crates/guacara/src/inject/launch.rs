@@ -171,6 +171,9 @@ pub struct Program {
     pub mask: bool,
     /// Give the program this process's own standard input, unless a value goes to it. Off, it reads nothing.
     pub inherit_stdin: bool,
+    /// On Windows, keep the system from looking in the current directory for what the program itself starts by a bare
+    /// name (`NoDefaultCurrentDirectoryInExePath`). Elsewhere nothing looks there.
+    pub not_from_current_dir: bool,
 }
 
 impl Program {
@@ -183,6 +186,7 @@ impl Program {
             timeout: None,
             mask: true,
             inherit_stdin: false,
+            not_from_current_dir: false,
         }
     }
 }
@@ -309,6 +313,9 @@ pub fn launch(
     } else {
         Stdio::null()
     });
+    if cfg!(windows) && program.not_from_current_dir {
+        command.env("NoDefaultCurrentDirectoryInExePath", "1");
+    }
     for (name, value) in &resolved.env {
         command.env(name, value.expose());
     }
