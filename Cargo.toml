@@ -66,11 +66,12 @@ secret-service = { version = "6", default-features = false, features = ["rt-defa
 ureq = { version = "3.5", default-features = false }
 coqui-syshttp = { git = "https://github.com/Boriken-Dev/coqui-syshttp", rev = "853ec39798e0daa76c6948b31eba168383ca0b54", default-features = false, features = ["ureq"] }
 
-# The Bitwarden provider's cryptography, all RustCrypto, MIT OR Apache-2.0: the vault's EncStrings are AES-256-CBC
-# with an HMAC-SHA256 over the IV and the ciphertext, compared in constant time.
+# The Bitwarden provider's cryptography, RustCrypto, MIT OR Apache-2.0 unless said: the vault's EncStrings are
+# AES-256-CBC with an HMAC-SHA256 over the IV and the ciphertext.
 aes = { version = "0.9", default-features = false, features = ["zeroize"] }
 cbc = { version = "0.2", default-features = false, features = ["block-padding", "zeroize"] }
 hmac = { version = "0.13", default-features = false, features = ["zeroize"] }
+# Compares a MAC and a second step's token in constant time. BSD-3-Clause.
 subtle = { version = "2.6", default-features = false }
 # SHA-256 for PBKDF2, HKDF, HMAC and the Argon2 salt; SHA-1 and SHA-512 for one-time codes and SHA-1 for RSA-OAEP.
 sha2 = { version = "0.11", default-features = false, features = ["zeroize"] }
@@ -85,7 +86,7 @@ rsa = { version = "0.10", default-features = false, features = ["encoding", "get
 getrandom = { version = "0.4", default-features = false }
 # The EncStrings' parts, the master password hash and the e-mail header.
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
-# One-time code seeds are base32.
+# One-time code seeds are base32. MIT.
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
 
 [workspace.lints.rust]
