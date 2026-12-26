@@ -56,6 +56,12 @@ All notable changes to this project are documented here. The format is based on
   built before it. The contract test pins the generation's hash beside the unchanged floor hash, and the suite holds
   a provider that keeps places to listing by place, `deep`, moves, an item in two places, segments holding `/`, and
   `places` naming every place above an item. A reference still names an item by its id.
+- Places in the providers: `memory` keeps an item's places (seeded as paths people write) and `file` keeps them in
+  its payload, a defaulted field so a file written before reads its items at the top; both list by place and answer
+  the folders their items make, writable, with counts (an empty folder is not kept: no action makes one).
+  `bitwarden` reads the account's folders, its organisations and the collections it can see from sync, nesting names
+  with Bitwarden's `/`; an organisation's item sits in each of its collections, or in the organisation itself when it
+  is in none the account can see. Its places are read-only. `system` keeps none: every item sits at the top.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that
