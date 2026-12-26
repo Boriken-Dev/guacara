@@ -120,6 +120,9 @@ pub(crate) fn agents(settings: &AgentSettings) -> Agents {
         },
         programs: settings.programs.clone(),
         accept_values: settings.accept_values,
+        variables: settings.variables.clone(),
+        write: grants(&settings.write),
+        hosts: settings.hosts,
         arguments: Vec::new(),
     }
 }
@@ -131,14 +134,23 @@ pub(crate) fn allow(settings: &mut AgentSettings, wanted: &Agents) -> Result<(),
         Running::Allowlist => RunPolicy::Allowlist,
         Running::Any => RunPolicy::Any,
     };
-    settings.programs.clear();
-    for program in wanted.programs.iter().map(|program| program.trim()) {
-        if !program.is_empty() && !settings.programs.iter().any(|held| held == program) {
-            settings.programs.push(program.to_owned());
-        }
-    }
+    settings.programs = named(&wanted.programs);
+    settings.variables = named(&wanted.variables);
+    settings.write = entries(&wanted.write)?;
+    settings.hosts = wanted.hosts;
     settings.accept_values = wanted.accept_values;
     Ok(())
+}
+
+/// The names a person typed: trimmed, each once, none empty.
+fn named(typed: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for name in typed.iter().map(|name| name.trim()) {
+        if !name.is_empty() && !names.iter().any(|held| held == name) {
+            names.push(name.to_owned());
+        }
+    }
+    names
 }
 
 /// Carries what is granted of the vault `from` to its new name, or takes it away: a vault made under that name later is
@@ -148,6 +160,7 @@ pub(crate) fn moved(settings: &mut Settings, from: &str, to: Option<&str>) {
         &mut settings.ssh_agent.keys,
         &mut settings.ssh_agent.confirm,
         &mut settings.agents.reveal,
+        &mut settings.agents.write,
     ];
     let peers = settings
         .peers
@@ -214,6 +227,7 @@ mod tests {
         settings.ssh_agent.keys = lines(&["home", "homes/x"]);
         settings.ssh_agent.confirm = lines(&["home/a"]);
         settings.agents.reveal = lines(&["home/a"]);
+        settings.agents.write = lines(&["home", "work/b"]);
         let peer = PeerSettings {
             secrets: lines(&["home/a", "work"]),
             ..PeerSettings::default()
@@ -222,9 +236,11 @@ mod tests {
         moved(&mut settings, "home", Some("house"));
         assert_eq!(settings.ssh_agent.keys, ["house", "homes/x"]);
         assert_eq!(settings.agents.reveal, ["house/a"]);
+        assert_eq!(settings.agents.write, ["house", "work/b"]);
         moved(&mut settings, "house", None);
         assert_eq!(settings.ssh_agent.keys, ["homes/x"]);
         assert!(settings.ssh_agent.confirm.is_empty() && settings.agents.reveal.is_empty());
+        assert_eq!(settings.agents.write, ["work/b"]);
         assert_eq!(settings.peers["laptop"].secrets, ["work"]);
     }
 }

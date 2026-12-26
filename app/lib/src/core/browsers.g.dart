@@ -178,6 +178,7 @@ final class BrowsersQuestion {
     this.vault,
     this.site,
     this.savedFor,
+    this.moreHosts,
     this.related,
     this.exposed,
   });
@@ -199,6 +200,7 @@ final class BrowsersQuestion {
       vault: g.optional<String?>(map, 'vault', path, g.nullable(g.readString)),
       site: g.optional<String?>(map, 'site', path, g.nullable(g.readString)),
       savedFor: g.optional(map, 'saved_for', path, g.listOf(g.readString)),
+      moreHosts: g.optional(map, 'more_hosts', path, g.readInt),
       related: g.optional(map, 'related', path, g.readBool),
       exposed: g.optional(map, 'exposed', path, g.readBool),
     );
@@ -225,8 +227,11 @@ final class BrowsersQuestion {
   /// Of a login: the page's origin, as the browser reports it.
   final String? site;
 
-  /// Of a login: the hosts it is saved for.
+  /// Of a login: the first hosts it is saved for.
   final List<String>? savedFor;
+
+  /// Of a login: how many hosts it is saved for beside those.
+  final int? moreHosts;
 
   /// Of a login: whether one of those shares the page's registered domain.
   final bool? related;
@@ -244,6 +249,7 @@ final class BrowsersQuestion {
     'vault': ?vault,
     'site': ?site,
     'saved_for': ?savedFor,
+    'more_hosts': ?moreHosts,
     'related': ?related,
     'exposed': ?exposed,
   };
@@ -263,6 +269,7 @@ final class BrowsersQuestion {
           g.equal(vault, other.vault) &&
           g.equal(site, other.site) &&
           g.equal(savedFor, other.savedFor) &&
+          g.equal(moreHosts, other.moreHosts) &&
           g.equal(related, other.related) &&
           g.equal(exposed, other.exposed);
 
@@ -277,6 +284,7 @@ final class BrowsersQuestion {
     vault,
     site,
     savedFor,
+    moreHosts,
     related,
     exposed,
   ]);
@@ -291,6 +299,7 @@ final class BrowsersQuestion {
       'vault: $vault, '
       'site: $site, '
       'savedFor: $savedFor, '
+      'moreHosts: $moreHosts, '
       'related: $related, '
       'exposed: $exposed)';
 }

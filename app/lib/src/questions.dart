@@ -341,7 +341,8 @@ _Words _fill(BrowsersQuestion question) {
   final hosts = question.savedFor ?? const <String>[];
   final exposed = question.exposed ?? false;
   final related = question.related ?? false;
-  final more = hosts.length - _mostHosts;
+  final shown = [for (final host in hosts.take(_mostHosts)) oneLine(host)];
+  final more = hosts.length - shown.length + (question.moreHosts ?? 0);
   return _Words(
     title: 'Fill this login?',
     icon: Icons.language,
@@ -360,12 +361,13 @@ _Words _fill(BrowsersQuestion question) {
       Fact('Vault', [oneLine(question.vault ?? '')]),
       Fact(
         'Saved for',
-        [for (final host in hosts.take(_mostHosts)) oneLine(host)],
-        note: hosts.isEmpty
-            ? 'no site'
-            : more > 0
-            ? 'and $more more'
-            : null,
+        shown,
+        note: switch ((shown.isEmpty, more)) {
+          (true, 0) => 'no site',
+          (true, _) => '$more that cannot be shown',
+          (false, 0) => null,
+          (false, _) => 'and $more more',
+        },
       ),
       Fact('Asked by', [oneLine(question.browser)]),
     ],

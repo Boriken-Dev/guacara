@@ -270,6 +270,10 @@ void main() {
     await open(tester, 'Agents');
     expect(find.text('It may read no secret'), findsOneWidget);
     expect(
+      find.textContaining('change nothing and run nothing'),
+      findsOneWidget,
+    );
+    expect(
       isOn(tester, 'Let an agent keep a secret it already knows'),
       isFalse,
     );
@@ -277,7 +281,10 @@ void main() {
       find.text('An agent can run nothing with a secret.'),
       findsOneWidget,
     );
-    expect(find.textContaining('can start other programs'), findsOneWidget);
+    expect(
+      find.textContaining('many can start other programs'),
+      findsOneWidget,
+    );
     final command = find.byType(CommandLine);
     await tester.scrollUntilVisible(
       command,
@@ -296,6 +303,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('agent-program')), ' git ');
     await press(tester, find.text('Add the program'));
     expect(core.policy.programs, ['git']);
+    expect(find.text('No variable is named'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('agent-variable')), 'TOKEN ');
+    await press(tester, find.text('Add the variable'));
+    expect(core.policy.variables, ['TOKEN']);
+    expect(core.policy.programs, ['git'], reason: 'the rest stays');
     await press(tester, find.text('Any'));
     expect(find.textContaining('send it anywhere'), findsOneWidget);
     await press(
@@ -310,6 +322,39 @@ void main() {
     await press(tester, find.text('Add it'));
     expect(core.policy.reveal.single.item, 'deploy');
     expect(core.policy.programs, ['git'], reason: 'the rest stays');
+  });
+
+  testWidgets('an agent writes only where it is let, and says no site', (
+    tester,
+  ) async {
+    await open(tester, 'Agents');
+    final nowhere = find.text('It may write nowhere');
+    await tester.scrollUntilVisible(
+      nowhere,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(AgentsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await press(tester, find.text('Add a place'));
+    await press(tester, find.byKey(const Key('grant-whole')));
+    await press(tester, find.text('Add it'));
+    expect(core.policy.write?.single.item, isNull);
+    expect(nowhere, findsNothing);
+    const sites = 'Let an agent say which sites a login is for';
+    expect(isOn(tester, sites), isFalse);
+    await press(tester, find.text(sites));
+    expect(core.policy.hosts, isTrue);
+    expect(core.policy.write, hasLength(1), reason: 'the rest stays');
+    expect(core.policy.reveal, isEmpty);
+    await press(
+      tester,
+      find.bySemanticsLabel('Remove Everything in it, and new items'),
+    );
+    expect(core.policy.write, isEmpty);
   });
 
   testWidgets('a vault of another machine is made by choosing the machine', (

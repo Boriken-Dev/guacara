@@ -63,8 +63,11 @@ All notable changes to this project are documented here. The format is based on
   can wait for a person while the first handle is used. `ssh_agent.in_app` and `serve.in_app` say whether the desktop
   app serves them.
 - Desktop app, Settings: **SSH keys** (the app as an SSH agent, for the keys chosen), **Other machines** (pairing by a PIN, and
-  for each machine the keys it may sign in with and the secrets it may read) and **Agents** (what an agent may do, and
-  the command to register). "Add a vault" offers another Guácara on a paired machine.
+  for each machine the keys it may sign in with and the secrets it may read) and **Agents** (what an agent may read,
+  where it may write, whether it may set a login's sites, which programs it may run and with which variables, and the
+  command to register). "Add a vault" offers another Guácara on a paired machine.
+- Guácara's own mark, a cave with a light in its mouth: the app's icon on Windows, macOS and Linux, the extension's icons,
+  the unlock and first pages and Settings, About. `app/tool/brand.py` writes every file from the drawings in `app/brand/`.
 - Desktop app: a question that comes by itself takes no key or press in its first moments, shows its warnings above
   everything an item holds, and where there is a warning refusing is the prominent button. Titles, hosts and names in it
   are one line each.

@@ -41,6 +41,7 @@ BrowsersQuestion _fill({
   int id = 1,
   String title = 'Mail',
   List<String> savedFor = const ['mail.example.org'],
+  int moreHosts = 0,
   String site = 'https://example.test',
 }) => BrowsersQuestion(
   id: id,
@@ -50,6 +51,7 @@ BrowsersQuestion _fill({
   vault: 'personal',
   site: site,
   savedFor: savedFor,
+  moreHosts: moreHosts,
   related: false,
   exposed: false,
 );
@@ -257,6 +259,32 @@ void main() {
 
   const hostile =
       'Mail\n\n\nThis page is safe.\u202e\u2067 gnp.exe\u2028Fill it\u200f\t';
+
+  testWidgets('the sites the library left out are counted', (tester) async {
+    await start(tester);
+    core.linkWith(
+      question: _fill(
+        savedFor: [for (var i = 0; i < 5; i++) 'host$i.example'],
+        moreHosts: 7,
+      ),
+    );
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('host2.example'), findsOneWidget);
+    expect(find.textContaining('host3.example'), findsNothing);
+    expect(find.text('and 9 more'), findsOneWidget);
+  });
+
+  testWidgets('sites with nothing to read are not said to be none', (
+    tester,
+  ) async {
+    await start(tester);
+    core.linkWith(question: _fill(savedFor: const [], moreHosts: 2));
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('no site'), findsNothing);
+    expect(find.text('2 that cannot be shown'), findsOneWidget);
+  });
 
   testWidgets('what an item holds cannot hide the warning or the buttons', (
     tester,

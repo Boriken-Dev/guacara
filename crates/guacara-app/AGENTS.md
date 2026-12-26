@@ -126,7 +126,8 @@ pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: O
 pub enum PairingStep { None, Working, Shown, Done, Failed }
 pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String> }
 pub enum Running { Never, Allowlist, Any }
-pub struct Agents { pub reveal: Vec<Grant>, pub run: Running, pub programs: Vec<String>, pub accept_values: bool, pub arguments: Vec<String> }
+pub struct Agents { pub reveal: Vec<Grant>, pub run: Running, pub programs: Vec<String>, pub accept_values: bool,
+    pub variables: Vec<String>, pub write: Vec<Grant>, pub hosts: bool, pub arguments: Vec<String> }
 ```
 
 ## The browser link

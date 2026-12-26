@@ -787,6 +787,15 @@ pub struct Agents {
     pub programs: Vec<String>,
     /// Whether they may hand over a plain value to keep.
     pub accept_values: bool,
+    /// With `allowlist`: the environment variables they may set for the programs.
+    #[map(default)]
+    pub variables: Vec<String>,
+    /// Where they may write: a whole vault, new items included, or one item.
+    #[map(default)]
+    pub write: Vec<Grant>,
+    /// Whether they may say which sites an item is filled in on.
+    #[map(default)]
+    pub hosts: bool,
     /// The arguments an agent host starts `guacara` with to be served by these settings.
     #[map(default)]
     pub arguments: Vec<String>,

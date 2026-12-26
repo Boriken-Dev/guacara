@@ -12,6 +12,9 @@ final class Agents {
     required this.run,
     required this.programs,
     required this.acceptValues,
+    this.variables,
+    this.write,
+    this.hosts,
     this.arguments,
   });
 
@@ -33,6 +36,9 @@ final class Agents {
       run: g.required(map, 'run', path, AgentsRun.fromDart),
       programs: g.required(map, 'programs', path, g.listOf(g.readString)),
       acceptValues: g.required(map, 'accept_values', path, g.readBool),
+      variables: g.optional(map, 'variables', path, g.listOf(g.readString)),
+      write: g.optional(map, 'write', path, g.listOf(AgentsWriteItem.fromDart)),
+      hosts: g.optional(map, 'hosts', path, g.readBool),
       arguments: g.optional(map, 'arguments', path, g.listOf(g.readString)),
     );
   }
@@ -49,6 +55,15 @@ final class Agents {
   /// Whether they may hand over a plain value to keep.
   final bool acceptValues;
 
+  /// With `allowlist`: the environment variables they may set for the programs.
+  final List<String>? variables;
+
+  /// Where they may write: a whole vault, new items included, or one item.
+  final List<AgentsWriteItem>? write;
+
+  /// Whether they may say which sites an item is filled in on.
+  final bool? hosts;
+
   /// The arguments an agent host starts `guacara` with to be served by these settings.
   final List<String>? arguments;
 
@@ -58,6 +73,9 @@ final class Agents {
     'run': run.wire,
     'programs': programs,
     'accept_values': acceptValues,
+    'variables': ?variables,
+    if (write case final v?) 'write': [for (final x5 in v) x5.toDart()],
+    'hosts': ?hosts,
     'arguments': ?arguments,
   };
 
@@ -72,6 +90,9 @@ final class Agents {
           g.equal(run, other.run) &&
           g.equal(programs, other.programs) &&
           g.equal(acceptValues, other.acceptValues) &&
+          g.equal(variables, other.variables) &&
+          g.equal(write, other.write) &&
+          g.equal(hosts, other.hosts) &&
           g.equal(arguments, other.arguments);
 
   @override
@@ -81,6 +102,9 @@ final class Agents {
     run,
     programs,
     acceptValues,
+    variables,
+    write,
+    hosts,
     arguments,
   ]);
 
@@ -90,6 +114,9 @@ final class Agents {
       'run: $run, '
       'programs: $programs, '
       'acceptValues: $acceptValues, '
+      'variables: $variables, '
+      'write: $write, '
+      'hosts: $hosts, '
       'arguments: $arguments)';
 }
 
@@ -173,4 +200,59 @@ enum AgentsRun {
 
   /// This choice as a value.
   guatiao.Value toValue() => guatiao.Value.string(wire);
+}
+
+final class AgentsWriteItem {
+  const AgentsWriteItem({
+    required this.vault,
+    this.item,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory AgentsWriteItem.fromValue(guatiao.Ref value) =>
+      AgentsWriteItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory AgentsWriteItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return AgentsWriteItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      item: g.optional<String?>(map, 'item', path, g.nullable(g.readString)),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The item, by its id; absent is every item, now and later.
+  final String? item;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'item': ?item,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AgentsWriteItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(item, other.item);
+
+  @override
+  int get hashCode => g.hashAll([
+    AgentsWriteItem,
+    vault,
+    item,
+  ]);
+
+  @override
+  String toString() =>
+      'AgentsWriteItem(vault: $vault, '
+      'item: $item)';
 }
