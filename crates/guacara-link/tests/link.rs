@@ -609,6 +609,25 @@ fn an_app_that_is_not_there_or_goes_away_is_said_to_be() {
 }
 
 #[test]
+fn an_app_closed_while_nothing_is_asked_leaves_no_later_request_waiting() {
+    for round in 0..12 {
+        let app = App::new();
+        let mut browser = app.paired(1);
+        app.service.stop();
+        // The end comes to the relay at any moment of these requests.
+        thread::sleep(Duration::from_millis(round * 30));
+        until(|| {
+            let started = Instant::now();
+            let outcome = browser.ask(Request::Status {}).outcome;
+            assert!(started.elapsed() < Duration::from_secs(5), "round {round}");
+            assert_ne!(outcome, Outcome::Unpaired);
+            (outcome == Outcome::NotRunning).then_some(())
+        });
+        browser.close();
+    }
+}
+
+#[test]
 fn another_app_is_not_taken_for_the_one_that_was_paired() {
     let (paired, stranger) = (App::new(), App::new());
     stranger.pair(1);

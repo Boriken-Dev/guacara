@@ -12,14 +12,16 @@ use core::time::Duration;
 use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Instant;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use cabuya::auth::{Identity, Method, Proof, Sealed, Trust, prove_out};
-use cabuya::mux::{Limits, LinkState, Mux, Side, StreamEnd};
+use cabuya::mux::{Limits, LinkState, LinkStream, Mux, Side, StreamEnd};
 use coqui_peer::PeerId;
 use coqui_transport::frame::LengthPrefix;
-use coqui_transport::{Channel, Split, StreamChannel, StreamChannelBuilder};
+use coqui_transport::{Channel, Failure, Split, StreamChannel, StreamChannelBuilder};
+use guatiao::value::wire;
 use guatiao::{FromValue, Schema, Secret, ToValue};
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -27,7 +29,7 @@ use zeroize::Zeroizing;
 
 use crate::door::DoorError;
 use crate::message::{Answer, LOGINS, MAX_MESSAGE, Outcome, PAIR, Pairing, Refusal, Request};
-use crate::service::{code, receive, send};
+use crate::service::{code, send};
 
 /// The longest message taken from the browser. Nothing the extension says comes near it.
 pub const MAX_FROM_BROWSER: usize = 64 * 1024;
@@ -37,6 +39,8 @@ pub const MAX_TO_BROWSER: usize = 1024 * 1024;
 const MOST: usize = 8;
 /// How often a link looks whether it was ended.
 const LOOK: Duration = Duration::from_millis(100);
+/// How long a link may take to go after the streams the app took away for it.
+const CLOSING: Duration = Duration::from_millis(400);
 const PROOF_WAIT: Duration = Duration::from_secs(5);
 /// Longer than the app waits for its person, whose verdict is the better answer.
 const ANSWER_WAIT: Duration = Duration::from_secs(200);
@@ -122,6 +126,22 @@ impl Link {
     /// Ends the link soon, and every stream of it, whoever still holds one.
     fn end(&self) {
         self.ended.store(true, Ordering::SeqCst);
+    }
+
+    fn is_up(&self) -> bool {
+        matches!(self.mux.link_state(), LinkState::Up)
+    }
+
+    /// Whether the link outlives the end of a stream. An app that closes a link takes each of its streams away first.
+    fn stays_up(&self) -> bool {
+        let until = Instant::now() + CLOSING;
+        while Instant::now() < until {
+            if !self.is_up() || self.ended.load(Ordering::SeqCst) {
+                return false;
+            }
+            thread::sleep(CLOSING / 20);
+        }
+        true
     }
 }
 
@@ -330,11 +350,24 @@ fn secret(key: &Secret<String>) -> Option<Zeroizing<[u8; 32]>> {
     Some(secret)
 }
 
+/// The answer on `stream`, while the link is up. A stream opened as the app closes the link in order is told nothing of
+/// that end, so the link is looked at here as well.
+fn answer_of(link: &Link, stream: &dyn LinkStream) -> Option<Answer> {
+    let until = Instant::now() + ANSWER_WAIT;
+    loop {
+        match stream.receive(Some(LOOK)) {
+            Err(Failure::Timeout) if link.is_up() && Instant::now() < until => {}
+            Ok(Some(bytes)) => return wire::decode_as(&Zeroizing::new(bytes)).ok(),
+            _ => return None,
+        }
+    }
+}
+
 /// One request and its answer, on a stream of their own.
 fn exchange(link: &Link, protocol: &str, request: &impl guatiao::Walk) -> Answer {
     let gone = || Answer::not(Outcome::NotRunning, "Guácara has closed the link");
     let Ok(stream) = link.mux.open(protocol) else {
-        return if matches!(link.mux.link_state(), LinkState::Up) {
+        return if link.is_up() {
             Answer::not(Outcome::Busy, "too much at once")
         } else {
             gone()
@@ -342,21 +375,19 @@ fn exchange(link: &Link, protocol: &str, request: &impl guatiao::Walk) -> Answer
     };
     // A stream refused at once may refuse the sending too: the reason is in how it ended.
     let answer = if send(&stream, request) {
-        receive::<Answer>(&stream, ANSWER_WAIT)
+        answer_of(link, &stream)
     } else {
         None
     };
     if let Some(answer) = answer {
         return answer;
     }
-    // A link that is ending closes its streams as a revoked one does.
-    let up = matches!(link.mux.link_state(), LinkState::Up) && !link.ended.load(Ordering::SeqCst);
     match stream.end() {
-        Some(_) if !up => gone(),
+        _ if !link.is_up() => gone(),
         Some(StreamEnd::Refused(why)) if why.contains("limit") => {
             Answer::not(Outcome::Busy, "too much at once")
         }
-        Some(StreamEnd::Refused(_) | StreamEnd::Revoked(_)) => {
+        Some(StreamEnd::Refused(_) | StreamEnd::Revoked(_)) if link.stays_up() => {
             Answer::not(Outcome::Unpaired, "this browser is not paired with Guácara")
         }
         Some(_) => gone(),
