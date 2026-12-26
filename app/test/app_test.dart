@@ -400,6 +400,7 @@ void main() {
     await start(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Add a vault'));
     await tester.pumpAndSettle();
+    await chooseType(tester, 'Memory');
     await tester.enterText(find.byKey(const Key('instance-name')), 'keys');
     await tester.enterText(
       find.byKey(const Key('reference-password')),
