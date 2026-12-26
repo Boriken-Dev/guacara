@@ -340,11 +340,11 @@ SshAgent::new(&'a Guacara, SshAgentSettings, Caller) -> SshAgent<'a>
 SshAgent::without_relaying(self) -> Self                              // offers no key of an instance that `relays`
 SshAgent::confirming_every_use(self, every: bool) -> Self             // asks about every key, whatever `confirm` names
 SshAgent::answer(&self, from: &str, request: &[u8]) -> Vec<u8>        // one message in, one out, both without their length
-pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error>     // coqui_transport_pipe::Listener; None: ENDPOINT
+pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error>     // coqui_transport_pipe::Listener; None: this user's own
 pub fn serve(&Listener, stop: &AtomicBool, answer: &(dyn Fn(&str, &[u8]) -> Vec<u8> + Sync))   // blocks until `stop`
 pub fn failure() -> Vec<u8>                                           // SSH_AGENT_FAILURE
 pub fn is_answered(request: &[u8]) -> bool                            // listing or signing
-pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32; ENDPOINT: &str = "guacara-ssh-agent";
+pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32;
 ```
 
 It answers `SSH_AGENTC_REQUEST_IDENTITIES` and `SSH_AGENTC_SIGN_REQUEST`; every other request, a malformed one and one
@@ -356,7 +356,9 @@ one that names no instance about every key, and a key two entries hold is asked 
 `true`, asked at every use; otherwise refused. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and
 a request with neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered.
 
-The endpoint opens to this user alone: a socket of mode 0600, refused in a directory others write to, or a pipe whose
+With no endpoint named it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock` (or in `$TMPDIR`), and on Windows, where all users
+share the names, `\\.\pipe\guacara-ssh-agent-<SID>` with this user's SID: read it from `Listener::name`, or from the line
+the command prints. The endpoint opens to this user alone: a socket of mode 0600, refused in a directory others write to, or a pipe whose
 descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
 A message has ten seconds to come in once it began. Every request leaves a `tracing` event at `info` with the target
 `guacara::served`: `from`, `instance`, `item`, `outcome`, `why`; never the data or the signature.

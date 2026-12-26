@@ -32,9 +32,8 @@ use crate::{Error, Guacara, KeyInfo};
 pub const MAX_MESSAGE: usize = 256 * 1024;
 /// The most connections served at once on the local endpoint; one past it is closed.
 pub const MAX_CONNECTIONS: usize = 32;
-/// The local endpoint's name when none is configured: `\\.\pipe\guacara-ssh-agent` on Windows,
-/// `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock` elsewhere.
-pub const ENDPOINT: &str = "guacara-ssh-agent";
+/// What the local endpoint's name begins with when none is configured.
+const ENDPOINT: &str = "guacara-ssh-agent";
 
 /// How often a waiting connection looks whether the agent was stopped.
 const POLL: Duration = Duration::from_millis(250);
@@ -361,7 +360,7 @@ pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error> {
     };
     let name = match endpoint {
         Some(path) => PipeName::at(path),
-        None => PipeName::named(ENDPOINT),
+        None => own_endpoint(),
     }
     .map_err(|error| failed(&error))?;
     let taken = format!(
@@ -489,4 +488,36 @@ fn waiting(error: &io::Error) -> bool {
         error.kind(),
         ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
     )
+}
+
+/// This user's own endpoint: `\\.\pipe\guacara-ssh-agent-<SID>` on Windows, where every user of the machine sees one set
+/// of names, and `guacara-ssh-agent.sock` in the user's runtime directory elsewhere.
+fn own_endpoint() -> Result<PipeName, coqui_transport_pipe::Error> {
+    if cfg!(windows) {
+        let user = coqui_transport_pipe::current_user()?;
+        return PipeName::named(&format!("{ENDPOINT}-{user}"));
+    }
+    PipeName::named(ENDPOINT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_endpoint_is_this_users_own() {
+        #[cfg(windows)]
+        {
+            let user = coqui_transport_pipe::current_user().unwrap().to_string();
+            assert!(user.starts_with("S-1-"), "{user}");
+            let name = own_endpoint().unwrap().path().display().to_string();
+            let expected = format!(r"\\.\pipe\guacara-ssh-agent-{}", user.to_lowercase());
+            assert_eq!(name, expected);
+        }
+        #[cfg(unix)]
+        if let Ok(name) = own_endpoint() {
+            assert!(name.path().ends_with("guacara-ssh-agent.sock"));
+            assert!(name.path().is_absolute());
+        }
+    }
 }

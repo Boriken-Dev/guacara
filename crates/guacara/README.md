@@ -211,8 +211,9 @@ The desktop app runs the same agent, over the same settings, while `in_app = tru
 settings page writes it.
 
 Give the printed `SSH_AUTH_SOCK` to `ssh`, `git` or `ssh-add -l` in their environment, or name it in `ssh_config` as
-`IdentityAgent`. By default it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent` on
-Windows, which the OpenSSH that comes with Windows opens.
+`IdentityAgent`. By default it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or on Windows
+`\\.\pipe\guacara-ssh-agent-<SID>` with your own SID, since all users of a machine share those names; the OpenSSH that
+comes with Windows opens it. The name stays the same from one run to the next.
 
 - It lists keys and signs. Adding, removing and locking keys and every extension are refused, and so is an RSA
   signature with SHA-1. `public_key` is optional: without it the public half is worked out from the private key once.

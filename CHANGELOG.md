@@ -269,6 +269,8 @@ All notable changes to this project are documented here. The format is based on
   `MAX_UNPROVEN_OF_A_SOURCE`, 5 seconds, the oldest ended for a newcomer) and takes none of the `MAX_LINKS` of proven
   peers. `pair_answer` shows another PIN after a wrong guess, `MAX_PINS` in all and one guess each, and says at the end
   that wrong PINs ended it; `Shown::wrong` counts them.
+- `guacara ssh-agent` listens by default at `\\.\pipe\guacara-ssh-agent-<SID>` on Windows, so two users of one machine have
+  one each. The line it prints names it.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

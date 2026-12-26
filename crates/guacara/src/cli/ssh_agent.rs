@@ -17,7 +17,7 @@ use crate::ssh_agent::{SshAgent, failure, is_answered, listen, serve};
 #[derive(Debug, ClapArgs)]
 pub struct Args {
     /// Where to listen: a socket's path, or `\\.\pipe\NAME` on Windows. Without it, `ssh_agent.endpoint`, else a name
-    /// of this user's own.
+    /// of this user's own (on Windows it ends in the user's SID): the line printed says it.
     #[arg(long, value_name = "PATH")]
     endpoint: Option<PathBuf>,
     /// Offer the keys a paired machine lets this one use instead of this one's own. They stay there: each signature is
