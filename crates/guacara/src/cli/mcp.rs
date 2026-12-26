@@ -14,14 +14,7 @@ pub struct Args {}
 pub(crate) fn run(context: &mut Context<'_>, _args: Args) -> Run {
     // An interrupt or a termination ends a program the server is running, which removes its files, and then the
     // server: it is blocked reading standard input, which nothing can wake portably.
-    let flag = alloc::sync::Arc::clone(&context.interrupted);
-    let _ = ctrlc::set_handler(move || {
-        flag.store(true, core::sync::atomic::Ordering::SeqCst);
-        std::thread::spawn(|| {
-            std::thread::sleep(core::time::Duration::from_secs(1));
-            std::process::exit(i32::from(super::INTERRUPTED));
-        });
-    });
+    context.stop_on_interrupt();
     let stdin = std::io::stdin();
     crate::mcp::serve(
         &context.guacara,

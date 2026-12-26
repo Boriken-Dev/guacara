@@ -54,6 +54,10 @@ All notable changes to this project are documented here. The format is based on
   RSA with SHA-256 or SHA-512; never SHA-1), read past the cache for one signature and wiped, and
   `Guacara::public_keys` lists the public halves without reading each private key every time. The providers `memory`,
   `file` and `system` keep a field called `private_key` as kind `key`, so no read that names no field answers it.
+- `guacara` feature `ssh-agent`: an SSH agent over the keys the instances hold (`guacara::ssh_agent`, `guacara ssh-agent`),
+  on a Unix socket or a Windows named pipe only this user opens. It lists keys and signs and refuses every other
+  request; the section `ssh_agent` of the settings names the keys it offers (none by default) and the ones a person
+  is asked about at every use. The default log filter of the command records each request it serves.
 - `guacara-api`: places, where an item sits inside a vault. `Place` is a list of segments from the top (a folder
   path, an organisation and its collection), matched whole and exactly and never joined and split by the kind;
   `Place::parse` and `Display` write one for people (`/` between segments, `\/` inside one). `ItemInfo::places` (none

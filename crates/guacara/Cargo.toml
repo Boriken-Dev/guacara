@@ -28,13 +28,15 @@ http = ["dep:coqui-syshttp", "dep:ureq"]
 inject = ["dep:getrandom"]
 # `Guacara::sign` for the keys providers let be read: OpenSSH keys, signed with inside this process.
 sign = ["dep:ssh-key", "dep:signature", "dep:rsa"]
+# `guacara::ssh_agent`: the SSH agent protocol over those keys, on a socket or a named pipe only this user opens.
+ssh-agent = ["sign", "dep:ssh-agent-lib", "dep:ssh-encoding", "dep:coqui-transport-pipe", "dep:zeroize"]
 # The tool server for agents (`guacara::mcp`: the Model Context Protocol over standard input and output, JSON by Guatiao).
 mcp = ["inject", "dep:guatiao-serde"]
 # `Settings::from_file` and `Settings::default_path`: the configuration file in TOML or JSON.
 config-file = ["dep:anycfg", "dep:guatiao-serde"]
 # The `guacara` command: clap, a no-echo prompt and a log subscriber, the default host's network, and the providers over
 # the system's store, over Bitwarden and in a sealed file so it works out of the box.
-cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "sign", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
+cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "ssh-agent", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
 
 [[bin]]
 name = "guacara"
@@ -70,6 +72,14 @@ name = "sign"
 required-features = ["sign"]
 
 [[test]]
+name = "ssh_agent"
+required-features = ["ssh-agent"]
+
+[[test]]
+name = "openssh"
+required-features = ["cli", "memory"]
+
+[[test]]
 name = "config"
 required-features = ["config-file"]
 
@@ -101,6 +111,9 @@ coqui-syshttp = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 ssh-key = { workspace = true, optional = true }
 signature = { workspace = true, optional = true }
+ssh-agent-lib = { workspace = true, optional = true }
+ssh-encoding = { workspace = true, optional = true }
+coqui-transport-pipe = { workspace = true, optional = true }
 # Not named in code: turns on blinding for the RSA signatures `ssh-key` makes.
 rsa = { workspace = true, optional = true }
 

@@ -57,6 +57,15 @@ fn denied(why: &str) -> Denied {
     }
 }
 
+/// Whether `entries` name `item` of `instance`: by the instance (`vault`, every item of it) or by the item
+/// (`vault/github`, that id exactly). An empty entry names nothing.
+pub(crate) fn names(entries: &[String], instance: &str, item: &str) -> bool {
+    entries.iter().any(|entry| match entry.split_once('/') {
+        Some((i, it)) => i == instance && it == item,
+        None => !entry.is_empty() && entry == instance,
+    })
+}
+
 impl AgentSettings {
     /// Whether a plain value may be given in a tool call.
     ///
@@ -99,11 +108,7 @@ impl AgentSettings {
     ///
     /// [`Denied`] naming `agents.reveal` and suggesting `use_secret` when it may not.
     pub fn check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied> {
-        let allowed = self.reveal.iter().any(|entry| match entry.split_once('/') {
-            Some((i, it)) => i == instance && it == item,
-            None => !entry.is_empty() && entry == instance,
-        });
-        if allowed {
+        if names(&self.reveal, instance, item) {
             Ok(())
         } else {
             Err(denied(

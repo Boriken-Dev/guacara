@@ -20,6 +20,8 @@ pub struct Settings {
     pub cache: CacheSettings,
     /// What agents may do through a tool server (`guacara mcp`): nothing, unless it says otherwise.
     pub agents: AgentSettings,
+    /// Which SSH keys `guacara ssh-agent` offers: none, unless it says otherwise.
+    pub ssh_agent: SshAgentSettings,
     /// Directories (or single files) provider libraries are loaded from. Only libraries that declare the kind
     /// `guacara_secrets` are loaded. A relative path read from a file is relative to that file's directory.
     pub libraries: Vec<PathBuf>,
@@ -72,6 +74,21 @@ pub struct CacheSettings {
     /// Whether an entry loaded from the file answers without asking its provider until its `ask_again_in`. Off,
     /// such an entry answers only when its provider is unreachable and `serve_when_unreachable` is on.
     pub serve_fresh_from_file: bool,
+}
+
+/// What the SSH agent offers. Unknown keys are refused; every default is the safest answer.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct SshAgentSettings {
+    /// The keys it offers: an instance (`vault`, every item of kind `key` it holds) or one item (`vault/github`). Empty,
+    /// none.
+    pub keys: Vec<String>,
+    /// The keys whose every use a person is asked about, written as in `keys`. With nobody to ask, such a key is not
+    /// used.
+    pub confirm: Vec<String>,
+    /// Where it listens: a socket's path, or `\\.\pipe\NAME` on Windows. Absent,
+    /// `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent`.
+    pub endpoint: Option<PathBuf>,
 }
 
 /// Where the cache's offline copy is kept and what opens it.

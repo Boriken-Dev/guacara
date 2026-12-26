@@ -326,9 +326,41 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
+name = "coqui-builder"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=8b640c314b7a08abaf7e58c66c04c818b4f32ad9#8b640c314b7a08abaf7e58c66c04c818b4f32ad9"
+dependencies = [
+ "coqui-builder-derive",
+]
+
+[[package]]
+name = "coqui-builder-derive"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=8b640c314b7a08abaf7e58c66c04c818b4f32ad9#8b640c314b7a08abaf7e58c66c04c818b4f32ad9"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "coqui-net-acl"
 version = "0.0.0-alpha.0"
 source = "git+https://github.com/Boriken-Dev/coqui-net-acl?rev=7c0698359da28a177a159d0f25e25ed0ae5eae7c#7c0698359da28a177a159d0f25e25ed0ae5eae7c"
+
+[[package]]
+name = "coqui-peer"
+version = "0.0.0-alpha.1"
+source = "git+https://github.com/Boriken-Dev/coqui-peer?rev=77490317988a2e90b72f3a877e321f16a7f6271b#77490317988a2e90b72f3a877e321f16a7f6271b"
+dependencies = [
+ "coqui-builder",
+ "data-encoding",
+ "md-5",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
+ "subtle",
+ "zeroize",
+]
 
 [[package]]
 name = "coqui-proxy"
@@ -380,6 +412,28 @@ dependencies = [
  "rustls",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "coqui-transport"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/coqui-transport?rev=0474d3d1942c94d53f4ebf80f074faf66cb61c12#0474d3d1942c94d53f4ebf80f074faf66cb61c12"
+dependencies = [
+ "coqui-builder",
+]
+
+[[package]]
+name = "coqui-transport-pipe"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/coqui-transport-pipe?rev=2b91122b51c2088be5003942863ee685a4ad45c4#2b91122b51c2088be5003942863ee685a4ad45c4"
+dependencies = [
+ "coqui-builder",
+ "coqui-peer",
+ "coqui-transport",
+ "libc",
+ "socket2",
+ "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -820,6 +874,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "coqui-syshttp",
+ "coqui-transport-pipe",
  "ctrlc",
  "getrandom 0.4.4",
  "guacara-api",
@@ -835,6 +890,8 @@ dependencies = [
  "rpassword",
  "rsa",
  "signature",
+ "ssh-agent-lib",
+ "ssh-encoding",
  "ssh-key",
  "tracing",
  "tracing-subscriber",
@@ -1244,6 +1301,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d1525a2a28c7f4fa0fc98bb91ae755d1e2d1505079e05539e35bc876b5d65ae9"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
 ]
 
 [[package]]
@@ -1890,6 +1957,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "secrecy"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e891af845473308773346dc847b2c23ee78fe442e0472ac50e22a18a93d3ae5a"
+dependencies = [
+ "zeroize",
+]
+
+[[package]]
 name = "secret-service"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2123,6 +2199,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "socket2"
+version = "0.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "spki"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2139,6 +2225,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "ssh-agent-lib"
+version = "0.7.0-rc.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c99271dc0da3fd3237e2062ace9c2fe8529fffa60e9fe0d3b03f230c43bae4e"
+dependencies = [
+ "byteorder",
+ "secrecy",
+ "signature",
+ "ssh-encoding",
+ "ssh-key",
+ "subtle",
+ "thiserror",
 ]
 
 [[package]]

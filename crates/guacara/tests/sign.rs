@@ -6,63 +6,20 @@ mod common;
 
 use core::sync::atomic::Ordering;
 
-use common::{control, registry};
-use guacara::{Guacara, InstanceSettings, Settings};
+use common::keys::{field, item, made};
+use common::{control, instance, registry};
+use guacara::{Guacara, Settings};
 use guacara_api::guatiao::library::ProviderError;
-use guacara_api::guatiao::{FromValue, Map, Provider, Schema, Secret, ToValue, TryAsRef, Value};
+use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::testing::{NoHost, Setup, suite};
 use guacara_api::{
     Answer, Caller, FieldInfo, Host, ItemInfo, Listed, Listing, Looked, Looking, Outcome,
     ProviderInfo, Read, Reading, SecretProvider, Signed, Signing,
 };
-use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
-use ssh_key::getrandom::SysRng;
-use ssh_key::rand_core::UnwrapErr;
-use ssh_key::{Algorithm, EcdsaCurve, LineEnding, PrivateKey, PublicKey};
+use guacara_secrets_memory::{MemorySettings, SeedItem};
+use ssh_key::{Algorithm, EcdsaCurve, LineEnding, PublicKey};
 
 const DATA: &[u8] = b"what is signed";
-
-fn made(algorithm: Algorithm) -> PrivateKey {
-    PrivateKey::random(&mut UnwrapErr(SysRng), algorithm).expect("a key")
-}
-
-fn field(name: &str, value: &str, public: bool) -> SeedField {
-    SeedField {
-        name: name.to_owned(),
-        value: Secret::new(value.to_owned()),
-        kind: String::new(),
-        public,
-    }
-}
-
-/// An item of kind `key` that holds `key`, with its public half beside it when `public`.
-fn item(id: &str, key: &PrivateKey, public: bool) -> SeedItem {
-    let mut fields = vec![field(
-        "private_key",
-        &key.to_openssh(LineEnding::LF).expect("text"),
-        false,
-    )];
-    if public {
-        let text = key.public_key().to_openssh().expect("text");
-        fields.push(field("public_key", &text, true));
-    }
-    SeedItem {
-        id: id.to_owned(),
-        kind: "key".to_owned(),
-        fields,
-        ..SeedItem::default()
-    }
-}
-
-fn instance(provider: &str, settings: Value) -> InstanceSettings {
-    InstanceSettings {
-        provider: provider.to_owned(),
-        settings: TryAsRef::<Map>::try_as_ref(&settings)
-            .expect("a map")
-            .clone(),
-        unlock_with: None,
-    }
-}
 
 /// A library whose instance `vault` is a probe called `tag` over `items`.
 fn library(tag: &str, items: Vec<SeedItem>, cached: bool) -> Guacara {

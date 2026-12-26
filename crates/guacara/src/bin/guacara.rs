@@ -9,7 +9,9 @@ use guacara::cli::{Cli, USAGE, run};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
-    let filter = EnvFilter::try_from_env("GUACARA_LOG").unwrap_or_else(|_| EnvFilter::new("warn"));
+    let filter = EnvFilter::try_from_env("GUACARA_LOG")
+        // What is served to others is recorded unless the person says otherwise.
+        .unwrap_or_else(|_| EnvFilter::new("warn,guacara::served=info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::io::stderr)
@@ -23,7 +25,6 @@ fn main() -> ExitCode {
             return ExitCode::from(status);
         }
     };
-    let stdout = std::io::stdout();
-    let stderr = std::io::stderr();
-    ExitCode::from(run(cli, &mut stdout.lock(), &mut stderr.lock()))
+    // Not locked: a command that serves logs and asks from threads of its own.
+    ExitCode::from(run(cli, &mut std::io::stdout(), &mut std::io::stderr()))
 }

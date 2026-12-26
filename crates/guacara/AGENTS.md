@@ -15,13 +15,14 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
 | `sign` | `Guacara::sign` with the key an item holds, `Guacara::public_keys`, `KeyInfo` (`ssh-key`, `rsa`) | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `sign`, `system`, `bitwarden` and `file` | off |
+| `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `ssh-agent`, `system`, `bitwarden` and `file` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Settings`, `InstanceSettings`, `CacheSettings`,
-`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `field_of`, with `sign` `KeyInfo`, and the crate
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
 `guacara_api` (which re-exports `guatiao`). With `cli`, the public module `cli`.
 
 ## Guacara
@@ -233,7 +234,9 @@ interrupt or termination ends a running program, removes its files and ends the 
 ```rust
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]   // unknown keys refused
 pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings, pub agents: AgentSettings,
-                      pub libraries: Vec<PathBuf> }
+                      pub ssh_agent: SshAgentSettings, pub libraries: Vec<PathBuf> }
+pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
+                              pub endpoint: Option<PathBuf> }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
                            pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */,
@@ -305,6 +308,32 @@ signs), a key under a passphrase, an item that is no key. Without the feature: `
 item's public field `public_key`, else worked out from the private key, read once for each revision of the item. What
 does not answer gives none, and a warning in the log says why.
 
+## The SSH agent (feature `ssh-agent`: `guacara::ssh_agent`; `guacara ssh-agent`)
+
+```rust
+pub struct SshAgent<'a>;                                              // Debug
+SshAgent::new(&'a Guacara, SshAgentSettings, Caller) -> SshAgent<'a>
+SshAgent::without_relaying(self) -> Self                              // offers no key of an instance that `relays`
+SshAgent::answer(&self, from: &str, request: &[u8]) -> Vec<u8>        // one message in, one out, both without their length
+pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error>     // coqui_transport_pipe::Listener; None: ENDPOINT
+pub fn serve(&Listener, stop: &AtomicBool, answer: &(dyn Fn(&str, &[u8]) -> Vec<u8> + Sync))   // blocks until `stop`
+pub fn failure() -> Vec<u8>                                           // SSH_AGENT_FAILURE
+pub fn is_answered(request: &[u8]) -> bool                            // listing or signing
+pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32; ENDPOINT: &str = "guacara-ssh-agent";
+```
+
+It answers `SSH_AGENTC_REQUEST_IDENTITIES` and `SSH_AGENTC_SIGN_REQUEST`; every other request, a malformed one and one
+past `MAX_MESSAGE` is `SSH_AGENT_FAILURE`, decided by its number before anything is decoded. `keys` and `confirm` name
+an instance (`vault`: every item of kind `key`) or one item (`vault/github`, that id exactly); an identity's comment
+is `<instance>/<item>`. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and a request with
+neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered. A key in `confirm` is used
+only when `caller.attended`, the library has an `Asker` and it answers `true`, asked at every use; otherwise refused.
+
+The endpoint opens to this user alone: a socket of mode 0600, refused in a directory others write to, or a pipe whose
+descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
+A message has ten seconds to come in once it began. Every request leaves a `tracing` event at `info` with the target
+`guacara::served`: `from`, `instance`, `item`, `outcome`, `why`; never the data or the signature.
+
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 
 ```rust
@@ -314,7 +343,9 @@ pub trait Asker: Send + Sync { fn ask(&self, ask: Ask) -> Asked; }
 #[non_exhaustive] pub enum Asked { Answered(Value) /* sensitive */, Declined, Cancelled, TimedOut, Nobody }
 ```
 
-Called from the calling thread, for an attended caller only, and the call waits for the answer.
+Called from the calling thread, for an attended caller only, and the call waits for the answer. `wants` is a schema: a
+sensitive string for a secret, an object for a form, or a boolean for a yes or no (the use of a key marked for
+confirmation), where only `Answered(true)` is a yes. A host that serves is asked from several threads at once.
 
 ## The host (`guacara::ProcessHost`)
 
@@ -362,6 +393,7 @@ pub struct Line { pub source: String, pub what: String }
 | `NoField { instance, item, field }` | the answer is done and has no such field (`None`: no main field to give) |
 | `Fault { instance, unsupported, message }` | a provider's fault |
 | `Config { why }` | the configuration could not be read: path and position, never a line |
+| `Serve { why }` | an endpoint could not be made: its name is taken, is no endpoint or is in a shared directory |
 | `Cache { why }` | the cache's offline copy is off (the reason), locked when clearing, or cannot be read, made or verified |
 
 ## Command line (feature `cli`: `guacara::cli`)
@@ -385,6 +417,7 @@ PLACE]... [--no-place] [--show]`,
 `copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
 <reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
+`ssh-agent [--endpoint PATH]`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
@@ -419,6 +452,9 @@ PLACE]... [--no-place] [--show]`,
   unlock` checks the password (or with `--key` the key) and makes the file when it is not there, and the next run
   finds it locked; `cache lock` wipes only that run's memory; `cache clear` opens it first. A run that reads
   secrets uses the file only when `cache.file.key` opens it.
+- `ssh-agent` serves the keys `ssh_agent.keys` names until it is interrupted, and prints one line first,
+  `SSH_AUTH_SOCK=<endpoint>` (`endpoint` in the JSON document). A key in `ssh_agent.confirm` is asked about on the
+  terminal (`y` or `yes`; an answer given after two minutes is a no).
 - `run` resolves every reference first (the unlocking rules of `get`); one that is not done ends the command with
   that outcome's status, a line on standard error naming the reference ("not started") and no program. Then the
   program's output passes through masked (`inject`), and the status is the program's: its code (255 when it does not
@@ -431,7 +467,7 @@ PLACE]... [--no-place] [--show]`,
 | Name | Effect |
 | --- | --- |
 | `GUACARA_CONFIG` | the configuration file; the `--config` flag overrides it |
-| `GUACARA_LOG` | the `tracing` filter of the binary's diagnostics on standard error; default `warn` |
+| `GUACARA_LOG` | the `tracing` filter of the binary's diagnostics on standard error; default `warn,guacara::served=info` (what is served is recorded) |
 | `NO_COLOR` | no colour in those diagnostics |
 
 The library reads none; precedence is the flag, then the variable, then the file, then the default.

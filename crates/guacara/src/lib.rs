@@ -24,6 +24,9 @@ mod report;
 mod resolve;
 mod settings;
 mod sign;
+#[cfg(feature = "ssh-agent")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ssh-agent")))]
+pub mod ssh_agent;
 mod unlock;
 #[cfg(any(feature = "cli", feature = "mcp"))]
 mod view;
@@ -40,7 +43,9 @@ pub use guacara::{Builder, Guacara};
 pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
-pub use settings::{CacheFileSettings, CacheSettings, InstanceSettings, Settings};
+pub use settings::{
+    CacheFileSettings, CacheSettings, InstanceSettings, Settings, SshAgentSettings,
+};
 #[cfg(feature = "sign")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sign")))]
 pub use sign::KeyInfo;

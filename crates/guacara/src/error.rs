@@ -77,6 +77,11 @@ pub enum Error {
         /// What failed: a setting or a state, never a value.
         why: String,
     },
+    /// Serving could not start or a peer could not be reached.
+    Serve {
+        /// What failed: an endpoint, an address or a setting, never a value.
+        why: String,
+    },
 }
 
 impl Error {
@@ -148,6 +153,7 @@ impl fmt::Display for Error {
             } => write!(f, "instance {instance:?} failed: {message}"),
             Self::Config { why } => write!(f, "configuration: {why}"),
             Self::Cache { why } => write!(f, "the cache file: {why}"),
+            Self::Serve { why } => f.write_str(why),
         }
     }
 }

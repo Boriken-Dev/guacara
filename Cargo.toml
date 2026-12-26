@@ -106,6 +106,13 @@ base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 ssh-key = { version = "0.7", default-features = false, features = ["std", "ed25519", "p256", "p384", "p521", "rsa"] }
 # The trait `ssh-key` signs through. Apache-2.0 OR MIT.
 signature = { version = "3", default-features = false }
+# The SSH agent protocol's messages, without its server (which needs an async runtime). A pre-release: the last
+# release names the `ssh-key` before the one above. MIT OR Apache-2.0.
+ssh-agent-lib = { version = "=0.7.0-rc.0", default-features = false }
+# The encoding those messages are read and written in, at the version `ssh-key` names. Apache-2.0 OR MIT.
+ssh-encoding = { version = "0.4", default-features = false, features = ["alloc"] }
+# The SSH agent's local endpoint: a Unix socket or a Windows named pipe that only this user opens.
+coqui-transport-pipe = { git = "https://github.com/Boriken-Dev/coqui-transport-pipe", rev = "2b91122b51c2088be5003942863ee685a4ad45c4" }
 # One-time code seeds are base32. MIT.
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
 

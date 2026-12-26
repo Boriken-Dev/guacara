@@ -285,3 +285,97 @@ pub fn unattended() -> Caller {
 
 #[allow(unused)]
 fn _uses(_: LockState) {}
+
+/// An instance of `provider` with `settings`.
+pub fn instance(provider: &str, settings: Value) -> guacara::InstanceSettings {
+    guacara::InstanceSettings {
+        provider: provider.to_owned(),
+        settings: guacara_api::guatiao::TryAsRef::<guacara_api::guatiao::Map>::try_as_ref(
+            &settings,
+        )
+        .expect("a map")
+        .clone(),
+        unlock_with: None,
+    }
+}
+
+/// A name for one test's own endpoint: a socket in a directory of its own, or a named pipe.
+pub struct Endpoint {
+    path: PathBuf,
+}
+
+impl Endpoint {
+    pub fn new(name: &str) -> Self {
+        let own = format!("guacara-test-{name}-{}", std::process::id());
+        #[cfg(windows)]
+        let path = PathBuf::from(format!(r"\\.\pipe\{own}"));
+        #[cfg(not(windows))]
+        let path = {
+            use std::os::unix::fs::DirBuilderExt as _;
+            // A socket's path is short: the target directory's may be too long for one.
+            let dir = std::env::temp_dir().join(own);
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&dir)
+                .expect("a directory");
+            dir.join("agent.sock")
+        };
+        Self { path }
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        #[cfg(not(windows))]
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+/// SSH keys made for one test, and the items that hold them. None is kept in the repository.
+#[cfg(feature = "sign")]
+pub mod keys {
+    use guacara_api::guatiao::Secret;
+    use guacara_secrets_memory::{SeedField, SeedItem};
+    use ssh_key::getrandom::SysRng;
+    use ssh_key::rand_core::UnwrapErr;
+    use ssh_key::{Algorithm, LineEnding, PrivateKey};
+
+    pub fn made(algorithm: Algorithm) -> PrivateKey {
+        PrivateKey::random(&mut UnwrapErr(SysRng), algorithm).expect("a key")
+    }
+
+    pub fn field(name: &str, value: &str, public: bool) -> SeedField {
+        SeedField {
+            name: name.to_owned(),
+            value: Secret::new(value.to_owned()),
+            kind: String::new(),
+            public,
+        }
+    }
+
+    /// An item of kind `key` that holds `key`, with its public half beside it when `public`.
+    pub fn item(id: &str, key: &PrivateKey, public: bool) -> SeedItem {
+        let mut fields = vec![field(
+            "private_key",
+            &key.to_openssh(LineEnding::LF).expect("text"),
+            false,
+        )];
+        if public {
+            let text = key.public_key().to_openssh().expect("text");
+            fields.push(field("public_key", &text, true));
+        }
+        SeedItem {
+            id: id.to_owned(),
+            kind: "key".to_owned(),
+            fields,
+            ..SeedItem::default()
+        }
+    }
+}

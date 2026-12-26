@@ -31,6 +31,8 @@ own prompt, keeps an optional cache in memory, and ships the `guacara` command.
   Model Context Protocol; `agents` in the settings says what an agent may do, and it is nothing until it says so.
 - **Use without reading.** `inject` runs a program with secrets in its environment, on its input or in a file, and
   masks them in its output; `guacara run` is that on the command line.
+- **An SSH agent.** `guacara ssh-agent` lets `ssh`, `git` and `ssh-add -l` use the SSH keys the instances hold: a key is
+  read for one signature inside this process and is never handed out, and only the keys the settings name are offered.
 - **The `guacara` command**, behind the feature `cli`.
 
 ## Installation
@@ -47,7 +49,9 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | `bitwarden` | the provider over a Bitwarden or Vaultwarden vault through the server's API, linked in as `bitwarden`; implies `http` | a host that reads secrets from a vault | off |
 | `http` | `ProcessHost::fetch`: HTTP exchanges for providers, through the system's proxy and certificate verifier (`ureq` with `coqui-syshttp`) | a host whose providers talk to servers | off |
 | `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
-| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `http`, `system`, `bitwarden` and `file` | the command line | off |
+| `sign` | `Guacara::sign` with the SSH key an item holds, and `Guacara::public_keys` | a host that signs | off |
+| `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys; implies `sign` | a host that serves an SSH agent | off |
+| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `http`, `ssh-agent`, `system`, `bitwarden` and `file` | the command line | off |
 
 A default build depends on `guacara-api`, `guatiao` and `tracing` only.
 
@@ -119,7 +123,7 @@ guacara run --env TOKEN=secret:vault/github#password -- ./deploy.sh   # use a se
 Global flags: `--config <path>` (or `GUACARA_CONFIG`), `--format text|json`, `--who <name>`, `--no-prompt`. A secret
 is read from standard input when it is not a terminal, else from a prompt that does not echo; it is never an
 argument. `--format json` never holds a value unless `get --show` is given. Diagnostics are on standard error;
-`GUACARA_LOG` is their filter (default `warn`).
+`GUACARA_LOG` is their filter (default `warn`, and one line for each request that is served).
 
 | Status | Meaning |
 | --- | --- |
@@ -182,6 +186,33 @@ prints it only with `--show`, `--public NAME=VALUE` keeps text that is not a sec
 these, the value is read from standard input or a prompt that does not echo, as before; `--field NAME` names the
 field it goes to. `list` and `look` never hold a value (public fields are described, not given).
 
+### An SSH agent: `guacara ssh-agent`
+
+An item of kind `key` whose field `private_key` is an OpenSSH private key (Ed25519, ECDSA P-256, P-384 or P-521, RSA)
+without a passphrase can sign. Keep one, name it in the settings, and serve it:
+
+```bash
+guacara set secret:vault/github --kind key --from-file private_key=./id_ed25519 --public public_key="$(cat id_ed25519.pub)"
+guacara ssh-agent            # prints SSH_AUTH_SOCK=..., and serves until it is interrupted
+```
+
+```toml
+[ssh_agent]
+keys = ["vault/github", "lab"]      # one item, or every key of an instance; empty: none is offered
+confirm = ["vault/github"]          # asked about on this terminal at every use; with nobody to ask, refused
+# endpoint = "/run/user/1000/keys/agent.sock"    # a socket's path, or \\.\pipe\NAME on Windows
+```
+
+Give the printed `SSH_AUTH_SOCK` to `ssh`, `git` or `ssh-add -l` in their environment, or name it in `ssh_config` as
+`IdentityAgent`. By default it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent` on
+Windows, which the OpenSSH that comes with Windows opens.
+
+- It lists keys and signs. Adding, removing and locking keys and every extension are refused, and so is an RSA
+  signature with SHA-1. `public_key` is optional: without it the public half is worked out from the private key once.
+- Only this user can connect. **Any program of this user can**, and can then sign with a key that is not in `confirm`
+  for as long as the agent runs. It cannot take the key.
+- Each request leaves one line on standard error: which process, which key and how it ended.
+
 ### For agents: `guacara mcp`
 
 `guacara mcp` serves the tools of an agent host over the Model Context Protocol on standard input and output. Register
@@ -229,6 +260,7 @@ reveal = ["lab", "vault/github"]   # read_secret may give a value of these insta
 | `ProcessHost` | the default host: runs programs with `std::process`, a time or output limit ending the whole process tree; with `http`, makes HTTP exchanges through the system's proxy and certificate verifier |
 | `Report`, `ProviderEntry`, `InstanceInfo` | what loaded, what is offered, what is configured |
 | `Error`, `field_of` | the library's errors, and the field a reference names in an answer |
+| `ssh_agent` | the SSH agent (feature `ssh-agent`) |
 | `cli` | the command line (feature `cli`) |
 
 ## Development

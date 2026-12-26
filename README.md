@@ -17,7 +17,8 @@ nobody at the screen can go on instead of waiting.
   and, behind `testing`, the contract suite every provider passes.
 - **[`guacara`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara)**: the library a host links: named
   instances built from a configuration, references resolved through them, one instance unlocking another, an
-  optional cache in memory, and the `guacara` command line behind the feature `cli`.
+  optional cache in memory, an SSH agent over the keys they hold, and the `guacara` command line behind the feature
+  `cli`.
 - **[`guacara-secrets-memory`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/memory)**: a
   provider that keeps items in memory, for tests, with a plugin library beside it.
 - **[`guacara-secrets-system`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/system)**: a
@@ -53,6 +54,7 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | `guacara/system` | the system provider linked in, as `system` | keeping secrets in the system's store |
 | `guacara/bitwarden` | the Bitwarden provider linked in, as `bitwarden` | reading secrets from a vault |
 | `guacara/file` | the sealed-file provider linked in, as `file` | keeping secrets in an encrypted file |
+| `guacara/ssh-agent` | an SSH agent over the keys the instances hold | serving SSH keys |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
 | `guacara/cli` | the `guacara` command (and the system, Bitwarden and file providers) | the command line |
 

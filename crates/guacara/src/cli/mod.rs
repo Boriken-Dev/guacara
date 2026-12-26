@@ -22,6 +22,7 @@ mod remove;
 mod resolved;
 mod run;
 mod set;
+mod ssh_agent;
 mod state;
 mod unlock;
 
@@ -129,6 +130,8 @@ pub enum Command {
     Lock(lock::Args),
     /// The cache's offline copy: whether it is open, and open, lock or clear it.
     Cache(cache::Args),
+    /// Serve the keys the settings name to `ssh`, `git` and `ssh-add -l`, as an SSH agent.
+    SshAgent(ssh_agent::Args),
     /// Serve tools to an agent over standard input and output (the Model Context Protocol).
     Mcp(mcp::Args),
 }
@@ -221,12 +224,26 @@ pub(crate) struct Context<'a> {
     pub(crate) caller: Caller,
     pub(crate) prompting: bool,
     pub(crate) agents: crate::AgentSettings,
+    pub(crate) ssh_agent: crate::SshAgentSettings,
     pub(crate) interrupted: Arc<AtomicBool>,
     pub(crate) out: &'a mut dyn Write,
     pub(crate) err: &'a mut dyn Write,
 }
 
 impl Context<'_> {
+    /// Raises the interrupted flag on an interrupt or a termination, for a command that serves until it is stopped, and
+    /// ends the process a moment later: a thread that waits on a prompt cannot be woken.
+    pub(crate) fn stop_on_interrupt(&self) {
+        let flag = Arc::clone(&self.interrupted);
+        let _ = ctrlc::set_handler(move || {
+            flag.store(true, Ordering::SeqCst);
+            std::thread::spawn(|| {
+                std::thread::sleep(core::time::Duration::from_secs(1));
+                std::process::exit(i32::from(INTERRUPTED));
+            });
+        });
+    }
+
     /// Says why an answer is not done, on standard error: one line.
     pub(crate) fn why(&mut self, outcome: &Outcome, why: Option<&str>, needs_person: bool) {
         let mut line = format!("guacara: {}", word(outcome));
@@ -254,6 +271,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(fail) => return finish(err, &fail),
     };
     let agents = settings.agents.clone();
+    let ssh_agent = settings.ssh_agent.clone();
     let mut builder = Guacara::builder().settings(settings);
     if prompting {
         builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
@@ -273,6 +291,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         caller,
         prompting,
         agents,
+        ssh_agent,
         interrupted,
         out,
         err,
@@ -293,6 +312,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Unlock(args) => unlock::run(&mut context, args),
         Command::Lock(args) => lock::run(&mut context, args),
         Command::Cache(args) => cache::run(&mut context, args),
+        Command::SshAgent(args) => ssh_agent::run(&mut context, args),
         Command::Mcp(args) => mcp::run(&mut context, args),
     };
     let interrupted = context.interrupted.load(Ordering::SeqCst);

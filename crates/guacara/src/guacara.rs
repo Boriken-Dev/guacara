@@ -414,6 +414,13 @@ impl Guacara {
             .map_err(|error| Error::fault(instance, &error))
     }
 
+    /// Whether an instance's items are another machine's: its provider says so, or it cannot be asked.
+    #[cfg(feature = "ssh-agent")]
+    pub(crate) fn is_relay(&self, instance: &str, caller: &Caller) -> bool {
+        self.describe(instance, caller)
+            .map_or(true, |info| info.relays)
+    }
+
     /// Checks one instance's settings as [`Guacara::set_instance`] would keep them, without building anything: the
     /// provider is offered and available here, the settings pass its schema, and every setting the schema marks
     /// sensitive is a reference (`secret:<instance>/<item>#<field>`) to another instance, never a value.
