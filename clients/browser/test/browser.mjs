@@ -92,7 +92,10 @@ export class Session {
   }
 }
 
-/** Starts the browser with more `flags`; `profile` is its folder, `stop` ends it and removes that. */
+/**
+ * Starts the browser with more `flags`; `profile` is its folder, `stop` ends it and removes that. `load` installs the
+ * extension in a folder: Chrome takes one from its pipe only, no longer from its command line.
+ */
 export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "guacara-browser-"))) {
   const child = spawn(
     program,
@@ -100,6 +103,8 @@ export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "g
       "--headless=new",
       `--user-data-dir=${profile}`,
       "--remote-debugging-port=0",
+      "--remote-debugging-pipe",
+      "--enable-unsafe-extension-debugging",
       "--no-first-run",
       "--no-default-browser-check",
       "--mute-audio",
@@ -111,9 +116,24 @@ export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "g
       ...flags,
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
   );
   const ended = new Promise((resolve) => child.once("exit", resolve));
+  const [, , , to, from] = child.stdio;
+  to.on("error", () => {});
+  const load = (path) =>
+    new Promise((done, fail) => {
+      let read = "";
+      from.setEncoding("utf8").on("data", (text) => {
+        read += text;
+        if (!read.includes("\0")) return;
+        const { error } = JSON.parse(read.split("\0")[0]);
+        if (error) fail(new Error(error.message));
+        else done();
+      });
+      child.once("exit", () => fail(new Error("the browser ended")));
+      to.write(`${JSON.stringify({ id: 1, method: "Extensions.loadUnpacked", params: { path } })}\0`);
+    });
   const file = join(profile, "DevToolsActivePort");
   const stop = async () => {
     child.kill();
@@ -130,6 +150,7 @@ export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "g
     return {
       profile,
       stop,
+      load,
       targets: () => http("list"),
       /** Puts the tab of `session` in front. */
       front: (session) => fetch(`http://127.0.0.1:${port}/json/activate/${session.id}`).then((each) => each.text()),

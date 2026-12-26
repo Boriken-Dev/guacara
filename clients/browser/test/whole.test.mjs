@@ -1,8 +1,9 @@
 // The whole way: the extension in a browser with a profile of its own, the relay the browser starts, and the app's side
-// without its window over a vault in memory. Not on Windows, where a browser takes the relay's registration from the
-// user's own registry only. `GUACARA_BUILT` names the folder with `guacara` and `examples/browser_link`:
+// without its window over a vault in memory. `GUACARA_BUILT` names the folder with `guacara` and `examples/browser_link`:
 //   cargo build -p guacara --features cli && cargo build -p guacara-app --example browser_link
 //   GUACARA_BUILT=../../target/debug node --test test/whole.test.mjs
+// On Windows a browser takes the relay's registration from the user's own registry only, which no test writes: it runs
+// there with `GUACARA_REGISTERED=1`, once the person has run `guacara native install`.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,10 +19,11 @@ import { launch, program, until } from "./browser.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const built = process.env.GUACARA_BUILT && resolve(process.env.GUACARA_BUILT);
+const windows = process.platform === "win32";
 const skip = !program
   ? "no browser"
-  : process.platform === "win32"
-    ? "a browser on Windows reads the user's own registry"
+  : windows && !process.env.GUACARA_REGISTERED
+    ? "a browser on Windows reads the user's own registry: GUACARA_REGISTERED says Guácara is in it"
     : !built && "GUACARA_BUILT is not set";
 
 const PASSWORD = "mail-pass-5e0d";
@@ -59,6 +61,8 @@ const question = () => until(() => questions.shift(), "a question in the app");
 /** Runs `message` through the popup's own page, as its buttons do, with the test page's tab in front. */
 async function popup() {
   const session = await browser.open(`chrome-extension://${id}/ui/popup.html`);
+  const ready = "location.protocol === 'chrome-extension:' && document.readyState === 'complete'";
+  await until(() => session.run(ready), "the popup's page");
   await browser.front(page);
   return session;
 }
@@ -83,7 +87,7 @@ before(async () => {
   server = createServer((_, answer) => answer.setHeader("content-type", "text/html").end(PAGE));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
 
-  const env = { ...process.env, GUACARA_LINK: `unix:${join(folder, "door")}` };
+  const env = { ...process.env, GUACARA_LINK: windows ? `pipe:guacara-whole-${process.pid}` : `unix:${join(folder, "door")}` };
   app = spawn(join(built, "examples", "browser_link"), [config], { env, stdio: ["pipe", "pipe", "inherit"] });
   const lines = createInterface({ input: app.stdout });
   await new Promise((done, fail) => {
@@ -91,17 +95,10 @@ before(async () => {
     lines.on("line", (line) => (line === "ready" ? done() : questions.push(JSON.parse(line))));
   });
 
-  execFileSync(join(built, "guacara"), ["native", "install", "--profile", profile]);
+  if (!windows) execFileSync(join(built, "guacara"), ["native", "install", "--profile", profile]);
   Object.assign(process.env, { GUACARA_LINK: env.GUACARA_LINK });
-  browser = await launch(
-    [
-      `--load-extension=${extension}`,
-      `--disable-extensions-except=${extension}`,
-      "--disable-features=DisableLoadExtensionCommandLineSwitch",
-      "--host-resolver-rules=MAP *.example.test 127.0.0.1",
-    ],
-    profile,
-  );
+  browser = await launch(["--host-resolver-rules=MAP *.example.test 127.0.0.1"], profile);
+  await browser.load(extension);
   worker = await until(
     async () => (await browser.targets()).find((each) => each.url.endsWith("/src/background.js")),
     "the extension's start",
