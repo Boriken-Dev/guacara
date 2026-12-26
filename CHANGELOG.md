@@ -97,3 +97,11 @@ All notable changes to this project are documented here. The format is based on
   the header; `rekey` draws a new master key. Writes are whole (a temporary file renamed over the file), one at a time
   through a lock file, and answer `Changed` when another writer wrote since the file was read. The master key and the
   opened payload are wiped when dropped. The format is documented field by field and pinned by a known-answer test.
+- `guacara-secrets-file` and its plugin library: a provider with the id `file` that keeps its items in a sealed file,
+  as one Guatiao value in its wire encoding. It lists, looks at, reads, writes with revisions from one counter and
+  removes; every call reads the file again, and a write that meets another writer's change reads again and retries,
+  so two instances on one file lose no update. It starts locked and opens with a password, or by itself with a
+  32-byte `key` (base64, usually a reference) until it is locked by hand. Its own actions are `set_up` (make the
+  file, offered when `create` is set), `add_password`, `change_password` and `remove_password` (never the last).
+  Settings: `path`, `create`, `locks_after_secs`, `key`.
+- `guacara` feature `file` links the sealed-file provider in; `cli` turns it on.

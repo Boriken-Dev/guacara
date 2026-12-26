@@ -14,6 +14,8 @@ the repository fits together and how to work in it.
 | `providers/secrets/system/plugin/AGENTS.md` | the system provider's plugin library |
 | `providers/secrets/bitwarden/AGENTS.md` | the Bitwarden provider (through `bw`) and its settings |
 | `providers/secrets/bitwarden/plugin/AGENTS.md` | the Bitwarden provider's plugin library |
+| `providers/secrets/file/AGENTS.md` | the provider that keeps items in a sealed file, its settings and actions |
+| `providers/secrets/file/plugin/AGENTS.md` | the sealed-file provider's plugin library |
 
 ## Layout
 

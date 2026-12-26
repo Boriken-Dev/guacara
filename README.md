@@ -25,6 +25,10 @@ nobody at the screen can go on instead of waiting.
   with a plugin library beside it.
 - **[`guacara-secrets-bitwarden`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/bitwarden)**: a
   provider over a Bitwarden or Vaultwarden vault through the `bw` command line, with a plugin library beside it.
+- **[`guacara-secrets-file`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/file)**: a provider
+  that keeps items in an encrypted file opened by a password or a key, with a plugin library beside it.
+- **[`guacara-sealed`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-sealed)**: the encrypted file
+  itself, one master key under password and key slots, with nothing of Guácara in it.
 - Items are records of typed fields, listed without their values, read several fields at once, written against a
   revision, and offer actions such as check out and check in.
 
@@ -41,8 +45,9 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | `guacara/memory` | the memory provider linked in | tests of a host |
 | `guacara/system` | the system provider linked in, as `system` | keeping secrets in the system's store |
 | `guacara/bitwarden` | the Bitwarden provider linked in, as `bitwarden` | reading secrets from a vault |
+| `guacara/file` | the sealed-file provider linked in, as `file` | keeping secrets in an encrypted file |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
-| `guacara/cli` | the `guacara` command (and the system and Bitwarden providers) | the command line |
+| `guacara/cli` | the `guacara` command (and the system, Bitwarden and file providers) | the command line |
 
 ## Quick start
 
@@ -66,6 +71,9 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-system-plugin` | that provider as a library a host loads |
 | `guacara-secrets-bitwarden` | the provider over the Bitwarden command line |
 | `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
+| `guacara-secrets-file` | the provider that keeps items in a sealed file |
+| `guacara-secrets-file-plugin` | that provider as a library a host loads |
+| `guacara-sealed` | the sealed file: one master key under password and key slots |
 
 ## Development
 
