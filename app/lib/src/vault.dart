@@ -459,6 +459,7 @@ class ItemsPage extends StatelessWidget {
           child: ItemTable<Item>(
             rows: shown,
             rowId: (item) => item.reference,
+            current: vault.item,
             rowName: (item) => item.title ?? item.id,
             onOpen: (item) => vault.chooseItem(item.reference),
             empty: EmptyState(
@@ -488,9 +489,6 @@ class ItemsPage extends StatelessWidget {
                       child: Text(
                         item.title ?? item.id,
                         overflow: TextOverflow.ellipsis,
-                        style: item.reference == vault.item
-                            ? const TextStyle(fontWeight: FontWeight.w600)
-                            : null,
                       ),
                     ),
                   ],

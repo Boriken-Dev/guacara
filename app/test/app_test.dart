@@ -575,6 +575,15 @@ void main() {
     },
   );
 
+  testWidgets('the row of the item open is marked', (tester) async {
+    core.add('vault', unlocked: true, holds: [_mail(), _bank()]);
+    await start(tester);
+    expect(find.byKey(const ValueKey('current row')), findsNothing);
+    await tester.tap(find.text('Bank'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('current row')), findsOneWidget);
+  });
+
   testWidgets('the lock button says Lock beside its icon', (tester) async {
     core.add('vault', unlocked: true, holds: [_mail()]);
     await start(tester);
