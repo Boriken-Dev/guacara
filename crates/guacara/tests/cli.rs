@@ -28,6 +28,7 @@ provider = "guacara_secrets_memory"
 id = "github"
 title = "GitHub"
 hosts = ["github.com"]
+places = ["Work/Code"]
 lendable = true
 [[instances.vault.settings.items.fields]]
 name = "password"
@@ -149,6 +150,39 @@ fn list_and_look_never_hold_a_value() {
     check(&["list", "locked"], None, 3);
     assert!(out(&check(&["look", "secret:vault/github"], None, 0)).contains("GitHub"));
     check(&["look", "secret:vault/none"], None, 4);
+}
+
+#[test]
+fn places_draw_a_tree_and_a_listing_keeps_to_a_place() {
+    let tree = out(&check(&["places", "vault", "--deep"], None, 0));
+    assert_eq!(
+        tree, "Work  [folder]  0 items\n  Code  [folder]  1 item\n",
+        "{tree}"
+    );
+    let json = out(&check(
+        &["--format", "json", "places", "vault", "--under", "Work"],
+        None,
+        0,
+    ));
+    assert!(
+        json.contains("\"place\": \"Work/Code\"") && json.contains("\"Code\""),
+        "{json}"
+    );
+    guatiao_serde::text::json::from_str(&json, Alloc::rust(), Presentation::new()).expect("JSON");
+    let direct = out(&check(&["list", "vault", "--under", "Work"], None, 0));
+    assert!(!direct.contains("github"), "{direct}");
+    let deep = out(&check(
+        &["list", "vault", "--under", "Work", "--deep"],
+        None,
+        0,
+    ));
+    assert!(deep.contains("github") && !deep.contains("pin"), "{deep}");
+    let top = out(&check(&["list", "vault", "--under", "/"], None, 0));
+    assert!(top.contains("pin") && !top.contains("github"), "{top}");
+    let looked = out(&check(&["look", "secret:vault/github"], None, 0));
+    assert!(looked.contains("place: Work/Code"), "{looked}");
+    check(&["list", "vault", "--deep"], None, 2);
+    check(&["places", "locked"], None, 3);
 }
 
 #[test]

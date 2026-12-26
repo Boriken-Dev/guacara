@@ -4,14 +4,16 @@ use alloc::collections::BTreeMap;
 use core::time::Duration;
 
 use guacara_api::guatiao::{Alloc, FromValue, List, Map, Secret, ToValue, Value};
-use guacara_api::{Caller, Listing, LockState, Looking, Outcome, Reference, Writing};
+use guacara_api::{
+    Caller, Listing, LockState, Looking, Outcome, Place, Placing, Reference, Writing,
+};
 use guatiao_serde::Presentation;
 
 use super::Server;
 use crate::inject::{
     Binding, Ended, FieldSpec, ResolveError, Source, Stream, Target, build_fields, launch, resolve,
 };
-use crate::view::ItemOut;
+use crate::view::{ItemOut, PlaceOut};
 use crate::{Error, field_of};
 
 /// What a tool answered: the document, and whether it is a failure the agent should notice.
@@ -27,7 +29,7 @@ struct Def {
     read_only: bool,
 }
 
-const DEFS: [Def; 8] = [
+const DEFS: [Def; 9] = [
     Def {
         name: "list_instances",
         description: "The configured instances (stores of secrets) and whether each is locked. Never holds a value.",
@@ -42,8 +44,14 @@ const DEFS: [Def; 8] = [
     },
     Def {
         name: "list_items",
-        description: "The items of an instance, optionally filtered: names, kinds, field names, never a value.",
-        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"query":{"type":"string","description":"Text in an item's id, title or host."},"host":{"type":"string","description":"Exactly this host name."},"purpose":{"type":"string"}},"required":["instance"]}"#,
+        description: "The items of an instance, optionally filtered: names, kinds, field names and places, never a value.",
+        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"query":{"type":"string","description":"Text in an item's id, title or host."},"host":{"type":"string","description":"Exactly this host name."},"under":{"type":"string","description":"Only items in this place, as list_places names it (Work/Servers; \\/ for a slash inside a name; / is the top)."},"deep":{"type":"boolean","description":"With under, also the items in every place beneath it."},"purpose":{"type":"string"}},"required":["instance"]}"#,
+        read_only: true,
+    },
+    Def {
+        name: "list_places",
+        description: "The folders, collections and other places an instance keeps items in, each with how many items sit directly in it and whether an item may be put there. A reference never names a place.",
+        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"under":{"type":"string","description":"Only the places beneath this one; the top when absent."},"deep":{"type":"boolean","description":"Every place beneath, not only those directly in it."},"purpose":{"type":"string"}},"required":["instance"]}"#,
         read_only: true,
     },
     Def {
@@ -55,13 +63,13 @@ const DEFS: [Def; 8] = [
     Def {
         name: "add_item",
         description: "Make a new item. Each field takes its value from exactly one of: reference (another secret, read inside the server), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
-        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string","description":"The new item's id; the provider names it when absent."},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string","description":"alnum (default), alpha, lower, upper, digits, hex, symbols, or the characters themselves."}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"purpose":{"type":"string"}},"required":["instance"]}"#,
+        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string","description":"The new item's id; the provider names it when absent."},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"},"description":"The places the item sits in (Work/Servers; \\/ for a slash inside a name); an empty list is the top."},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string","description":"alnum (default), alpha, lower, upper, digits, hex, symbols, or the characters themselves."}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"purpose":{"type":"string"}},"required":["instance"]}"#,
         read_only: false,
     },
     Def {
         name: "update_item",
-        description: "Change an item that is there: fields as in add_item (a field not named stays as it is), drop takes fields away, expect is the revision the change replaces.",
-        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string"},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string"}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"drop":{"type":"array","items":{"type":"string"}},"expect":{"type":"string"},"purpose":{"type":"string"}},"required":["instance","item"]}"#,
+        description: "Change an item that is there: fields as in add_item (a field not named stays as it is), drop takes fields away, places replaces the places it sits in, expect is the revision the change replaces.",
+        schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string"},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"}},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string"}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"drop":{"type":"array","items":{"type":"string"}},"expect":{"type":"string"},"purpose":{"type":"string"}},"required":["instance","item"]}"#,
         read_only: false,
     },
     Def {
@@ -116,6 +124,7 @@ pub(super) fn call(server: &Server<'_>, caller: &Caller, name: &str, arguments: 
         "list_instances" => list_instances(server, caller),
         "state" => with(arguments, |a: InstanceArgs| state(server, caller, &a)),
         "list_items" => with(arguments, |a: ListArgs| list_items(server, caller, a)),
+        "list_places" => with(arguments, |a: PlacesArgs| list_places(server, caller, &a)),
         "look_item" => with(arguments, |a: ReferenceArgs| look_item(server, caller, &a)),
         "add_item" => with(arguments, |a: WriteArgs| {
             write_item(server, caller, a, true)
@@ -153,6 +162,16 @@ struct ListArgs {
     instance: String,
     query: Option<String>,
     host: Option<String>,
+    under: Option<String>,
+    deep: bool,
+}
+
+#[derive(FromValue, Default)]
+#[map(default, crate = ::guacara_api::guatiao)]
+struct PlacesArgs {
+    instance: String,
+    under: Option<String>,
+    deep: bool,
 }
 
 #[derive(FromValue, Default)]
@@ -186,6 +205,7 @@ struct WriteArgs {
     title: Option<String>,
     kind: Option<String>,
     hosts: Option<Vec<String>>,
+    places: Option<Vec<String>>,
     fields: Vec<FieldArg>,
     drop: Vec<String>,
     expect: Option<String>,
@@ -357,6 +377,8 @@ fn list_items(server: &Server<'_>, caller: &Caller, args: ListArgs) -> Reply {
         let mut listing = Listing::default();
         listing.query.clone_from(&args.query);
         listing.host.clone_from(&args.host);
+        listing.under = args.under.as_deref().map(Place::parse);
+        listing.deep = args.deep;
         listing.after = after.take();
         listing.caller = caller.clone();
         let listed = match server.guacara.list(&args.instance, listing) {
@@ -383,6 +405,22 @@ fn list_items(server: &Server<'_>, caller: &Caller, args: ListArgs) -> Reply {
         body.set("truncated", true);
     }
     Reply { body, error: false }
+}
+
+fn list_places(server: &Server<'_>, caller: &Caller, args: &PlacesArgs) -> Reply {
+    let mut placing = Placing::new(caller.clone());
+    placing.under = args.under.as_deref().map(Place::parse);
+    placing.deep = args.deep;
+    match server.guacara.places(&args.instance, placing) {
+        Ok(placed) if placed.outcome.is_done() => {
+            let places: Vec<PlaceOut> = placed.places.iter().map(PlaceOut::from).collect();
+            let mut body = reply("done");
+            set_view(&mut body, "places", &places);
+            Reply { body, error: false }
+        }
+        Ok(placed) => not_done(&placed.outcome, placed.why.as_deref(), placed.needs_person),
+        Err(error) => from_error(&error),
+    }
 }
 
 fn look_item(server: &Server<'_>, caller: &Caller, args: &ReferenceArgs) -> Reply {
@@ -485,6 +523,9 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
     writing.title = args.title;
     writing.kind = args.kind;
     writing.hosts = args.hosts;
+    writing.places = args
+        .places
+        .map(|places| places.iter().map(|text| Place::parse(text)).collect());
     writing.fields = built.fields;
     writing.drop = args.drop;
     writing.create_only = create;

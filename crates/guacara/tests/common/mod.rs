@@ -12,8 +12,8 @@ use guacara_api::guatiao::library::{ProviderError, Registry};
 use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::{
     Acting, Answer, Caller, Host, Listed, Listing, Lock, LockState, Locking, Looked, Looking,
-    ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing,
-    Written,
+    Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked,
+    Unlocking, Writing, Written,
 };
 use guacara_secrets_memory::{Memory, MemorySettings, SeedField, SeedItem};
 
@@ -190,6 +190,15 @@ impl SecretProvider for Probe {
             .unwrap()
             .push(request.caller.clone());
         self.memory.look(request, host)
+    }
+
+    fn places(&self, request: Placing, host: &dyn Host) -> Result<Placed, ProviderError> {
+        self.control
+            .callers
+            .lock()
+            .unwrap()
+            .push(request.caller.clone());
+        self.memory.places(request, host)
     }
 
     fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {

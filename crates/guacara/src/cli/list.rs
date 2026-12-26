@@ -1,11 +1,11 @@
 //! `guacara list <instance>`.
 
 use clap::Args as ClapArgs;
-use guacara_api::Listing;
 use guacara_api::guatiao::ToValue;
+use guacara_api::{Listing, Place};
 
 use super::output::{ItemOut, print};
-use super::{Context, DONE, Run, status_of};
+use super::{Context, DONE, Run, place, status_of};
 
 /// The items an instance holds: names, kinds and states, never a value.
 #[derive(Debug, ClapArgs)]
@@ -18,6 +18,12 @@ pub struct Args {
     /// Only items for exactly this host name.
     #[arg(long)]
     host: Option<String>,
+    /// Only items in this place (`Work/Servers`; `\/` for a slash inside a name); `/` alone is the top.
+    #[arg(long, value_name = "PLACE", value_parser = place)]
+    under: Option<Place>,
+    /// With `--under`, also the items in every place beneath it.
+    #[arg(long, requires = "under")]
+    deep: bool,
 }
 
 #[derive(ToValue)]
@@ -38,6 +44,8 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         let mut listing = Listing::default();
         listing.query.clone_from(&args.query);
         listing.host.clone_from(&args.host);
+        listing.under.clone_from(&args.under);
+        listing.deep = args.deep;
         listing.after = after.take();
         listing.caller = context.caller.clone();
         let listed = context.guacara.list(&args.instance, listing)?;

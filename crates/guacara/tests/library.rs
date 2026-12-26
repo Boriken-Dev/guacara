@@ -16,7 +16,8 @@ use common::{attended, control, item, plugin_library, registry, unattended};
 use guacara::{Ask, Asked, Asker, Error, Guacara, InstanceSettings, Settings};
 use guacara_api::guatiao::{Map, ToValue, Value};
 use guacara_api::{
-    Listing, LockState, Looking, Outcome, Reading, Reference, Removing, Unlocking, Writing,
+    Listing, LockState, Looking, Outcome, Place, Placing, Reading, Reference, Removing, Unlocking,
+    Writing,
 };
 use guacara_secrets_memory::MemorySettings;
 
@@ -325,6 +326,50 @@ fn one_instance_unlocks_another_with_no_person_at_all() {
         .unwrap();
     assert_eq!(read.outcome, Outcome::Done);
     assert_eq!(read.fields[0].value.expose(), "deep");
+}
+
+#[test]
+fn places_and_a_listing_by_place_open_an_instance_as_any_other_call_does() {
+    let mut filed = item("a", "password", "deep");
+    filed.places = vec!["Work/Servers".to_owned()];
+    let mut outer = memory(
+        vec![filed, item("b", "password", "top")],
+        Some("open sesame"),
+    );
+    outer.unlock_with = Some(reference("secret:keys/master#password"));
+    let guacara = build(vec![
+        (
+            "keys",
+            memory(vec![item("master", "password", "open sesame")], None),
+        ),
+        ("vault", outer),
+    ]);
+    let mut placing = Placing::new(unattended());
+    placing.deep = true;
+    let placed = guacara.places("vault", placing).unwrap();
+    assert_eq!(placed.outcome, Outcome::Done);
+    let names: Vec<String> = placed.places.iter().map(|p| p.place.to_string()).collect();
+    assert_eq!(names, ["Work", "Work/Servers"]);
+    let mut listing = Listing::default();
+    listing.under = Some(Place::parse("Work"));
+    let direct = guacara.list("vault", listing.clone()).unwrap();
+    assert!(direct.items.is_empty(), "nothing sits directly in Work");
+    listing.deep = true;
+    let deep = guacara.list("vault", listing).unwrap();
+    let ids: Vec<&str> = deep.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["a"]);
+}
+
+#[test]
+fn a_locked_instance_names_no_place_to_an_unattended_caller() {
+    let guacara = build(vec![(
+        "vault",
+        memory(vec![item("a", "password", "deep")], Some("pw")),
+    )]);
+    let placed = guacara.places("vault", Placing::new(unattended())).unwrap();
+    assert_eq!(placed.outcome, Outcome::Locked);
+    assert!(placed.needs_person);
+    assert!(placed.places.is_empty());
 }
 
 #[test]

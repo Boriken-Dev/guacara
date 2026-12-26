@@ -50,6 +50,7 @@ Guacara::resolve(&self, &Reference, &Caller) -> Result<Read, Error>
 Guacara::read(&self, instance: &str, Reading) -> Result<Read, Error>
 Guacara::list(&self, instance: &str, Listing) -> Result<Listed, Error>
 Guacara::look(&self, instance: &str, Looking) -> Result<Looked, Error>
+Guacara::places(&self, instance: &str, Placing) -> Result<Placed, Error>
 Guacara::write(&self, instance: &str, Writing) -> Result<Written, Error>
 Guacara::remove(&self, instance: &str, Removing) -> Result<Written, Error>
 Guacara::act(&self, instance: &str, Acting, &Caller) -> Result<Acted, Error>
@@ -71,7 +72,7 @@ field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
   with only that field. When the answer is done and the field is not in it (an item with no main field, a field
   that is not there) it is `Error::NoField`, never an empty value. `field_of` is that check, for a caller that
   reads through `read`.
-- A locked answer is handled for `resolve`, `read`, `list`, `look`, `write`, `remove` and `act`, in this order:
+- A locked answer is handled for `resolve`, `read`, `list`, `look`, `places`, `write`, `remove` and `act`, in this order:
   1. the instance has `unlock_with`: its secret is resolved through the other instance (which is unlocked the same
      way), the instance is unlocked with it and the call is made once more. Nobody is asked. If the other instance
      cannot give it the answer stays `Locked` with `needs_person` as the other said; a secret the provider refuses
@@ -85,6 +86,10 @@ field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
      provider call beyond `state`.
   `needs_person` on a returned answer is the library's word whatever the provider set.
 - `read` of at most one field with no `lease` and no `unless_revision` goes through the cache when it is on.
+  `list`, `look` and `places` never do.
+- `places` is the provider's answer as it is: a provider that keeps no places is `Error::Fault` with `unsupported:
+  true` (see `ProviderInfo::can_place`). A reference never names a place; an item is found by its id wherever it
+  sits.
 - `write` and `remove` drop what the cache held of the item; `lock` drops what it held of the instance, and an
   instance seen answering `Locked` is dropped too.
 - `lock` of a provider that cannot lock, and any slot a provider does not offer, is `Error::Fault` with
@@ -193,16 +198,19 @@ error carries a value.
 | --- | --- | --- |
 | `list_instances` | none | `instances`: name, provider, title, state |
 | `state` | `instance` | `state`; `needs_person` when locked |
-| `list_items` | `instance`, `query?`, `host?` | `items` (at most 500, `truncated`): fields by name, kind and `public`, never a value |
+| `list_items` | `instance`, `query?`, `host?`, `under?`, `deep?` | `items` (at most 500, `truncated`): fields by name, kind and `public`, and `places`, never a value |
+| `list_places` | `instance`, `under?`, `deep?` | `places`: `place` (as people write it), `segments`, `title`, `kind`, `writable`, `items` |
 | `look_item` | `reference` | `item` as above |
-| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there |
+| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `places?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there |
 | `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when the item is not there |
 | `use_secret` | `program`, `args[]`, `env{NAME: ref}`, `stdin: ref`, `files{NAME: ref}`, `timeout_seconds` (1 to 600, default 60) | `exit_status` (or `timed_out`/`stopped`), `stdout`, `stderr` masked and at most 64 KiB each (`output_limit_reached`) |
 | `read_secret` | `reference` | `field` and `value`, only where `agents.reveal` names it |
 
 A field of `add_item` and `update_item` is `{name}` plus exactly one of `reference` (another secret, read inside the
 server), `generate` (`{length?, charset?}`, a new random value never returned), `public` (text, kept public) or
-`value` (a plain secret, accepted only with `agents.accept_values`).
+`value` (a plain secret, accepted only with `agents.accept_values`). A place is text as people write it
+(`Work/Servers`, `\/` for a slash inside a name, `/` the top); `places` replaces where the item sits, `[]` is the
+top.
 
 The `agents` settings (all refuse by default; unknown keys are refused):
 
@@ -349,9 +357,11 @@ pub const DONE: u8 = 0; FAILED = 1; USAGE = 2; LOCKED = 3; MISSING = 4; WAITING 
 `run` is everything the binary does after parsing: it reads the configuration (`--config`, `GUACARA_CONFIG`, else
 the default path; a missing default file is no instances), prompts only when standard input and error are
 terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, `instances`, `state [instance]`,
-`list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set <reference> [--expect
+`list <instance> [--query] [--host] [--under <place> [--deep]]`, `places <instance> [--under <place>] [--deep]`,
+`look <reference>`, `get [--show] <reference>`, `set <reference> [--expect
 <revision>] [--create-only] [--title T] [--kind K] [--host H]... [--drop F]... [--field NAME] [--from-env NAME=VAR]...
-[--from-file NAME=PATH]... [--generate NAME[=LENGTH]]... [--charset SET] [--public NAME=VALUE]... [--show]`,
+[--from-file NAME=PATH]... [--generate NAME[=LENGTH]]... [--charset SET] [--public NAME=VALUE]... [--place
+PLACE]... [--no-place] [--show]`,
 `copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
 <reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
@@ -370,6 +380,12 @@ terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, 
   is a wrong invocation. Generated values are printed only with `--show`, once the write is done: alone on a line
   for one, `name=value` lines for several, in the JSON document as `generated`. `--host` replaces the item's hosts.
   A public field (`--public`) is kept marked public. Nothing else prints a value.
+- A place on the command line is text as people write it: `Work/Servers`, `\/` for a slash inside a name, `/` the
+  top. `list --under` keeps to the items directly in it (`--deep`: and beneath); `places` prints an indented tree
+  (name, `[kind]`, the count of items directly in it, `read-only`) and in JSON each place as `place`, `segments`,
+  `title`, `kind`, `writable` and `items`; `look` and `list` print an item's places as `place:` lines. `set --place`
+  (repeatable) replaces the item's places, `--no-place` puts it at the top; an instance that keeps no places keeps
+  the item where it was and a line on standard error says so.
 - `copy` reads `<from>` (the unlocking rules of `get`) and writes it to `<to>` inside the process: the field is
   `<to>`'s, else `<from>`'s, else `password`; its kind and encoding come along. It prints only the outcome, the item
   and the revision. A source that is not done ends it with that status before anything is written.

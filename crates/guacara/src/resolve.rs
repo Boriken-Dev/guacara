@@ -4,8 +4,8 @@
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::{
     Acted, Acting, Answer, Caller, Field, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
-    Read, Reading, Reference, Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing,
-    Written,
+    Placed, Placing, Read, Reading, Reference, Removing, SecretProvider, Stating, Unlocked,
+    Unlocking, Writing, Written,
 };
 
 use crate::cache::{Key, Lookup};
@@ -48,7 +48,7 @@ macro_rules! reply {
         }
     )+};
 }
-reply!(Read, Listed, Looked, Written, Acted);
+reply!(Read, Listed, Looked, Placed, Written, Acted);
 
 type Provider<'a> = &'a dyn SecretProvider;
 
@@ -198,6 +198,19 @@ impl Guacara {
         let caller = looking.caller.clone();
         self.guarded(instance, &caller, &mut Vec::new(), |provider, host| {
             provider.look(looking.clone(), host)
+        })
+    }
+
+    /// The places an instance keeps beneath `placing.under`: folders, collections and what else the provider has,
+    /// each with what is directly in it. Never kept in the cache.
+    ///
+    /// # Errors
+    ///
+    /// As [`Guacara::list`]; `unsupported` when the provider keeps no places.
+    pub fn places(&self, instance: &str, placing: Placing) -> Result<Placed, Error> {
+        let caller = placing.caller.clone();
+        self.guarded(instance, &caller, &mut Vec::new(), |provider, host| {
+            provider.places(placing.clone(), host)
         })
     }
 

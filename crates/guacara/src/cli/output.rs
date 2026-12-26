@@ -47,6 +47,9 @@ impl ItemOut {
         if !self.hosts.is_empty() {
             writeln!(out, "{indent}  hosts: {}", self.hosts.join(", "))?;
         }
+        for place in &self.places {
+            writeln!(out, "{indent}  place: {place}")?;
+        }
         for field in &self.fields {
             writeln!(
                 out,

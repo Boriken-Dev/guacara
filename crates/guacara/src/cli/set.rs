@@ -2,11 +2,11 @@
 
 use clap::Args as ClapArgs;
 use guacara_api::guatiao::{Secret, ToValue};
-use guacara_api::{Reference, Writing};
+use guacara_api::{Place, Reference, Writing};
 
 use super::output::print;
 use super::prompt::secret;
-use super::{Context, Fail, Run, status_of, word};
+use super::{Context, Fail, Run, place, status_of, word};
 use crate::inject::{FieldSpec, Source, build_fields};
 
 /// Keeps an item. A value is read from standard input (when it is not a terminal) or a prompt that does not echo,
@@ -32,6 +32,13 @@ pub struct Args {
     /// A host the item is for; repeat for several. They replace the ones it has.
     #[arg(long = "host", value_name = "HOST")]
     hosts: Vec<String>,
+    /// A place the item sits in (`Work/Servers`; `\/` for a slash inside a name); repeat for several. They replace
+    /// the ones it has.
+    #[arg(long = "place", value_name = "PLACE", value_parser = place, conflicts_with = "no_place")]
+    places: Vec<Place>,
+    /// Take the item out of every place, to the top.
+    #[arg(long)]
+    no_place: bool,
     /// A field to take away from the item; repeat for several.
     #[arg(long = "drop", value_name = "FIELD")]
     drops: Vec<String>,
@@ -135,6 +142,8 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         || args.title.is_some()
         || args.kind.is_some()
         || !args.hosts.is_empty()
+        || !args.places.is_empty()
+        || args.no_place
         || !args.drops.is_empty();
     if args.field.is_some() || !only_item {
         let name = args
@@ -157,6 +166,10 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     if !args.hosts.is_empty() {
         writing.hosts = Some(args.hosts);
     }
+    let placing = !args.places.is_empty() || args.no_place;
+    if placing {
+        writing.places = Some(args.places);
+    }
     writing.fields = built.fields;
     writing.drop = args.drops;
     writing.create_only = args.create_only;
@@ -168,6 +181,12 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
             &written.outcome,
             written.why.as_deref(),
             written.needs_person,
+        );
+    }
+    if placing && written.outcome.is_done() && !writes_places(context, args.reference.instance()) {
+        let _ = writeln!(
+            context.err,
+            "guacara: the instance keeps no places, so the item stays where it was"
         );
     }
     let shown = args.show && written.outcome.is_done();
@@ -211,6 +230,14 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         Ok(())
     })?;
     Ok(status_of(&written.outcome))
+}
+
+/// Whether the instance keeps the places a write names; a provider that cannot describe itself is believed to.
+fn writes_places(context: &Context<'_>, instance: &str) -> bool {
+    context
+        .guacara
+        .describe(instance, &context.caller)
+        .is_ok_and(|info| info.can_write_places)
 }
 
 fn spec(name: &str, source: Source) -> FieldSpec {

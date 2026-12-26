@@ -62,6 +62,10 @@ All notable changes to this project are documented here. The format is based on
   `bitwarden` reads the account's folders, its organisations and the collections it can see from sync, nesting names
   with Bitwarden's `/`; an organisation's item sits in each of its collections, or in the organisation itself when it
   is in none the account can see. Its places are read-only. `system` keeps none: every item sits at the top.
+- `guacara`: `Guacara::places` (opened as any other call when locked, never cached); the command line's `places
+  <instance> [--under] [--deep]` (an indented tree, or each place in JSON), `list --under <place> [--deep]`, `set
+  --place` (repeatable) and `--no-place`, and items' places in `look` and `list`; the tool server's `list_places`,
+  `under` and `deep` on `list_items`, and `places` on `add_item` and `update_item`.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that

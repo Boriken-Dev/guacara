@@ -98,10 +98,13 @@ guacara providers                                  # what is on offer
 guacara instances                                  # configured instances and whether each is locked
 guacara state [instance]
 guacara list vault --query github --host github.com
+guacara places vault --deep                        # its folders as a tree
+guacara list vault --under Work --deep             # the items in Work and every folder beneath it
 guacara look secret:vault/github
 guacara get secret:vault/github#password          # state, field names, revision: never the value
 guacara get --show secret:vault/github#password    # the value, alone on standard output
 echo "$VALUE" | guacara set secret:vault/github#password
+guacara set secret:vault/github --place Work/Code  # where it sits; --no-place puts it back at the top
 guacara remove --yes secret:vault/github           # --dry-run says what would go
 guacara act secret:vault/github check_out
 echo "$PASSWORD" | guacara unlock vault
@@ -189,7 +192,7 @@ it with the host as a subprocess; the generic form is:
 ```
 
 (add `"--config", "<path>"` to `args` when the configuration is not in the default place). The tools are
-`list_instances`, `state`, `list_items` and `look_item`, which never give a value; `add_item` and `update_item`, whose
+`list_instances`, `state`, `list_items`, `list_places` and `look_item`, which never give a value; `add_item` and `update_item`, whose
 fields come from references to other secrets, generated values or public text; `use_secret`, which runs a program with
 secrets in its environment, on its input or in a file, as `guacara run` does, and answers its exit status and its
 masked output; and `read_secret`, which gives a value only where the host allows it. Every call is made as the caller

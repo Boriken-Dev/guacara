@@ -151,6 +151,72 @@ fn a_file_instance_is_set_up_written_and_found_locked_by_the_next_run() {
 }
 
 #[test]
+fn set_puts_an_item_in_places_the_next_run_finds_and_takes_it_out_again() {
+    let setup = Setup::new("places", "");
+    setup.check(
+        &["act", "notes", "set_up", "--input", "password=-"],
+        Some(&format!("{PASSWORD}\n")),
+        0,
+    );
+    setup.check(
+        &[
+            "set",
+            "secret:chained/forge",
+            "--generate",
+            "password",
+            "--place",
+            "Work/Servers",
+            "--place",
+            "Shared/a\\/b",
+        ],
+        None,
+        0,
+    );
+    let looked = setup.check(&["look", "secret:chained/forge"], None, 0);
+    assert!(
+        looked.contains("place: Work/Servers") && looked.contains("place: Shared/a\\/b"),
+        "{looked}"
+    );
+    let tree = setup.check(&["places", "chained", "--deep"], None, 0);
+    assert!(
+        tree.contains("Shared  [folder]  0 items\n  a/b  [folder]  1 item\n"),
+        "{tree}"
+    );
+    let json = setup.check(
+        &["--format", "json", "places", "chained", "--deep"],
+        None,
+        0,
+    );
+    assert!(
+        json.contains("\"a/b\""),
+        "the segment comes back whole: {json}"
+    );
+    let under = setup.check(&["list", "chained", "--under", "Work/Servers"], None, 0);
+    assert!(under.contains("forge"), "{under}");
+    setup.check(&["set", "secret:chained/forge", "--no-place"], None, 0);
+    let under = setup.check(&["list", "chained", "--under", "Work", "--deep"], None, 0);
+    assert!(!under.contains("forge"), "{under}");
+    let top = setup.check(&["list", "chained", "--under", "/"], None, 0);
+    assert!(top.contains("forge"), "{top}");
+    assert!(setup.check(&["places", "chained"], None, 0).is_empty());
+    let both = setup.run(
+        &[
+            "set",
+            "secret:chained/forge",
+            "--no-place",
+            "--place",
+            "Work",
+        ],
+        None,
+    );
+    assert_eq!(
+        both.status.code(),
+        Some(2),
+        "--place and --no-place together"
+    );
+}
+
+#[test]
 fn the_cache_file_is_unlocked_with_a_password_and_found_locked_by_the_next_run() {
     let setup = Setup::new(
         "cache-password",

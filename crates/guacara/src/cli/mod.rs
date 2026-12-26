@@ -15,6 +15,7 @@ mod lock;
 mod look;
 mod mcp;
 mod output;
+mod places;
 mod prompt;
 mod providers;
 mod remove;
@@ -108,6 +109,8 @@ pub enum Command {
     List(list::Args),
     /// One item as it stands, without any value.
     Look(look::Args),
+    /// The folders, collections and other places an instance keeps items in.
+    Places(places::Args),
     /// An item's fields: names and revision, and the value only with --show.
     Get(get::Args),
     /// Keep an item: values from standard input or a prompt that does not echo, a variable, a file, or generated.
@@ -206,6 +209,11 @@ pub(crate) fn word(outcome: &Outcome) -> &'static str {
     }
 }
 
+/// A place as people write it on the command line: `Work/Servers`, `\/` for a slash inside a name, `/` the top.
+pub(crate) fn place(text: &str) -> Result<guacara_api::Place, String> {
+    Ok(guacara_api::Place::parse(text))
+}
+
 /// What every command works with.
 pub(crate) struct Context<'a> {
     pub(crate) guacara: Guacara,
@@ -275,6 +283,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::State(args) => state::run(&mut context, args),
         Command::List(args) => list::run(&mut context, args),
         Command::Look(args) => look::run(&mut context, args),
+        Command::Places(args) => places::run(&mut context, args),
         Command::Get(args) => get::run(&mut context, args),
         Command::Set(args) => set::run(&mut context, args),
         Command::Copy(args) => copy::run(&mut context, args),

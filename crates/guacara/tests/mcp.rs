@@ -243,6 +243,7 @@ fn the_server_negotiates_lists_its_tools_and_answers_what_it_cannot_do() {
             "list_instances",
             "state",
             "list_items",
+            "list_places",
             "look_item",
             "add_item",
             "update_item",
@@ -438,6 +439,69 @@ fn an_item_is_added_changed_and_read_back_with_references_and_generated_values()
     assert_eq!(outcome(&locked), "locked");
 
     assert!(!client.finish().contains(MARKER));
+}
+
+#[test]
+fn an_item_is_put_in_places_and_listed_by_place() {
+    let mut client = Client::start(&config("default.toml", ""));
+    client.initialize();
+
+    let (added, _) = client.call(
+        "add_item",
+        r#"{"instance":"vault","item":"forge","places":["Work/Servers","Shared/a\\/b"],
+            "fields":[{"name":"password","generate":{}}]}"#,
+    );
+    assert_eq!(outcome(&added), "done", "{}", json(&added));
+    let (look, _) = client.call("look_item", r#"{"reference":"secret:vault/forge"}"#);
+    let places: Vec<String> = list(at(&look, &["item", "places"]).unwrap())
+        .into_iter()
+        .map(word)
+        .collect();
+    assert_eq!(places, ["Work/Servers", "Shared/a\\/b"]);
+
+    let (placed, is_error) = client.call("list_places", r#"{"instance":"vault","deep":true}"#);
+    assert!(!is_error, "{}", json(&placed));
+    let placed = list(at(&placed, &["places"]).unwrap());
+    let names: Vec<String> = placed
+        .iter()
+        .map(|p| word(at(p, &["place"]).unwrap()))
+        .collect();
+    assert_eq!(names, ["Shared", "Shared/a\\/b", "Work", "Work/Servers"]);
+    let segments: Vec<String> = list(at(placed[1], &["segments"]).unwrap())
+        .into_iter()
+        .map(word)
+        .collect();
+    assert_eq!(segments, ["Shared", "a/b"]);
+    assert_eq!(number(placed[3], &["items"]), Some(1));
+    let (direct, _) = client.call("list_places", r#"{"instance":"vault","under":"Work"}"#);
+    assert_eq!(list(at(&direct, &["places"]).unwrap()).len(), 1);
+
+    let (under, _) = client.call(
+        "list_items",
+        r#"{"instance":"vault","under":"Work","deep":true}"#,
+    );
+    let ids: Vec<String> = list(at(&under, &["items"]).unwrap())
+        .iter()
+        .map(|i| word(at(i, &["id"]).unwrap()))
+        .collect();
+    assert_eq!(ids, ["forge"]);
+    let (shallow, _) = client.call("list_items", r#"{"instance":"vault","under":"Work"}"#);
+    assert!(list(at(&shallow, &["items"]).unwrap()).is_empty());
+
+    let (moved, _) = client.call(
+        "update_item",
+        r#"{"instance":"vault","item":"forge","places":[]}"#,
+    );
+    assert_eq!(outcome(&moved), "done", "{}", json(&moved));
+    let (top, _) = client.call("list_items", r#"{"instance":"vault","under":"/"}"#);
+    let ids: Vec<String> = list(at(&top, &["items"]).unwrap())
+        .iter()
+        .map(|i| word(at(i, &["id"]).unwrap()))
+        .collect();
+    assert!(ids.contains(&"forge".to_owned()), "{ids:?}");
+    let (locked, is_error) = client.call("list_places", r#"{"instance":"locked"}"#);
+    assert!(is_error && outcome(&locked) == "locked");
+    client.finish();
 }
 
 const OPEN: &str = r#"
