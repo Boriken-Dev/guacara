@@ -16,13 +16,15 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
 | `sign` | `Guacara::sign` with the key an item holds, `Guacara::public_keys`, `KeyInfo` (`ssh-key`, `rsa`) | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `ssh-agent`, `system`, `bitwarden` and `file` | off |
+| `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` | off |
+| `remote` | the remote provider linked in, offered as `remote` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Settings`, `InstanceSettings`, `CacheSettings`,
-`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
 `guacara_api` (which re-exports `guatiao`). With `cli`, the public module `cli`.
 
 ## Guacara
@@ -234,7 +236,11 @@ interrupt or termination ends a running program, removes its files and ends the 
 ```rust
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]   // unknown keys refused
 pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings, pub agents: AgentSettings,
-                      pub ssh_agent: SshAgentSettings, pub libraries: Vec<PathBuf> }
+                      pub ssh_agent: SshAgentSettings, pub peers: BTreeMap<String, PeerSettings>,
+                      pub serve: ServeSettings, pub libraries: Vec<PathBuf> }
+pub struct PeerSettings { pub id: String, pub address: Option<String>, pub keys: Vec<String> /* [] */,
+                          pub secrets: Vec<String> /* [] */, pub confirm: bool /* true */ }
+pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf> }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
                               pub endpoint: Option<PathBuf> }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
@@ -252,8 +258,8 @@ AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Den
 pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/
-Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries` and
-                                                          // `cache.file.path` are made relative to the file's directory
+Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries`,
+                                                          // `cache.file.path` and `serve.identity` are made relative to the file's directory
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name`'s extension chooses the format; default TOML
 Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
 Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames
@@ -333,6 +339,33 @@ The endpoint opens to this user alone: a socket of mode 0600, refused in a direc
 descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
 A message has ten seconds to come in once it began. Every request leaves a `tracing` event at `info` with the target
 `guacara::served`: `from`, `instance`, `item`, `outcome`, `why`; never the data or the signature.
+
+## Paired machines (feature `peers`: `guacara::peers`; `guacara serve`, `guacara peers`)
+
+```rust
+pub struct Peers;                                                     // Debug; impl guacara_link::Serving
+Peers::new(Arc<Guacara>, Caller, now: impl Fn() -> BTreeMap<String, PeerSettings> + Send + Sync + 'static) -> Peers
+pub const KEPT_FOR: u64 = 300;                                        // seconds
+```
+
+`guacara_link::serve(&listener, &identity, &(Arc::new(Peers::new(..)) as Arc<dyn Serving>), &stop)` serves them. `now` is
+called for every request and once a second while one runs, so it should answer from what is true then. A peer is the one entry whose `id` is the
+key its link proved; two entries with one id are refused both.
+
+- `keys` and `secrets` name an instance or one item (`vault/github`) by its id exactly: an item a provider finds by its
+  title under a grant that names the title is refused, with a warning. `keys` opens signing only, `secrets` reading
+  only, and every field of it.
+- Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
+  `relays` (or that cannot be described), an item of kind `session`, a read that names a lease, over 32 fields.
+- `confirm`: asked through the `Asker` at every signature and every read, naming the machine, its id, the item and the
+  fields; refused unless the answer is `true`, and at once when `caller` is not attended. Listing and looking, which give
+  no value, are not asked about. The instance may ask to be unlocked, for an attended caller, by `unlock_with` or the
+  `Asker`, whose `why` then says for whom.
+- A peer's settings changed while a request ran give nothing.
+- A `Read` done carries `expires_in`: at most `KEPT_FOR`, and 0 when it was confirmed. Its lease is never passed on. The
+  library's own cache may answer it.
+- A peer sees an item as `<instance>/<item>`, without actions. A page of `list` may be short or empty and have a `next`.
+- Every request leaves an event at `info`, target `guacara::served`: `peer`, `request`, `item`, `outcome`, `why`.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 
@@ -417,7 +450,8 @@ PLACE]... [--no-place] [--show]`,
 `copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
 <reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
-`ssh-agent [--endpoint PATH]`,
+`ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDR:PORT]`, `peers list`,
+`peers pair <name> [--listen ADDR:PORT | --to HOST:PORT [--address HOST:PORT]]`, `peers remove <name>`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
@@ -455,6 +489,13 @@ PLACE]... [--no-place] [--show]`,
 - `ssh-agent` serves the keys `ssh_agent.keys` names until it is interrupted, and prints one line first,
   `SSH_AUTH_SOCK=<endpoint>` (`endpoint` in the JSON document). A key in `ssh_agent.confirm` is asked about on the
   terminal (`y` or `yes`; an answer given after two minutes is a no).
+- `ssh-agent --from <peer>` offers the keys the machine at `peers.<peer>.address` grants this one, and none of its own.
+- `serve` prints `listening <address>` and `id <this machine's id>`, then serves until it is interrupted. `[peers]` is read
+  from the file again for every request; one that cannot be read grants nothing. Instances are those of the start.
+- `peers pair <name>` prints `listening`, `pin` and how long it stands, and waits; `--to` reads the PIN from standard input
+  or a prompt. Both write `[peers.<name>]` with `id` (and `address`, from `--address`, else `--to`) at the end of the
+  configuration file, whose other lines stay, and grant nothing. `peers remove` takes the table out; a table written
+  another way is left, with an error saying to edit it by hand. A `.json` file is written whole.
 - `run` resolves every reference first (the unlocking rules of `get`); one that is not done ends the command with
   that outcome's status, a line on standard error naming the reference ("not started") and no program. Then the
   program's output passes through masked (`inject`), and the status is the program's: its code (255 when it does not

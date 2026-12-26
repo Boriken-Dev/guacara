@@ -58,6 +58,13 @@ All notable changes to this project are documented here. The format is based on
   on a Unix socket or a Windows named pipe only this user opens. It lists keys and signs and refuses every other
   request; the section `ssh_agent` of the settings names the keys it offers (none by default) and the ones a person
   is asked about at every use. The default log filter of the command records each request it serves.
+- `guacara-link`: a proven, sealed link between two machines paired by a PIN, carrying `ssh-agent/1` and
+  `guacara-secrets/1`.
+- `guacara` features `peers` and `remote`, and the commands `guacara serve`, `guacara peers list|pair|remove` and
+  `guacara ssh-agent --from <peer>`: a paired machine signs with the keys and reads the secrets `[peers.<name>]` grants
+  it, nothing by default, with a person asked at every use unless `confirm` is off. Each request is decided from the
+  proven key and the file as it is then, and recorded; nothing of a third machine and no session is served.
+- `guacara-secrets-remote`, with its plugin library: the provider `remote`, over what a paired machine lets this one read.
 - `guacara-api`: places, where an item sits inside a vault. `Place` is a list of segments from the top (a folder
   path, an organisation and its collection), matched whole and exactly and never joined and split by the kind;
   `Place::parse` and `Display` write one for people (`/` between segments, `\/` inside one). `ItemInfo::places` (none

@@ -16,6 +16,9 @@ the repository fits together and how to work in it.
 | `providers/secrets/bitwarden/plugin/AGENTS.md` | the Bitwarden provider's plugin library |
 | `providers/secrets/file/AGENTS.md` | the provider that keeps items in a sealed file, its settings and actions |
 | `providers/secrets/file/plugin/AGENTS.md` | the sealed-file provider's plugin library |
+| `providers/secrets/remote/AGENTS.md` | the provider over another machine's Guácara and its settings |
+| `providers/secrets/remote/plugin/AGENTS.md` | the remote provider's plugin library |
+| `crates/guacara-link/AGENTS.md` | the paired link: identities, pairing, `ssh-agent/1` and `guacara-secrets/1` |
 | `crates/guacara-app/AGENTS.md` | the kind `guacara_app` the desktop app calls, its models and `AppProvider` |
 | `crates/guacara-native/AGENTS.md` | the desktop app's native file |
 | `app/AGENTS.md` | the desktop app: its layout, the library's isolate, the rules for secrets in Dart |
@@ -29,6 +32,7 @@ the repository fits together and how to work in it.
 | `crates/guacara-api/include/guacara.schemas.json` | each model's schema by name, generated, for script SDKs |
 | `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
 | `crates/guacara-sealed/` | the sealed file, with no dependency on the rest of the workspace so it can move unchanged |
+| `crates/guacara-link/` | the link between two machines; it carries requests and decides nothing: grants are `crates/guacara/src/peers.rs` |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
 | `crates/guacara-app/` | the kind the desktop app calls, over the library; `describes/` is what the app's Dart is generated from |
@@ -71,6 +75,9 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`.
 - Every provider passes `guacara_api::testing::suite::run_all`.
 - A provider over a person's own store never opens it in a test: it refuses in its own test process and whenever
   `GUACARA_NO_REAL_STORE=1` is set, and its test of the real store is ignored unless `GUACARA_TEST_REAL_STORE=1`.
+- What serves others (`ssh_agent`, `peers`) offers nothing by default, decides every request from who is proven to ask, and
+  records it under the target `guacara::served` without a value. SSH keys, PINs and identities are made by the tests;
+  a test sets `SSH_AUTH_SOCK` on its own children only.
 - Every text file is LF. No binary is committed: tests make their fixtures.
 
 ## CI and release

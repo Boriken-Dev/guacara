@@ -29,6 +29,11 @@ nobody at the screen can go on instead of waiting.
   it.
 - **[`guacara-secrets-file`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/file)**: a provider
   that keeps items in an encrypted file opened by a password or a key, with a plugin library beside it.
+- **[`guacara-secrets-remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote)**: a provider
+  over another machine's Guácara, with a plugin library beside it.
+- **[`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)**: the link between two
+  machines: pairing by a PIN, proven keys, and signing and reading over it. What a paired machine may use is nothing
+  until the other's configuration grants it.
 - **[`guacara-sealed`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-sealed)**: the encrypted file
   itself, one master key under password and key slots, with nothing of Guácara in it.
 - **[`guacara-app`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-app)** and
@@ -55,8 +60,10 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | `guacara/bitwarden` | the Bitwarden provider linked in, as `bitwarden` | reading secrets from a vault |
 | `guacara/file` | the sealed-file provider linked in, as `file` | keeping secrets in an encrypted file |
 | `guacara/ssh-agent` | an SSH agent over the keys the instances hold | serving SSH keys |
+| `guacara/peers` | the agent and reads of secrets for paired machines | serving other machines |
+| `guacara/remote` | the remote provider linked in, as `remote` | reading another machine's secrets |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
-| `guacara/cli` | the `guacara` command (and the system, Bitwarden and file providers) | the command line |
+| `guacara/cli` | the `guacara` command (and the system, Bitwarden, file and remote providers) | the command line |
 
 ## Quick start
 
@@ -82,6 +89,9 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
 | `guacara-secrets-file` | the provider that keeps items in a sealed file |
 | `guacara-secrets-file-plugin` | that provider as a library a host loads |
+| `guacara-secrets-remote` | the provider over another machine's Guácara |
+| `guacara-secrets-remote-plugin` | that provider as a library a host loads |
+| `guacara-link` | the paired link between two machines |
 | `guacara-sealed` | the sealed file: one master key under password and key slots |
 
 ## Development

@@ -79,7 +79,11 @@ impl Guacara {
                     .unwrap_or_else(|_| Value::null()),
                 instance: instance.to_owned(),
                 item: None,
-                why: lock.why.clone(),
+                why: match (&caller.on_behalf, &lock.why) {
+                    (Some(who), Some(why)) => Some(format!("{why}; asked by {who}")),
+                    (Some(who), None) => Some(format!("asked by {who}")),
+                    (None, why) => why.clone(),
+                },
             };
             let given = match asker.ask(ask) {
                 Asked::Answered(value) => value,

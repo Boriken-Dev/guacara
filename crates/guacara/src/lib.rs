@@ -10,6 +10,8 @@ mod builtin;
 mod cache;
 #[cfg(feature = "config-file")]
 mod config;
+#[cfg(feature = "ssh-agent")]
+mod confirm;
 mod error;
 #[cfg(feature = "http")]
 mod fetch;
@@ -20,6 +22,9 @@ pub mod inject;
 #[cfg(feature = "mcp")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mcp")))]
 pub mod mcp;
+#[cfg(feature = "peers")]
+#[cfg_attr(docsrs, doc(cfg(feature = "peers")))]
+pub mod peers;
 mod report;
 mod resolve;
 mod settings;
@@ -44,7 +49,8 @@ pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
 pub use settings::{
-    CacheFileSettings, CacheSettings, InstanceSettings, Settings, SshAgentSettings,
+    CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ServeSettings, Settings,
+    SshAgentSettings,
 };
 #[cfg(feature = "sign")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sign")))]

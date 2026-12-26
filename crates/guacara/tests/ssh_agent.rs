@@ -10,7 +10,7 @@ use std::io::{Read as _, Write as _};
 use std::sync::Mutex;
 
 use common::keys::{item, made};
-use common::{instance, registry};
+use common::{exchange, instance, registry};
 use coqui_transport_pipe::Stream;
 use guacara::ssh_agent::{MAX_MESSAGE, SshAgent, listen, serve};
 use guacara::{Ask, Asked, Asker, Guacara, Settings, SshAgentSettings};
@@ -244,18 +244,6 @@ fn every_other_request_and_every_malformed_one_is_refused() {
     let mut lying = whole;
     lying[1..5].copy_from_slice(&u32::MAX.to_be_bytes());
     assert_eq!(agent.answer("a test", &lying), FAILURE);
-}
-
-fn exchange(stream: &Stream, request: &[u8]) -> Option<Vec<u8>> {
-    let mut stream = stream;
-    let mut framed = u32::try_from(request.len()).unwrap().to_be_bytes().to_vec();
-    framed.extend_from_slice(request);
-    stream.write_all(&framed).ok()?;
-    let mut length = [0; 4];
-    stream.read_exact(&mut length).ok()?;
-    let mut body = vec![0; usize::try_from(u32::from_be_bytes(length)).unwrap()];
-    stream.read_exact(&mut body).ok()?;
-    Some(body)
 }
 
 #[test]

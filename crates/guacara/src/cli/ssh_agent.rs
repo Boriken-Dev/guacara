@@ -4,10 +4,11 @@ use std::path::PathBuf;
 
 use clap::Args as ClapArgs;
 use guacara_api::guatiao::ToValue;
+use guacara_link::{Dialer, Protocol};
 
 use super::output::print;
-use super::{Context, Run};
-use crate::ssh_agent::{SshAgent, listen, serve};
+use super::{Context, Fail, Run};
+use crate::ssh_agent::{SshAgent, failure, is_answered, listen, serve};
 
 /// Serves the SSH keys the settings name (`ssh_agent.keys`) as an SSH agent, until it is interrupted. Prints where it
 /// listens as `SSH_AUTH_SOCK=...`: give that to `ssh`, `git` and `ssh-add -l` in their environment, or to OpenSSH as
@@ -19,6 +20,10 @@ pub struct Args {
     /// of this user's own.
     #[arg(long, value_name = "PATH")]
     endpoint: Option<PathBuf>,
+    /// Offer the keys a paired machine lets this one use instead of this one's own. They stay there: each signature is
+    /// made at that machine.
+    #[arg(long, value_name = "PEER")]
+    from: Option<String>,
 }
 
 #[derive(ToValue)]
@@ -27,10 +32,45 @@ struct Out {
     endpoint: String,
 }
 
+/// Hands each request to the machine paired as `name`; what an agent refuses anyway is refused here.
+fn far(
+    context: &Context<'_>,
+    name: &str,
+) -> Result<impl Fn(&str, &[u8]) -> Vec<u8> + Sync + use<>, Fail> {
+    let peer = context
+        .peers
+        .get(name)
+        .ok_or_else(|| Fail::usage(format!("no machine named {name:?} is paired")))?;
+    let address = peer
+        .address
+        .clone()
+        .ok_or_else(|| Fail::usage(format!("peers.{name}.address is not set")))?;
+    let id = peer
+        .id
+        .parse()
+        .map_err(|_| Fail::usage(format!("peers.{name}.id is not an id (sha256:...)")))?;
+    let far = Dialer::to(address, id, context.serve.identity.clone());
+    Ok(move |from: &str, request: &[u8]| {
+        if !is_answered(request) {
+            return failure();
+        }
+        far.ask(|link| link.request(Protocol::SshAgent, request, None))
+            .map(|answer| answer.to_vec())
+            .unwrap_or_else(|error| {
+                tracing::warn!(from, "not answered: {error}");
+                failure()
+            })
+    })
+}
+
 pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     let settings = context.ssh_agent.clone();
+    let far = match &args.from {
+        Some(name) => Some(far(context, name)?),
+        None => None,
+    };
     let listener = listen(args.endpoint.as_deref().or(settings.endpoint.as_deref()))?;
-    if settings.keys.is_empty() {
+    if far.is_none() && settings.keys.is_empty() {
         let _ = writeln!(
             context.err,
             "guacara: no key is offered: name the ones to offer in ssh_agent.keys"
@@ -44,6 +84,10 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         writeln!(w, "SSH_AUTH_SOCK={}", out.endpoint)
     })?;
     context.out.flush()?;
+    if let Some(far) = far {
+        serve(&listener, &context.interrupted, &far);
+        return Ok(super::DONE);
+    }
     let agent = SshAgent::new(&context.guacara, settings, context.caller.clone());
     serve(&listener, &context.interrupted, &|from, request| {
         agent.answer(from, request)

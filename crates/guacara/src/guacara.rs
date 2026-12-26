@@ -619,7 +619,8 @@ impl Builder {
     feature = "memory",
     feature = "system",
     feature = "bitwarden",
-    feature = "file"
+    feature = "file",
+    feature = "remote"
 ))]
 macro_rules! register {
     ($registry:expr, $report:expr, $name:literal, $library:path) => {{
@@ -664,11 +665,19 @@ fn register_linked(registry: &mut Registry, report: &mut Report) {
         "guacara-file",
         crate::builtin::file::library
     );
+    #[cfg(feature = "remote")]
+    register!(
+        registry,
+        report,
+        "guacara-remote",
+        crate::builtin::remote::library
+    );
     #[cfg(not(any(
         feature = "memory",
         feature = "system",
         feature = "bitwarden",
-        feature = "file"
+        feature = "file",
+        feature = "remote"
     )))]
     let _ = (registry, report);
 }

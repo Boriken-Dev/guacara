@@ -22,6 +22,10 @@ pub struct Settings {
     pub agents: AgentSettings,
     /// Which SSH keys `guacara ssh-agent` offers: none, unless it says otherwise.
     pub ssh_agent: SshAgentSettings,
+    /// Each paired machine by the name it has here, and what it may use: nothing, unless it says otherwise.
+    pub peers: BTreeMap<String, PeerSettings>,
+    /// How this machine serves paired ones.
+    pub serve: ServeSettings,
     /// Directories (or single files) provider libraries are loaded from. Only libraries that declare the kind
     /// `guacara_secrets` are loaded. A relative path read from a file is relative to that file's directory.
     pub libraries: Vec<PathBuf>,
@@ -89,6 +93,46 @@ pub struct SshAgentSettings {
     /// Where it listens: a socket's path, or `\\.\pipe\NAME` on Windows. Absent,
     /// `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent`.
     pub endpoint: Option<PathBuf>,
+}
+
+/// A paired machine: how it is known, and what it may use here. Unknown keys are refused.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct PeerSettings {
+    /// Its id, `sha256:...`, as pairing gave. It may connect while it is here.
+    pub id: String,
+    /// Where it listens, `HOST:PORT`, for a machine this one asks.
+    pub address: Option<String>,
+    /// The SSH keys it may sign with, as in `ssh_agent.keys`. Empty, none.
+    pub keys: Vec<String>,
+    /// The secrets it may read: an instance (`vault`, every item it holds) or one item by its id (`vault/github`), every
+    /// field of it, a private key's included. Empty, none.
+    pub secrets: Vec<String>,
+    /// Whether a person is asked about every signature and every read. With nobody to ask, they are refused.
+    pub confirm: bool,
+}
+
+impl Default for PeerSettings {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            address: None,
+            keys: Vec::new(),
+            secrets: Vec::new(),
+            confirm: true,
+        }
+    }
+}
+
+/// How paired machines reach this one. Unknown keys are refused.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct ServeSettings {
+    /// The address and port `guacara serve` listens on, such as `0.0.0.0:7722`. There is no default.
+    pub listen: Option<String>,
+    /// The file that holds this machine's identity, made when it is not there. Absent, `guacara/identity.pem` in the
+    /// user's configuration directory. A relative path read from a file is relative to that file's directory.
+    pub identity: Option<PathBuf>,
 }
 
 /// Where the cache's offline copy is kept and what opens it.

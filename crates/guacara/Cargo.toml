@@ -30,13 +30,17 @@ inject = ["dep:getrandom"]
 sign = ["dep:ssh-key", "dep:signature", "dep:rsa"]
 # `guacara::ssh_agent`: the SSH agent protocol over those keys, on a socket or a named pipe only this user opens.
 ssh-agent = ["sign", "dep:ssh-agent-lib", "dep:ssh-encoding", "dep:coqui-transport-pipe", "dep:zeroize"]
+# `guacara::peers`: that agent and reads of secrets for paired machines, over a proven link.
+peers = ["ssh-agent", "dep:guacara-link"]
+# The provider over another machine's Guácara, linked in and offered as `remote`.
+remote = ["dep:guacara-secrets-remote"]
 # The tool server for agents (`guacara::mcp`: the Model Context Protocol over standard input and output, JSON by Guatiao).
 mcp = ["inject", "dep:guatiao-serde"]
 # `Settings::from_file` and `Settings::default_path`: the configuration file in TOML or JSON.
 config-file = ["dep:anycfg", "dep:guatiao-serde"]
 # The `guacara` command: clap, a no-echo prompt and a log subscriber, the default host's network, and the providers over
 # the system's store, over Bitwarden and in a sealed file so it works out of the box.
-cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "ssh-agent", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
+cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "peers", "remote", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
 
 [[bin]]
 name = "guacara"
@@ -80,6 +84,14 @@ name = "openssh"
 required-features = ["cli", "memory"]
 
 [[test]]
+name = "peers"
+required-features = ["peers", "remote"]
+
+[[test]]
+name = "two_machines"
+required-features = ["cli", "memory"]
+
+[[test]]
 name = "config"
 required-features = ["config-file"]
 
@@ -97,6 +109,8 @@ guacara-secrets-memory = { workspace = true, optional = true }
 guacara-secrets-system = { workspace = true, optional = true }
 guacara-secrets-bitwarden = { workspace = true, optional = true }
 guacara-secrets-file = { workspace = true, optional = true }
+guacara-secrets-remote = { workspace = true, optional = true }
+guacara-link = { workspace = true, optional = true }
 guacara-sealed = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }

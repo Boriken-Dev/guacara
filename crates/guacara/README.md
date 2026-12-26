@@ -33,6 +33,8 @@ own prompt, keeps an optional cache in memory, and ships the `guacara` command.
   masks them in its output; `guacara run` is that on the command line.
 - **An SSH agent.** `guacara ssh-agent` lets `ssh`, `git` and `ssh-add -l` use the SSH keys the instances hold: a key is
   read for one signature inside this process and is never handed out, and only the keys the settings name are offered.
+- **Between two machines.** `guacara serve` lets a paired machine sign with the keys and read the secrets its settings
+  grant, which is nothing until they are named, and asks a person at every use unless told not to.
 - **The `guacara` command**, behind the feature `cli`.
 
 ## Installation
@@ -51,7 +53,9 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
 | `sign` | `Guacara::sign` with the SSH key an item holds, and `Guacara::public_keys` | a host that signs | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys; implies `sign` | a host that serves an SSH agent | off |
-| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `http`, `ssh-agent`, `system`, `bitwarden` and `file` | the command line | off |
+| `peers` | `guacara::peers`: that agent and reads of secrets for paired machines; implies `ssh-agent` | a host that serves other machines | off |
+| `remote` | the provider over another machine's Guácara, linked in as `remote` | a host that reads another machine's secrets | off |
+| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `http`, `peers`, `remote`, `system`, `bitwarden` and `file` | the command line | off |
 
 A default build depends on `guacara-api`, `guatiao` and `tracing` only.
 
@@ -213,6 +217,57 @@ Windows, which the OpenSSH that comes with Windows opens.
   for as long as the agent runs. It cannot take the key.
 - Each request leaves one line on standard error: which process, which key and how it ended.
 
+### Between two machines
+
+One machine holds the keys and secrets (`desk`), another asks for them (`laptop`). Pair them once:
+
+```bash
+desk$   guacara peers pair laptop --listen 0.0.0.0:7722        # shows a PIN and waits
+laptop$ guacara peers pair desk --to desk.example.org:7722     # asks for the PIN
+```
+
+Each writes the other's id to its configuration file, as `[peers.<name>]`, and **grants nothing**. On `desk`, say what
+`laptop` may use and serve it:
+
+```toml
+[serve]
+listen = "0.0.0.0:7722"              # no default; `--listen` says it too
+
+[peers.laptop]
+id = "sha256:..."                    # written by pairing
+keys = ["vault/github"]              # SSH keys it may sign with: an instance, or one item by its id
+secrets = ["vault/npm", "lab"]       # secrets it may read
+confirm = true                       # the default: asked on desk's terminal at every use; with nobody there, refused
+```
+
+```bash
+desk$   guacara serve
+laptop$ guacara ssh-agent --from desk                          # SSH_AUTH_SOCK=...: desk's keys, used from here
+```
+
+To read secrets, `laptop` names `desk` as an instance of the provider
+[`remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote), and reads
+`secret:desk/vault%2Fnpm#token`. `guacara peers list` shows what each machine may use, and `guacara peers remove laptop`
+ends it.
+
+What is protected, and what is not:
+
+- **A machine that read a secret has it.** `confirm` decides when a value is given, not what happens to it after, and
+  taking the grant away does not take the value back: change the secret. A value says when to stop keeping it (at most
+  300 seconds, none when it was confirmed), which a machine that means harm can ignore.
+- **Signing never gives the key away.** The key stays on `desk`. Without `confirm`, though, `laptop`, and any program of
+  its user while `ssh-agent --from` runs, can sign whatever it likes for as long as the grant stands. With `confirm` the
+  question names the key and the machine; it cannot say what the signature is for.
+- A grant in `secrets` opens every field of the item, an SSH private key's too. To let a machine use a key without having
+  it, name the item in `keys` and in no `secrets`.
+- Who asks is the key its connection proved, checked at every request against the file as it is then: a change to
+  `[peers]` counts at once, and a file that cannot be read grants nothing. The key is `guacara/identity.pem` in the
+  configuration directory (`serve.identity`): whoever copies it from `laptop` is `laptop` to `desk`.
+- What `desk` itself reads from a third machine is never served onwards, and neither is an item of kind `session`.
+- The connection is encrypted and both ends are proven, on any network. A stranger can see that something listens and use
+  up connections; it is given nothing.
+- Each request leaves a line on `desk`'s standard error: the machine, the item and how it ended, never a value.
+
 ### For agents: `guacara mcp`
 
 `guacara mcp` serves the tools of an agent host over the Model Context Protocol on standard input and output. Register
@@ -261,6 +316,7 @@ reveal = ["lab", "vault/github"]   # read_secret may give a value of these insta
 | `Report`, `ProviderEntry`, `InstanceInfo` | what loaded, what is offered, what is configured |
 | `Error`, `field_of` | the library's errors, and the field a reference names in an answer |
 | `ssh_agent` | the SSH agent (feature `ssh-agent`) |
+| `PeerSettings`, `ServeSettings`, `peers` | paired machines and what each may use (feature `peers` to serve them) |
 | `cli` | the command line (feature `cli`) |
 
 ## Development

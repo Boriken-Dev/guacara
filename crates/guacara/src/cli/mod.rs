@@ -15,12 +15,14 @@ mod lock;
 mod look;
 mod mcp;
 mod output;
+mod peers;
 mod places;
 mod prompt;
 mod providers;
 mod remove;
 mod resolved;
 mod run;
+mod serve;
 mod set;
 mod ssh_agent;
 mod state;
@@ -132,6 +134,10 @@ pub enum Command {
     Cache(cache::Args),
     /// Serve the keys the settings name to `ssh`, `git` and `ssh-add -l`, as an SSH agent.
     SshAgent(ssh_agent::Args),
+    /// Let paired machines use the keys and secrets the settings grant them.
+    Serve(serve::Args),
+    /// The paired machines: list, pair, remove.
+    Peers(peers::Args),
     /// Serve tools to an agent over standard input and output (the Model Context Protocol).
     Mcp(mcp::Args),
 }
@@ -219,12 +225,16 @@ pub(crate) fn place(text: &str) -> Result<guacara_api::Place, String> {
 
 /// What every command works with.
 pub(crate) struct Context<'a> {
-    pub(crate) guacara: Guacara,
+    pub(crate) guacara: Arc<Guacara>,
+    /// The configuration file, whether or not it is there.
+    pub(crate) config: PathBuf,
     pub(crate) format: Format,
     pub(crate) caller: Caller,
     pub(crate) prompting: bool,
     pub(crate) agents: crate::AgentSettings,
     pub(crate) ssh_agent: crate::SshAgentSettings,
+    pub(crate) peers: alloc::collections::BTreeMap<String, crate::PeerSettings>,
+    pub(crate) serve: crate::ServeSettings,
     pub(crate) interrupted: Arc<AtomicBool>,
     pub(crate) out: &'a mut dyn Write,
     pub(crate) err: &'a mut dyn Write,
@@ -266,12 +276,13 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         && !matches!(cli.command, Command::Mcp(_))
         && std::io::stdin().is_terminal()
         && std::io::stderr().is_terminal();
-    let settings = match settings(cli.config.as_deref()) {
-        Ok(settings) => settings,
+    let (config, settings) = match settings(cli.config.as_deref()) {
+        Ok(found) => found,
         Err(fail) => return finish(err, &fail),
     };
     let agents = settings.agents.clone();
     let ssh_agent = settings.ssh_agent.clone();
+    let (peers, serve) = (settings.peers.clone(), settings.serve.clone());
     let mut builder = Guacara::builder().settings(settings);
     if prompting {
         builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
@@ -286,12 +297,15 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut caller = Caller::new(cli.who.unwrap_or_else(|| "guacara".to_owned()));
     caller.attended = prompting;
     let mut context = Context {
-        guacara,
+        guacara: Arc::new(guacara),
+        config,
         format: cli.format,
         caller,
         prompting,
         agents,
         ssh_agent,
+        peers,
+        serve,
         interrupted,
         out,
         err,
@@ -313,6 +327,8 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Lock(args) => lock::run(&mut context, args),
         Command::Cache(args) => cache::run(&mut context, args),
         Command::SshAgent(args) => ssh_agent::run(&mut context, args),
+        Command::Serve(args) => serve::run(&mut context, args),
+        Command::Peers(args) => peers::run(&mut context, args),
         Command::Mcp(args) => mcp::run(&mut context, args),
     };
     let interrupted = context.interrupted.load(Ordering::SeqCst);
@@ -328,17 +344,18 @@ fn finish(err: &mut dyn Write, fail: &Fail) -> u8 {
     fail.status
 }
 
-/// The configuration: the file named, else the platform's own when there is one, else none.
-fn settings(named: Option<&std::path::Path>) -> Result<Settings, Fail> {
+/// The configuration and its file: the one named, else the platform's own when there is one, else none.
+fn settings(named: Option<&std::path::Path>) -> Result<(PathBuf, Settings), Fail> {
     if let Some(path) = named {
-        return Ok(Settings::from_file(path)?);
+        return Ok((path.to_owned(), Settings::from_file(path)?));
     }
     let path = Settings::default_path()?;
     if path.is_file() {
-        Ok(Settings::from_file(&path)?)
+        let settings = Settings::from_file(&path)?;
+        Ok((path, settings))
     } else {
         tracing::info!(path = %path.display(), "no configuration file: no instances are configured");
-        Ok(Settings::default())
+        Ok((path, Settings::default()))
     }
 }
 

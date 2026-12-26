@@ -1,0 +1,430 @@
+//! What a paired machine may use, over a proven link in memory: only what its settings grant, decided for each request.
+
+extern crate alloc;
+
+mod common;
+
+use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+
+use common::keys::{item, made};
+use common::{instance, registry};
+use guacara::peers::{KEPT_FOR, Peers};
+use guacara::{Ask, Asked, Asker, Guacara, PeerSettings, Settings};
+use guacara_api::guatiao::{Map, ToValue, Value};
+use guacara_api::{Caller, Listing, Looking, Outcome, Read, Reading};
+use guacara_link::{Error, Identity, Link, MAX_REQUEST, Protocol, Serving, pipe, serve_link};
+use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
+use signature::Verifier;
+use ssh_agent_lib::proto::{PublicCredential, Request, Response, SignRequest};
+use ssh_encoding::{Decode, Decoder, Encode};
+use ssh_key::{Algorithm, PrivateKey};
+
+const SECRET: &str = "marker-7f3a";
+
+struct Person {
+    /// When raised, what the peers may use is taken away while the person is asked.
+    revokes: Arc<AtomicBool>,
+    peers: Arc<Mutex<BTreeMap<String, PeerSettings>>>,
+    yes: Arc<AtomicBool>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl Asker for Person {
+    fn ask(&self, ask: Ask) -> Asked {
+        let why = ask.why.unwrap_or_default();
+        self.asked
+            .lock()
+            .unwrap()
+            .push(format!("{} ({why})", ask.title));
+        if self.revokes.load(Ordering::SeqCst) {
+            for peer in self.peers.lock().unwrap().values_mut() {
+                peer.keys.push("vault/other".to_owned());
+                peer.secrets = vec!["vault/other".to_owned()];
+            }
+        }
+        Asked::Answered(Value::from(self.yes.load(Ordering::SeqCst)))
+    }
+}
+
+/// The machine that serves, the peers it knows and the one that asks it.
+struct Two {
+    here: Identity,
+    there: Identity,
+    peers: Arc<Mutex<BTreeMap<String, PeerSettings>>>,
+    serving: Arc<dyn Serving>,
+    stop: Arc<AtomicBool>,
+    yes: Arc<AtomicBool>,
+    revokes: Arc<AtomicBool>,
+    asked: Arc<Mutex<Vec<String>>>,
+    key: PrivateKey,
+}
+
+fn secret(id: &str, kind: &str) -> SeedItem {
+    SeedItem {
+        id: id.to_owned(),
+        title: Some(format!("title of {id}")),
+        kind: kind.to_owned(),
+        fields: vec![SeedField {
+            name: "password".to_owned(),
+            value: format!("{SECRET}-{id}").into(),
+            ..SeedField::default()
+        }],
+        ..SeedItem::default()
+    }
+}
+
+impl Two {
+    /// A serving machine that knows the other as `laptop`, with these grants.
+    fn new(keys: &[&str], secrets: &[&str], confirm: bool, attended: bool) -> Self {
+        let key = made(Algorithm::Ed25519);
+        let memory = MemorySettings {
+            items: vec![
+                secret("github", "login"),
+                secret("github-old", "login"),
+                secret("prod", "login"),
+                secret("web", "session"),
+                item("key", &key, true),
+            ],
+            ..MemorySettings::default()
+        };
+        let mut settings = Settings::default();
+        settings.instances.insert(
+            "vault".to_owned(),
+            instance("guacara_secrets_memory", memory.to_value().unwrap()),
+        );
+        // A third machine's: nothing listens there, and nothing may be asked of it.
+        let mut far = Map::new();
+        far.set("address", "127.0.0.1:1");
+        far.set("peer", Identity::generate().unwrap().peer_id().to_string());
+        settings
+            .instances
+            .insert("third".to_owned(), instance("remote", far.into()));
+        let (yes, asked) = (Arc::new(AtomicBool::new(true)), Arc::default());
+        let (revokes, peers) = (
+            Arc::<AtomicBool>::default(),
+            Arc::<Mutex<BTreeMap<_, _>>>::default(),
+        );
+        let guacara = Guacara::builder()
+            .registry(registry())
+            .settings(settings)
+            .asker(Person {
+                revokes: Arc::clone(&revokes),
+                peers: Arc::clone(&peers),
+                yes: Arc::clone(&yes),
+                asked: Arc::clone(&asked),
+            })
+            .build()
+            .expect("built");
+        let there = Identity::generate().unwrap();
+        let named = |list: &[&str]| list.iter().map(|entry| (*entry).to_owned()).collect();
+        let peer = PeerSettings {
+            id: there.peer_id().to_string(),
+            keys: named(keys),
+            secrets: named(secrets),
+            confirm,
+            ..PeerSettings::default()
+        };
+        peers.lock().unwrap().insert("laptop".to_owned(), peer);
+        let mut caller = Caller::new("tests");
+        caller.attended = attended;
+        let now = Arc::clone(&peers);
+        let serving = Peers::new(Arc::new(guacara), caller, move || {
+            now.lock().unwrap().clone()
+        });
+        Self {
+            here: Identity::generate().unwrap(),
+            there,
+            peers,
+            serving: Arc::new(serving),
+            stop: Arc::default(),
+            yes,
+            revokes,
+            asked,
+            key,
+        }
+    }
+
+    fn link_as(&self, who: &Identity) -> Result<Link, Error> {
+        let (near, far) = pipe().unwrap();
+        let (here, serving, stop) = (
+            self.here.clone(),
+            Arc::clone(&self.serving),
+            Arc::clone(&self.stop),
+        );
+        std::thread::spawn(move || serve_link(far, None, &here, &serving, &stop));
+        Link::over(near, who, self.here.peer_id())
+    }
+
+    fn link(&self) -> Link {
+        self.link_as(&self.there).expect("a link")
+    }
+
+    fn change(&self, change: impl FnOnce(&mut PeerSettings)) {
+        change(self.peers.lock().unwrap().get_mut("laptop").unwrap());
+    }
+
+    fn sign(&self, link: &Link) -> bool {
+        let request = Request::SignRequest(SignRequest {
+            credential: PublicCredential::Key(self.key.public_key().key_data().clone()),
+            data: b"data".to_vec(),
+            flags: 0,
+        });
+        let mut bytes = Vec::new();
+        request.encode(&mut bytes).unwrap();
+        let Ok(answer) = link.request(Protocol::SshAgent, &bytes, None) else {
+            return false;
+        };
+        match Response::decode(&mut Decoder::from_bytes(&answer).unwrap()).unwrap() {
+            Response::SignResponse(signature) => {
+                let key = self.key.public_key().key_data();
+                key.verify(b"data", &signature).expect("it verifies");
+                true
+            }
+            Response::Failure => false,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+impl Drop for Two {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+fn read(link: &Link, item: &str) -> Result<Read, Error> {
+    let mut reading = Reading::default();
+    reading.item = item.to_owned();
+    link.read(reading, None)
+}
+
+fn look(link: &Link, item: &str) -> Outcome {
+    let mut looking = Looking::default();
+    looking.item = item.to_owned();
+    link.look(looking, None).expect("answered").outcome
+}
+
+fn ids(link: &Link) -> Vec<String> {
+    let mut ids = Vec::new();
+    let mut listing = Listing::default();
+    loop {
+        let page = link.list(listing.clone(), None).expect("answered");
+        ids.extend(page.items.into_iter().map(|item| item.id));
+        match page.next {
+            Some(next) => listing.after = Some(next),
+            None => return ids,
+        }
+    }
+}
+
+#[test]
+fn a_grant_opens_its_item_and_no_neighbour() {
+    let two = Two::new(&[], &["vault/github"], false, false);
+    let link = two.link();
+    let answer = read(&link, "vault/github").expect("answered");
+    assert_eq!(answer.outcome, Outcome::Done);
+    assert_eq!(*answer.fields[0].value.expose(), format!("{SECRET}-github"));
+    assert_eq!(answer.expires_in, Some(KEPT_FOR), "a value carries its end");
+    assert_eq!(ids(&link), ["vault/github"]);
+    assert_eq!(look(&link, "vault/github"), Outcome::Done);
+    for other in [
+        "vault/github-old",
+        "vault/prod",
+        "vault/nothing",
+        "vault/title of github",
+        "vault/",
+        "vault",
+        "/github",
+        "github",
+        "",
+        "other/github",
+        "third/vault/github",
+    ] {
+        let answer = read(&link, other).expect("answered");
+        assert_eq!(answer.outcome, Outcome::Refused, "{other:?}");
+        assert!(answer.fields.is_empty());
+        assert_eq!(look(&link, other), Outcome::Refused, "{other:?}");
+    }
+}
+
+#[test]
+fn an_instance_grant_gives_its_items_but_never_a_session() {
+    let two = Two::new(&[], &["vault"], false, false);
+    let link = two.link();
+    let mut listed = ids(&link);
+    listed.sort();
+    assert_eq!(
+        listed,
+        [
+            "vault/github",
+            "vault/github-old",
+            "vault/key",
+            "vault/prod"
+        ]
+    );
+    assert_eq!(read(&link, "vault/prod").unwrap().outcome, Outcome::Done);
+    assert_eq!(read(&link, "vault/none").unwrap().outcome, Outcome::Missing);
+    let session = read(&link, "vault/web").unwrap();
+    assert_eq!(session.outcome, Outcome::Refused);
+    assert!(session.fields.is_empty());
+}
+
+#[test]
+fn nothing_of_a_third_machine_is_relayed() {
+    let two = Two::new(&["third"], &["third", "third/vault/github"], false, false);
+    let link = two.link();
+    let answer = read(&link, "third/vault/github").unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert!(answer.why.unwrap().contains("another machine's"));
+    let listed = link.list(Listing::default(), None).unwrap();
+    assert!(listed.items.is_empty());
+    assert_eq!(listed.outcome, Outcome::Refused);
+    assert!(!two.sign(&link));
+}
+
+#[test]
+fn each_protocol_is_granted_by_itself_and_nothing_by_pairing() {
+    let nothing = Two::new(&[], &[], false, false);
+    let link = nothing.link();
+    assert!(matches!(
+        read(&link, "vault/github"),
+        Err(Error::Refused { .. })
+    ));
+    assert!(!nothing.sign(&link));
+
+    let keys = Two::new(&["vault/key"], &[], false, false);
+    let link = keys.link();
+    assert!(keys.sign(&link));
+    assert!(read(&link, "vault/key").is_err());
+
+    let secrets = Two::new(&[], &["vault"], false, false);
+    assert!(!secrets.sign(&secrets.link()));
+    let neighbour = Two::new(&["vault/ke", "vault/keys"], &[], false, false);
+    assert!(!neighbour.sign(&neighbour.link()));
+}
+
+#[test]
+fn a_machine_that_is_not_paired_gets_no_link_that_answers() {
+    let two = Two::new(&["vault"], &["vault"], false, false);
+    let stranger = Identity::generate().unwrap();
+    if let Ok(link) = two.link_as(&stranger) {
+        assert!(read(&link, "vault/github").is_err());
+        assert!(!two.sign(&link));
+    }
+    // The other end must be the paired one too.
+    let (near, far) = pipe().unwrap();
+    let (serving, stop) = (Arc::clone(&two.serving), Arc::clone(&two.stop));
+    std::thread::spawn(move || serve_link(far, None, &stranger, &serving, &stop));
+    let refused = Link::over(near, &two.there, two.here.peer_id());
+    assert!(matches!(refused, Err(Error::NotProven { .. })));
+}
+
+#[test]
+fn a_change_of_the_grants_counts_at_the_next_request_of_a_standing_link() {
+    let two = Two::new(
+        &["vault/key"],
+        &["vault/github", "vault/prod"],
+        false,
+        false,
+    );
+    let link = two.link();
+    assert!(two.sign(&link));
+    assert_eq!(read(&link, "vault/prod").unwrap().outcome, Outcome::Done);
+    two.change(|peer| {
+        peer.secrets.pop();
+        peer.keys.clear();
+    });
+    assert_eq!(read(&link, "vault/prod").unwrap().outcome, Outcome::Refused);
+    assert!(!two.sign(&link));
+    // Two names for one key leave it to guess which grants hold: neither does.
+    let twice = two.peers.lock().unwrap()["laptop"].clone();
+    two.peers.lock().unwrap().insert("other".to_owned(), twice);
+    assert!(read(&link, "vault/github").is_err());
+    two.peers.lock().unwrap().clear();
+    assert!(read(&link, "vault/github").is_err());
+    std::thread::sleep(core::time::Duration::from_millis(2500));
+    assert!(!link.is_up(), "an unpaired machine's link ends");
+}
+
+#[test]
+fn a_person_is_asked_at_every_use_and_a_no_or_nobody_refuses() {
+    let two = Two::new(&["vault/key"], &["vault/github"], true, true);
+    let link = two.link();
+    let answer = read(&link, "vault/github").unwrap();
+    assert_eq!(answer.outcome, Outcome::Done);
+    assert_eq!(answer.expires_in, Some(0), "it may not be kept");
+    assert_eq!(read(&link, "vault/github").unwrap().outcome, Outcome::Done);
+    assert!(two.sign(&link));
+    {
+        let asked = two.asked.lock().unwrap();
+        assert_eq!(asked.len(), 3);
+        assert!(asked[0].contains("laptop") && asked[0].contains("title of github"));
+        assert!(asked[0].contains(&two.there.peer_id().to_string()));
+        assert!(asked[2].contains("Sign") && asked[2].contains("laptop"));
+    }
+    assert_eq!(read(&link, "vault/prod").unwrap().outcome, Outcome::Refused);
+    assert_eq!(two.asked.lock().unwrap().len(), 3, "not asked: not granted");
+    two.yes.store(false, Ordering::SeqCst);
+    let answer = read(&link, "vault/github").unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert!(answer.fields.is_empty());
+    assert!(!two.sign(&link));
+
+    let nobody = Two::new(&["vault/key"], &["vault/github"], true, false);
+    let link = nobody.link();
+    let answer = read(&link, "vault/github").unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert!(!nobody.sign(&link));
+    assert!(nobody.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_grant_taken_away_while_a_person_is_asked_gives_nothing() {
+    let two = Two::new(&["vault/key"], &["vault/github"], true, true);
+    let link = two.link();
+    two.revokes.store(true, Ordering::SeqCst);
+    let answer = read(&link, "vault/github").unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert!(answer.fields.is_empty());
+    assert!(!two.sign(&link), "a yes to what is no longer the grant");
+    assert_eq!(two.asked.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn malformed_and_oversized_requests_get_no_answer_and_the_link_goes_on() {
+    let two = Two::new(&["vault/key"], &["vault"], false, false);
+    let link = two.link();
+    for garbage in [&[0xff_u8; 40][..], &[0], b"{}"] {
+        assert!(link.request(Protocol::Secrets, garbage, None).is_err());
+    }
+    assert!(matches!(
+        link.request(Protocol::Secrets, &vec![0; MAX_REQUEST + 1], None),
+        Err(Error::Message { .. })
+    ));
+    let refused = link.request(Protocol::SshAgent, &[17, 0, 0], None).unwrap();
+    assert_eq!(*refused, [5], "adding a key is refused");
+    // A question with no part this build knows.
+    let empty = guacara_api::guatiao::value::wire::to_bytes(&Map::new().into()).unwrap();
+    let answer = link.request(Protocol::Secrets, &empty, None).unwrap();
+    let answer = guacara_api::guatiao::value::wire::decode(&answer).unwrap();
+    let answer: guacara_api::Looked = guacara_api::guatiao::FromValue::from_value(&answer).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    let mut leased = Reading::default();
+    leased.item = "vault/github".to_owned();
+    leased.lease = Some("x".to_owned().into());
+    assert_eq!(link.read(leased, None).unwrap().outcome, Outcome::Refused);
+    let mut many = Reading::default();
+    many.item = "vault/github".to_owned();
+    many.fields = vec!["password".to_owned(); 1000];
+    assert_eq!(link.read(many, None).unwrap().outcome, Outcome::Refused);
+    let long = format!("vault/{}", "é".repeat(5000));
+    assert_eq!(read(&link, &long).unwrap().outcome, Outcome::Refused);
+    let mut listing = Listing::default();
+    listing.after = Some("nowhere".to_owned());
+    assert_eq!(link.list(listing, None).unwrap().outcome, Outcome::Refused);
+    assert_eq!(read(&link, "vault/github").unwrap().outcome, Outcome::Done);
+    assert!(two.sign(&link));
+}

@@ -42,7 +42,7 @@ impl Settings {
 
     /// Reads a configuration file: TOML (`.toml`), JSON (`.json`) or either named by a first line (`#!json`).
     /// The values are checked against [`Settings`]'s schema, and an unknown key is refused. A relative path in
-    /// `libraries` or in `cache.file.path` is made relative to the file's directory.
+    /// `libraries`, `cache.file.path` or `serve.identity` is made relative to the file's directory.
     ///
     /// # Errors
     ///
@@ -60,18 +60,20 @@ impl Settings {
             other => other,
         })?;
         if let Some(dir) = path.parent() {
-            for library in &mut settings.libraries {
-                if library.is_relative() {
-                    *library = dir.join(&*library);
-                }
-            }
-            if let Some(file) = &mut settings.cache.file
-                && file.path.is_relative()
-            {
-                file.path = dir.join(&file.path);
-            }
+            settings.make_absolute(dir);
         }
         Ok(settings)
+    }
+
+    /// Makes the relative paths of a file in `dir` relative to it.
+    pub(crate) fn make_absolute(&mut self, dir: &Path) {
+        let file = self.cache.file.as_mut().map(|file| &mut file.path);
+        let paths = self.libraries.iter_mut().chain(file);
+        for path in paths.chain(self.serve.identity.as_mut()) {
+            if path.is_relative() {
+                *path = dir.join(&*path);
+            }
+        }
     }
 
     /// Reads configuration text held in memory; `name` says the format by its extension.
@@ -128,22 +130,36 @@ impl Settings {
     ///
     /// [`Error::Config`] with the path and what failed.
     pub fn write_file(&self, path: &Path) -> Result<(), Error> {
-        let shown = path.display();
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or(FILE_NAME);
-        let text = self.to_text(name)?;
-        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir)
-                .map_err(|error| config(format!("{}: {}", dir.display(), error.kind())))?;
-        }
-        let beside = path.with_file_name(format!(".{name}.new"));
-        std::fs::write(&beside, text.as_bytes())
-            .map_err(|error| config(format!("{}: {}", beside.display(), error.kind())))?;
-        std::fs::rename(&beside, path).map_err(|error| {
-            let _ = std::fs::remove_file(&beside);
-            config(format!("{shown}: {}", error.kind()))
-        })
+        replace(path, &self.to_text(name)?)
     }
+}
+
+/// Replaces the file at `path` with `text` whole: written beside it with the permissions it has, and renamed into place.
+pub(crate) fn replace(path: &Path, text: &str) -> Result<(), Error> {
+    let shown = path.display();
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(FILE_NAME);
+    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)
+            .map_err(|error| config(format!("{}: {}", dir.display(), error.kind())))?;
+    }
+    let beside = path.with_file_name(format!(".{name}.new"));
+    let write = || {
+        let mut file = std::fs::File::create(&beside)?;
+        if let Ok(held) = std::fs::metadata(path) {
+            file.set_permissions(held.permissions())?;
+        }
+        std::io::Write::write_all(&mut file, text.as_bytes())
+    };
+    write().map_err(|error| config(format!("{}: {}", beside.display(), error.kind())))?;
+    std::fs::rename(&beside, path).map_err(|error| {
+        let _ = std::fs::remove_file(&beside);
+        config(format!("{shown}: {}", error.kind()))
+    })
 }

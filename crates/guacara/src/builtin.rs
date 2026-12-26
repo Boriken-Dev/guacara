@@ -31,3 +31,12 @@ pub(crate) mod file {
         providers = [guacara_secrets_file::FileStore],
     );
 }
+
+#[cfg(feature = "remote")]
+pub(crate) mod remote {
+    guacara_api::guatiao::local_providers!(
+        id = "guacara-secrets-remote",
+        version = ::core::env!("CARGO_PKG_VERSION"),
+        providers = [guacara_secrets_remote::Remote],
+    );
+}

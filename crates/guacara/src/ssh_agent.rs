@@ -22,7 +22,7 @@ use ssh_key::public::KeyData;
 use ssh_key::{Algorithm, PublicKey, Signature};
 use zeroize::Zeroizing;
 
-use crate::ask::Confirmed;
+use crate::confirm::Confirmed;
 use crate::settings::SshAgentSettings;
 use crate::{Error, Guacara, KeyInfo};
 
