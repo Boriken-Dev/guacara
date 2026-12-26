@@ -88,6 +88,7 @@ class _ShellState extends State<Shell> {
     final keys = widget.settings.shortcuts;
     final rows = vault.rows ?? const <InstanceRow>[];
     final open = vault.row;
+    vault.conceal();
     showCommandPalette(
       context,
       items: [
@@ -122,7 +123,7 @@ class _ShellState extends State<Shell> {
             run: () => vault.chooseItem(null),
           ),
         CommandItem(
-          label: 'Add an instance',
+          label: 'Add a vault',
           icon: Icons.add_box_outlined,
           run: () => addInstance(context, vault),
         ),

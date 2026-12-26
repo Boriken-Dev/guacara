@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:guacara/src/core/core.dart';
 
 /// An item of the fake library, with its values.
@@ -137,8 +140,8 @@ class FakeCore implements Core {
   Future<Config> config() async => const Config(path: 'fake.toml', failed: []);
 
   @override
-  Future<List<ProviderRow>> providers() async => const [
-    ProviderRow(
+  Future<List<ProviderRow>> providers() async => [
+    const ProviderRow(
       id: 'guacara_secrets_memory',
       name: 'Memory',
       available: true,
@@ -152,6 +155,16 @@ class FakeCore implements Core {
           },
         },
       },
+    ),
+    // The schema the library serves for a Bitwarden vault, so the form is the real one.
+    ProviderRow(
+      id: 'guacara_secrets_bitwarden',
+      name: 'Bitwarden',
+      available: true,
+      settings: jsonDecode(
+        File('../crates/guacara-app/describes/forms/settings.bitwarden.json')
+            .readAsStringSync(),
+      ),
     ),
   ];
 
@@ -255,6 +268,7 @@ class FakeCore implements Core {
 
   @override
   Future<Wrote> write(String instance, Writing request) async {
+    wrote = request;
     final list = items[instance]!;
     var item = request.item == null ? null : _find(instance, request.item!);
     if (item == null) {
@@ -301,6 +315,9 @@ class FakeCore implements Core {
     settings: const {'password': '\u0001held\u0001'},
     placeholder: '\u0001held\u0001',
   );
+
+  /// What the last write was asked.
+  Writing? wrote;
 
   /// What the last save was asked, for the instance form's test.
   SavingInstance? saved;

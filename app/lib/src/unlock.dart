@@ -7,10 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'core/core.dart';
 import 'vault.dart';
 
-/// How long the window waits between two questions to an instance that the system is unlocking.
+/// How long the window waits between two questions to a vault that the system is unlocking.
 const pollEvery = Duration(seconds: 1);
 
-/// Unlocks a locked instance, drawn in place of its items: a password where it takes one, the form a provider asked
+/// Unlocks a locked vault, drawn in place of its items: a password where it takes one, the form a provider asked
 /// for, or a button that asks the system to show its own window.
 class UnlockView extends StatefulWidget {
   const UnlockView({super.key, required this.vault, required this.row});
@@ -27,6 +27,10 @@ class _UnlockViewState extends State<UnlockView> {
   final _focus = FocusNode();
   FormModel? _form;
   String? _said;
+
+  /// The password just sent was refused: said under the password field, not apart from it.
+  var _wrong = false;
+  var _reveal = false;
   var _busy = false;
   Timer? _poll;
 
@@ -70,6 +74,8 @@ class _UnlockViewState extends State<UnlockView> {
     setState(() {
       _busy = true;
       _said = null;
+      _wrong = false;
+      _reveal = false;
     });
     _password.clear();
     final UnlockAnswer answer;
@@ -112,10 +118,14 @@ class _UnlockViewState extends State<UnlockView> {
               _said = answer.why ?? 'One more step: fill in what it asks for.',
         );
       case Outcome.refused:
-        setState(
-          () => _said =
-              'Not unlocked: ${answer.why ?? 'the password was not accepted.'}',
-        );
+        if (_form == null && row.takesSecret == true) {
+          setState(() => _wrong = true);
+        } else {
+          setState(
+            () =>
+                _said = 'Not unlocked: ${answer.why ?? 'it was not accepted.'}',
+          );
+        }
         _focus.requestFocus();
       default:
         setState(
@@ -191,16 +201,35 @@ class _UnlockViewState extends State<UnlockView> {
                   controller: _password,
                   focusNode: _focus,
                   autofocus: true,
-                  obscureText: true,
+                  obscureText: !_reveal,
                   enableSuggestions: false,
                   autocorrect: false,
                   // Read-only rather than disabled while a try runs: a disabled field drops its focus,
                   // and a refused password should leave the cursor in the field.
                   readOnly: _busy,
                   onSubmitted: (_) => _unlock(),
-                  decoration: const InputDecoration(
+                  onChanged: (_) {
+                    if (_wrong) setState(() => _wrong = false);
+                  },
+                  decoration: InputDecoration(
                     labelText: 'Password',
-                    border: OutlineInputBorder(),
+                    errorText: _wrong ? 'That password is not right.' : null,
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: _reveal
+                          ? 'Hide what is typed'
+                          : 'Show what is typed',
+                      icon: Icon(
+                        _reveal
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () {
+                        setState(() => _reveal = !_reveal);
+                        _focus.requestFocus();
+                      },
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),

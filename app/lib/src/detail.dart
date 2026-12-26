@@ -5,11 +5,15 @@ import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
+import 'dialogs.dart';
 import 'item_dialog.dart';
 import 'vault.dart';
 
 /// How long a revealed value stays on screen.
 const revealFor = Duration(seconds: 30);
+
+/// What the mark beside the item's main field says: the field read when none is named.
+const filledByDefault = 'Filled in by default';
 
 /// What a copy of a secret tells the person.
 const copiedWords =
@@ -60,13 +64,20 @@ class _ItemDetailState extends State<ItemDetail> {
   @override
   void initState() {
     super.initState();
+    widget.vault.concealing.addListener(_conceal);
     _read();
   }
 
   @override
   void dispose() {
+    widget.vault.concealing.removeListener(_conceal);
     _forget();
     super.dispose();
+  }
+
+  /// A dialog is opening: no value stays on screen.
+  void _conceal() {
+    if (mounted && _shown.isNotEmpty) setState(_forget);
   }
 
   void _forget() {
@@ -235,8 +246,9 @@ class _ItemDetailState extends State<ItemDetail> {
   }
 
   Future<void> _remove(Item item) async {
-    final sure = await showShellDialog<bool>(
+    final sure = await showVaultDialog<bool>(
       context,
+      widget.vault,
       builder: (context) => ShellDialog(
         title: 'Remove ${item.title ?? item.id}?',
         body: const Text('It is removed from its store, with every field.'),
@@ -275,8 +287,9 @@ class _ItemDetailState extends State<ItemDetail> {
   Future<void> _act(Item item, ItemActionsItem action) async {
     final title = action.title ?? kindLabel(action.name);
     if (action.needsApproval == true) {
-      final sure = await showShellDialog<bool>(
+      final sure = await showVaultDialog<bool>(
         context,
+        widget.vault,
         builder: (context) => ShellDialog(
           title: '$title?',
           body: Text('This runs "$title" on ${item.title ?? item.id}.'),
@@ -335,8 +348,9 @@ class _ItemDetailState extends State<ItemDetail> {
   ) async {
     final model = FormModel(schema: schema);
     try {
-      return await showShellDialog<Map<String, Object?>>(
+      return await showVaultDialog<Map<String, Object?>>(
         context,
+        widget.vault,
         builder: (context) => ListenableBuilder(
           listenable: model,
           builder: (context, _) => ShellDialog(
@@ -387,7 +401,7 @@ class _ItemDetailState extends State<ItemDetail> {
         icon: Icons.help_outline,
         title: switch (shown.outcome) {
           Outcome.missing => 'The item is gone',
-          Outcome.locked => 'The instance is locked',
+          Outcome.locked => 'The vault is locked',
           _ => 'The item could not be read',
         },
         body: shown.why,
@@ -439,11 +453,6 @@ class _ItemDetailState extends State<ItemDetail> {
               kindLabel(item.kind),
               style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
             ),
-            if (item.revision case final revision?)
-              Text(
-                'Revision $revision',
-                style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
-              ),
             if (item.leased == true)
               Text(
                 'Checked out to this app',
@@ -579,11 +588,28 @@ class _ItemDetailState extends State<ItemDetail> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  field.main == true ? '${field.name}  ·  main' : field.name,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: look.muted,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      field.name,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: look.muted,
+                      ),
+                    ),
+                    if (field.main == true) ...[
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: filledByDefault,
+                        child: Icon(
+                          Icons.star_outline,
+                          size: 14,
+                          color: look.muted,
+                          semanticLabel: filledByDefault,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 2),
                 value,

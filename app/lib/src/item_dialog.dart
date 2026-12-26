@@ -2,14 +2,16 @@ import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
+import 'dialogs.dart';
 import 'vault.dart';
 
-/// Asks for a new item of the instance chosen and writes it.
+/// Asks for a new item of the vault chosen and writes it.
 Future<void> addItem(BuildContext context, Vault vault) async {
   final row = vault.row;
   if (row == null || row.canWrite != true) return;
-  final reference = await showShellDialog<String>(
+  final reference = await showVaultDialog<String>(
     context,
+    vault,
     maxWidth: 640,
     label: 'Add an item',
     builder: (context) => ItemDialog(vault: vault, instance: row.name),
@@ -28,8 +30,9 @@ Future<bool?> editItem(
 ) async {
   final row = vault.row;
   if (row == null) return false;
-  final reference = await showShellDialog<String>(
+  final reference = await showVaultDialog<String>(
     context,
+    vault,
     maxWidth: 640,
     label: 'Edit ${item.title ?? item.id}',
     builder: (context) => ItemDialog(
@@ -72,6 +75,19 @@ class _Field {
   }
 }
 
+/// The kinds of item offered by name; any other is typed.
+const _kinds = [
+  ('login', 'Login'),
+  ('note', 'Note'),
+  ('token', 'Token'),
+  ('card', 'Card'),
+  ('identity', 'Identity'),
+  ('key', 'Key'),
+];
+
+/// The choice that opens a text box for a kind of one's own.
+const _other = 'other';
+
 /// The title, kind, hosts and fields of an item, with a password generator.
 class ItemDialog extends StatefulWidget {
   const ItemDialog({
@@ -97,10 +113,18 @@ class ItemDialog extends StatefulWidget {
 
 class _ItemDialogState extends State<ItemDialog> {
   late final _title = TextEditingController(text: widget.item?.title ?? '');
-  late final _kind = TextEditingController(text: widget.item?.kind ?? 'login');
-  late final _hosts = TextEditingController(
-    text: (widget.item?.hosts ?? const []).join('\n'),
+  late final String _firstKind = widget.item?.kind ?? 'login';
+  late String _choice = _kinds.any((kind) => kind.$1 == _firstKind)
+      ? _firstKind
+      : _other;
+  late final _kind = TextEditingController(
+    text: _choice == _other ? _firstKind : '',
   );
+  late final List<TextEditingController> _hosts = [
+    for (final host in widget.item?.hosts ?? const <String>[])
+      TextEditingController(text: host),
+    if (widget.item == null) TextEditingController(),
+  ];
   late final List<_Field> _fields = widget.item == null
       ? [_Field(name: 'username', public: true), _Field(name: 'password')]
       : [
@@ -124,13 +148,16 @@ class _ItemDialogState extends State<ItemDialog> {
     }
     _title.dispose();
     _kind.dispose();
-    _hosts.dispose();
+    for (final host in _hosts) {
+      host.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _generate(_Field field) async {
-    final value = await showShellDialog<String>(
+    final value = await showVaultDialog<String>(
       context,
+      widget.vault,
       maxWidth: 420,
       builder: (context) => _Generator(core: widget.vault.core),
     );
@@ -161,13 +188,14 @@ class _ItemDialogState extends State<ItemDialog> {
       return;
     }
     final hosts = [
-      for (final line in _hosts.text.split(RegExp(r'[\n,]')))
-        if (line.trim().isNotEmpty) line.trim(),
+      for (final host in _hosts)
+        if (host.text.trim().isNotEmpty) host.text.trim(),
     ];
+    final kind = (_choice == _other ? _kind.text : _choice).trim();
     final request = Writing(
       item: item?.id,
       title: _title.text.trim(),
-      kind: _kind.text.trim().isEmpty ? null : _kind.text.trim(),
+      kind: kind.isEmpty ? null : kind,
       hosts: hosts,
       fields: [
         for (final field in _fields)
@@ -237,25 +265,75 @@ class _ItemDialogState extends State<ItemDialog> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _kind,
-            decoration: const InputDecoration(
-              labelText: 'Kind',
-              helperText: 'login, note, card, token, …',
-              border: OutlineInputBorder(),
-            ),
+          Text('Kind', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          SegmentedChoice<String>(
+            label: 'Kind',
+            options: [
+              for (final (value, label) in _kinds)
+                SegmentOption(value: value, label: label),
+              const SegmentOption(value: _other, label: 'Other\u2026'),
+            ],
+            selected: _choice,
+            onChanged: (to) => setState(() => _choice = to),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _hosts,
-            minLines: 1,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Hosts',
-              helperText: 'One per line: where this item is used',
-              border: OutlineInputBorder(),
+          if (_choice == _other) ...[
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('item-kind'),
+              controller: _kind,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Other kind',
+                helperText: 'A word for it, such as server or wifi',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
             ),
+          ],
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(child: Text('Hosts', style: theme.textTheme.labelLarge)),
+              ToolButton(
+                icon: Icons.add,
+                tooltip: 'Add a host',
+                onPressed: () =>
+                    setState(() => _hosts.add(TextEditingController())),
+              ),
+            ],
           ),
+          Text(
+            'Where this item is used',
+            style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
+          ),
+          const SizedBox(height: 6),
+          for (final (index, host) in _hosts.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: Key('host-$index'),
+                      controller: host,
+                      decoration: const InputDecoration(
+                        labelText: 'Host',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  ToolButton(
+                    icon: Icons.close,
+                    tooltip: 'Remove this host',
+                    onPressed: () => setState(() {
+                      _hosts.removeAt(index).dispose();
+                    }),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 16),
           Text('Fields', style: theme.textTheme.labelLarge),
           const SizedBox(height: 8),
@@ -291,7 +369,6 @@ class _ItemDialogState extends State<ItemDialog> {
   Widget _row(BuildContext context, int index, _Field field) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           width: 150,
@@ -345,14 +422,11 @@ class _ItemDialogState extends State<ItemDialog> {
           tooltip: 'Generate a password',
           onPressed: field.public ? null : () => _generate(field),
         ),
-        Tooltip(
-          message: 'Public: shown without revealing, and searched',
-          child: Checkbox(
-            value: field.public,
-            onChanged: field.stored
-                ? null
-                : (on) => setState(() => field.public = on ?? false),
-          ),
+        _SecretSwitch(
+          secret: !field.public,
+          onChanged: field.stored
+              ? null
+              : (on) => setState(() => field.public = !on),
         ),
         ToolButton(
           icon: Icons.close,
@@ -367,6 +441,35 @@ class _ItemDialogState extends State<ItemDialog> {
           }),
         ),
       ],
+    ),
+  );
+}
+
+/// The switch that makes a field's value dots; off, the value is public: shown without revealing, and searched.
+class _SecretSwitch extends StatelessWidget {
+  const _SecretSwitch({required this.secret, required this.onChanged});
+
+  final bool secret;
+
+  /// Null: the field is stored, and its mark stays.
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: InkWell(
+      onTap: onChanged == null ? null : () => onChanged!(!secret),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Secret'),
+            const SizedBox(width: 4),
+            Switch(value: secret, onChanged: onChanged),
+          ],
+        ),
+      ),
     ),
   );
 }

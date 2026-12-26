@@ -1,5 +1,6 @@
 import 'package:caney/caney.dart';
 import 'package:caney/testing.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/look.dart';
@@ -8,6 +9,7 @@ import 'package:guacara/src/core/core.dart';
 import 'package:guacara/src/instance_dialog.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'fake_clipboard.dart';
 import 'fake_core.dart';
 import 'memory_store.dart';
 
@@ -59,25 +61,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('with no instance it offers to add one', (tester) async {
+  testWidgets('with no vault it offers to add one', (tester) async {
     await start(tester);
     expect(find.text('No vaults yet'), findsOneWidget);
-    expect(
-      find.widgetWithText(FilledButton, 'Add an instance'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(FilledButton, 'Add a vault'), findsOneWidget);
   });
 
   testWidgets('a locked instance shows its unlock form in place of its items', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     core.add('vault', password: 'right', holds: [_mail(), _bank()]);
     await start(tester);
     expect(find.text('vault is locked'), findsOneWidget);
     expect(find.text('Mail'), findsNothing);
+    // The form has the room: no pane for an item chosen beside it.
+    expect(find.text('No item chosen'), findsNothing);
 
     await unlockWith(tester, 'wrong');
-    expect(find.textContaining('Not unlocked: wrong password'), findsOneWidget);
+    // The refusal is the field's own error, under it, and spoken with it.
+    expect(find.text('That password is not right.'), findsOneWidget);
+    expect(find.textContaining('Not unlocked'), findsNothing);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('unlock-password')))
+          .decoration!
+          .errorText,
+      'That password is not right.',
+    );
+    // Flutter hands the error to a screen reader as the field's own hint.
+    expect(
+      tester
+          .getSemantics(
+            find.descendant(
+              of: find.byKey(const Key('unlock-password')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .hint,
+      'That password is not right.',
+    );
     expect(find.text('Mail'), findsNothing);
     // What was typed is not kept in the field.
     final field = tester.widget<TextField>(
@@ -91,8 +114,65 @@ void main() {
     expect(find.text('vault is locked'), findsNothing);
     expect(find.text('Mail'), findsOneWidget);
     expect(find.text('bank.example.test'), findsOneWidget);
-    // The kinds are listed under the instance.
+    // The kinds are listed under the vault.
     expect(find.text('Login  (2)'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('the password field has a reveal button and keeps the focus', (
+    tester,
+  ) async {
+    core.add('vault', password: 'right');
+    await start(tester);
+    TextField field() =>
+        tester.widget<TextField>(find.byKey(const Key('unlock-password')));
+    await tester.enterText(find.byKey(const Key('unlock-password')), 'abc');
+    expect(field().obscureText, isTrue);
+    await tester.tap(find.byTooltip('Show what is typed'));
+    await tester.pumpAndSettle();
+    expect(field().obscureText, isFalse);
+    expect(field().focusNode!.hasFocus, isTrue);
+    await tester.tap(find.byTooltip('Hide what is typed'));
+    await tester.pumpAndSettle();
+    expect(field().obscureText, isTrue);
+    // Typing again takes the error away.
+    await unlockWith(tester, 'wrong');
+    expect(find.text('That password is not right.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('unlock-password')), 'r');
+    await tester.pump();
+    expect(find.text('That password is not right.'), findsNothing);
+  });
+
+  testWidgets('the items are rows: twenty fit, with the kind as an icon', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    // A desktop's rows are low: the density follows the platform.
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    core.add(
+      'vault',
+      unlocked: true,
+      holds: [
+        for (var i = 0; i < 20; i++)
+          FakeItem(
+            'i$i',
+            title: 'Item ${'$i'.padLeft(2, '0')}',
+            hosts: i.isEven ? ['h$i.example.test'] : [],
+            values: {'password': 'p'},
+          ),
+      ],
+    );
+    await start(tester);
+    for (var i = 0; i < 20; i++) {
+      expect(find.text('Item ${'$i'.padLeft(2, '0')}'), findsOneWidget);
+    }
+    expect(find.text('h0.example.test'), findsOneWidget);
+    // No Kind column; the icon names the kind to the pointer and to a screen reader.
+    expect(find.text('Kind'), findsNothing);
+    expect(find.byTooltip('Login'), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp('Login')), findsWidgets);
+    semantics.dispose();
   });
 
   testWidgets('an instance the system unlocks waits for its window', (
@@ -241,8 +321,7 @@ void main() {
   testWidgets('a copied secret goes to the clipboard marked private', (
     tester,
   ) async {
-    final files = TestDesktopFiles();
-    addTearDown(files.dispose);
+    final files = clipboard;
     core.add('vault', unlocked: true, holds: [_mail()]);
     await start(tester);
     await tester.tap(find.text('Mail'));
@@ -281,7 +360,7 @@ void main() {
     expect(find.text('Search the items'), findsOneWidget);
     expect(find.text('Lock vault'), findsWidgets);
     expect(find.text('Add an item to vault'), findsOneWidget);
-    expect(find.text('Add an instance'), findsOneWidget);
+    expect(find.text('Add a vault'), findsOneWidget);
   });
 
   testWidgets('an item is added with a generated password', (tester) async {
@@ -303,11 +382,11 @@ void main() {
     expect(find.text('Shop'), findsWidgets);
   });
 
-  testWidgets('a new instance sends its settings and the reference typed', (
+  testWidgets('a new vault sends its settings and the reference typed', (
     tester,
   ) async {
     await start(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Add an instance'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Add a vault'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('instance-name')), 'keys');
     await tester.enterText(
@@ -319,6 +398,292 @@ void main() {
     expect(core.saved!.name, 'keys');
     expect(core.saved!.settings, {'password': 'secret:vault/mail#password'});
     expect(find.text('keys'), findsWidgets);
+  });
+
+  testWidgets(
+    'a Bitwarden vault asks for the e-mail and server first, the rest under Advanced',
+    (tester) async {
+      await start(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Add a vault'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bitwarden'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('E-mail address'), findsOneWidget);
+      expect(find.textContaining('Server'), findsOneWidget);
+      expect(
+        find.textContaining('Leave empty for bitwarden.com'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(find.textContaining('E-mail address')).dy,
+        lessThan(tester.getTopLeft(find.textContaining('Server')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.textContaining('Server')).dy,
+        lessThan(tester.getTopLeft(find.textContaining('Master password')).dy),
+      );
+      // Closed to begin with.
+      expect(find.text('Advanced'), findsOneWidget);
+      expect(find.textContaining('Identity service'), findsNothing);
+      expect(find.textContaining('Allow an unencrypted'), findsNothing);
+      await tester.ensureVisible(find.text('Advanced'));
+      await tester.tap(find.text('Advanced'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Identity service'), findsOneWidget);
+      expect(find.textContaining('API address'), findsOneWidget);
+      expect(find.textContaining('Allow an unencrypted'), findsOneWidget);
+      // No setting name or placeholder of the library reaches a person.
+      expect(find.textContaining('allow_http'), findsNothing);
+      expect(find.textContaining('<server>'), findsNothing);
+    },
+  );
+
+  group('a revealed value is hidden', () {
+    Future<void> reveal(WidgetTester tester) async {
+      await tester.tap(find.text('Mail'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Reveal password'));
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsOneWidget);
+    }
+
+    void hidden() {
+      expect(find.text(_mailPassword), findsNothing);
+      expect(find.text('••••••••••'), findsOneWidget);
+    }
+
+    setUp(() {
+      core.add('vault', unlocked: true, holds: [_mail(), _bank()]);
+    });
+
+    testWidgets('as the dialog of an item opens', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      hidden();
+    });
+
+    testWidgets('as the dialog that removes an item opens', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.tap(find.byTooltip('Remove'));
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Keep it'));
+      await tester.pumpAndSettle();
+      hidden();
+    });
+
+    testWidgets('as the dialog that adds an item or a vault opens', (
+      tester,
+    ) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.tap(find.byTooltip('Add an item').first);
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      hidden();
+
+      await tester.tap(find.byTooltip('Reveal password'));
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsOneWidget);
+      await tester.tap(find.byTooltip('Add a vault'));
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      hidden();
+    });
+
+    testWidgets('as the command palette opens', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tester.pumpAndSettle();
+      expect(find.text('Search the items'), findsOneWidget);
+      expect(find.text(_mailPassword), findsNothing);
+    });
+
+    testWidgets('as another item is chosen', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.tap(find.text('Bank'));
+      await tester.pumpAndSettle();
+      expect(find.text(_mailPassword), findsNothing);
+      await tester.tap(find.text('Mail'));
+      await tester.pumpAndSettle();
+      hidden();
+    });
+
+    testWidgets('as the vault locks, by its button', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.tap(find.widgetWithText(TextButton, 'Lock'));
+      await tester.pumpAndSettle();
+      expect(find.text('vault is locked'), findsOneWidget);
+      expect(find.text(_mailPassword), findsNothing);
+    });
+
+    testWidgets('as the vault locks, by its key', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tester.pumpAndSettle();
+      expect(find.text('vault is locked'), findsOneWidget);
+      expect(find.text(_mailPassword), findsNothing);
+      // Unlocked again, no item is chosen and nothing is shown.
+      await unlockWith(tester, 'p');
+      expect(find.text(_mailPassword), findsNothing);
+    });
+
+    testWidgets('after 30 seconds', (tester) async {
+      await start(tester);
+      await reveal(tester);
+      await tester.pump(const Duration(seconds: 29));
+      expect(find.text(_mailPassword), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      hidden();
+    });
+  });
+
+  testWidgets(
+    'the item shows no revision and marks its main field with an icon',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      core.add('vault', unlocked: true, holds: [_bank()]);
+      await start(tester);
+      await tester.tap(find.text('Bank'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Revision'), findsNothing);
+      expect(find.textContaining('main'), findsNothing);
+      expect(find.byTooltip('Filled in by default'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Filled in by default')),
+        findsWidgets,
+      );
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('the lock button says Lock beside its icon', (tester) async {
+    core.add('vault', unlocked: true, holds: [_mail()]);
+    await start(tester);
+    expect(find.widgetWithText(TextButton, 'Lock'), findsOneWidget);
+    expect(find.text('Revision 1'), findsNothing);
+  });
+
+  group('the item form', () {
+    Future<void> open(WidgetTester tester) async {
+      core.add('vault', unlocked: true, holds: [_mail()]);
+      await start(tester);
+      await tester.tap(find.byTooltip('Add an item').first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('has a labelled Secret switch per field', (tester) async {
+      await open(tester);
+      expect(find.text('Secret'), findsNWidgets(2));
+      final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
+      // username is public, password is a secret.
+      expect(switches.map((each) => each.value), [false, true]);
+      await tester.tap(find.text('Secret').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<Switch>(find.byType(Switch))
+            .map((each) => each.value),
+        [true, true],
+      );
+      final box = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('field-value-0')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(box.obscureText, isTrue);
+    });
+
+    testWidgets('has its dice and cross centred on the row', (tester) async {
+      await open(tester);
+      final row = tester.getCenter(find.byKey(const Key('field-value-1'))).dy;
+      expect(
+        tester.getCenter(find.byTooltip('Generate a password').last).dy,
+        closeTo(row, 1),
+      );
+      expect(
+        tester.getCenter(find.byTooltip('Remove the field').last).dy,
+        closeTo(row, 1),
+      );
+    });
+
+    testWidgets(
+      'takes a kind from a choice, or one of its own, and a row per host',
+      (tester) async {
+        await open(tester);
+        await tester.enterText(find.byKey(const Key('item-title')), 'Router');
+        await tester.enterText(find.byKey(const Key('field-value-0')), 'admin');
+        await tester.enterText(find.byKey(const Key('field-value-1')), 'pw');
+        // Every kind is offered, as segments or, where they do not fit, as a menu.
+        if (find.text('Note').evaluate().isEmpty) {
+          await tester.tap(find.text('Login'));
+          await tester.pumpAndSettle();
+        }
+        for (final kind in [
+          'Login',
+          'Note',
+          'Token',
+          'Card',
+          'Identity',
+          'Key',
+        ]) {
+          expect(find.text(kind), findsWidgets, reason: kind);
+        }
+        expect(find.byKey(const Key('item-kind')), findsNothing);
+        await tester.tap(find.text('Other\u2026').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('item-kind')), 'wifi');
+        await tester.enterText(find.byKey(const Key('host-0')), '192.168.1.1');
+        await tester.tap(find.byTooltip('Add a host'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const Key('host-1')), 'router.lan');
+        await tester.tap(find.byTooltip('Add a host'));
+        await tester.pumpAndSettle();
+        // An empty row is left out; a row can be taken away.
+        await tester.tap(find.byTooltip('Remove this host').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+        expect(core.wrote!.kind, 'wifi');
+        expect(core.wrote!.hosts, ['router.lan']);
+      },
+    );
+
+    testWidgets('writes the kind chosen by name', (tester) async {
+      await open(tester);
+      await tester.enterText(find.byKey(const Key('item-title')), 'Memo');
+      await tester.enterText(find.byKey(const Key('field-value-0')), 'a');
+      await tester.enterText(find.byKey(const Key('field-value-1')), 'b');
+      if (find.text('Note').evaluate().isEmpty) {
+        await tester.tap(find.text('Login'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Note').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(core.wrote!.kind, 'note');
+      expect(core.wrote!.hosts, isEmpty);
+    });
   });
 
   test(

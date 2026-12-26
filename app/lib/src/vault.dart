@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'detail.dart';
+import 'dialogs.dart';
 import 'instance_dialog.dart';
 import 'item_dialog.dart';
 import 'unlock.dart';
@@ -32,6 +33,9 @@ class Vault extends ChangeNotifier {
   /// What the search box holds: matched against titles and hosts.
   String query = '';
 
+  /// Fires when what a person sees must not keep a revealed value on screen: a dialog opens.
+  final concealing = Signal();
+
   final Map<String, Listed> _listed = {};
   final Set<String> _loading = {};
   var _disposed = false;
@@ -53,8 +57,12 @@ class Vault extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    concealing.dispose();
     super.dispose();
   }
+
+  /// Tells whatever shows a revealed value to hide it.
+  void conceal() => concealing.fire();
 
   /// Reads the instances again, and the items of those that are open.
   Future<void> refresh() async {
@@ -209,7 +217,7 @@ String stateLabel(InstanceRowState state) => switch (state) {
   _ => 'Unknown',
 };
 
-/// The instances, each with its kinds under it, the search over them and a button that adds one.
+/// The vaults, each with its kinds under it, the search over them and a button that adds one.
 class InstancesPane extends StatelessWidget {
   const InstancesPane({super.key, required this.vault, required this.search});
 
@@ -226,7 +234,7 @@ class InstancesPane extends StatelessWidget {
         title: 'Vaults',
         trailing: ToolButton(
           icon: Icons.add,
-          tooltip: 'Add an instance',
+          tooltip: 'Add a vault',
           onPressed: () => addInstance(context, vault),
         ),
         aboveDivider: [
@@ -316,7 +324,7 @@ class InstancesPane extends StatelessWidget {
   ];
 }
 
-/// The items of the instance chosen beside the item chosen; the unlock form in their place while it is locked.
+/// The items of the vault chosen beside the item chosen; the unlock form alone, in the whole room, while it is locked.
 class ItemsPage extends StatelessWidget {
   const ItemsPage({super.key, required this.vault, required this.layout});
 
@@ -329,6 +337,8 @@ class ItemsPage extends StatelessWidget {
     builder: (context, _) {
       final row = vault.row;
       final reference = vault.item;
+      // No room for an item chosen while there are no items to choose from: a locked vault's form takes it all.
+      if (!_hasItems(row)) return _list(context, row);
       return ListDetail(
         layout: layout,
         id: 'items',
@@ -355,6 +365,13 @@ class ItemsPage extends StatelessWidget {
     },
   );
 
+  /// Whether the items of [row] are listed, so that one can be chosen.
+  bool _hasItems(InstanceRow? row) {
+    if (row == null || row.state != InstanceRowState.unlocked) return false;
+    final listed = vault.listedOf(row.name);
+    return listed != null && listed.done && listed.items.isNotEmpty;
+  }
+
   Widget _list(BuildContext context, InstanceRow? row) {
     if (vault.rows == null) {
       return const _Loading('Opening the vaults');
@@ -363,12 +380,12 @@ class ItemsPage extends StatelessWidget {
       return EmptyState(
         icon: Icons.inventory_2_outlined,
         title: vault.problem == null ? 'No vaults yet' : 'No vaults',
-        body: vault.problem ?? 'Add an instance of a store: a Bitwarden account, the system\'s store, or one for trying things out.',
+        body: vault.problem ?? 'Add a vault: a Bitwarden account, the system\'s store, or one for trying things out.',
         problem: vault.problem != null,
         actions: [
           FilledButton(
             onPressed: () => addInstance(context, vault),
-            child: const Text('Add an instance'),
+            child: const Text('Add a vault'),
           ),
         ],
       );
@@ -458,7 +475,14 @@ class ItemsPage extends StatelessWidget {
                 flex: 3,
                 cell: (context, item) => Row(
                   children: [
-                    Icon(kindIcon(item.kind), size: 18),
+                    Tooltip(
+                      message: kindLabel(item.kind),
+                      child: Icon(
+                        kindIcon(item.kind),
+                        size: 18,
+                        semanticLabel: kindLabel(item.kind),
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -473,16 +497,10 @@ class ItemsPage extends StatelessWidget {
                 ),
               ),
               ItemColumn(
-                id: 'kind',
-                label: 'Kind',
-                leaves: 1,
-                cell: (context, item) => Text(kindLabel(item.kind)),
-              ),
-              ItemColumn(
                 id: 'host',
                 label: 'Host',
                 flex: 2,
-                leaves: 2,
+                leaves: 1,
                 cell: (context, item) => Text(
                   item.hosts?.firstOrNull ?? 'none',
                   overflow: TextOverflow.ellipsis,
@@ -492,6 +510,8 @@ class ItemsPage extends StatelessWidget {
                 ),
               ),
             ],
+            // Rows at every width: a list of cards shows four items where rows show twenty.
+            cardsBelow: 0,
           ),
         ),
       ],
@@ -563,11 +583,15 @@ class _ListBar extends StatelessWidget {
               tooltip: 'Add an item',
               onPressed: () => addItem(context, vault),
             ),
+          // The word beside the icon: a bare lock reads as the vault's state, not as what the button does.
           if (row.canLock == true)
-            ToolButton(
-              icon: Icons.lock_outline,
-              tooltip: 'Lock ${row.name}',
-              onPressed: () => vault.lock(row.name),
+            Tooltip(
+              message: 'Lock ${row.name}',
+              child: TextButton.icon(
+                icon: const Icon(Icons.lock_outline, size: 18),
+                label: const Text('Lock'),
+                onPressed: () => vault.lock(row.name),
+              ),
             ),
         ],
       ),

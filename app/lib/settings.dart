@@ -108,7 +108,7 @@ class Settings extends ChangeNotifier {
   ShortcutTable get shortcuts => ShortcutTable(const [
     ShortcutSpec(id: 'find', what: 'Find a command', keys: 'Mod+K'),
     ShortcutSpec(id: 'search', what: 'Search the items', keys: 'Mod+F'),
-    ShortcutSpec(id: 'lock', what: 'Lock the instance shown', keys: 'Mod+L'),
+    ShortcutSpec(id: 'lock', what: 'Lock the vault shown', keys: 'Mod+L'),
     ShortcutSpec(id: 'add', what: 'Add an item', keys: 'Mod+N'),
     ShortcutSpec.note(id: 'open', what: 'Open the item chosen', shown: 'Enter'),
     ShortcutSpec(id: 'settings', what: 'Open the settings', keys: 'Mod+,'),

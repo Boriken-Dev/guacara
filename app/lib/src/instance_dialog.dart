@@ -3,13 +3,14 @@ import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
+import 'dialogs.dart';
 import 'vault.dart';
 
-/// Asks for a new instance and keeps it.
+/// Asks for a new vault and keeps it.
 Future<void> addInstance(BuildContext context, Vault vault) =>
     _open(context, vault, null);
 
-/// Changes the instance [name]. Its secrets stay where they are kept unless the person types new ones.
+/// Changes the vault [name]. Its secrets stay where they are kept unless the person types new ones.
 Future<void> editInstance(BuildContext context, Vault vault, String name) =>
     _open(context, vault, name);
 
@@ -27,24 +28,26 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
     return;
   }
   if (!context.mounted) return;
-  final saved = await showShellDialog<bool>(
+  final saved = await showVaultDialog<bool>(
     context,
+    vault,
     maxWidth: 620,
-    label: name == null ? 'Add an instance' : 'Edit $name',
+    label: name == null ? 'Add a vault' : 'Edit $name',
     builder: (context) =>
         InstanceDialog(vault: vault, providers: providers, stored: stored),
   );
   if (saved == true) await vault.refresh();
 }
 
-/// Takes the instance [name] out, after asking.
+/// Takes the vault [name] out, after asking.
 Future<void> removeInstance(
   BuildContext context,
   Vault vault,
   String name,
 ) async {
-  final sure = await showShellDialog<bool>(
+  final sure = await showVaultDialog<bool>(
     context,
+    vault,
     builder: (context) => ShellDialog(
       title: 'Remove $name?',
       body: const Text(
@@ -98,7 +101,7 @@ List<String> heldPaths(Object? value, String placeholder, [String path = '']) {
   };
 }
 
-/// A provider chosen, its settings drawn from its schema, and the instance's name.
+/// A type of vault chosen, its settings drawn from its schema, and the vault's name.
 class InstanceDialog extends StatefulWidget {
   const InstanceDialog({
     super.key,
@@ -110,7 +113,7 @@ class InstanceDialog extends StatefulWidget {
   final Vault vault;
   final List<ProviderRow> providers;
 
-  /// The instance changed, with its secrets replaced by a placeholder; null for a new one.
+  /// The vault changed, with its secrets replaced by a placeholder; null for a new one.
   final InstanceForm? stored;
 
   @override
@@ -155,6 +158,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
     final same = stored != null && stored.provider == _provider;
     final value = same && stored.settings is Map ? stored.settings : null;
     _form = FormModel(
+      words: const _VaultWords(),
       schema: Map<String, Object?>.from(schema),
       value: value,
       held: same ? heldPaths(stored.settings, stored.placeholder) : const [],
@@ -166,7 +170,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
     final stored = widget.stored;
     final placeholder = stored?.placeholder;
     if (_name.text.trim().isEmpty) {
-      setState(() => _said = 'Give the instance a name.');
+      setState(() => _said = 'Give the vault a name.');
       return;
     }
     if (form != null && form.check(placeholder: placeholder).isNotEmpty) {
@@ -215,7 +219,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
     final stored = widget.stored;
     final form = _form;
     return ShellDialog(
-      title: stored == null ? 'Add an instance' : 'Edit ${stored.name}',
+      title: stored == null ? 'Add a vault' : 'Edit ${stored.name}',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -226,16 +230,16 @@ class _InstanceDialogState extends State<InstanceDialog> {
             autofocus: stored == null,
             decoration: const InputDecoration(
               labelText: 'Name',
-              helperText: 'How references name it: secret:<name>/<item>',
+              helperText: 'What you call this vault',
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 16),
-          Text('Provider', style: theme.textTheme.labelLarge),
+          Text('Type of vault', style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
           if (stored == null)
             SegmentedChoice<String>(
-              label: 'Provider',
+              label: 'Type of vault',
               options: [
                 for (final each in widget.providers)
                   SegmentOption(
@@ -262,8 +266,8 @@ class _InstanceDialogState extends State<InstanceDialog> {
           Text('Settings', style: theme.textTheme.labelLarge),
           const SizedBox(height: 4),
           Text(
-            'A secret setting is never written down: give a reference to where it is kept, '
-            'secret:<instance>/<item>#<field>.',
+            'A password or key is not written into the settings: give the place where it is kept, '
+            'written secret:<vault>/<item>#<field>.',
             style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
           ),
           const SizedBox(height: 8),
@@ -275,13 +279,21 @@ class _InstanceDialogState extends State<InstanceDialog> {
               style: TextStyle(color: look.muted),
             ),
           const SizedBox(height: 16),
-          TextField(
-            controller: _unlockWith,
-            decoration: const InputDecoration(
-              labelText: 'Unlocked by (optional)',
-              helperText: 'A reference to the password that unlocks it, kept in another instance.',
-              border: OutlineInputBorder(),
-            ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            initiallyExpanded: _unlockWith.text.isNotEmpty,
+            title: const Text('Unlock with another vault'),
+            childrenPadding: const EdgeInsets.only(top: 4, bottom: 8),
+            children: [
+              TextField(
+                controller: _unlockWith,
+                decoration: const InputDecoration(
+                  labelText: 'Where the password is kept',
+                  helperText: 'Optional. A place in another vault, written secret:<vault>/<item>#<field>',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
           ),
           if (_said case final said?) ...[
             const SizedBox(height: 12),
@@ -301,4 +313,12 @@ class _InstanceDialogState extends State<InstanceDialog> {
       ],
     );
   }
+}
+
+/// The forms' own words, with what few people change folded under one heading, Advanced.
+class _VaultWords extends FormWords {
+  const _VaultWords();
+
+  @override
+  String get moreSettings => 'Advanced';
 }

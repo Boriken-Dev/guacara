@@ -322,11 +322,11 @@ void main() {
         final box = tester.widget<EditableText>(
           find.descendant(of: row, matching: find.byType(EditableText)),
         );
-        final public = tester
-            .widgetList<Checkbox>(find.byType(Checkbox))
+        final secret = tester
+            .widgetList<Switch>(find.byType(Switch))
             .elementAt(i)
-            .value!;
-        expect(box.obscureText, !public, reason: 'field $i');
+            .value;
+        expect(box.obscureText, secret, reason: 'field $i');
       }
     });
   });

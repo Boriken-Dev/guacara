@@ -1,6 +1,6 @@
 # Guácara for the desktop
 
-The secrets of every instance in one window: the instances and their locks on the left, the items of the one chosen in
+The secrets of every vault in one window: the vaults and their locks on the left, the items of the one chosen in
 the middle, the item chosen on the right. It runs on Windows, macOS and Linux, on
 [caney](https://github.com/Boriken-Dev/caney) (windows, shell, widgets) and
 [guatiao](https://github.com/Boriken-Dev/guatiao) (the library's kind and the forms). The library itself is the Rust
@@ -18,7 +18,7 @@ flutter build windows --release             # build\windows\<arch>\runner\Releas
 
 The app opens the configuration the library always reads (`%APPDATA%\guacara.toml`,
 `$XDG_CONFIG_HOME/guacara.toml`), or another named by `--config <file>` or `GUACARA_CONFIG`. A file to try it with,
-whose instance unlocks with `demo`:
+whose vault unlocks with `demo`:
 
 ```toml
 [instances.demo]
@@ -44,13 +44,14 @@ guacara.exe --config demo.toml
 
 ## What is where
 
-- **Left:** the instances, each with its provider and a lock mark, the kinds of item under an open one, a search
-  over titles and hosts, and a button that adds an instance (its settings drawn from the provider's schema).
-- **Middle:** the items, or the unlock form in their place while the instance is locked (a password, the form a
+- **Left:** the vaults, each with its provider and a lock mark, the kinds of item under an open one, a search
+  over titles and hosts, and a button that adds a vault (its settings drawn from the provider's schema, what few people
+  change folded under Advanced).
+- **Middle:** the items, or the unlock form in their place while the vault is locked (a password, the form a
   provider asks for next, or a button that asks the system for its own window).
 - **Right:** the item: its hosts as links, its public fields, its secrets as dots with Reveal and Copy (a one-time code
   with the seconds it has left), its actions, Edit and Remove.
-- **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the instance shown, Ctrl+N adds an item, Enter opens
+- **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the vault shown, Ctrl+N adds an item, Enter opens
   the item chosen.
 
 ## Generate and test
@@ -59,7 +60,7 @@ guacara.exe --config demo.toml
 dart run tool/generate.dart                 # lib/src/core/*.g.dart from crates/guacara-app/describes
 flutter analyze
 flutter test                                # widget tests over a library in memory
-flutter test integration_test -d windows    # the real native file and a memory instance; opens a window
+flutter test integration_test -d windows    # the real native file and a memory vault; opens a window
 ```
 
 After a change to the kind or its models in `crates/guacara-app`, write its documents again

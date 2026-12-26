@@ -1,4 +1,4 @@
-// The app over the real library in its native file, with a configuration of one memory instance written for the
+// The app over the real library in its native file, with a configuration of one memory vault written for the
 // run: `flutter test integration_test -d windows` (or macos, linux). It opens a window.
 import 'dart:io';
 
@@ -10,6 +10,7 @@ import 'package:guacara/src/core/core.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../test/fake_clipboard.dart';
 import '../test/memory_store.dart';
 
 const _password = 'demo-unlock-61e';
@@ -21,6 +22,9 @@ void main() {
   testWidgets(
     'locked, a wrong password, the right one, the items, one value, locked again',
     (tester) async {
+      // The system's clipboard is a person's: the walk never reaches it.
+      installClipboard();
+      addTearDown(removeClipboard);
       final folder = Directory.systemTemp.createTempSync('guacara-app-');
       addTearDown(() => folder.deleteSync(recursive: true));
       final config = File('${folder.path}/guacara.toml')
@@ -70,8 +74,8 @@ fields = [{ name = "username", value = "ana", kind = "text", public = true }, { 
       }
 
       await unlock('not-the-password');
-      await until(find.textContaining('Not unlocked'));
-      expect(find.textContaining('Not unlocked'), findsOneWidget);
+      await until(find.text('That password is not right.'));
+      expect(find.text('That password is not right.'), findsOneWidget);
       await unlock(_password);
       await until(find.text('Mail'));
       final said = find.byKey(const Key('unlock-said'));
