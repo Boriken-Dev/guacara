@@ -64,7 +64,7 @@ assert_eq!(opened.read()?.as_slice(), b"what the payload holds");
 | --- | --- |
 | `create`, `open` | make a file with its first slot; read one and check its header's shape |
 | `Locked` | a file before a slot opened: `slots`, `counter`, `unlock_password`, `unlock_key` |
-| `Sealed` | a file open: `read`, `write`, `add_password`, `add_key`, `remove_slot`, `change_password`, `rekey`, `counter` |
+| `Sealed` | a file open: `read`, `write`, `add_password`, `add_key`, `remove_slot`, `change_password`, `rekey`, `counter`, `opened_by` |
 | `NewSlot`, `SlotInfo`, `SlotKind` | a slot to make, and a slot as anyone may see it |
 | `Cost`, `DEFAULT_COST`, `FLOOR`, `CEILING` | Argon2id's cost and its bounds |
 | `Error` | why an operation did not happen; never holds a secret |

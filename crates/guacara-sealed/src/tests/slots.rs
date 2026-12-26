@@ -258,3 +258,26 @@ fn nothing_secret_is_in_debug_or_display() {
         assert!(!error.to_string().is_empty());
     }
 }
+
+#[test]
+fn opened_by_names_the_slot_a_secret_opened() {
+    let scratch = Scratch::new("opened-by");
+    let path = scratch.file("store.sealed");
+    let mut sealed = two_slots(&path, b"payload");
+    assert_eq!(sealed.opened_by(), Some(1));
+    let third = sealed
+        .add_password("second", b"another password")
+        .expect("added");
+    let locked = open_cheap(&path).expect("opened");
+    assert_eq!(locked.unlock_key(&KEY).expect("key").opened_by(), Some(2));
+    let mut by_second = locked
+        .unlock_password(b"another password")
+        .expect("the second password");
+    assert_eq!(by_second.opened_by(), Some(third));
+    by_second.remove_slot(third).expect("removed");
+    assert_eq!(
+        by_second.opened_by(),
+        None,
+        "the slot that opened it is gone"
+    );
+}

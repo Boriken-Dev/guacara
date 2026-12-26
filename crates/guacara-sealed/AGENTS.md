@@ -51,6 +51,7 @@ counter and slot count.
 Sealed::slots(&self) -> Vec<SlotInfo>
 Sealed::counter(&self) -> u64                    // verified; one more on every write
 Sealed::path(&self) -> &Path
+Sealed::opened_by(&self) -> Option<u16>          // the slot that opened it; None once removed or re-keyed
 Sealed::read(&mut self) -> Result<Plaintext, Error>
 Sealed::write(&mut self, plain: &[u8]) -> Result<(), Error>
 Sealed::add_password(&mut self, label: &str, password: &[u8]) -> Result<u16, Error>   // the new slot's id

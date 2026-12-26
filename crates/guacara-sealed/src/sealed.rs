@@ -311,6 +311,7 @@ pub(crate) fn create_with(path: &Path, first: NewSlot<'_>, env: Env) -> Result<S
         master,
         header,
         payload,
+        opened_by: Some(1),
     })
 }
 
@@ -392,14 +393,14 @@ impl Locked {
     }
 
     fn unlock(&self, secret: Secret<'_>) -> Result<Sealed, Error> {
-        let mut master = None;
+        let mut opened = None;
         for slot in &self.header.slots {
-            if let Some(opened) = open_slot(&self.header.file_id, slot, secret)? {
-                master = Some(opened);
+            if let Some(master) = open_slot(&self.header.file_id, slot, secret)? {
+                opened = Some((slot.id, master));
                 break;
             }
         }
-        let master = master.ok_or(Error::Refused)?;
+        let (id, master) = opened.ok_or(Error::Refused)?;
         if !header_verifies(&master, &self.header, &self.payload)?
             || open_payload(&master, &self.header.file_id, &self.payload).is_none()
         {
@@ -411,6 +412,7 @@ impl Locked {
             master,
             header: self.header.clone(),
             payload: self.payload.clone(),
+            opened_by: Some(id),
         })
     }
 }
@@ -458,6 +460,7 @@ pub struct Sealed {
     master: Key,
     header: Header,
     payload: Payload,
+    opened_by: Option<u16>,
 }
 
 impl fmt::Debug for Sealed {
@@ -488,6 +491,13 @@ impl Sealed {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The id of the slot that opened it (1 for a file just made); `None` once that slot is removed or the file is
+    /// re-keyed. Unlocking a file again with a password tells which slot that password opens.
+    #[must_use]
+    pub fn opened_by(&self) -> Option<u16> {
+        self.opened_by
     }
 
     /// The payload as it is on disk now, read again and verified, in memory that is wiped when dropped.
@@ -579,7 +589,11 @@ impl Sealed {
             }
             header.slots.remove(at);
             Ok(())
-        })
+        })?;
+        if self.opened_by == Some(id) {
+            self.opened_by = None;
+        }
+        Ok(())
     }
 
     /// Gives the password slot `id` a new password, with a fresh salt and nonce at [`DEFAULT_COST`]; its id and label
@@ -637,7 +651,9 @@ impl Sealed {
             header.slots = made;
             *master = new_master;
             Ok(())
-        })
+        })?;
+        self.opened_by = None;
+        Ok(())
     }
 
     /// Changes the file under its lock: checks it is the one held, applies `change` to copies, counts the write,
