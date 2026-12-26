@@ -8,7 +8,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | --- | --- | --- |
 | `memory` | the memory provider linked in, offered as `guacara_secrets_memory` | off |
 | `system` | the system provider linked in, offered as `system` | off |
-| `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden` | off |
+| `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden`; implies `http` | off |
 | `http` | `ProcessHost::fetch` (`ureq` through `coqui-syshttp`: system proxy, OS certificate verifier) | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
 | `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `http`, `system` and `bitwarden` | off |

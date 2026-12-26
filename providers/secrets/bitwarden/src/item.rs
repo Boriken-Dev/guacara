@@ -1,116 +1,115 @@
-//! A Bitwarden item as `bw` prints it, and what it says of itself to a listing and to a read.
+//! An item of the vault with the key that opens it, and what it says of itself to a listing and to a read.
+//!
+//! Only what a call needs is decrypted: a listing decrypts the title, the addresses and the names of custom fields; a
+//! value is decrypted only when a read names it. A field is there when the vault holds a value for it, empty or not.
 
-use guacara_api::guatiao::{FromValue, Secret};
 use guacara_api::{Field, FieldInfo, ItemInfo};
+use zeroize::Zeroizing;
 
-/// One `uris` entry of a login.
-#[derive(FromValue, Debug, Default)]
-#[map(default, crate = ::guacara_api::guatiao)]
-pub(crate) struct Uri {
-    pub uri: Option<String>,
-}
-
-/// The login of an item.
-#[derive(FromValue, Debug, Default)]
-#[map(default, crate = ::guacara_api::guatiao)]
-pub(crate) struct Login {
-    pub username: Option<String>,
-    pub password: Option<Secret<String>>,
-    pub totp: Option<Secret<String>>,
-    pub uris: Option<Vec<Uri>>,
-}
-
-/// One custom field of an item.
-#[derive(FromValue, Debug, Default)]
-#[map(default, crate = ::guacara_api::guatiao)]
-pub(crate) struct Custom {
-    pub name: Option<String>,
-    pub value: Option<Secret<String>>,
-}
-
-/// An item of the vault.
-#[derive(FromValue, Debug, Default)]
-#[map(default, crate = ::guacara_api::guatiao)]
-pub(crate) struct Item {
-    pub id: String,
-    pub name: Option<String>,
-    #[map(rename = "type")]
-    pub kind: u32,
-    pub notes: Option<Secret<String>>,
-    pub login: Option<Login>,
-    pub fields: Option<Vec<Custom>>,
-    #[map(rename = "revisionDate")]
-    pub revision: Option<String>,
-}
+use crate::api::Cipher;
+use crate::crypto::{CryptoError, EncString, SymmetricKey};
 
 /// What a reference may name in an item, in the order a listing shows it.
-const USERNAME: &str = "username";
-const PASSWORD: &str = "password";
-const TOTP: &str = "totp";
-const TOTP_SEED: &str = "totp_seed";
-const URI: &str = "uri";
-const NOTES: &str = "notes";
+pub(crate) const USERNAME: &str = "username";
+pub(crate) const PASSWORD: &str = "password";
+pub(crate) const TOTP: &str = "totp";
+pub(crate) const TOTP_SEED: &str = "totp_seed";
+pub(crate) const URI: &str = "uri";
+pub(crate) const NOTES: &str = "notes";
 
-fn present(text: Option<&Secret<String>>) -> Option<&str> {
-    text.map(|text| text.expose().as_str())
-        .filter(|text| !text.is_empty())
+/// An item and the key its values are under.
+pub(crate) struct Item<'a> {
+    cipher: &'a Cipher,
+    key: SymmetricKey,
 }
 
-fn plain(text: Option<&String>) -> Option<&str> {
-    text.map(String::as_str).filter(|text| !text.is_empty())
+fn open(text: &str, key: &SymmetricKey) -> Result<Zeroizing<String>, CryptoError> {
+    EncString::parse(text)?.decrypt_text(key)
 }
 
-impl Item {
-    fn login(&self) -> Option<&Login> {
-        self.login.as_ref()
+impl<'a> Item<'a> {
+    pub(crate) fn new(cipher: &'a Cipher, key: SymmetricKey) -> Self {
+        Self { cipher, key }
     }
 
-    /// The first address of the login.
-    fn first_uri(&self) -> Option<&str> {
-        self.login()?
-            .uris
-            .as_ref()?
-            .iter()
-            .find_map(|uri| plain(uri.uri.as_ref()))
+    pub(crate) fn id(&self) -> &str {
+        &self.cipher.id
     }
 
-    /// The seed of the item's one-time code: an `otpauth` address or the bare secret.
-    pub(crate) fn seed(&self) -> Option<&str> {
-        present(self.login()?.totp.as_ref())
+    pub(crate) fn revision(&self) -> Option<&str> {
+        self.cipher.revision_date.as_deref()
     }
 
-    /// The host names the item's addresses name.
-    pub(crate) fn hosts(&self) -> Vec<String> {
-        let mut hosts: Vec<String> = Vec::new();
-        for uri in self
-            .login()
+    fn login(&self) -> Option<&crate::api::Login> {
+        self.cipher.login.as_ref()
+    }
+
+    /// The item's title.
+    pub(crate) fn title(&self) -> Result<Option<String>, CryptoError> {
+        self.cipher
+            .name
+            .as_deref()
+            .map(|name| open(name, &self.key).map(|name| name.as_str().to_owned()))
+            .transpose()
+    }
+
+    /// Its addresses, in order.
+    fn uris(&self) -> Result<Vec<Zeroizing<String>>, CryptoError> {
+        self.login()
             .and_then(|login| login.uris.as_ref())
             .into_iter()
             .flatten()
-        {
-            if let Some(host) = uri.uri.as_deref().and_then(host_of)
+            .filter_map(|uri| uri.uri.as_deref())
+            .map(|uri| open(uri, &self.key))
+            .collect()
+    }
+
+    /// The host names its addresses name, each once.
+    pub(crate) fn hosts(&self) -> Result<Vec<String>, CryptoError> {
+        let mut hosts: Vec<String> = Vec::new();
+        for uri in self.uris()? {
+            if let Some(host) = host_of(&uri)
                 && !hosts.contains(&host)
             {
                 hosts.push(host);
             }
         }
-        hosts
+        Ok(hosts)
+    }
+
+    /// The custom fields that hold a value: name, whether it is hidden, and its EncString.
+    fn customs(&self) -> Result<Vec<(String, bool, &str)>, CryptoError> {
+        let mut customs = Vec::new();
+        for custom in self.cipher.fields.iter().flatten() {
+            // A linked field (3) points at another field and holds no value of its own.
+            let (Some(name), Some(value)) = (custom.name.as_deref(), custom.value.as_deref())
+            else {
+                continue;
+            };
+            if custom.kind == Some(3) {
+                continue;
+            }
+            let name = open(name, &self.key)?;
+            if !name.is_empty() {
+                customs.push((name.as_str().to_owned(), custom.kind == Some(1), value));
+            }
+        }
+        Ok(customs)
     }
 
     /// The word for what kind of item it is.
     fn kind(&self) -> &'static str {
-        match self.kind {
-            1 => "login",
-            2 => "note",
-            3 => "card",
-            4 => "identity",
-            5 => "key",
+        match self.cipher.kind {
+            Some(1) => "login",
+            Some(3) => "card",
+            Some(4) => "identity",
+            Some(5) => "key",
             _ => "note",
         }
     }
 
-    /// The names and kinds of its fields, never a value. A field with nothing in it is not there.
-    fn field_infos(&self) -> Vec<FieldInfo> {
+    /// The names and kinds of its fields, never a value.
+    fn field_infos(&self) -> Result<Vec<FieldInfo>, CryptoError> {
         let mut infos = Vec::new();
         fn add(infos: &mut Vec<FieldInfo>, name: &str, kind: &str, public: bool, main: bool) {
             let mut info = FieldInfo::new(name, kind);
@@ -119,98 +118,136 @@ impl Item {
             infos.push(info);
         }
         let login = self.login();
-        if plain(login.and_then(|login| login.username.as_ref())).is_some() {
+        if login.and_then(|login| login.username.as_ref()).is_some() {
             add(&mut infos, USERNAME, "text", true, false);
         }
-        let has_password = present(login.and_then(|login| login.password.as_ref())).is_some();
+        let has_password = login.and_then(|login| login.password.as_ref()).is_some();
         if has_password {
             add(&mut infos, PASSWORD, "password", false, true);
         }
-        if self.seed().is_some() {
+        if login.and_then(|login| login.totp.as_ref()).is_some() {
             add(&mut infos, TOTP, "totp", false, false);
             add(&mut infos, TOTP_SEED, "totp_seed", false, false);
         }
-        if self.first_uri().is_some() {
+        if self
+            .login()
+            .and_then(|login| login.uris.as_ref())
+            .is_some_and(|uris| uris.iter().any(|uri| uri.uri.is_some()))
+        {
             add(&mut infos, URI, "url", true, false);
         }
-        if present(self.notes.as_ref()).is_some() {
+        if self.cipher.notes.is_some() {
             add(&mut infos, NOTES, "text", false, !has_password);
         }
-        for custom in self.fields.iter().flatten() {
-            if let Some(name) = plain(custom.name.as_ref())
-                && present(custom.value.as_ref()).is_some()
-                && !infos.iter().any(|info| info.name == name)
-            {
-                add(&mut infos, name, "text", false, false);
+        for (name, hidden, _) in self.customs()? {
+            if !infos.iter().any(|info| info.name == name) {
+                add(
+                    &mut infos,
+                    &name,
+                    if hidden { "password" } else { "text" },
+                    false,
+                    false,
+                );
             }
         }
-        infos
+        Ok(infos)
     }
 
     /// The item as a listing shows it.
-    pub(crate) fn info(&self) -> ItemInfo {
-        let mut info = ItemInfo::new(self.id.as_str(), self.kind())
-            .with_title(self.name.clone())
-            .with_fields(self.field_infos(), self.hosts());
-        if let Some(revision) = &self.revision {
-            info = info.with_revision(revision.as_str());
+    pub(crate) fn info(&self) -> Result<ItemInfo, CryptoError> {
+        let mut info = ItemInfo::new(self.id(), self.kind())
+            .with_title(self.title()?)
+            .with_fields(self.field_infos()?, self.hosts()?);
+        if let Some(revision) = self.revision() {
+            info = info.with_revision(revision);
         }
-        info
+        Ok(info)
     }
 
     /// The name of the field a read that names none reads.
-    pub(crate) fn main(&self) -> Option<String> {
-        self.field_infos()
-            .into_iter()
-            .find(|info| info.main)
-            .map(|info| info.name)
+    pub(crate) fn main(&self) -> Option<&'static str> {
+        if self
+            .login()
+            .and_then(|login| login.password.as_ref())
+            .is_some()
+        {
+            Some(PASSWORD)
+        } else if self.cipher.notes.is_some() {
+            Some(NOTES)
+        } else {
+            None
+        }
     }
 
-    /// The field `name`, with its value, when the item has it. `totp` is not here: its code comes from `bw`.
-    pub(crate) fn field(&self, name: &str) -> Option<Field> {
+    /// The seed of its one-time code, decrypted.
+    pub(crate) fn seed(&self) -> Result<Option<Zeroizing<String>>, CryptoError> {
+        self.login()
+            .and_then(|login| login.totp.as_deref())
+            .map(|seed| open(seed, &self.key))
+            .transpose()
+    }
+
+    /// The field `name` with its value, when the item has it. `totp` is not here: its code is made from the seed.
+    pub(crate) fn field(&self, name: &str) -> Result<Option<Field>, CryptoError> {
         let login = self.login();
-        let (value, kind, public): (&str, &str, bool) = match name {
-            USERNAME => (plain(login?.username.as_ref())?, "text", true),
-            PASSWORD => (present(login?.password.as_ref())?, "password", false),
-            TOTP_SEED => (self.seed()?, "totp_seed", false),
-            URI => (self.first_uri()?, "url", true),
-            NOTES => (present(self.notes.as_ref())?, "text", false),
-            other => {
-                let custom = self
-                    .fields
-                    .iter()
-                    .flatten()
-                    .find(|custom| custom.name.as_deref() == Some(other))?;
-                (present(custom.value.as_ref())?, "text", false)
-            }
+        let found: Option<(Zeroizing<String>, &str, bool)> = match name {
+            USERNAME => login
+                .and_then(|login| login.username.as_deref())
+                .map(|text| open(text, &self.key).map(|value| (value, "text", true)))
+                .transpose()?,
+            PASSWORD => login
+                .and_then(|login| login.password.as_deref())
+                .map(|text| open(text, &self.key).map(|value| (value, "password", false)))
+                .transpose()?,
+            TOTP_SEED => self.seed()?.map(|value| (value, "totp_seed", false)),
+            URI => self
+                .uris()?
+                .into_iter()
+                .next()
+                .map(|value| (value, "url", true)),
+            NOTES => self
+                .cipher
+                .notes
+                .as_deref()
+                .map(|text| open(text, &self.key).map(|value| (value, "text", false)))
+                .transpose()?,
+            other => match self
+                .customs()?
+                .into_iter()
+                .find(|(custom, _, _)| custom == other)
+            {
+                Some((_, hidden, text)) => Some((
+                    open(text, &self.key)?,
+                    if hidden { "password" } else { "text" },
+                    false,
+                )),
+                None => None,
+            },
         };
-        let mut field = Field::new(name, value);
-        field.kind = Some(kind.to_owned());
-        field.public = public;
-        Some(field)
-    }
-
-    /// Whether the item has a one-time code to ask `bw` for.
-    pub(crate) fn has_totp(&self) -> bool {
-        self.seed().is_some()
+        Ok(found.map(|(value, kind, public)| {
+            let mut field = Field::new(name, value.as_str());
+            field.kind = Some(kind.to_owned());
+            field.public = public;
+            field
+        }))
     }
 
     /// Whether the item's id, title or a host holds `query`, without regard to case.
-    pub(crate) fn holds(&self, query: &str) -> bool {
+    pub(crate) fn holds(&self, query: &str) -> Result<bool, CryptoError> {
         let query = query.to_lowercase();
-        self.id.to_lowercase().contains(&query)
+        Ok(self.id().to_lowercase().contains(&query)
             || self
-                .name
-                .as_ref()
-                .is_some_and(|name| name.to_lowercase().contains(&query))
-            || self.hosts().iter().any(|host| host.contains(&query))
+                .title()?
+                .is_some_and(|title| title.to_lowercase().contains(&query))
+            || self.hosts()?.iter().any(|host| host.contains(&query)))
     }
 
     /// Whether one of the item's hosts is `host`, compared as names without regard to case.
-    pub(crate) fn is_for(&self, host: &str) -> bool {
-        self.hosts()
+    pub(crate) fn is_for(&self, host: &str) -> Result<bool, CryptoError> {
+        Ok(self
+            .hosts()?
             .iter()
-            .any(|name| name.eq_ignore_ascii_case(host))
+            .any(|name| name.eq_ignore_ascii_case(host)))
     }
 }
 
@@ -227,15 +264,6 @@ pub(crate) fn host_of(uri: &str) -> Option<String> {
         host.split(':').next().unwrap_or("")
     };
     (!host.is_empty()).then(|| host.to_lowercase())
-}
-
-/// How many seconds a one-time code lasts from the seed: the `period` of an `otpauth` address, else 30.
-pub(crate) fn period_of(seed: &str) -> u64 {
-    seed.split(['?', '&'])
-        .find_map(|part| part.strip_prefix("period="))
-        .and_then(|period| period.parse::<u64>().ok())
-        .filter(|period| *period > 0)
-        .unwrap_or(30)
 }
 
 /// Whether `text` is shaped like the id Bitwarden gives an item: 8-4-4-4-12 hexadecimal digits.
