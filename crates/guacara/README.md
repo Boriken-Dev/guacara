@@ -28,13 +28,15 @@ own prompt, keeps an optional cache in memory, and ships the `guacara` command.
   caller's to share; a library that fails to load is in the report and takes nothing else down.
 - **A host that runs programs** with `std::process` by default, for providers that drive a command.
 - **Tools for agents.** `guacara mcp` serves list, look, add, update, use and (only where the settings allow it) read over the
-  Model Context Protocol; `agents` in the settings says what an agent may do, and it is nothing until it says so.
+  Model Context Protocol; `agents` in the settings says what an agent may write, run and read, and it is nothing until
+  it says so.
 - **Use without reading.** `inject` runs a program with secrets in its environment, on its input or in a file, and
   masks them in its output; `guacara run` is that on the command line.
 - **An SSH agent.** `guacara ssh-agent` lets `ssh`, `git` and `ssh-add -l` use the SSH keys the instances hold: a key is
   read for one signature inside this process and is never handed out, and only the keys the settings name are offered.
 - **Between two machines.** `guacara serve` lets a paired machine sign with the keys and read the secrets its settings
-  grant, which is nothing until they are named, and asks a person at every use unless told not to.
+  grant, which is nothing until they are named, and asks a person at every signature and every read unless told not
+  to.
 - **The `guacara` command**, behind the feature `cli`.
 
 ## Installation
@@ -165,7 +167,10 @@ guacara run --file KUBECONFIG=secret:vault/cluster#config --timeout 60 -- kubect
   program starts, and when it cannot start (127 not found, 126 not startable) or is ended (124 by `--timeout`, which
   ends everything it started; 130 by an interrupt), the status is as the table says. The program gets this
   process's environment plus the named variables, and no value is ever an argument, a log line or an error.
-- What it cannot promise: a program can print its secret in another form (base64, hex, split over lines, a hash) and
+- **A program that is given a secret has it.** It can send it anywhere, and masking does nothing against that: masking
+  only guards against a value printed by accident. Whoever chooses the program and its arguments, an agent included, can
+  make it send the secret away.
+- What else it cannot promise: a program can print its secret in another form (base64, hex, split over lines, a hash) and
   that is not masked; a program that hands the value to something else, or writes it to a file of its own, is beyond
   it; a file is removed when the program ends, on an interrupt or a time limit, but not when this process is killed
   hard, in which case it stays readable by its owner only.
@@ -203,7 +208,7 @@ guacara ssh-agent            # prints SSH_AUTH_SOCK=..., and serves until it is 
 ```toml
 [ssh_agent]
 keys = ["vault/github", "lab"]      # one item, or every key of an instance; empty: none is offered
-confirm = ["vault/github"]          # asked about on this terminal at every use; with nobody to ask, refused
+confirm = ["vault/github"]          # asked about on this terminal at every signature; with nobody to ask, refused
 # endpoint = "/run/user/1000/keys/agent.sock"    # a socket's path, or \\.\pipe\NAME on Windows
 ```
 
@@ -219,6 +224,11 @@ comes with Windows opens it. The name stays the same from one run to the next.
   signature with SHA-1. `public_key` is optional: without it the public half is worked out from the private key once.
 - Only this user can connect. **Any program of this user can**, and can then sign with a key that is not in `confirm`
   for as long as the agent runs. It cannot take the key.
+- `keys` and `confirm` name an item by its id as it is stored, letter for letter: `guacara list` shows it. An entry of
+  `keys` in another spelling offers nothing. An entry of `confirm` that is no stored id makes every key of its instance
+  ask, so a slip there asks too often and never too seldom.
+- A question is answered by what is typed after it is shown, `y` or `yes` and Enter. One nobody answers is refused two
+  minutes after it was asked.
 - Each request leaves one line on standard error: which process, which key and how it ended.
 
 ### Between two machines
@@ -229,6 +239,9 @@ One machine holds the keys and secrets (`desk`), another asks for them (`laptop`
 desk$   guacara peers pair laptop --listen 0.0.0.0:7722        # shows a PIN and waits
 laptop$ guacara peers pair desk --to desk.example.org:7722     # asks for the PIN
 ```
+
+A PIN is good for one guess. A wrong one brings another PIN on `desk`, with a word that it came, and the third wrong one
+ends the pairing and says so: if it was not you, someone else reaches that address.
 
 Each writes the other's id to its configuration file, as `[peers.<name>]`, and **grants nothing**. On `desk`, say what
 `laptop` may use and serve it:
@@ -241,13 +254,17 @@ listen = "0.0.0.0:7722"              # no default; `--listen` says it too
 id = "sha256:..."                    # written by pairing
 keys = ["vault/github"]              # SSH keys it may sign with: an instance, or one item by its id
 secrets = ["vault/npm", "lab"]       # secrets it may read
-confirm = true                       # the default: asked on desk's terminal at every use; with nobody there, refused
+confirm = true                       # the default: asked on desk's terminal at every signature and every read of a value
 ```
 
 ```bash
 desk$   guacara serve
 laptop$ guacara ssh-agent --from desk                          # SSH_AUTH_SOCK=...: desk's keys, used from here
 ```
+
+With `confirm`, a use is refused when nobody is at `desk`'s terminal, when the question is not answered within two
+minutes, and while another question for the same machine waits. Looking at a granted item and listing what is granted
+(titles, field names, never a value) ask nobody. `keys` and `secrets` name an item by its stored id, letter for letter.
 
 To read secrets, `laptop` names `desk` as an instance of the provider
 [`remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote), and reads
@@ -268,8 +285,10 @@ What is protected, and what is not:
   `[peers]` counts at once, and a file that cannot be read grants nothing. The key is `guacara/identity.pem` in the
   configuration directory (`serve.identity`): whoever copies it from `laptop` is `laptop` to `desk`.
 - What `desk` itself reads from a third machine is never served onwards, and neither is an item of kind `session`.
-- The connection is encrypted and both ends are proven, on any network. A stranger can see that something listens and use
-  up connections; it is given nothing.
+- The connection is encrypted and both ends are proven, on any network. A stranger can see that something listens and is
+  given nothing. Connections that have proved no key have places of their own, 16 in all and 4 for one address, for at
+  most five seconds: a stranger that keeps opening them can slow a paired machine's connecting down, not take the places
+  of the ones already connected.
 - Each request leaves a line on `desk`'s standard error: the machine, the item and how it ended, never a value.
 
 ### For agents: `guacara mcp`
@@ -290,23 +309,38 @@ masked output; and `read_secret`, which gives a value only where the host allows
 locked instance answers `locked` and says a person has to unlock it. Every answer is a JSON document with an `outcome`
 word, and a refusal says which setting would allow it.
 
-What an agent may do is the `agents` section of the configuration, and everything is off until it says otherwise:
+What an agent may do is the `agents` section of the configuration. Without it an agent can look: it sees the instances,
+the items' titles, kinds, hosts and field names, and no value. It reads, writes and runs nothing until the section says
+so:
 
 ```toml
 [agents]
 accept_values = false      # a plain secret value in an add_item/update_item call (it would already be in the agent's context)
 run = "never"              # use_secret may run: "never", "allowlist" (the programs below) or "any"
-programs = ["git", "psql"] # with run = "allowlist": each program exactly as the agent will name it
-reveal = ["lab", "vault/github"]   # read_secret may give a value of these instances or items; empty: none
+programs = ["backup-lab"]  # with run = "allowlist": each program exactly as the agent will name it
+variables = ["BACKUP_PASSWORD"]    # with run = "allowlist": the variables an agent may set for them; empty: none
+write = ["lab"]            # add_item in these instances, update_item of these instances or items; empty: none
+hosts = false              # an agent may say which sites an item's login is filled in on
+reveal = ["scratch"]       # read_secret may give a value of these instances or items; empty: none
 ```
 
 - `accept_values` allows `{"name": "password", "value": "..."}` in a field; with it off, a field is `{"reference":
   "secret:..."}`, `{"generate": {"length": 24}}` or `{"public": "..."}`.
-- `run` and `programs` decide which programs `use_secret` may start. An allowlist entry matches the program as named,
-  exactly: `git` does not allow `./git` or `/usr/bin/git`. A program that is allowed can still print what it was
-  given in a form masking does not know (base64, hex): `run = "any"` is for a host that trusts the agent that far.
-- `reveal` is the only way a value reaches an agent: an entry is an instance (`lab`) or one item of it
-  (`vault/github`). Otherwise `read_secret` is refused and the answer points to `use_secret`.
+- `run` and `programs` decide which programs `use_secret` may start. The agent names a program as the entry does, and what
+  starts is the file this server finds for the entry: a bare name in the absolute folders of its own `PATH`, never in
+  the current directory (on Windows a `.bat` or `.cmd` is written with its extension), or an absolute path. The agent
+  sets only the variables in `variables`, so it cannot change what the program loads.
+- **Allowing a program allows everything its arguments, its configuration and the files of the current directory can make
+  it do.** A shell, an interpreter, or a program that starts others or connects where it is told is as good as
+  `run = "any"`. An agent that may run a program with a secret can make that program send the secret away. Masking only
+  guards against accidents. The safest entry is a script of your own that does one thing and takes no arguments.
+- `write` says where an agent may add or change items, moving one to another place included. An item's `hosts` decide
+  which sites the browser extension offers its login on, so setting them takes `hosts = true` too.
+- `reveal` says which values `read_secret` gives: an entry is an instance (`lab`) or one item of it (`vault/github`).
+  Otherwise it is refused and the answer points to `use_secret`. While `reveal` names anything, an agent copies only
+  what it may read, so no copy brings another value there. What was put into an instance before you name it is readable
+  with the rest of it.
+- In `write` and `reveal`, an item is named by its stored id, letter for letter.
 
 ### For a browser: `guacara native`
 

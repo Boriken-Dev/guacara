@@ -19,10 +19,10 @@ pub struct AgentSettings {
     pub accept_values: bool,
     /// Which programs `use_secret` may run: `never` (the default), `allowlist` (the ones `programs` names) or `any`.
     pub run: RunPolicy,
-    /// With `run = "allowlist"`: the programs, each written exactly as the agent will name it: a bare name (`restic`),
-    /// looked for on the `PATH` this library runs with and never in the current directory, or an absolute path. An
-    /// allowed program does everything its arguments, its own configuration and the files of the current directory can
-    /// make it do, which for many programs is running others.
+    /// With `run = "allowlist"`: the programs, each written exactly as the agent will name it: a bare name
+    /// (`backup-lab`), looked for on the `PATH` this library runs with and never in the current directory, or an
+    /// absolute path. An allowed program does everything its arguments, its own configuration and the files of the
+    /// current directory can make it do, which for many programs is running others.
     pub programs: Vec<String>,
     /// With `run = "allowlist"`: the environment variables an agent may set for those programs, by name (on Windows in
     /// any letter case). Empty, none. One that says what is loaded or run (`PATH`, `LD_PRELOAD`, `BASH_ENV`) lets the

@@ -11,7 +11,8 @@ Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the s
   a yes in the app's own window.
 - It fills only the page itself or a frame of the same origin, and only fields that can be seen. A form that asks for a
   new password is left alone.
-- **Copy user name**, and **One-time code** for a login that has one: shown, copied, and gone when it runs out.
+- **Copy user name**, and **One-time code** for a login that has one: shown and copied. When it runs out it leaves the
+  popup; the clipboard keeps it until something else is copied.
 
 ## Set it up
 
