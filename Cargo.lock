@@ -1181,6 +1181,7 @@ name = "guacara-secrets-system"
 version = "0.0.0"
 dependencies = [
  "apple-native-keyring-store",
+ "futures-util",
  "guacara-api",
  "guacara-secrets-system-plugin",
  "guatiao",
@@ -1189,8 +1190,10 @@ dependencies = [
  "secret-service",
  "security-framework",
  "windows-native-keyring-store",
+ "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
+ "zruntime",
 ]
 
 [[package]]

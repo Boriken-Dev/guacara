@@ -156,8 +156,8 @@ All notable changes to this project are documented here. The format is based on
   store and counts again from 1), and a check and its write hold a lock file shared between processes. A locked store answers `locked` with `needs_person`. It never
   opens the real store in a test process or when `GUACARA_NO_REAL_STORE=1` is set (every call answers `unavailable`).
   `unlock` asks the system to open its store: unattended it answers `locked` with `needs_person`, attended it asks for
-  the system's own window and answers `waiting` at once (`lock` is unsupported, `can_lock` is true). Credential
-  Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
+  the system's own window and answers `waiting` once the system has the request (`lock` is unsupported, `can_lock` is
+  true). Credential Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
   service answers `unavailable` at once (kept for ten seconds) and a call is time-limited; the Keychain has no read of
   its lock that cannot prompt, so its prompt appears when the store is next used; a locked keychain that has no window
   to ask in answers `locked`. Run on Windows, on Linux (GNOME Keyring: no service, no keyring, unlocked, locked) and on

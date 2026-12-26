@@ -1,12 +1,15 @@
 //! A store in memory with the limits of Credential Manager, and a lock a test can close.
 
 use alloc::collections::BTreeMap;
+use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::time::Duration;
 use std::sync::Mutex;
 
 use zeroize::Zeroizing;
 
 use crate::vault::{Fault, Requested, Standing, Vault};
+use crate::window::{Asking, Window};
 
 /// The most bytes Credential Manager keeps in one entry.
 pub(super) const ENTRY_LIMIT: usize = 2560;
@@ -22,18 +25,53 @@ pub(super) enum Person {
     Closes,
 }
 
-/// Entries in memory, under one service.
+/// The system behind the store: its lock, and the person who answers its window.
 #[derive(Debug)]
-pub(crate) struct Double {
-    entries: Mutex<BTreeMap<String, Vec<u8>>>,
+struct Desktop {
     locked: AtomicBool,
-    listable: bool,
-    /// Whether the store can say it is locked without a call that prompts (a Secret Service can, a Keychain cannot).
-    probing: AtomicBool,
     /// What the person does with the window the system shows: opens the store, or closes it.
     person: Mutex<Person>,
     /// How many windows the store was asked to show.
     windows: AtomicUsize,
+    /// How long a request takes to reach the system, or none when it never does.
+    reached_after: Mutex<Option<Duration>>,
+}
+
+impl Desktop {
+    /// What the thread that asks for the window runs: whether the store was opened.
+    fn ask(self: &Arc<Self>, asking: &Asking) -> bool {
+        let Some(slow) = *self.reached_after.lock().unwrap() else {
+            return false;
+        };
+        std::thread::sleep(slow);
+        self.windows.fetch_add(1, Ordering::SeqCst);
+        asking.made();
+        // The test ending takes the store away, and this with it.
+        while Arc::strong_count(self) > 1 {
+            let person = *self.person.lock().unwrap();
+            match person {
+                Person::Opens => self.locked.store(false, Ordering::SeqCst),
+                Person::Closes => return false,
+                Person::Waits => {}
+            }
+            if !self.locked.load(Ordering::SeqCst) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        false
+    }
+}
+
+/// Entries in memory, under one service.
+#[derive(Debug)]
+pub(crate) struct Double {
+    entries: Mutex<BTreeMap<String, Vec<u8>>>,
+    desktop: Arc<Desktop>,
+    window: Arc<Window>,
+    listable: bool,
+    /// Whether the store can say it is locked without a call that prompts (a Secret Service can, a Keychain cannot).
+    probing: AtomicBool,
     /// How many entries a call may still write before the store fails it, to stop a write half way.
     writes_left: Mutex<Option<usize>>,
 }
@@ -42,18 +80,22 @@ impl Double {
     pub(super) fn new(listable: bool) -> Self {
         Self {
             entries: Mutex::new(BTreeMap::new()),
-            locked: AtomicBool::new(false),
+            desktop: Arc::new(Desktop {
+                locked: AtomicBool::new(false),
+                person: Mutex::new(Person::Waits),
+                windows: AtomicUsize::new(0),
+                reached_after: Mutex::new(Some(Duration::ZERO)),
+            }),
+            window: Arc::default(),
             listable,
             probing: AtomicBool::new(true),
-            person: Mutex::new(Person::Waits),
-            windows: AtomicUsize::new(0),
             writes_left: Mutex::new(None),
         }
     }
 
     /// Closes the store as a locked keychain is: every call is refused until it opens.
     pub(super) fn lock(&self, locked: bool) {
-        self.locked.store(locked, Ordering::SeqCst);
+        self.desktop.locked.store(locked, Ordering::SeqCst);
     }
 
     /// Makes the store unable to say whether it is locked, as a Keychain is.
@@ -63,12 +105,17 @@ impl Double {
 
     /// What the person does with the next window.
     pub(super) fn person_will(&self, person: Person) {
-        *self.person.lock().unwrap() = person;
+        *self.desktop.person.lock().unwrap() = person;
+    }
+
+    /// How long the next request takes to reach the system; none when it never does.
+    pub(super) fn reached_after(&self, slow: Option<Duration>) {
+        *self.desktop.reached_after.lock().unwrap() = slow;
     }
 
     /// How many windows the store was asked to show.
     pub(super) fn windows(&self) -> usize {
-        self.windows.load(Ordering::SeqCst)
+        self.desktop.windows.load(Ordering::SeqCst)
     }
 
     /// Lets this many more entries be written, then fails every write.
@@ -82,7 +129,7 @@ impl Double {
     }
 
     fn check(&self) -> Result<(), Fault> {
-        if self.locked.load(Ordering::SeqCst) {
+        if self.desktop.locked.load(Ordering::SeqCst) {
             Err(Fault::Locked)
         } else {
             Ok(())
@@ -137,7 +184,7 @@ impl Vault for Double {
     fn is_locked(&self) -> Result<Standing, Fault> {
         Ok(if !self.probing.load(Ordering::SeqCst) {
             Standing::Unknown
-        } else if self.locked.load(Ordering::SeqCst) {
+        } else if self.desktop.locked.load(Ordering::SeqCst) {
             Standing::Locked
         } else {
             Standing::Open
@@ -148,18 +195,11 @@ impl Vault for Double {
         if !self.probing.load(Ordering::SeqCst) {
             return Ok(Requested::ByUse);
         }
-        if !self.locked.load(Ordering::SeqCst) {
+        if !self.desktop.locked.load(Ordering::SeqCst) {
             return Ok(Requested::Open);
         }
-        self.windows.fetch_add(1, Ordering::SeqCst);
-        let person = *self.person.lock().unwrap();
-        match person {
-            Person::Waits => Ok(Requested::Asked),
-            Person::Opens => {
-                self.locked.store(false, Ordering::SeqCst);
-                Ok(Requested::Asked)
-            }
-            Person::Closes => Ok(Requested::Dismissed),
-        }
+        let desktop = Arc::downgrade(&self.desktop);
+        self.window
+            .request(move |asking| desktop.upgrade().is_some_and(|desktop| desktop.ask(asking)))
     }
 }

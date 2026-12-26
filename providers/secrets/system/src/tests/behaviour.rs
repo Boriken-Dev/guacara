@@ -519,7 +519,7 @@ fn an_unattended_unlock_of_a_locked_store_asks_for_nothing() {
 }
 
 #[test]
-fn an_attended_unlock_asks_the_system_once_and_answers_waiting_at_once() {
+fn an_attended_unlock_asks_the_system_once_and_answers_waiting() {
     let rig = Rig::new(true);
     rig.double.lock(true);
     let answer = unlock(&rig, true, None);
@@ -549,7 +549,36 @@ fn a_window_closed_without_opening_the_store_is_refused() {
     let rig = Rig::new(true);
     rig.double.lock(true);
     rig.double.person_will(Person::Closes);
-    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Refused);
+    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Waiting);
+    let started = std::time::Instant::now();
+    let answer = loop {
+        let answer = unlock(&rig, true, None).outcome;
+        if answer != Outcome::Waiting || started.elapsed().as_secs() > 10 {
+            break answer;
+        }
+    };
+    assert_eq!(answer, Outcome::Refused);
+    assert_eq!(rig.double.windows(), 1);
+}
+
+#[test]
+fn waiting_is_answered_only_once_the_system_has_the_request() {
+    let rig = Rig::new(true);
+    rig.double.lock(true);
+    rig.double
+        .reached_after(Some(core::time::Duration::from_millis(300)));
+    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Waiting);
+    assert_eq!(rig.double.windows(), 1, "a program that ends now has asked");
+}
+
+#[test]
+fn a_request_the_system_never_got_is_not_a_window_that_waits() {
+    let rig = Rig::new(true);
+    rig.double.lock(true);
+    rig.double.reached_after(None);
+    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Unreachable);
+    rig.double.reached_after(Some(core::time::Duration::ZERO));
+    assert_eq!(unlock(&rig, true, None).outcome, Outcome::Waiting);
 }
 
 #[test]
