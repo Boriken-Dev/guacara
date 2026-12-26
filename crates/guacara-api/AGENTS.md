@@ -290,6 +290,16 @@ pub enum ReferenceError { NoScheme, NoInstance, NoItem, EmptyField, NotText }   
 The text is `secret:<instance>/<item>#<field>`; each part is percent-encoded (letters, digits and `-._~` stay), the
 field may be left out and then names the item. `Display` and `FromStr` round-trip. An error never quotes the text.
 
+## Text in a question (`guacara_api::question`)
+
+```rust
+pub fn plain(text: &str, most: usize) -> String   // one line: no control, format or separator character, trimmed, cut with `…`
+pub fn first_few<T: AsRef<str>>(all: &[T], most: usize, length: usize) -> (Vec<String>, u32)   // each `plain`; how many more
+pub const MAX_TEXT: usize = 200; pub const MAX_LISTED: usize = 5;
+```
+
+A host puts whatever an item, a provider or another program says through it before a person decides by it.
+
 ## Faults (`guacara_api::error`)
 
 ```rust

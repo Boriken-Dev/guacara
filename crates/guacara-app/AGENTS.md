@@ -58,7 +58,7 @@ pub struct Browsers { pub on: bool, pub why: Option<String>, pub paired: Vec<Pai
 pub struct PairedBrowser { pub peer, pub name: String, pub paired_at: Option<u64> }
 pub enum Asked { Pair, Fill, Unknown }
 pub struct BrowserQuestion { pub id: u32, pub kind: Asked, pub browser: String, pub code, pub title, pub vault, pub site: Option<String>,
-    pub saved_for: Vec<String>, pub related: bool, pub exposed: bool }
+    pub saved_for: Vec<String> /* the first five */, pub more_hosts: u32 /* how many beside those */, pub related: bool, pub exposed: bool }
 pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Refused, Conflict, NeedsInput, Ambiguous, Unknown }
 pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
 pub struct Config { pub path: String, pub problem: Option<String>, pub failed: Vec<String> }

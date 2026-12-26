@@ -281,6 +281,7 @@ fn paired_in_the_app_filled_from_an_open_vault_and_forgotten() {
     assert_eq!(asked.kind, Asked::Fill);
     assert_eq!(asked.site.as_deref(), Some("https://evil.test"));
     assert_eq!(asked.saved_for, ["mail.example.test"]);
+    assert_eq!(asked.more_hosts, 0);
     assert_eq!(app.instances().expect("answers").instances.len(), 2);
     app.answer_browser(asked.id, false).expect("answers");
     let answer = browser.next().answer.expect("an answer");

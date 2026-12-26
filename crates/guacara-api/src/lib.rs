@@ -12,6 +12,7 @@ pub mod answer;
 pub mod error;
 pub mod kinds;
 pub mod model;
+pub mod question;
 pub mod reference;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]

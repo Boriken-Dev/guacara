@@ -397,6 +397,8 @@ pub trait Asker: Send + Sync { fn ask(&self, ask: Ask) -> Asked; }
 #[non_exhaustive] pub enum Asked { Answered(Value) /* sensitive */, Declined, Cancelled, TimedOut, Nobody }
 ```
 
+`title` and `why` hold no control, format or line separator character, whatever an item's title, a provider or a machine
+says (`guacara_api::question::plain`), each such part at most 200 characters; `item` is the id as it is stored.
 Called from the calling thread, for an attended caller only, and the call waits for the answer. `wants` is a schema: a
 sensitive string for a secret, an object for a form, or a boolean for a yes or no (the use of a key marked for
 confirmation), where only `Answered(true)` is a yes. A host that serves is asked from several threads at once.

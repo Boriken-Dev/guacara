@@ -15,6 +15,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use coqui_transport_pipe::{BuildError, Listener, PipeName, Stream};
+use guacara_api::question::{MAX_TEXT, plain};
 use guacara_api::{Caller, Outcome, Signing};
 use ssh_agent_lib::proto::{Identity, PublicCredential, Request, Response, SignRequest};
 use ssh_encoding::{Decode, Decoder, Encode};
@@ -297,13 +298,13 @@ impl<'a> SshAgent<'a> {
             }
         };
         if held.confirm {
-            let name = held.key.title.as_deref().unwrap_or(item);
+            let name = plain(held.key.title.as_deref().unwrap_or(item), MAX_TEXT);
             let asked = self.guacara.confirm(
                 &self.caller,
                 format!("Sign with the SSH key {name:?} of {instance:?}?"),
                 instance,
                 item,
-                format!("asked by {from}"),
+                format!("asked by {}", plain(from, MAX_TEXT)),
             );
             if asked != Confirmed::Yes {
                 record("refused", asked.why());

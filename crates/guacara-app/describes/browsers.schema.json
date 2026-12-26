@@ -107,8 +107,15 @@
           "items": {
             "type": "string"
           },
-          "description": "Of a login: the hosts it is saved for.",
+          "description": "Of a login: the first hosts it is saved for.",
           "default": []
+        },
+        "more_hosts": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Of a login: how many hosts it is saved for beside those.",
+          "default": 0
         },
         "related": {
           "type": "boolean",

@@ -2,9 +2,13 @@
 
 use guacara_api::Caller;
 use guacara_api::guatiao::{Schema, TryAsRef, Value};
+use guacara_api::question::plain;
 
 use crate::ask::{Ask, Asked};
 use crate::guacara::Guacara;
+
+/// The most characters of a whole question; its parts are bounded where it is put together.
+pub(crate) const MAX_QUESTION: usize = 1000;
 
 /// What a person said to a yes or no.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,11 +43,11 @@ impl Guacara {
             return Confirmed::Nobody;
         };
         let asked = asker.ask(Ask {
-            title,
+            title: plain(&title, MAX_QUESTION),
             wants: <bool as Schema>::schema().unwrap_or_else(|_| Value::null()),
             instance: instance.to_owned(),
             item: Some(item.to_owned()),
-            why: Some(why),
+            why: Some(plain(&why, MAX_QUESTION)),
         });
         match asked {
             Asked::Answered(value) if TryAsRef::<bool>::try_as_ref(&value) == Some(&true) => {

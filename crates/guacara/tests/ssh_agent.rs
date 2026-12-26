@@ -256,6 +256,36 @@ fn a_key_named_by_another_spelling_of_its_id_is_not_offered() {
 }
 
 #[test]
+fn a_title_stays_one_short_line_in_the_question() {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let person = Person {
+        says: || Asked::Declined,
+        asked: Arc::clone(&asked),
+    };
+    let key = made(Algorithm::Ed25519);
+    let mut held = item("k", &key, true);
+    held.title = Some(format!("a\u{2028}key\u{61c}\u{202e}\n{}", "?".repeat(9000)));
+    let library = library(vec![held], Some(person));
+    let agent = SshAgent::new(&library, offering(&["vault"], &["vault"]), attended());
+    let from = "a program\u{2029} of\r\nmine";
+    assert_eq!(
+        agent.answer(from, &sign_request(key.public_key(), 0)),
+        FAILURE
+    );
+    let question = asked.lock().unwrap().remove(0);
+    assert!(question.contains("\"akey?"), "{question:?}");
+    assert!(question.contains("a program ofmine"), "{question:?}");
+    assert!(
+        question.contains("vault") && question.chars().count() < 400,
+        "{question:?}"
+    );
+    assert!(
+        !question.contains(['\u{2028}', '\u{2029}', '\n', '\\']),
+        "{question:?}"
+    );
+}
+
+#[test]
 fn a_confirmation_that_names_no_stored_id_is_asked_about_every_key_of_its_instance() {
     let key = made(Algorithm::Ed25519);
     for (instance, confirm) in [

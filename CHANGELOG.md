@@ -261,6 +261,10 @@ All notable changes to this project are documented here. The format is based on
 - `guacara mcp`: with `agents.run = "allowlist"` the server finds the program itself, on its own `PATH` and never in the
   current directory, and starts that file; `agents.variables` (none by default) names the environment variables an
   agent may set for it. `AgentSettings::check_run` answers what to start.
+- `guacara-api`: the module `question` (`plain`, `first_few`) makes text of an item, a provider or another program fit
+  for a question: no control, format or line separator character, and a bounded length. Every question of the library
+  and the browser link uses it. `guacara-browser`'s `Subject::Fill` and `guacara-app`'s `BrowserQuestion` name at most
+  five hosts of a login and count the others in `more_hosts`.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

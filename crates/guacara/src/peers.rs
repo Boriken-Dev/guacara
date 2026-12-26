@@ -8,6 +8,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 
 use guacara_api::guatiao::{Alloc, ToValue as _, Value};
+use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain};
 use guacara_api::{Caller, ItemInfo, Listed, Listing, Looked, Looking, Outcome, Read, Reading};
 use guacara_link::{Asking, PeerId, Protocol, Serving};
 
@@ -28,6 +29,8 @@ const WALKED: usize = 32;
 /// a person and recorded.
 const FIELDS: usize = 32;
 const NAME: usize = 1024;
+/// The most characters of a field's name in a question.
+const MAX_FIELD: usize = 40;
 
 /// The peers as the settings name them now.
 type Now = Box<dyn Fn() -> BTreeMap<String, PeerSettings> + Send + Sync>;
@@ -204,9 +207,17 @@ impl Peers {
         if asked.settings.confirm {
             let what = match reading.fields.as_slice() {
                 [] => "the main field".to_owned(),
-                fields => format!("{fields:?}"),
+                fields => {
+                    let (few, more) = first_few(fields, MAX_LISTED, MAX_FIELD);
+                    let rest = if more == 0 {
+                        String::new()
+                    } else {
+                        format!(" and {more} more")
+                    };
+                    format!("{few:?}{rest}")
+                }
             };
-            let title = item.title.as_deref().unwrap_or(&item.id);
+            let title = plain(item.title.as_deref().unwrap_or(&item.id), MAX_TEXT);
             let answer = self.guacara.confirm(
                 &caller,
                 format!(

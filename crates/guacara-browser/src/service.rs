@@ -17,6 +17,7 @@ use cabuya::link::{Host as LinkHost, Options, Services, serve_with_terminal};
 use cabuya::mux::{LinkStream, Side, StreamLife};
 use cabuya::peers::{NoEvents, PeerRecord, PeerStore};
 use coqui_transport::Channel;
+use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain};
 use guacara_api::{ItemInfo, Looked, Read, Reference};
 use guatiao::{FromWalk, Walk, value::wire};
 use zeroize::Zeroizing;
@@ -41,6 +42,11 @@ const RECHECK: Duration = Duration::from_millis(250);
 const PAIR_WAIT: Duration = Duration::from_secs(180);
 /// How long the person has to say yes to a login the rule does not give by itself.
 const FILL_WAIT: Duration = Duration::from_secs(90);
+
+/// The most characters of a browser's name.
+const MAX_NAME: usize = 60;
+/// The most characters of a page's origin: a scheme, the longest host name and a port.
+const MAX_SITE: usize = 270;
 
 /// The claims kept with a paired browser.
 pub(crate) const NAME: &str = "name";
@@ -258,19 +264,6 @@ pub(crate) fn send(stream: &dyn LinkStream, message: &impl Walk) -> bool {
         && stream.finish().is_ok()
 }
 
-/// Text another program sent, for a person to read: no control or direction characters, and no more than `most`.
-fn shown(text: &str, most: usize) -> String {
-    let kept: String = text
-        .chars()
-        .filter(|c| {
-            !c.is_control()
-                && !matches!(*c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
-        .take(most)
-        .collect();
-    kept.trim().to_owned()
-}
-
 impl Shared {
     /// The browser, when it is paired at this moment, or the answer for one that is not. A store that cannot be read
     /// pairs nobody.
@@ -308,7 +301,7 @@ impl Shared {
     }
 
     fn pair(&self, peer: &str, pairing: &Pairing, code: &str, gone: &dyn Fn() -> bool) -> Answer {
-        let mut name = shown(&pairing.name, 60);
+        let mut name = plain(&pairing.name, MAX_NAME);
         if name.is_empty() {
             "A browser".clone_into(&mut name);
         }
@@ -421,7 +414,7 @@ impl Shared {
         let read = self.vaults.read(vault, &item.id, vec![field.name.clone()]);
         let value = read.fields.into_iter().find(|f| f.name == field.name)?;
         // The read says public too, or it is not shown.
-        value.public.then(|| shown(value.value.expose(), 200))
+        value.public.then(|| plain(value.value.expose(), MAX_TEXT))
     }
 
     fn fill(
@@ -461,12 +454,14 @@ impl Shared {
         }
         let judged = judge(&site, info.hosts.iter().map(String::as_str));
         if judged.asks() {
+            let (saved_for, more_hosts) = first_few(&info.hosts, MAX_LISTED, MAX_TEXT);
             let subject = Subject::Fill {
-                browser: paired.name.clone(),
+                browser: plain(&paired.name, MAX_NAME),
                 title: title(&info),
-                vault: vault.clone(),
-                site: site.to_string(),
-                saved_for: info.hosts.clone(),
+                vault: plain(&vault, MAX_TEXT),
+                site: plain(&site.to_string(), MAX_SITE),
+                saved_for,
+                more_hosts,
                 related: judged.fit.is_some(),
                 exposed: judged.exposed,
             };
@@ -528,7 +523,7 @@ impl Shared {
 }
 
 fn title(item: &ItemInfo) -> String {
-    shown(item.title.as_deref().unwrap_or(&item.id), 200)
+    plain(item.title.as_deref().unwrap_or(&item.id), MAX_TEXT)
 }
 
 /// The login as the browser is told of it, when it has anything to do with the page.
@@ -537,7 +532,7 @@ fn describe(site: &Site, vault: String, item: &ItemInfo) -> Option<Login> {
     let asks = judged.asks();
     let (matched, saved_for) = match judged.fit? {
         Fit::Here => (Match::Exact, None),
-        Fit::Elsewhere(host) => (Match::OtherHost, Some(shown(&host, 200))),
+        Fit::Elsewhere(host) => (Match::OtherHost, Some(plain(&host, MAX_TEXT))),
     };
     Some(Login {
         item: Reference::new(&vault, &item.id).ok()?.to_string(),

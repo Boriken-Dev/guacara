@@ -413,6 +413,24 @@ fn a_person_is_asked_at_every_use_and_a_no_or_nobody_refuses() {
 }
 
 #[test]
+fn the_words_of_a_machine_stay_short_in_the_question() {
+    let two = Two::new(&[], &["vault/github"], true, true);
+    let link = two.link();
+    two.yes.store(false, Ordering::SeqCst);
+    let mut reading = Reading::default();
+    reading.item = "vault/github".to_owned();
+    reading.fields = (0..30)
+        .map(|n| format!("{n}\u{2028}{}", "x".repeat(900)))
+        .collect();
+    assert_eq!(link.read(reading, None).unwrap().outcome, Outcome::Refused);
+    let question = two.asked.lock().unwrap().remove(0);
+    assert!(question.contains("laptop") && question.contains("title of github"));
+    assert!(question.contains("and 25 more"), "{question:?}");
+    assert!(question.chars().count() < 800, "{question:?}");
+    assert!(!question.contains(['\u{2028}', '\\']), "{question:?}");
+}
+
+#[test]
 fn a_grant_taken_away_while_a_person_is_asked_gives_nothing() {
     let two = Two::new(&["vault/key"], &["vault/github"], true, true);
     let link = two.link();

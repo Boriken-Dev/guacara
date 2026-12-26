@@ -2,6 +2,7 @@
 //! letting the system show its own window.
 
 use guacara_api::guatiao::{Alloc, FromValue, Schema, Secret, Value};
+use guacara_api::question::{MAX_TEXT, plain};
 use guacara_api::{Answer, Caller, LockState, Outcome, SecretProvider, Stating, Unlocking};
 
 use crate::ask::{Ask, Asked};
@@ -82,10 +83,13 @@ impl Guacara {
                     .unwrap_or_else(|_| Value::null()),
                 instance: instance.to_owned(),
                 item: None,
-                why: match (&caller.on_behalf, &lock.why) {
-                    (Some(who), Some(why)) => Some(format!("{why}; asked by {who}")),
-                    (Some(who), None) => Some(format!("asked by {who}")),
-                    (None, why) => why.clone(),
+                why: {
+                    let said = |text: &Option<String>| text.as_deref().map(|t| plain(t, MAX_TEXT));
+                    match (said(&caller.on_behalf), said(&lock.why)) {
+                        (Some(who), Some(why)) => Some(format!("{why}; asked by {who}")),
+                        (Some(who), None) => Some(format!("asked by {who}")),
+                        (None, why) => why,
+                    }
                 },
             };
             let given = match asker.ask(ask) {
