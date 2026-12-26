@@ -438,6 +438,136 @@ void main() {
     },
   );
 
+  group('folders', () {
+    FakeItem forge() => FakeItem(
+      'forge',
+      title: 'Forge',
+      values: {'password': 'forge-pass'},
+      places: [
+        ['Work', 'Servers'],
+      ],
+    );
+    FakeItem wiki() => FakeItem(
+      'wiki',
+      title: 'Wiki',
+      values: {'password': 'wiki-pass'},
+      places: [
+        ['Work'],
+      ],
+    );
+
+    Future<void> open(WidgetTester tester) async {
+      core.add(
+        'vault',
+        unlocked: true,
+        places: true,
+        holds: [forge(), wiki(), _mail()],
+      );
+      await start(tester);
+    }
+
+    testWidgets(
+      'a vault with folders draws them as a tree in place of its kinds',
+      (tester) async {
+        core
+          ..emptyFolders['vault'] = [
+            ['Archive'],
+          ]
+          ..placeKinds['Work'] = 'organisation';
+        await open(tester);
+        expect(find.text('Work  (1)'), findsOneWidget);
+        expect(find.text('Servers  (1)'), findsOneWidget);
+        // An empty folder is drawn with no count.
+        expect(find.text('Archive'), findsOneWidget);
+        expect(find.text('Kinds'), findsNothing);
+        // On screen they are folders; the provider's own word is the icon's tooltip.
+        expect(find.byTooltip('Folder'), findsWidgets);
+        expect(find.byTooltip('Organisation'), findsOneWidget);
+      },
+    );
+
+    testWidgets('a vault without folders lists its kinds under a heading', (
+      tester,
+    ) async {
+      core.add('vault', unlocked: true, holds: [_mail()]);
+      await start(tester);
+      expect(find.text('Kinds'), findsOneWidget);
+      expect(find.text('Login  (1)'), findsOneWidget);
+    });
+
+    testWidgets(
+      'a folder lists what is directly in it, or everything beneath',
+      (tester) async {
+        await open(tester);
+        await tester.tap(find.text('Work  (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Wiki'), findsOneWidget);
+        expect(find.text('Forge'), findsNothing);
+        expect(find.text('Mail'), findsNothing);
+        await tester.tap(find.byKey(const Key('beneath')));
+        await tester.pumpAndSettle();
+        expect(find.text('Wiki'), findsOneWidget);
+        expect(find.text('Forge'), findsOneWidget);
+        expect(find.text('Mail'), findsNothing);
+        await tester.tap(find.text('Servers  (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Forge'), findsOneWidget);
+        expect(find.text('Wiki'), findsNothing);
+        // The vault itself is every item again.
+        await tester.tap(find.text('vault'));
+        await tester.pumpAndSettle();
+        expect(find.text('Mail'), findsOneWidget);
+        expect(find.text('Forge'), findsOneWidget);
+      },
+    );
+
+    testWidgets('an item shows where it sits, each folder a link to it', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('Forge'));
+      await tester.pumpAndSettle();
+      final crumbs = find.byTooltip('What is in Work');
+      expect(crumbs, findsOneWidget);
+      expect(find.byTooltip('What is in Work / Servers'), findsOneWidget);
+      await tester.tap(crumbs);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('vault · Work'), findsOneWidget);
+      expect(find.text('Wiki'), findsOneWidget);
+    });
+
+    testWidgets('the item editor puts an item in a folder', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Mail'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pumpAndSettle();
+      final folder = find.byKey(const Key('item-folder'));
+      expect(tester.widget<TextField>(folder).controller!.text, isEmpty);
+      await tester.enterText(folder, 'Work/Ser');
+      await tester.pumpAndSettle();
+      // The vault's folders are offered as one types.
+      await tester.tap(find.widgetWithText(ListTile, 'Work/Servers'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(core.wrote!.places, ['Work/Servers']);
+      expect(core.items['vault']!.singleWhere((i) => i.id == 'mail').places, [
+        ['Work', 'Servers'],
+      ]);
+    });
+
+    testWidgets('a vault that keeps no folders asks for none', (tester) async {
+      core.add('vault', unlocked: true, holds: [_mail()]);
+      await start(tester);
+      await tester.tap(find.text('Mail'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('item-folder')), findsNothing);
+    });
+  });
+
   group('a revealed value is hidden', () {
     Future<void> reveal(WidgetTester tester) async {
       await tester.tap(find.text('Mail'));

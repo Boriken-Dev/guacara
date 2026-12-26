@@ -465,6 +465,15 @@ class _ItemDetailState extends State<ItemDetail> {
               ),
           ],
         ),
+        for (final at in item.places ?? const <ItemPlace>[])
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _Crumbs(
+              vault: widget.vault,
+              instance: widget.row.name,
+              segments: at.segments ?? const [],
+            ),
+          ),
         if (item.hosts case final hosts? when hosts.isNotEmpty) ...[
           const SizedBox(height: 20),
           _Label('Hosts'),
@@ -642,4 +651,76 @@ class _Label extends StatelessWidget {
           ?.copyWith(color: LookTokens.of(context).muted, letterSpacing: 0.8),
     ),
   );
+}
+
+/// Where the item sits: the vault, then each folder, each a link that lists what is in it.
+class _Crumbs extends StatelessWidget {
+  const _Crumbs({
+    required this.vault,
+    required this.instance,
+    required this.segments,
+  });
+
+  final Vault vault;
+  final String instance;
+  final List<String> segments;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final look = LookTokens.of(context);
+    final small = theme.textTheme.bodySmall;
+    Widget link(String text, String tooltip, VoidCallback? onOpen) =>
+        onOpen == null
+        ? Text(text, style: small?.copyWith(color: look.muted))
+        : Tooltip(
+            message: tooltip,
+            child: InkWell(
+              onTap: onOpen,
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                child: Text(
+                  text,
+                  style: small?.copyWith(
+                    color: look.accent,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ),
+          );
+    final separator = Icon(Icons.chevron_right, size: 14, color: look.muted);
+    return Semantics(
+      label: 'In ${[instance, ...segments].join(', ')}',
+      container: true,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 2,
+        children: [
+          Icon(Icons.folder_outlined, size: 14, color: look.muted),
+          const SizedBox(width: 2),
+          link(
+            instance,
+            'Every item of $instance',
+            () => vault.choose(instance),
+          ),
+          for (var i = 0; i < segments.length; i++) ...[
+            separator,
+            link(
+              segments[i],
+              'What is in ${segments.sublist(0, i + 1).join(' / ')}',
+              switch (vault.placeAt(instance, segments.sublist(0, i + 1))) {
+                final place? => () => vault.choose(
+                  instance,
+                  place: spotOf(place),
+                ),
+                null => null,
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

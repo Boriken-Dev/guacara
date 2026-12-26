@@ -66,6 +66,12 @@ All notable changes to this project are documented here. The format is based on
   <instance> [--under] [--deep]` (an indented tree, or each place in JSON), `list --under <place> [--deep]`, `set
   --place` (repeatable) and `--no-place`, and items' places in `look` and `list`; the tool server's `list_places`,
   `under` and `deep` on `list_items`, and `places` on `add_item` and `update_item`.
+- `guacara-app`: `places` (a vault's places, each with its item count), `under` and `deep` on a listing, `places` on
+  a write and on each item, and `can_place` and `can_write_places` on an instance's row. `app/`: a vault's folders as
+  a tree under it in place of its kinds, the items directly in the folder chosen or everything beneath it, the folders
+  an item sits in as links over its fields, and a Folder field in the item editor where the vault writes places (one
+  of its folders, or a new one typed). The provider's own word for a place (organisation, collection) is the icon's
+  tooltip.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that

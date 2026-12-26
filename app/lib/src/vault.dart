@@ -27,6 +27,12 @@ class Vault extends ChangeNotifier {
   String? instance;
   String? kind;
 
+  /// The place chosen in it (a folder), or null for the whole vault.
+  Spot? place;
+
+  /// Whether the items beneath the place chosen show too, not only those directly in it.
+  var deep = false;
+
   /// The item chosen, by its reference.
   String? item;
 
@@ -37,6 +43,7 @@ class Vault extends ChangeNotifier {
   final concealing = Signal();
 
   final Map<String, Listed> _listed = {};
+  final Map<String, PlacesAnswer> _places = {};
   final Set<String> _loading = {};
   var _disposed = false;
 
@@ -46,6 +53,18 @@ class Vault extends ChangeNotifier {
       rows?.where((row) => row.name == name).firstOrNull;
 
   Listed? listedOf(String name) => _listed[name];
+
+  /// The places of [name], parents before what they hold; none while they are not read or it keeps none.
+  List<PlaceRow> placesOf(String name) {
+    final answer = _places[name];
+    return answer != null && answer.done ? answer.places : const [];
+  }
+
+  /// The place of [name] at [segments], when it is one the vault answered.
+  PlaceRow? placeAt(String name, List<String> segments) =>
+      placesOf(name)
+          .where((place) => samePlace(place.segments ?? const [], segments))
+          .firstOrNull;
 
   bool loadingOf(String name) => _loading.contains(name);
 
@@ -92,10 +111,25 @@ class Vault extends ChangeNotifier {
   Future<void> load(String name) async {
     _loading.add(name);
     notifyListeners();
+    final placed = rowOf(name)?.canPlace == true;
     try {
       _listed[name] = await core.list(name);
     } on CoreFailure catch (failure) {
       _listed[name] = Listed(Outcome.unavailable, why: failure.message);
+    }
+    try {
+      _places[name] = placed && _listed[name]!.done
+          ? await core.places(name)
+          : const PlacesAnswer(Outcome.unavailable);
+    } on CoreFailure catch (failure) {
+      _places[name] = PlacesAnswer(Outcome.unavailable, why: failure.message);
+    }
+    // A folder chosen that is gone (its last item moved out) is no longer a place to show.
+    final chosen = place;
+    if (instance == name &&
+        chosen != null &&
+        placeAt(name, chosen.segments) == null) {
+      place = null;
     }
     _loading.remove(name);
     if (_listed[name]?.outcome == Outcome.locked) await restate(name);
@@ -118,15 +152,20 @@ class Vault extends ChangeNotifier {
     rows = [for (final each in now) each.name == row.name ? row : each];
     if (row.state != InstanceRowState.unlocked) {
       _listed.remove(row.name);
-      if (instance == row.name) item = null;
+      _places.remove(row.name);
+      if (instance == row.name) {
+        item = null;
+        place = null;
+      }
     }
     notifyListeners();
   }
 
-  void choose(String name, {String? kind}) {
+  void choose(String name, {String? kind, Spot? place}) {
     if (instance != name) item = null;
     instance = name;
     this.kind = kind;
+    this.place = place;
     notifyListeners();
     if (rowOf(name)?.state == InstanceRowState.unlocked &&
         !_listed.containsKey(name) &&
@@ -138,6 +177,12 @@ class Vault extends ChangeNotifier {
   void chooseItem(String? reference) {
     if (item == reference) return;
     item = reference;
+    notifyListeners();
+  }
+
+  /// Shows the items beneath the place chosen too, or only those directly in it.
+  void beneath(bool on) {
+    deep = on;
     notifyListeners();
   }
 
@@ -162,7 +207,7 @@ class Vault extends ChangeNotifier {
     }
   }
 
-  /// The items of the instance chosen, narrowed to its kind and to the search.
+  /// The items of the instance chosen, narrowed to its kind, its place and to the search.
   List<Item> get shown {
     final name = instance;
     final items = name == null ? null : _listed[name]?.items;
@@ -171,9 +216,21 @@ class Vault extends ChangeNotifier {
     return [
       for (final item in items)
         if ((kind == null || item.kind == kind) &&
+            isIn(item, place, deep: deep) &&
             words.every((word) => matches(item, word)))
           item,
     ];
+  }
+
+  /// Whether [item] sits in [place] (anywhere for null), or beneath it when [deep].
+  static bool isIn(Item item, Spot? place, {bool deep = false}) {
+    if (place == null) return true;
+    return (item.places ?? const <ItemPlace>[]).any((at) {
+      final segments = at.segments ?? const <String>[];
+      return deep
+          ? withinPlace(segments, place.segments)
+          : samePlace(segments, place.segments);
+    });
   }
 
   /// Matches the title and the hosts, never a field.
@@ -192,6 +249,29 @@ class Vault extends ChangeNotifier {
     );
   }
 }
+
+/// A place chosen: its text, which the library takes back, and its segments.
+typedef Spot = ({String text, List<String> segments});
+
+/// The place [row] as a [Spot].
+Spot spotOf(PlaceRow row) =>
+    (text: row.text ?? '', segments: row.segments ?? const []);
+
+/// What a person reads for a place: its title, else its last name.
+String placeName(PlaceRow row) =>
+    row.title ?? (row.segments ?? const []).lastOrNull ?? row.text ?? '';
+
+/// A person's word for what kind of place it is: the provider's word, for the icon's tooltip.
+String placeKindLabel(String? kind) => switch (kind) {
+  null || '' || 'folder' => 'Folder',
+  final word => word[0].toUpperCase() + word.substring(1).replaceAll('_', ' '),
+};
+
+IconData placeIcon(String? kind) => switch (kind) {
+  'organisation' || 'organization' => Icons.business_outlined,
+  'collection' => Icons.collections_bookmark_outlined,
+  _ => Icons.folder_outlined,
+};
 
 /// A person's word for a kind of item.
 String kindLabel(String kind) => switch (kind) {
@@ -275,7 +355,10 @@ class InstancesPane extends StatelessWidget {
                   ),
                   title: row.name,
                   subtitle: row.title ?? row.providerName,
-                  selected: vault.instance == row.name && vault.kind == null,
+                  selected:
+                      vault.instance == row.name &&
+                      vault.kind == null &&
+                      vault.place == null,
                   onTap: () => vault.choose(row.name),
                   trailing: [
                     ToolMenu(
@@ -286,17 +369,34 @@ class InstancesPane extends StatelessWidget {
                   ],
                 ),
               ),
-              for (final MapEntry(key: kind, value: count)
-                  in vault.kindsOf(row.name).entries)
+              if (vault.placesOf(row.name) case final places
+                  when places.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 24),
-                  child: SideRow(
-                    leading: Icon(kindIcon(kind), size: 16),
-                    title: '${kindLabel(kind)}  ($count)',
-                    selected: vault.instance == row.name && vault.kind == kind,
-                    onTap: () => vault.choose(row.name, kind: kind),
+                  padding: const EdgeInsetsDirectional.only(start: 16),
+                  child: _PlaceTree(vault: vault, row: row, places: places),
+                )
+              else if (vault.kindsOf(row.name) case final kinds
+                  when kinds.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(28, 6, 8, 2),
+                  child: Text(
+                    'Kinds',
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: look.muted),
                   ),
                 ),
+                for (final MapEntry(key: kind, value: count) in kinds.entries)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 24),
+                    child: SideRow(
+                      leading: Icon(kindIcon(kind), size: 16),
+                      title: '${kindLabel(kind)}  ($count)',
+                      selected:
+                          vault.instance == row.name && vault.kind == kind,
+                      onTap: () => vault.choose(row.name, kind: kind),
+                    ),
+                  ),
+              ],
             ],
           ],
         ),
@@ -322,6 +422,67 @@ class InstancesPane extends StatelessWidget {
       onPressed: () => removeInstance(context, vault, row.name),
     ),
   ];
+}
+
+/// The folders of one vault, one inside the other; choosing one lists what is in it.
+class _PlaceTree extends StatelessWidget {
+  _PlaceTree({required this.vault, required this.row, required this.places})
+    : _inside = _byParent(places);
+
+  final Vault vault;
+  final InstanceRow row;
+  final List<PlaceRow> places;
+
+  /// What is directly in each place, by the parent's text; the top under ''.
+  final Map<String, List<PlaceRow>> _inside;
+
+  static Map<String, List<PlaceRow>> _byParent(List<PlaceRow> places) {
+    final inside = <String, List<PlaceRow>>{};
+    for (final place in places) {
+      final segments = place.segments ?? const <String>[];
+      if (segments.isEmpty) continue;
+      final parent = segments.length == 1
+          ? null
+          : places
+                .where(
+                  (each) => samePlace(
+                    each.segments ?? const [],
+                    segments.sublist(0, segments.length - 1),
+                  ),
+                )
+                .firstOrNull;
+      // A place whose parent the provider did not name sits at the top.
+      (inside[parent?.text ?? ''] ??= []).add(place);
+    }
+    return inside;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = vault.instance == row.name ? vault.place?.text : null;
+    return ItemTree<PlaceRow>(
+      key: ValueKey('places-${row.name}'),
+      label: 'Folders of ${row.name}',
+      roots: _inside[''] ?? const [],
+      children: (place) => _inside[place.text ?? ''] ?? const [],
+      itemId: (place) => place.text ?? '',
+      name: placeName,
+      startsOpen: (_) => true,
+      scrolls: false,
+      selected: chosen,
+      onSelect: (place) => vault.choose(row.name, place: spotOf(place)),
+      row: (context, place) => TreeRow(
+        leading: Tooltip(
+          message: placeKindLabel(place.kind),
+          child: Icon(placeIcon(place.kind), size: 16),
+        ),
+        title: Text(switch (place.items) {
+          final count? when count > 0 => '${placeName(place)}  ($count)',
+          _ => placeName(place),
+        }, overflow: TextOverflow.ellipsis),
+      ),
+    );
+  }
 }
 
 /// The items of the vault chosen beside the item chosen; the unlock form alone, in the whole room, while it is locked.
@@ -465,9 +626,13 @@ class ItemsPage extends StatelessWidget {
             empty: EmptyState(
               icon: Icons.search_off,
               title: 'Nothing matches',
-              body: vault.query.isEmpty
-                  ? 'No item of this kind.'
-                  : 'No title or host has "${vault.query}".',
+              body: vault.query.isNotEmpty
+                  ? 'No title or host has "${vault.query}".'
+                  : vault.place != null
+                  ? vault.deep
+                        ? 'Nothing in this folder or beneath it.'
+                        : 'Nothing directly in this folder: try "and everything beneath".'
+                  : 'No item of this kind.',
             ),
             columns: [
               ItemColumn(
@@ -551,13 +716,19 @@ class _ListBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kind = vault.kind;
-    return Padding(
+    final place = vault.place;
+    final where = [
+      row.name,
+      if (kind != null) kindLabel(kind),
+      if (place != null) place.segments.join(' / '),
+    ].join(' · ');
+    final bar = Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              '${kind == null ? row.name : '${row.name} · ${kindLabel(kind)}'}  ·  $count',
+              '$where  ·  $count',
               style: Theme.of(context).textTheme.titleSmall,
               overflow: TextOverflow.ellipsis,
             ),
@@ -593,6 +764,27 @@ class _ListBar extends StatelessWidget {
             ),
         ],
       ),
+    );
+    if (place == null) return bar;
+    // A line of its own under the bar: a narrow list has no room for it beside the buttons.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        bar,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 8, 6),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilterChip(
+              key: const Key('beneath'),
+              label: const Text('and everything beneath'),
+              selected: vault.deep,
+              onSelected: vault.beneath,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

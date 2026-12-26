@@ -1,5 +1,6 @@
 import 'instance_row.g.dart';
 import 'item.g.dart';
+import 'places.g.dart';
 import 'providers.g.dart';
 
 export 'acting.g.dart';
@@ -8,12 +9,33 @@ export 'generating.g.dart';
 export 'instance_form.g.dart';
 export 'instance_row.g.dart';
 export 'item.g.dart';
+export 'places.g.dart' show PlacesPlacesItem;
 export 'providers.g.dart' show ProvidersProvidersItem;
 export 'saving_instance.g.dart';
 export 'writing.g.dart';
 
 /// A provider of instances, with the schema of its settings.
 typedef ProviderRow = ProvidersProvidersItem;
+
+/// One place of a vault (a folder, a collection): its text, which a listing and a write take back, and its segments.
+typedef PlaceRow = PlacesPlacesItem;
+
+/// Where an item sits: the place's text and segments.
+typedef ItemPlace = ItemPlacesItem;
+
+/// Whether two lists of segments name the same place.
+bool samePlace(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Whether [inner] is [outer] or beneath it.
+bool withinPlace(List<String> inner, List<String> outer) =>
+    inner.length >= outer.length &&
+    samePlace(inner.sublist(0, outer.length), outer);
 
 /// What became of a call, as the library words it.
 enum Outcome {
@@ -158,6 +180,18 @@ class Acted extends Answer {
   /// The app holds a lease on the item.
   final bool leased;
   final int? leaseEndsIn;
+}
+
+/// The places of an instance, parents before what they hold.
+class PlacesAnswer extends Answer {
+  const PlacesAnswer(
+    super.outcome, {
+    super.why,
+    super.needsPerson,
+    this.places = const [],
+  });
+
+  final List<PlaceRow> places;
 }
 
 /// Whether an instance was saved or removed.

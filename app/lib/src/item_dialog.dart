@@ -138,8 +138,21 @@ class _ItemDialogState extends State<ItemDialog> {
               stored: true,
             ),
         ];
+
+  /// The folder it sits in, as people write a place; the first of its places, or the folder chosen for a new one.
+  late final String _firstFolder =
+      widget.item?.places?.firstOrNull?.text ??
+      (widget.item == null && widget.vault.instance == widget.instance
+          ? widget.vault.place?.text
+          : null) ??
+      '';
+  late final _folder = TextEditingController(text: _firstFolder);
   String? _said;
   var _busy = false;
+
+  /// Whether the vault keeps where an item sits, so the form asks for its folder.
+  bool get _places =>
+      widget.vault.rowOf(widget.instance)?.canWritePlaces == true;
 
   @override
   void dispose() {
@@ -147,6 +160,7 @@ class _ItemDialogState extends State<ItemDialog> {
       field.dispose();
     }
     _title.dispose();
+    _folder.dispose();
     _kind.dispose();
     for (final host in _hosts) {
       host.dispose();
@@ -192,11 +206,23 @@ class _ItemDialogState extends State<ItemDialog> {
         if (host.text.trim().isNotEmpty) host.text.trim(),
     ];
     final kind = (_choice == _other ? _kind.text : _choice).trim();
+    final folder = _folder.text.trim();
+    // Only a folder changed is sent; the item's other places stay with it.
+    final places = !_places || (item != null && folder == _firstFolder)
+        ? null
+        : item == null && folder.isEmpty
+        ? null
+        : [
+            if (folder.isNotEmpty) folder,
+            for (final at in (item?.places ?? const <ItemPlace>[]).skip(1))
+              ?at.text,
+          ];
     final request = Writing(
       item: item?.id,
       title: _title.text.trim(),
       kind: kind.isEmpty ? null : kind,
       hosts: hosts,
+      places: places,
       fields: [
         for (final field in _fields)
           if (!field.dropped && field.changed && field.value.text.isNotEmpty)
@@ -289,6 +315,16 @@ class _ItemDialogState extends State<ItemDialog> {
                 isDense: true,
                 border: OutlineInputBorder(),
               ),
+            ),
+          ],
+          if (_places) ...[
+            const SizedBox(height: 16),
+            _FolderField(
+              controller: _folder,
+              folders: [
+                for (final place in widget.vault.placesOf(widget.instance))
+                  if (place.writable != false) ?place.text,
+              ],
             ),
           ],
           const SizedBox(height: 16),
@@ -441,6 +477,74 @@ class _ItemDialogState extends State<ItemDialog> {
           }),
         ),
       ],
+    ),
+  );
+}
+
+/// The folder an item sits in: one of the vault's, or a new one typed, written as `Work/Servers`.
+class _FolderField extends StatefulWidget {
+  const _FolderField({required this.controller, required this.folders});
+
+  final TextEditingController controller;
+  final List<String> folders;
+
+  @override
+  State<_FolderField> createState() => _FolderFieldState();
+}
+
+class _FolderFieldState extends State<_FolderField> {
+  final _focus = FocusNode(debugLabel: 'folder');
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawAutocomplete<String>(
+    textEditingController: widget.controller,
+    focusNode: _focus,
+    optionsBuilder: (typed) {
+      final words = typed.text.toLowerCase();
+      return widget.folders.where(
+        (folder) => folder.toLowerCase().contains(words),
+      );
+    },
+    fieldViewBuilder: (context, controller, focus, submit) => TextField(
+      key: const Key('item-folder'),
+      controller: controller,
+      focusNode: focus,
+      onSubmitted: (_) => submit(),
+      decoration: const InputDecoration(
+        labelText: 'Folder',
+        helperText: 'One of the vault\'s folders, or a new one written as Work/Servers. Empty: at the top.',
+        prefixIcon: Icon(Icons.folder_outlined, size: 18),
+        border: OutlineInputBorder(),
+      ),
+    ),
+    optionsViewBuilder: (context, choose, options) => Align(
+      alignment: AlignmentDirectional.topStart,
+      child: Material(
+        elevation: 4,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240, maxWidth: 560),
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            shrinkWrap: true,
+            children: [
+              for (final folder in options)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.folder_outlined, size: 18),
+                  title: Text(folder),
+                  onTap: () => choose(folder),
+                ),
+            ],
+          ),
+        ),
+      ),
     ),
   );
 }

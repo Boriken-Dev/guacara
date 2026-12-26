@@ -39,6 +39,12 @@ title = "Mail"
 kind = "login"
 hosts = ["mail.example.test"]
 fields = [{ name = "username", value = "ana", kind = "text", public = true }, { name = "password", value = "$_secret" }]
+[[instances.vault.settings.items]]
+id = "forge"
+title = "Forge"
+kind = "login"
+places = ["Work/Servers"]
+fields = [{ name = "password", value = "forge-secret" }]
 ''');
       final kept = <String, String>{};
       await tester.pumpWidget(
@@ -86,6 +92,19 @@ fields = [{ name = "username", value = "ana", kind = "text", public = true }, { 
             ? 'the unlock view said nothing'
             : 'the unlock view said: ${tester.widget<Text>(said).data}',
       );
+
+      // The folder its item sits in is drawn under the vault, and lists only that item.
+      await until(find.text('Servers  (1)'));
+      expect(find.text('Work'), findsOneWidget);
+      await tester.tap(find.text('Servers  (1)'));
+      await settle();
+      expect(find.text('Forge'), findsOneWidget);
+      expect(find.text('Mail'), findsNothing);
+      await tester.tap(find.text('Forge'));
+      await settle();
+      expect(find.byTooltip('What is in Work / Servers'), findsOneWidget);
+      await tester.tap(find.text('vault').first);
+      await settle();
 
       await tester.tap(find.text('Mail'));
       await settle();

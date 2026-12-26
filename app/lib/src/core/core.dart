@@ -14,6 +14,7 @@ import 'items.g.dart';
 import 'kinds.g.dart';
 import 'listing.g.dart';
 import 'looked.g.dart';
+import 'places.g.dart';
 import 'providers.g.dart';
 import 'removing.g.dart';
 import 'revealed.g.dart' as w;
@@ -48,6 +49,9 @@ abstract interface class Core {
 
   /// Every item of [instance]. Never a value.
   Future<Listed> list(String instance);
+
+  /// Every place of [instance] (folders, collections), parents before what they hold.
+  Future<PlacesAnswer> places(String instance);
 
   /// One item by its reference, with the values of its public fields.
   Future<Shown> look(String reference);
@@ -209,6 +213,17 @@ class NativeCore implements Core {
           Item.fromDart(item.toDart()),
       ],
       more: answer.more ?? false,
+    );
+  }
+
+  @override
+  Future<PlacesAnswer> places(String instance) async {
+    final answer = Places.fromDart(await _ask('places', [instance]));
+    return PlacesAnswer(
+      Outcome.of(answer.outcome.wire),
+      why: answer.why,
+      needsPerson: answer.needsPerson ?? false,
+      places: answer.places ?? const [],
     );
   }
 
@@ -392,6 +407,7 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'unlock' => app.unlock(a[0]! as String, a[1]),
       'lock' => app.lock(a[0]! as String),
       'list' => app.list(a[0]! as String, a[1]),
+      'places' => app.places(a[0]! as String),
       'look' => app.look(a[0]! as String),
       'read_field' => app.readField(a[0]! as String),
       'write' => app.write(a[0]! as String, a[1]),

@@ -13,7 +13,8 @@ class FakeItem {
     required this.values,
     this.public = const {},
     this.kinds = const {},
-  });
+    List<List<String>> places = const [],
+  }) : places = [...places];
 
   final String id;
   String title;
@@ -26,6 +27,35 @@ class FakeItem {
 
   /// A field's kind, where it is not text.
   final Map<String, String> kinds;
+
+  /// The places it sits in, by their segments.
+  List<List<String>> places;
+}
+
+/// A place's text as the library writes it: `/` between names, `\/` for one inside a name.
+String placeText(List<String> segments) => segments
+    .map((name) => name.replaceAll('\\', '\\\\').replaceAll('/', '\\/'))
+    .join('/');
+
+/// A place's segments from its text.
+List<String> placeSegments(String text) {
+  final segments = <String>[];
+  final name = StringBuffer();
+  for (var i = 0; i < text.length; i++) {
+    final c = text[i];
+    if (c == '\\' &&
+        i + 1 < text.length &&
+        (text[i + 1] == '/' || text[i + 1] == '\\')) {
+      name.write(text[++i]);
+    } else if (c == '/') {
+      segments.add(name.toString());
+      name.clear();
+    } else {
+      name.write(c);
+    }
+  }
+  segments.add(name.toString());
+  return segments.where((each) => each.isNotEmpty).toList();
 }
 
 /// A library in memory, for the widget tests: no file, no store, no network.
@@ -49,12 +79,19 @@ class FakeCore implements Core {
   /// The forms an unlock asks for before it is done, by instance.
   final forms = <String, Map<String, Object?>>{};
 
+  /// Folders a vault has with nothing in them, by their segments.
+  final emptyFolders = <String, List<List<String>>>{};
+
+  /// The provider's word for a place, where it is not a folder, by its text.
+  final placeKinds = <String, String>{};
+
   void add(
     String name, {
     String? password,
     bool system = false,
     bool unlocked = false,
     bool canWrite = true,
+    bool places = false,
     InstanceRowState? state,
     String? why,
     List<FakeItem> holds = const [],
@@ -66,6 +103,7 @@ class FakeCore implements Core {
       state ?? (unlocked ? InstanceRowState.unlocked : InstanceRowState.locked),
       takesSecret: !system,
       canWrite: canWrite,
+      places: places,
       why: why,
     );
   }
@@ -75,6 +113,7 @@ class FakeCore implements Core {
     InstanceRowState state, {
     bool takesSecret = true,
     bool canWrite = true,
+    bool places = false,
     String? why,
   }) => InstanceRow(
     name: name,
@@ -88,6 +127,8 @@ class FakeCore implements Core {
     canWrite: canWrite,
     canLock: true,
     canAct: false,
+    canPlace: places,
+    canWritePlaces: places,
     actions: const [],
     pending: false,
   );
@@ -99,6 +140,7 @@ class FakeCore implements Core {
       state,
       takesSecret: row.takesSecret ?? true,
       canWrite: row.canWrite ?? true,
+      places: row.canPlace ?? false,
       why: row.why,
     );
   }
@@ -109,6 +151,10 @@ class FakeCore implements Core {
     title: item.title,
     kind: item.kind,
     hosts: item.hosts,
+    places: [
+      for (final segments in item.places)
+        ItemPlacesItem(text: placeText(segments), segments: segments),
+    ],
     fields: [
       for (final (index, name) in item.values.keys.indexed)
         ItemFieldsItem(
@@ -167,6 +213,52 @@ class FakeCore implements Core {
       ),
     ),
   ];
+
+  @override
+  Future<PlacesAnswer> places(String instance) async {
+    if (!_open(instance)) {
+      return const PlacesAnswer(Outcome.locked, needsPerson: true);
+    }
+    final counts = <String, int>{};
+    final segmentsOf = <String, List<String>>{};
+    void note(List<String> segments, int count) {
+      for (var depth = segments.length; depth > 0; depth--) {
+        final at = segments.sublist(0, depth);
+        final text = placeText(at);
+        segmentsOf[text] = at;
+        counts[text] =
+            (counts[text] ?? 0) + (depth == segments.length ? count : 0);
+      }
+    }
+
+    for (final item in items[instance]!) {
+      for (final segments in item.places) {
+        note(segments, 1);
+      }
+    }
+    for (final segments in emptyFolders[instance] ?? const <List<String>>[]) {
+      note(segments, 0);
+    }
+    final texts = segmentsOf.keys.toList()
+      ..sort(
+        (a, b) => segmentsOf[a]!
+            .join('\u0000')
+            .compareTo(segmentsOf[b]!.join('\u0000')),
+      );
+    return PlacesAnswer(
+      Outcome.done,
+      places: [
+        for (final text in texts)
+          PlaceRow(
+            text: text,
+            segments: segmentsOf[text],
+            kind: placeKinds[text] ?? 'folder',
+            writable: true,
+            items: counts[text],
+          ),
+      ],
+    );
+  }
 
   @override
   Future<List<InstanceRow>> instances() async => rows.values.toList();
@@ -283,6 +375,9 @@ class FakeCore implements Core {
       list.add(item);
     }
     if (request.title case final title?) item.title = title;
+    if (request.places case final places?) {
+      item.places = [for (final text in places) placeSegments(text)];
+    }
     for (final field in request.fields ?? const <WritingFieldsItem>[]) {
       item.values[field.name] = field.value;
       if (field.public == true) item.public.add(field.name);

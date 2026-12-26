@@ -44,13 +44,15 @@ guacara.exe --config demo.toml
 
 ## What is where
 
-- **Left:** the vaults, each with its provider and a lock mark, the kinds of item under an open one, a search
-  over titles and hosts, and a button that adds a vault (its settings drawn from the provider's schema, what few people
-  change folded under Advanced).
-- **Middle:** the items, or the unlock form in their place while the vault is locked (a password, the form a
-  provider asks for next, or a button that asks the system for its own window).
-- **Right:** the item: its hosts as links, its public fields, its secrets as dots with Reveal and Copy (a one-time code
-  with the seconds it has left), its actions, Edit and Remove.
+- **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
+  of item where it has none; a search over titles and hosts; and a button that adds a vault (its settings drawn
+  from the provider's schema, what few people change folded under Advanced).
+- **Middle:** the items, those directly in the folder chosen (or everything beneath it), or the unlock form in their
+  place while the vault is locked (a password, the form a provider asks for next, or a button that asks the system
+  for its own window).
+- **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
+  with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
+  and Remove.
 - **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the vault shown, Ctrl+N adds an item, Enter opens
   the item chosen.
 
