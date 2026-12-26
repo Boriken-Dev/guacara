@@ -955,9 +955,13 @@ dependencies = [
 name = "guacara-app"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "cabuya",
+ "coqui-transport",
  "getrandom 0.4.4",
  "guacara",
  "guacara-api",
+ "guacara-link",
  "guatiao",
  "guatiao-serde",
  "zeroize",

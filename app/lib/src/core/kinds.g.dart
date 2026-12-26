@@ -69,6 +69,15 @@ abstract interface class GuacaraApp {
   Object? saveInstance(Ref request);
   /// Takes an instance out of the running library and of the configuration file.
   Object? removeInstance(String name);
+  /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
+  /// person. Waits for nothing: an app asks again and again while the link is on.
+  Object? browsers();
+  /// Turns the browser link on or off. It is off when the library starts, and serves on threads of its own.
+  Object? serveBrowsers(bool on_);
+  /// Gives the person's answer to the question `question`; nothing for one that no longer waits.
+  Object? answerBrowser(int question, bool yes);
+  /// Forgets a paired browser. The link it has ends, and it must be paired again.
+  Object? forgetBrowser(String peer);
 }
 
 /// A caller's handle on a `guacara_app` table: a method per slot.
@@ -484,6 +493,99 @@ final class GuacaraAppRemote extends KindRemote
     }
   }
 
+  /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
+  /// person. Waits for nothing: an app asks again and again while the link is on.
+  @override
+  Value browsers() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(17)
+          .cast<NativeFunction<_GuacaraAppBrowsersC>>()
+          .asFunction<_GuacaraAppBrowsersD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'browsers');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Turns the browser link on or off. It is off when the library starts, and serves on threads of its own.
+  @override
+  Value serveBrowsers(bool on_) {
+    final c = CallScope();
+    try {
+      final on_$ = on_;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(18)
+          .cast<NativeFunction<_GuacaraAppServeBrowsersC>>()
+          .asFunction<_GuacaraAppServeBrowsersD>();
+      gateEnter();
+      final status = fn(
+        ctx, on_$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'serve_browsers');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Gives the person's answer to the question `question`; nothing for one that no longer waits.
+  @override
+  Value answerBrowser(int question, bool yes) {
+    final c = CallScope();
+    try {
+      final question$ = question;
+      final yes$ = yes;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(19)
+          .cast<NativeFunction<_GuacaraAppAnswerBrowserC>>()
+          .asFunction<_GuacaraAppAnswerBrowserD>();
+      gateEnter();
+      final status = fn(
+        ctx, question$, yes$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'answer_browser');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Forgets a paired browser. The link it has ends, and it must be paired again.
+  @override
+  Value forgetBrowser(String peer) {
+    final c = CallScope();
+    try {
+      final peer$ = c.str(peer);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(20)
+          .cast<NativeFunction<_GuacaraAppForgetBrowserC>>()
+          .asFunction<_GuacaraAppForgetBrowserD>();
+      gateEnter();
+      final status = fn(
+        ctx, peer$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'forget_browser');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -491,7 +593,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 1416351576,
+        floorHash: 3770644010,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -511,6 +613,10 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('instance_settings', required: true, fallible: true),
           KindSlot('save_instance', required: true, fallible: true, sensitive: true),
           KindSlot('remove_instance', required: true, fallible: true),
+          KindSlot('browsers', required: true, fallible: true),
+          KindSlot('serve_browsers', required: true, fallible: true),
+          KindSlot('answer_browser', required: true, fallible: true),
+          KindSlot('forget_browser', required: true, fallible: true),
         ],
       );
 
@@ -542,6 +648,10 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     14 => target is GuacaraApp,
     15 => target is GuacaraApp,
     16 => target is GuacaraApp,
+    17 => target is GuacaraApp,
+    18 => target is GuacaraApp,
+    19 => target is GuacaraApp,
+    20 => target is GuacaraApp,
     _ => false,
   };
 
@@ -564,6 +674,10 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     14 => <T>[] is List<GuacaraApp>,
     15 => <T>[] is List<GuacaraApp>,
     16 => <T>[] is List<GuacaraApp>,
+    17 => <T>[] is List<GuacaraApp>,
+    18 => <T>[] is List<GuacaraApp>,
+    19 => <T>[] is List<GuacaraApp>,
+    20 => <T>[] is List<GuacaraApp>,
     _ => false,
   };
 
@@ -586,6 +700,10 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     14 => _serve_GuacaraAppInstanceSettings.cast(),
     15 => _serve_GuacaraAppSaveInstance.cast(),
     16 => _serve_GuacaraAppRemoveInstance.cast(),
+    17 => _serve_GuacaraAppBrowsers.cast(),
+    18 => _serve_GuacaraAppServeBrowsers.cast(),
+    19 => _serve_GuacaraAppAnswerBrowser.cast(),
+    20 => _serve_GuacaraAppForgetBrowser.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -608,6 +726,10 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     14 => 'u(p{pz}pp)',
     15 => 'u(pppp)',
     16 => 'u(p{pz}pp)',
+    17 => 'u(ppp)',
+    18 => 'u(papp)',
+    19 => 'u(peapp)',
+    20 => 'u(p{pz}pp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -646,6 +768,14 @@ typedef _GuacaraAppSaveInstanceC = Uint32 Function(Pointer<Void>, Pointer<guatia
 typedef _GuacaraAppSaveInstanceD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppRemoveInstanceC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppRemoveInstanceD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppBrowsersC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppBrowsersD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeBrowsersC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeBrowsersD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAnswerBrowserC = Uint32 Function(Pointer<Void>, Uint32, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAnswerBrowserD = int Function(Pointer<Void>, int, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppForgetBrowserC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppForgetBrowserD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 
 final Pointer<NativeFunction<_GuacaraAppConfigC>> _serve_GuacaraAppConfig = Pointer.fromFunction<_GuacaraAppConfigC>(
   _serve_GuacaraAppConfigBody,
@@ -965,6 +1095,82 @@ int _serve_GuacaraAppRemoveInstanceBody(Pointer<Void> ctx, guatiao_str name, Poi
     final name$ = s.str(name);
     s.running();
     final result = target.removeInstance(name$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppBrowsersC>> _serve_GuacaraAppBrowsers = Pointer.fromFunction<_GuacaraAppBrowsersC>(
+  _serve_GuacaraAppBrowsersBody,
+  100,
+);
+
+int _serve_GuacaraAppBrowsersBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.browsers', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.browsers();
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppServeBrowsersC>> _serve_GuacaraAppServeBrowsers = Pointer.fromFunction<_GuacaraAppServeBrowsersC>(
+  _serve_GuacaraAppServeBrowsersBody,
+  100,
+);
+
+int _serve_GuacaraAppServeBrowsersBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.serve_browsers', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final on_$ = on_;
+    s.running();
+    final result = target.serveBrowsers(on_$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppAnswerBrowserC>> _serve_GuacaraAppAnswerBrowser = Pointer.fromFunction<_GuacaraAppAnswerBrowserC>(
+  _serve_GuacaraAppAnswerBrowserBody,
+  100,
+);
+
+int _serve_GuacaraAppAnswerBrowserBody(Pointer<Void> ctx, int question, bool yes, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.answer_browser', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final question$ = question;
+    final yes$ = yes;
+    s.running();
+    final result = target.answerBrowser(question$, yes$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppForgetBrowserC>> _serve_GuacaraAppForgetBrowser = Pointer.fromFunction<_GuacaraAppForgetBrowserC>(
+  _serve_GuacaraAppForgetBrowserBody,
+  100,
+);
+
+int _serve_GuacaraAppForgetBrowserBody(Pointer<Void> ctx, guatiao_str peer, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.forget_browser', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final peer$ = s.str(peer);
+    s.running();
+    final result = target.forgetBrowser(peer$);
     s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);

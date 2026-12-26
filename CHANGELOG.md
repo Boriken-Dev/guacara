@@ -62,6 +62,8 @@ All notable changes to this project are documented here. The format is based on
   secret), and for one of them to fill, and each request is decided on its own. An exact host over `https` is filled; another
   host of the same registered domain, another port and a plain `http` page need the person's yes in the app. The relay
   between the browser's own JSON framing and the link, and its registration, are here too.
+- `guacara-app`: `browsers`, `serve_browsers`, `answer_browser` and `forget_browser`: the browser link served beside the
+  app's calls, off until it is turned on, with the question that waits for the person as data.
 - `guacara native install|uninstall|status` registers the command with this user's Chrome, Chromium, Edge and Firefox,
   and `guacara native-host` is what the browser then starts for the extension.
 - Places in the providers: `memory` keeps an item's places (seeded as paths people write) and `file` keeps them in

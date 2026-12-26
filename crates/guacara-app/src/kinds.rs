@@ -10,7 +10,7 @@ use guatiao::library::kind::{Describe, Kind};
 
 use crate::model::Generating;
 use crate::model::{
-    Acting, Config, InstanceForm, InstanceRow, Instances, Items, Listing, Looked, Places,
+    Acting, Browsers, Config, InstanceForm, InstanceRow, Instances, Items, Listing, Looked, Places,
     Providers, Removing, Saved, SavingInstance, Unlocking, Writing, Written,
 };
 
@@ -89,4 +89,17 @@ pub trait App: Send + Sync {
 
     /// Takes an instance out of the running library and of the configuration file.
     fn remove_instance(&self, name: &str) -> Result<Saved, ProviderError>;
+
+    /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
+    /// person. Waits for nothing: an app asks again and again while the link is on.
+    fn browsers(&self) -> Result<Browsers, ProviderError>;
+
+    /// Turns the browser link on or off. It is off when the library starts, and serves on threads of its own.
+    fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError>;
+
+    /// Gives the person's answer to the question `question`; nothing for one that no longer waits.
+    fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError>;
+
+    /// Forgets a paired browser. The link it has ends, and it must be paired again.
+    fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError>;
 }

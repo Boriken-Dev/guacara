@@ -46,6 +46,7 @@ fn config(dir: &Path) -> PathBuf {
 fn open(path: &Path) -> AppProvider {
     AppProvider::try_from(AppSettings {
         config: Some(path.display().to_string()),
+        ..AppSettings::default()
     })
     .expect("opens")
 }

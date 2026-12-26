@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean",
+      "description": "Whether it serves."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it does not, when it was asked to, or what is wrong with it."
+    },
+    "paired": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "peer": {
+            "type": "string",
+            "description": "Its key's id, which [`App::forget_browser`](crate::App::forget_browser) names it by."
+          },
+          "name": {
+            "type": "string",
+            "description": "What it calls itself."
+          },
+          "paired_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "description": "When, in seconds since the Unix epoch."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "peer",
+          "name"
+        ]
+      },
+      "description": "The browsers the person paired, whether or not the link is on."
+    },
+    "question": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "What [`App::answer_browser`](crate::App::answer_browser) names it by."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pair",
+            "fill",
+            "unknown"
+          ],
+          "x-enum-labels": {
+            "pair": "Whether to pair it, by the code both sides show.",
+            "fill": "Whether to give a login to a page it does not plainly belong to.",
+            "unknown": "Something this build has no words for: refuse it."
+          },
+          "description": "What it is about."
+        },
+        "browser": {
+          "type": "string",
+          "description": "What the browser calls itself."
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of a pairing: the six digits the browser shows too."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of a login: its title."
+        },
+        "vault": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of a login: its vault."
+        },
+        "site": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of a login: the page's origin, as the browser reports it."
+        },
+        "saved_for": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Of a login: the hosts it is saved for.",
+          "default": []
+        },
+        "related": {
+          "type": "boolean",
+          "description": "Of a login: whether one of those shares the page's registered domain.",
+          "default": false
+        },
+        "exposed": {
+          "type": "boolean",
+          "description": "Of a login: whether the page is plain `http`, which anyone on the way can read.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "browser"
+      ],
+      "description": "What waits for the person."
+    },
+    "shows": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many times a browser has asked for the app's window; it only grows while the link is on."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "on",
+    "paired",
+    "shows"
+  ]
+}
