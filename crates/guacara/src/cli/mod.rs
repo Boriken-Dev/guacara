@@ -6,6 +6,7 @@
 //! value, and neither does anything else, unless `get --show` is given.
 
 mod act;
+mod copy;
 mod get;
 mod instances;
 mod list;
@@ -15,6 +16,7 @@ mod output;
 mod prompt;
 mod providers;
 mod remove;
+mod resolved;
 mod run;
 mod set;
 mod state;
@@ -106,8 +108,10 @@ pub enum Command {
     Look(look::Args),
     /// An item's fields: names and revision, and the value only with --show.
     Get(get::Args),
-    /// Keep a value, read from standard input or a prompt that does not echo.
+    /// Keep an item: values from standard input or a prompt that does not echo, a variable, a file, or generated.
     Set(set::Args),
+    /// Keep a value another secret holds, reading one and writing the other inside this process.
+    Copy(copy::Args),
     /// Remove an item.
     Remove(remove::Args),
     /// Run a program with secrets in its environment, on its input or in a file, without reading them.
@@ -261,6 +265,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Look(args) => look::run(&mut context, args),
         Command::Get(args) => get::run(&mut context, args),
         Command::Set(args) => set::run(&mut context, args),
+        Command::Copy(args) => copy::run(&mut context, args),
         Command::Remove(args) => remove::run(&mut context, args),
         Command::Run(args) => run::run(&mut context, args),
         Command::Act(args) => act::run(&mut context, args),

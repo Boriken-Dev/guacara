@@ -5,10 +5,8 @@ use core::time::Duration;
 use clap::Args as ClapArgs;
 use guacara_api::Reference;
 
-use super::{Context, Fail, INTERRUPTED, Run, status_of, word};
-use crate::inject::{
-    Binding, Ended, LaunchError, Program, ResolveError, Stream, Target, launch, resolve,
-};
+use super::{Context, Fail, INTERRUPTED, Run};
+use crate::inject::{Binding, Ended, LaunchError, Program, Stream, Target, launch, resolve};
 
 /// The status when the time limit ended the program, as `timeout(1)` says it.
 pub const TIMED_OUT: u8 = 124;
@@ -80,32 +78,8 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     }
     let resolved = match resolve(&context.guacara, &bindings, &context.caller) {
         Ok(resolved) => resolved,
-        Err(ResolveError::Invalid(why)) => return Err(Fail::usage(why)),
-        Err(ResolveError::NotDone {
-            reference,
-            outcome,
-            why,
-            needs_person,
-        }) => {
-            let mut line = format!("guacara: {reference} is {}", word(&outcome));
-            if let Some(why) = &why {
-                line.push_str(": ");
-                line.push_str(why);
-            }
-            if needs_person {
-                line.push_str(
-                    " (a person is needed: run it on a terminal, or configure unlock_with)",
-                );
-            }
-            line.push_str("; the program was not started");
-            let _ = writeln!(context.err, "{line}");
-            return Ok(status_of(&outcome));
-        }
-        Err(ResolveError::Failed { reference, error }) => {
-            let error = *error;
-            let mut fail = Fail::from(error);
-            fail.message = format!("{reference}: {}; the program was not started", fail.message);
-            return Err(fail);
+        Err(error) => {
+            return super::resolved::report(context, error, "the program was not started");
         }
     };
     let mask = !args.no_mask;
