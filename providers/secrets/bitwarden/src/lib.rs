@@ -13,8 +13,8 @@ use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Provider, Schema, Secret, Value};
 use guacara_api::{
-    Answer, Field, Host, ItemInfo, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
-    ProviderInfo, Read, Reading, SecretProvider, Stating, Unlocked, Unlocking,
+    Answer, Field, Host, ItemInfo, Listed, Listing, Lock, Locking, Looked, Looking, Outcome, Place,
+    Placed, Placing, ProviderInfo, Read, Reading, SecretProvider, Stating, Unlocked, Unlocking,
 };
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -22,6 +22,7 @@ use zeroize::Zeroizing;
 mod api;
 mod crypto;
 mod item;
+mod places;
 mod settings;
 mod totp;
 
@@ -30,6 +31,7 @@ pub use settings::BitwardenSettings;
 use api::{Cipher, Client, Endpoints, Grant, Granted, Synced, Token, Vault};
 use crypto::{CryptoError, EncString, Kdf, MasterKey, SymmetricKey};
 use item::{Item, TOTP, host_of, is_item_id};
+use places::Directory;
 use totp::Totp;
 
 /// The most items one page holds when the caller names no limit.
@@ -875,6 +877,7 @@ impl Bitwarden {
             .map_or(PAGE, |limit| usize::try_from(limit).unwrap_or(MOST))
             .clamp(1, MOST);
         self.with_vault(host, |vault, keys, login| {
+            let directory = Directory::of(vault, keys, login)?;
             let mut ciphers: Vec<&Cipher> = vault
                 .ciphers
                 .iter()
@@ -903,13 +906,44 @@ impl Bitwarden {
                 if !wanted {
                     continue;
                 }
+                let info = item
+                    .info()
+                    .map_err(item_fault)?
+                    .with_places(directory.places_of(cipher));
+                if !request.admits(&info) {
+                    continue;
+                }
                 if listed.len() == limit {
                     next = listed.last().map(|last| last.id.clone());
                     break;
                 }
-                listed.push(item.info().map_err(item_fault)?);
+                listed.push(info);
             }
             Ok(Listed::of(listed, next))
+        })
+    }
+}
+
+impl Bitwarden {
+    /// The folders, organisations and collections `request` asks for, each with the count of items directly in it.
+    fn places_of(&self, host: &dyn Host, request: &Placing) -> Result<Placed, Fail> {
+        self.with_vault(host, |vault, keys, login| {
+            let directory = Directory::of(vault, keys, login)?;
+            let mut counts: BTreeMap<Place, u64> = BTreeMap::new();
+            for cipher in vault
+                .ciphers
+                .iter()
+                .flatten()
+                .filter(|cipher| cipher.deleted_date.is_none())
+            {
+                if keys.of_item(vault, login, cipher)?.is_none() {
+                    continue;
+                }
+                for place in directory.places_of(cipher) {
+                    *counts.entry(place).or_insert(0) += 1;
+                }
+            }
+            Ok(directory.placed(request, &counts))
         })
     }
 }
@@ -924,6 +958,7 @@ impl SecretProvider for Bitwarden {
         info.can_list = true;
         info.can_look = true;
         info.can_lock = true;
+        info.can_place = true;
         Ok(info)
     }
 
@@ -1021,6 +1056,16 @@ impl SecretProvider for Bitwarden {
         }
     }
 
+    fn places(&self, request: Placing, host: &dyn Host) -> Result<Placed, ProviderError> {
+        match self.places_of(host, &request) {
+            Ok(placed) => Ok(placed),
+            Err(fail) => {
+                let (outcome, why) = outcome_of(fail)?;
+                Ok(Placed::not(outcome, why))
+            }
+        }
+    }
+
     fn look(&self, request: Looking, host: &dyn Host) -> Result<Looked, ProviderError> {
         let found = (|| {
             {
@@ -1032,9 +1077,10 @@ impl SecretProvider for Bitwarden {
                 return Err(Fail::Missing);
             }
             self.with_vault(host, |vault, keys, login| {
-                Self::find(vault, keys, login, &request.item)?
-                    .info()
-                    .map_err(item_fault)
+                let directory = Directory::of(vault, keys, login)?;
+                let item = Self::find(vault, keys, login, &request.item)?;
+                let places = directory.places_of(item.cipher());
+                Ok(item.info().map_err(item_fault)?.with_places(places))
             })
         })();
         match found {

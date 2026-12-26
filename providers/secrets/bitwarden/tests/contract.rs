@@ -21,6 +21,7 @@ fn the_provider_passes_the_suite_over_a_locked_vault() {
         &p,
         &Setup::new()
             .with_password(MASTER)
+            .with_places(false)
             .with_host(Arc::new(server)),
     );
 }
@@ -34,6 +35,7 @@ fn the_provider_passes_the_suite_with_a_configured_password() {
         &p,
         &Setup::new()
             .with_password(MASTER)
+            .with_places(false)
             .with_host(Arc::new(Server::new())),
     );
 }
@@ -48,6 +50,7 @@ fn the_provider_passes_the_suite_with_an_api_key() {
         &p,
         &Setup::new()
             .with_password(MASTER)
+            .with_places(false)
             .with_host(Arc::new(Server::new())),
     );
 }

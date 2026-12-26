@@ -228,14 +228,41 @@ pub(crate) struct Cipher {
     pub revision_date: Option<String>,
     #[map(rename = "deletedDate")]
     pub deleted_date: Option<String>,
+    /// The account's own folder the item is filed in.
+    #[map(rename = "folderId")]
+    pub folder_id: Option<String>,
+    /// The collections of its organisation the item is in.
+    #[map(rename = "collectionIds")]
+    pub collection_ids: Option<Vec<String>>,
 }
 
-/// One organisation the account belongs to: its key, an EncString under the account's RSA key.
+/// One of the account's own folders: its name an EncString under the account's key, `/` in it nesting it.
+#[derive(FromValue, Debug, Default, Clone)]
+#[map(default, crate = ::guacara_api::guatiao)]
+pub(crate) struct Folder {
+    pub id: String,
+    pub name: Option<String>,
+}
+
+/// A collection of an organisation the account can see: its name an EncString under the organisation's key, `/` in
+/// it nesting it.
+#[derive(FromValue, Debug, Default, Clone)]
+#[map(default, crate = ::guacara_api::guatiao)]
+pub(crate) struct Collection {
+    pub id: String,
+    #[map(rename = "organizationId")]
+    pub organization_id: Option<String>,
+    pub name: Option<String>,
+}
+
+/// One organisation the account belongs to: its key, an EncString under the account's RSA key, and its name, which
+/// is not encrypted.
 #[derive(FromValue, Debug, Default, Clone)]
 #[map(default, crate = ::guacara_api::guatiao)]
 pub(crate) struct Organization {
     pub id: String,
     pub key: Option<String>,
+    pub name: Option<String>,
 }
 
 /// The account as sync gives it.
@@ -248,12 +275,14 @@ pub(crate) struct Profile {
     pub organizations: Option<Vec<Organization>>,
 }
 
-/// What sync answers, of which the profile and the items are read.
+/// What sync answers, of which the profile, the items, the folders and the collections are read.
 #[derive(FromValue, Debug, Default, Clone)]
 #[map(default, crate = ::guacara_api::guatiao)]
 pub(crate) struct Vault {
     pub profile: Option<Profile>,
     pub ciphers: Option<Vec<Cipher>>,
+    pub folders: Option<Vec<Folder>>,
+    pub collections: Option<Vec<Collection>>,
 }
 
 /// What a sync call ended as.

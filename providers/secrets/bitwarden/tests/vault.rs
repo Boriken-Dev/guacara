@@ -12,6 +12,7 @@ mod support;
 use guacara_api::guatiao::Secret;
 use guacara_api::testing::NoHost;
 use guacara_api::{LockState, Outcome, SecretProvider};
+use guacara_secrets_bitwarden::Bitwarden;
 use support::*;
 
 // --- unlocking ------------------------------------------------------------------------------------------------------
@@ -790,4 +791,161 @@ fn the_instance_never_shows_a_secret_in_debug() {
     let server = Server::new();
     assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
     assert!(quotes_nothing(&format!("{p:?}")));
+}
+
+// --- places ---------------------------------------------------------------------------------------------------------
+
+fn places(p: &Bitwarden, server: &Server, under: Option<&str>, deep: bool) -> guacara_api::Placed {
+    let mut request = guacara_api::Placing::new(caller());
+    request.under = under.map(guacara_api::Place::parse);
+    request.deep = deep;
+    SecretProvider::places(p, request, server).expect("answers")
+}
+
+fn listed_under(p: &Bitwarden, server: &Server, under: &str, deep: bool) -> Vec<String> {
+    let mut request = guacara_api::Listing::default();
+    request.under = Some(guacara_api::Place::parse(under));
+    request.deep = deep;
+    request.caller = caller();
+    let mut ids: Vec<String> = SecretProvider::list(p, request, server)
+        .expect("lists")
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    ids.sort();
+    ids
+}
+
+fn place_of(p: &Bitwarden, server: &Server, id: &str) -> Vec<String> {
+    look(p, server, id)
+        .item
+        .expect("the item")
+        .places
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn folders_nest_by_their_names_and_an_organisations_items_sit_in_its_collections() {
+    let (p, server) = with_password();
+    assert_eq!(place_of(&p, &server, FORGE), ["Work/Servers"]);
+    assert_eq!(place_of(&p, &server, BARE), ["Work"]);
+    assert!(
+        place_of(&p, &server, NOTE).is_empty(),
+        "an item in no folder sits at the top"
+    );
+    assert_eq!(
+        place_of(&p, &server, ORG_ITEM),
+        [
+            format!("{ORG_NAME}/Engineering/Backend"),
+            format!("{ORG_NAME}/Engineering")
+        ],
+        "one place per collection, in the item's order"
+    );
+    assert_eq!(
+        place_of(&p, &server, ORG_LOOSE),
+        [ORG_NAME],
+        "in no collection the account can see: the organisation itself"
+    );
+    let listed = list(&p, &server, None, None);
+    let forge = listed
+        .items
+        .iter()
+        .find(|item| item.id == FORGE)
+        .expect("forge");
+    assert_eq!(forge.places, [guacara_api::Place::new(["Work", "Servers"])]);
+}
+
+#[test]
+fn places_answers_folders_organisations_and_collections_with_their_kinds() {
+    let (p, server) = with_password();
+    let placed = places(&p, &server, None, true);
+    assert_eq!(placed.outcome, Outcome::Done);
+    let found: Vec<(String, String, Option<u64>, bool)> = placed
+        .places
+        .iter()
+        .map(|info| {
+            (
+                info.place.to_string(),
+                info.kind.clone().unwrap_or_default(),
+                info.items,
+                info.writable,
+            )
+        })
+        .collect();
+    let expect = |place: &str, kind: &str, items: u64| {
+        (place.to_owned(), kind.to_owned(), Some(items), false)
+    };
+    let mut wanted = vec![
+        expect("Empty", "folder", 0),
+        expect("Personal", "folder", 0),
+        expect("Personal/Banking", "folder", 0),
+        expect("Work", "folder", 1),
+        expect("Work/Servers", "folder", 1),
+        expect(ORG_NAME, "organisation", 1),
+        expect(&format!("{ORG_NAME}/Empty collection"), "collection", 0),
+        expect(&format!("{ORG_NAME}/Engineering"), "collection", 1),
+        expect(&format!("{ORG_NAME}/Engineering/Backend"), "collection", 1),
+    ];
+    let mut sorted = found.clone();
+    sorted.sort();
+    wanted.sort();
+    assert_eq!(
+        sorted, wanted,
+        "every place, an empty one and an unnamed parent included, none writable"
+    );
+    let top: Vec<String> = places(&p, &server, None, false)
+        .places
+        .iter()
+        .map(|info| info.place.to_string())
+        .collect();
+    assert_eq!(top.len(), 4, "the top's own places: {top:?}");
+    let beneath: Vec<String> = places(&p, &server, Some(ORG_NAME), false)
+        .places
+        .iter()
+        .map(|info| info.place.to_string())
+        .collect();
+    assert_eq!(
+        beneath,
+        [
+            format!("{ORG_NAME}/Empty collection"),
+            format!("{ORG_NAME}/Engineering")
+        ]
+    );
+    assert!(
+        quotes_nothing(&format!("{placed:?}")),
+        "a place holds no value"
+    );
+}
+
+#[test]
+fn a_listing_by_place_keeps_what_sits_there_or_beneath() {
+    let (p, server) = with_password();
+    assert_eq!(listed_under(&p, &server, "Work", false), [BARE]);
+    let mut deep = vec![FORGE.to_owned(), BARE.to_owned()];
+    deep.sort();
+    assert_eq!(listed_under(&p, &server, "Work", true), deep);
+    assert_eq!(listed_under(&p, &server, ORG_NAME, false), [ORG_LOOSE]);
+    let mut org = vec![ORG_ITEM.to_owned(), ORG_LOOSE.to_owned()];
+    org.sort();
+    assert_eq!(listed_under(&p, &server, ORG_NAME, true), org);
+    assert_eq!(
+        listed_under(&p, &server, &format!("{ORG_NAME}/Engineering"), false),
+        [ORG_ITEM]
+    );
+    assert!(listed_under(&p, &server, "Empty", true).is_empty());
+    assert!(
+        listed_under(&p, &server, "Wor", true).is_empty(),
+        "whole segments only"
+    );
+}
+
+#[test]
+fn a_locked_vault_names_no_place() {
+    let (p, server) = locked();
+    let placed = places(&p, &server, None, true);
+    assert_outcome(&placed.outcome, Outcome::Locked);
+    assert!(placed.places.is_empty());
 }

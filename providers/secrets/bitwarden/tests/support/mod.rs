@@ -66,12 +66,27 @@ pub const TWIN_B: &str = "6b1e4f2a-0000-4000-8000-000000000005";
 pub const ORG_ITEM: &str = "6b1e4f2a-0000-4000-8000-000000000006";
 pub const OWN_KEY: &str = "6b1e4f2a-0000-4000-8000-000000000007";
 pub const TRASHED: &str = "6b1e4f2a-0000-4000-8000-000000000008";
+/// An organisation's item in no collection the account can see.
+pub const ORG_LOOSE: &str = "6b1e4f2a-0000-4000-8000-000000000009";
+/// The account's folders: `Work`, `Work/Servers`, `Empty` and `Personal/Banking` (no `Personal` folder of its own).
+pub const FOLDER_WORK: &str = "6b1e4f2a-0000-4000-8000-0000000000f1";
+pub const FOLDER_SERVERS: &str = "6b1e4f2a-0000-4000-8000-0000000000f2";
+pub const FOLDER_EMPTY: &str = "6b1e4f2a-0000-4000-8000-0000000000f3";
+pub const FOLDER_BANKING: &str = "6b1e4f2a-0000-4000-8000-0000000000f4";
+/// The organisation's collections the account can see: `Engineering`, `Engineering/Backend` and `Empty collection`;
+/// and one it cannot.
+pub const COLLECTION_ENGINEERING: &str = "6b1e4f2a-0000-4000-8000-0000000000c1";
+pub const COLLECTION_BACKEND: &str = "6b1e4f2a-0000-4000-8000-0000000000c2";
+pub const COLLECTION_EMPTY: &str = "6b1e4f2a-0000-4000-8000-0000000000c3";
+pub const COLLECTION_HIDDEN: &str = "6b1e4f2a-0000-4000-8000-0000000000c9";
+/// The organisation's name, which sync does not encrypt.
+pub const ORG_NAME: &str = "the organisation";
 pub const ABSENT: &str = "6b1e4f2a-0000-4000-8000-0000000000ff";
 pub const ORG: &str = "6b1e4f2a-0000-4000-8000-0000000000cc";
 pub const DEVICE: &str = "6b1e4f2a-0000-4000-8000-0000000000dd";
 pub const REVISION: &str = "2026-12-26T01:02:03.000Z";
 /// The items a listing shows: all but the one in the trash.
-pub const LISTED: usize = 7;
+pub const LISTED: usize = 8;
 
 pub const SERVER: &str = "https://vault.example.test";
 
@@ -295,6 +310,8 @@ struct Cipher<'a> {
     organization: bool,
     own_key: bool,
     deleted: bool,
+    folder: Option<&'a str>,
+    collections: &'a [&'a str],
 }
 
 impl Default for Cipher<'_> {
@@ -312,6 +329,8 @@ impl Default for Cipher<'_> {
             organization: false,
             own_key: false,
             deleted: false,
+            folder: None,
+            collections: &[],
         }
     }
 }
@@ -400,6 +419,11 @@ impl Cipher<'_> {
                     Value::null()
                 },
             ),
+            ("folderId", self.folder.map_or_else(Value::null, text)),
+            (
+                "collectionIds",
+                array(self.collections.iter().map(|id| text(id)).collect()),
+            ),
             ("object", text("cipherDetails")),
         ])
     }
@@ -419,12 +443,14 @@ fn ciphers() -> Vec<Cipher<'static>> {
                 "https://user@git.forge.example:8443/x?y#z",
             ],
             fields: &[("Token", CUSTOM, 1), ("Linked", "", 3)],
+            folder: Some(FOLDER_SERVERS),
             ..Cipher::default()
         },
         Cipher {
             id: BARE,
             name: "bare",
             password: Some("bare-password"),
+            folder: Some(FOLDER_WORK),
             ..Cipher::default()
         },
         Cipher {
@@ -456,6 +482,15 @@ fn ciphers() -> Vec<Cipher<'static>> {
             password: Some(ORG_PASSWORD),
             uris: &["https://org.example"],
             organization: true,
+            collections: &[COLLECTION_BACKEND, COLLECTION_ENGINEERING],
+            ..Cipher::default()
+        },
+        Cipher {
+            id: ORG_LOOSE,
+            name: "loose",
+            password: Some("loose-password"),
+            organization: true,
+            collections: &[COLLECTION_HIDDEN],
             ..Cipher::default()
         },
         Cipher {
@@ -569,14 +604,54 @@ impl Server {
                         "organizations",
                         array(vec![object(vec![
                             ("id", text(ORG)),
-                            ("name", text("the organisation")),
+                            ("name", text(ORG_NAME)),
                             ("key", text(&format!("4.{}", STANDARD.encode(sealed_org)))),
                         ])]),
                     ),
                 ]),
             ),
-            ("folders", array(Vec::new())),
-            ("collections", array(Vec::new())),
+            (
+                "folders",
+                array(
+                    [
+                        (FOLDER_WORK, "Work"),
+                        (FOLDER_SERVERS, "Work/Servers"),
+                        (FOLDER_EMPTY, "Empty"),
+                        (FOLDER_BANKING, "Personal/Banking"),
+                    ]
+                    .into_iter()
+                    .map(|(id, name)| {
+                        object(vec![
+                            ("id", text(id)),
+                            ("name", text(&seal(&keys.user, name.as_bytes()))),
+                            ("revisionDate", text(REVISION)),
+                            ("object", text("folder")),
+                        ])
+                    })
+                    .collect(),
+                ),
+            ),
+            (
+                "collections",
+                array(
+                    [
+                        (COLLECTION_ENGINEERING, "Engineering"),
+                        (COLLECTION_BACKEND, "Engineering/Backend"),
+                        (COLLECTION_EMPTY, "Empty collection"),
+                    ]
+                    .into_iter()
+                    .map(|(id, name)| {
+                        object(vec![
+                            ("id", text(id)),
+                            ("organizationId", text(ORG)),
+                            ("name", text(&seal(&keys.organization, name.as_bytes()))),
+                            ("readOnly", Value::from(false)),
+                            ("object", text("collectionDetails")),
+                        ])
+                    })
+                    .collect(),
+                ),
+            ),
             (
                 "ciphers",
                 array(

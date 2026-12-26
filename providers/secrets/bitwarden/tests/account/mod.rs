@@ -180,6 +180,10 @@ pub struct NewItem<'a> {
     pub own_key: bool,
     /// Whether the item is the organisation's.
     pub organization: bool,
+    /// The account's folder to file it in, by id.
+    pub folder: Option<&'a str>,
+    /// The organisation's collection to put it in, by id; the organisation's first when absent.
+    pub collection: Option<&'a str>,
 }
 
 /// The account's organisation: its id, its key and its collection.
@@ -452,6 +456,70 @@ impl<'h> Account<'h> {
         Ok(id)
     }
 
+    /// Makes a folder of the account's own named `name` (`/` in it nests it) and answers its id.
+    pub fn add_folder(&self, name: &str) -> String {
+        let body = object(vec![("name", text(&seal(&self.user_key, name.as_bytes())))]);
+        let answered = self.api("POST", "/folders", Some(&body));
+        assert_eq!(answered.status, 200, "folder: {}", answered.error());
+        answered
+            .json
+            .as_ref()
+            .and_then(|json| get_str(json, "id"))
+            .expect("the folder's answer names its id")
+    }
+
+    /// Makes a collection of the account's organisation named `name`, which the account can see, and answers its id.
+    pub fn add_collection(&self, name: &str) -> Result<String, String> {
+        let organization = self
+            .organization
+            .as_ref()
+            .ok_or("no organisation was made")?;
+        let member = self.member_id(&organization.id)?;
+        let body = object(vec![
+            ("name", text(&seal(&organization.key, name.as_bytes()))),
+            ("externalId", Value::null()),
+            ("groups", array(Vec::new())),
+            (
+                "users",
+                array(vec![object(vec![
+                    ("id", text(&member)),
+                    ("readOnly", Value::from(false)),
+                    ("hidePasswords", Value::from(false)),
+                    ("manage", Value::from(true)),
+                ])]),
+            ),
+        ]);
+        let answered = self.api(
+            "POST",
+            &format!("/organizations/{}/collections", organization.id),
+            Some(&body),
+        );
+        if answered.status != 200 {
+            return Err(answered.error());
+        }
+        answered
+            .json
+            .as_ref()
+            .and_then(|json| get_str(json, "id"))
+            .ok_or_else(|| "the collection's answer names no id".to_owned())
+    }
+
+    /// The account's membership id in the organisation `organization`.
+    fn member_id(&self, organization: &str) -> Result<String, String> {
+        let listed = self.api("GET", &format!("/organizations/{organization}/users"), None);
+        if listed.status != 200 {
+            return Err(listed.error());
+        }
+        listed
+            .json
+            .as_ref()
+            .and_then(|json| get(json, "data"))
+            .and_then(|data| TryAsRef::<List>::try_as_ref(data))
+            .and_then(|list| list.into_iter().next())
+            .and_then(|first| get_str(first, "id"))
+            .ok_or_else(|| "the organisation names no member".to_owned())
+    }
+
     /// Makes `item` and answers its id.
     pub fn add(&self, item: &NewItem<'_>) -> String {
         let base = if item.organization {
@@ -472,7 +540,7 @@ impl<'h> Account<'h> {
             ("name", sealed(item.name)),
             ("notes", opt(item.notes)),
             ("favorite", Value::from(false)),
-            ("folderId", Value::null()),
+            ("folderId", item.folder.map_or_else(Value::null, text)),
             ("reprompt", Value::from(0_u32)),
             (
                 "organizationId",
@@ -527,11 +595,15 @@ impl<'h> Account<'h> {
         }
         let cipher = object(pairs);
         let answered = if item.organization {
-            let collection = self
-                .organization
-                .as_ref()
-                .map(|organization| organization.collection.clone())
-                .expect("organisation");
+            let collection = item.collection.map_or_else(
+                || {
+                    self.organization
+                        .as_ref()
+                        .map(|organization| organization.collection.clone())
+                        .expect("organisation")
+                },
+                str::to_owned,
+            );
             let body = object(vec![
                 ("cipher", cipher),
                 ("collectionIds", array(vec![text(&collection)])),

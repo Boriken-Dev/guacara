@@ -8,8 +8,9 @@
 //!
 //! - `GUACARA_TEST_BW_SERVER` (required): the server's address; `http` turns on `allow_http`.
 //! - `GUACARA_TEST_BW_REGISTER=1`: the test registers two throwaway accounts (`guacara-test-<random>@example.invalid`,
-//!   random passwords; PBKDF2 and Argon2id), makes their items, an organisation and two-step login itself, and deletes
-//!   them at the end, also when an assertion fails. The server must accept sign-ups without an e-mailed token.
+//!   random passwords; PBKDF2 and Argon2id), makes their items, folders, an organisation with a second collection and
+//!   two-step login itself, and deletes them at the end, also when an assertion fails. The server must accept sign-ups
+//!   without an e-mailed token.
 //!   `GUACARA_TEST_BW_PBKDF2_ITERATIONS` sets the first account's iterations (default 600000);
 //!   `GUACARA_TEST_BW_LEFTOVERS` names a file the address and password of an account that could not be deleted are
 //!   written to.
@@ -39,7 +40,8 @@ use guacara::ProcessHost;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Alloc, Map, Secret, TryAsRef, Value};
 use guacara_api::{
-    Answer, Fetch, Fetched, Header, Host, LockState, Locking, Outcome, Reading, Run, SecretProvider,
+    Answer, Fetch, Fetched, Header, Host, Listing, LockState, Locking, Outcome, Place, Placing,
+    Reading, Run, SecretProvider,
 };
 use guacara_secrets_bitwarden::{Bitwarden, BitwardenSettings};
 use guatiao_serde::Presentation;
@@ -186,6 +188,82 @@ fn check_totp(
     );
 }
 
+/// The places a registered account was given: its folders (one nested by name under a folder that is not there),
+/// its organisation and the organisation's collections, and where each item sits.
+fn check_places(
+    p: &Bitwarden,
+    host: &dyn Host,
+    forge: &str,
+    otp: &str,
+    note: &str,
+    shared: Option<&str>,
+    filed: Option<&str>,
+) {
+    let place_of = |id: &str| -> Vec<String> {
+        let looked = look(p, host, id);
+        assert_eq!(looked.outcome, Outcome::Done, "{:?}", looked.why);
+        looked
+            .item
+            .expect("an item")
+            .places
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    assert_eq!(place_of(forge), ["Work/Servers"]);
+    assert_eq!(place_of(otp), ["Work"]);
+    assert!(
+        place_of(note).is_empty(),
+        "an item in no folder sits at the top"
+    );
+    let mut request = Placing::new(caller());
+    request.deep = true;
+    let placed = SecretProvider::places(p, request, host).expect("answers");
+    assert_eq!(placed.outcome, Outcome::Done, "{:?}", placed.why);
+    let kinds: BTreeSet<(String, String)> = placed
+        .places
+        .iter()
+        .map(|info| {
+            (
+                info.place.to_string(),
+                info.kind.clone().unwrap_or_default(),
+            )
+        })
+        .collect();
+    for (place, kind) in [
+        ("Work", "folder"),
+        ("Work/Servers", "folder"),
+        ("Personal", "folder"),
+        ("Personal/Banking", "folder"),
+    ] {
+        assert!(
+            kinds.contains(&(place.to_owned(), kind.to_owned())),
+            "{place} is a {kind}"
+        );
+    }
+    if let Some(shared) = shared {
+        assert_eq!(place_of(shared), ["guacara test/Default"]);
+        assert!(kinds.contains(&("guacara test".to_owned(), "organisation".to_owned())));
+        assert!(kinds.contains(&("guacara test/Default".to_owned(), "collection".to_owned())));
+    }
+    if let Some(filed) = filed {
+        assert_eq!(place_of(filed), ["guacara test/Team/Servers"]);
+        assert!(kinds.contains(&("guacara test/Team".to_owned(), "collection".to_owned())));
+    }
+    let mut listing = Listing::default();
+    listing.under = Some(Place::parse("Work"));
+    listing.deep = true;
+    listing.caller = caller();
+    let beneath = SecretProvider::list(p, listing, host).expect("lists");
+    let found = ids(&beneath);
+    assert_eq!(
+        found,
+        [forge.to_owned(), otp.to_owned()]
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+    );
+}
+
 #[test]
 #[ignore = "needs a real Bitwarden or Vaultwarden server; see the module documentation"]
 fn a_real_server_serves_the_vault() {
@@ -230,6 +308,16 @@ fn registered(server: &str) {
     if let Err(why) = &organization {
         eprintln!("no organisation could be made, so no shared item is read: {why}");
     }
+    let work = a.add_folder("Work");
+    let servers = a.add_folder("Work/Servers");
+    a.add_folder("Personal/Banking");
+    let team = organization
+        .is_ok()
+        .then(|| a.add_collection("Team/Servers"));
+    if let Some(Err(why)) = &team {
+        eprintln!("no second collection could be made, so none is read: {why}");
+    }
+    let team = team.and_then(Result::ok);
     let bare: [u8; 20] = random();
     let bare_seed = data_encoding::BASE32_NOPAD.encode(&bare);
     let long: [u8; 32] = random();
@@ -250,6 +338,7 @@ fn registered(server: &str) {
             "https://user@git.forge.example:8443/x?y#z",
         ],
         fields: &[("Token", LIVE_CUSTOM, 1), ("Plain", LIVE_PLAIN, 0)],
+        folder: Some(&servers),
         ..NewItem::default()
     });
     let otp = a.add(&NewItem {
@@ -257,6 +346,7 @@ fn registered(server: &str) {
         name: "otp by address",
         password: Some(LIVE_OTP_PASSWORD),
         totp: Some(&uri_seed),
+        folder: Some(&work),
         ..NewItem::default()
     });
     let note = a.add(&NewItem {
@@ -279,6 +369,16 @@ fn registered(server: &str) {
             password: Some(LIVE_ORG),
             uris: &["https://org.example"],
             organization: true,
+            ..NewItem::default()
+        })
+    });
+    let filed = team.as_ref().map(|team| {
+        a.add(&NewItem {
+            kind: 1,
+            name: "in a nested collection",
+            password: Some(LIVE_ORG),
+            organization: true,
+            collection: Some(team),
             ..NewItem::default()
         })
     });
@@ -307,6 +407,7 @@ fn registered(server: &str) {
     assert_eq!(listed.outcome, Outcome::Done, "{:?}", listed.why);
     let mut expected: BTreeSet<String> = [&forge, &otp, &note, &own].into_iter().cloned().collect();
     expected.extend(shared.clone());
+    expected.extend(filed.clone());
     assert_eq!(
         ids(&listed),
         expected,
@@ -397,6 +498,15 @@ fn registered(server: &str) {
             "{missing}"
         );
     }
+    check_places(
+        &p,
+        &host,
+        &forge,
+        &otp,
+        &note,
+        shared.as_deref(),
+        filed.as_deref(),
+    );
     check_totp(&p, &host, &forge, &bare, 6, false);
     check_totp(&p, &host, &otp, &long, 8, true);
 

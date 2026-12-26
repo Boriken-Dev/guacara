@@ -32,6 +32,11 @@ impl<'a> Item<'a> {
         Self { cipher, key }
     }
 
+    /// The item as sync gave it.
+    pub(crate) fn cipher(&self) -> &'a Cipher {
+        self.cipher
+    }
+
     pub(crate) fn id(&self) -> &str {
         &self.cipher.id
     }
