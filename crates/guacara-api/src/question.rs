@@ -44,6 +44,42 @@ pub fn first_few<T: AsRef<str>>(all: &[T], most: usize, length: usize) -> (Vec<S
     (shown, more)
 }
 
+/// The site a login is saved for, as a question names it: `text` without what a browser does not match it by (a user name
+/// before an `@`, a path, a query), so that none of it can stand where the host is looked for. A scheme stays, since
+/// `http://` lets a page that is not encrypted be filled in. A long one keeps its end, which says whose it is.
+#[must_use]
+pub fn site(text: &str, most: usize) -> String {
+    let text = plain(text, usize::MAX);
+    let is_scheme = |name: &str| {
+        !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    };
+    let (scheme, rest) = match text.split_once("://") {
+        Some((scheme, rest)) if is_scheme(scheme) => (Some(scheme), rest),
+        _ => (None, text.as_str()),
+    };
+    let ends = ['/', '\\', '?', '#'];
+    let rest = rest.trim_start_matches(['/', '\\']);
+    let rest = rest.split(ends).next().unwrap_or_default();
+    let host = rest.rsplit('@').next().unwrap_or_default().trim();
+    if host.is_empty() {
+        return plain(&text, most);
+    }
+    let long = host.chars().count();
+    let host: String = if long > most {
+        let end = host.chars().skip(long - most.saturating_sub(1));
+        core::iter::once('…').chain(end).collect()
+    } else {
+        host.into()
+    };
+    match scheme {
+        Some(scheme) => alloc::format!("{}://{host}", plain(scheme, 20)),
+        None => host,
+    }
+}
+
 /// Whether `c` is of the category format (Cf), a line or paragraph separator, or in a block Unicode keeps for
 /// characters nobody sees.
 const fn is_hidden(c: char) -> bool {
@@ -118,6 +154,35 @@ mod tests {
         assert_eq!(plain("abcdef", 5), "abcd…");
         assert_eq!(plain("ñññ", 2), "ñ…");
         assert_eq!(plain("  \u{200b} abc", 3), "abc");
+    }
+
+    #[test]
+    fn a_site_is_named_by_its_host_whatever_stands_around_it() {
+        let long = alloc::format!("https://evil.example/{}bank.example", "a/".repeat(300));
+        for (saved, named) in [
+            ("mail.example", "mail.example"),
+            (" mail.example:8443/login ", "mail.example:8443"),
+            ("http://nas/", "http://nas"),
+            (long.as_str(), "https://evil.example"),
+            ("https://bank.example@evil.example/", "https://evil.example"),
+            (
+                "https://evil.example\\@bank.example",
+                "https://evil.example",
+            ),
+            ("https:///evil.example/bank.example", "https://evil.example"),
+            ("evil.example/?to=https://bank.example", "evil.example"),
+            ("evil.example#bank.example", "evil.example"),
+            ("[2001:db8::7]:8443", "[2001:db8::7]:8443"),
+            ("ev\u{200b}il.example", "evil.example"),
+            ("///", "///"),
+            ("\u{200b}", ""),
+        ] {
+            assert_eq!(site(saved, 40), named, "{saved:?}");
+        }
+        let padded = alloc::format!("{}.evil.example", "bank.example.".repeat(20));
+        let named = site(&padded, 20);
+        assert!(named.starts_with('…') && named.ends_with(".evil.example"));
+        assert_eq!(named.chars().count(), 20);
     }
 
     #[test]

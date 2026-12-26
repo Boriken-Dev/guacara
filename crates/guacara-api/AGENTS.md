@@ -313,6 +313,7 @@ field may be left out and then names the item. `Display` and `FromStr` round-tri
 ```rust
 pub fn plain(text: &str, most: usize) -> String   // one line: no control, format or separator character, trimmed, cut with `…`
 pub fn first_few<T: AsRef<str>>(all: &[T], most: usize, length: usize) -> (Vec<String>, u32)   // each `plain`; how many more
+pub fn site(text: &str, most: usize) -> String    // a login's site by scheme, host and port: no user name, path or query
 pub const MAX_TEXT: usize = 200; pub const MAX_LISTED: usize = 5;
 ```
 
