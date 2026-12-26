@@ -64,8 +64,8 @@ pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
   came from. While whoever spent a PIN is still being answered, new connections are closed. It keeps nothing: the id it
   answers is the caller's to keep. `work` holds a directory with the other's public key while it runs.
 - **Before the proof** (`serve`, `pair_answer`): a connection holds one of `MAX_UNPROVEN` seats, of which one address (of
-  IPv6 a /64) has `MAX_UNPROVEN_OF_A_SOURCE`, for 5 seconds (10 to pair). One more ends the oldest of its address, or
-  the oldest of all. `MAX_LINKS` counts proven links only, so what proves nothing keeps no peer out; it can still make
-  a peer's own connection the oldest and have it dial again.
+  IPv6 a /64) has `MAX_UNPROVEN_OF_A_SOURCE`, for 5 seconds (10 to pair). One more ends the oldest of its address, or,
+  with every seat taken, the oldest of an address that holds the most. `MAX_LINKS` counts proven links only, so what
+  proves nothing ends no peer's link; from the peer's own address, or from many, it can still keep one from connecting.
 - A stranger may learn that something listens, and nothing else: its handshake fails, or its link ends unanswered.
 - What a link carries is wiped where this crate holds it. The link's own buffers are not.

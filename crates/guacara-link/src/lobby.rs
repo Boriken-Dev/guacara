@@ -1,5 +1,6 @@
 //! Where a connection waits until its key is proved: few seats, fewer for one address, and never a seat a proven peer
-//! needs. A connection costs whoever makes it nothing, so a newcomer takes the place of the one that waited longest.
+//! needs. A connection costs whoever makes it nothing, so a newcomer takes the place of one that waited, of the address
+//! that holds the most.
 
 use alloc::sync::Arc;
 use core::net::{IpAddr, Ipv6Addr, SocketAddr};
@@ -43,16 +44,21 @@ fn counted(address: IpAddr) -> IpAddr {
 }
 
 impl Lobby {
-    /// Seats a connection from `source`, which `close` ends. When its address has all the seats it may have, or every
-    /// seat is taken, the one that waited longest is ended for it.
+    /// Seats a connection from `source`, which `close` ends. When its address has all the seats it may have, the one of
+    /// them that waited longest is ended for it; when every seat is taken, the one that waited longest of an address
+    /// that holds the most, so that a few addresses do not push out one that holds a single seat.
     pub(crate) fn enter(self: &Arc<Self>, source: IpAddr, close: Box<dyn Fn() + Send>) -> Seated {
         let source = counted(source);
         let mut seats = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let of_it = seats.taken.iter().filter(|s| s.source == source).count();
-        let leaves = if of_it >= MAX_UNPROVEN_OF_A_SOURCE {
+        let held_by = |of: IpAddr| seats.taken.iter().filter(|s| s.source == of).count();
+        let leaves = if held_by(source) >= MAX_UNPROVEN_OF_A_SOURCE {
             seats.taken.iter().position(|s| s.source == source)
         } else if seats.taken.len() >= MAX_UNPROVEN {
-            Some(0)
+            let most = seats.taken.iter().map(|s| held_by(s.source)).max();
+            seats
+                .taken
+                .iter()
+                .position(|s| Some(held_by(s.source)) == most)
         } else {
             None
         };
@@ -130,6 +136,24 @@ mod tests {
         held.push(enter(&lobby, &ended, "192.0.2.1"));
         assert_eq!(ended.lock().unwrap().last().unwrap(), "192.0.2.1");
         drop(other);
+    }
+
+    #[test]
+    fn a_few_addresses_that_fill_every_seat_do_not_push_out_a_newcomer() {
+        let (lobby, ended) = (Arc::<Lobby>::default(), Ended::default());
+        let strangers: Vec<String> = (0..MAX_UNPROVEN / MAX_UNPROVEN_OF_A_SOURCE)
+            .map(|n| format!("2001:db8:0:{n}::1"))
+            .collect();
+        let mut held = Vec::new();
+        for _ in 0..MAX_UNPROVEN_OF_A_SOURCE {
+            held.extend(strangers.iter().map(|s| enter(&lobby, &ended, s)));
+        }
+        held.push(enter(&lobby, &ended, "192.0.2.1"));
+        for more in 0..200 {
+            held.push(enter(&lobby, &ended, &strangers[more % strangers.len()]));
+        }
+        let ended = ended.lock().unwrap();
+        assert!(ended.len() > 100 && !ended.iter().any(|s| s == "192.0.2.1"));
     }
 
     #[test]
