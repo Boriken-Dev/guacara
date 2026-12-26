@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use crate::crypto::system_fill;
 use crate::error::Error;
 use crate::format::Cost;
-use crate::sealed::{CEILING, Env, Locked, NewSlot, Sealed, create_with, open_with};
+use crate::sealed::{
+    CEILING, DEFAULT_LOCK_TIMEOUT, Env, Locked, NewSlot, Sealed, create_with, open_with,
+};
 
 mod known;
 mod limits;
@@ -29,6 +31,7 @@ fn fast() -> Env {
         ceiling: CEILING,
         cost: CHEAP,
         fill: system_fill,
+        lock_timeout: DEFAULT_LOCK_TIMEOUT,
     }
 }
 

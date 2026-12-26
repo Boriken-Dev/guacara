@@ -8,7 +8,9 @@ use std::thread;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use guacara_api::testing::NoHost;
-use guacara_api::{LockState, Locking, Outcome, Reading, SecretProvider};
+use guacara_api::{
+    Answer, Field, LockState, Locking, Outcome, Reading, SecretProvider, Writing, Written,
+};
 use guacara_secrets_file::{
     ADD_PASSWORD, CHANGE_PASSWORD, FileSettings, FileStore, PASSPHRASE, REMOVE_PASSWORD, SET_UP,
 };
@@ -359,5 +361,41 @@ fn an_older_copy_put_back_is_a_fault_that_serves_nothing_until_it_is_unlocked_ag
         get(&store, "item").fields[0].value.expose(),
         "first-marker-value",
         "unlocking again takes what is there"
+    );
+}
+
+#[test]
+fn a_write_waits_for_another_writers_lock_only_as_long_as_its_caller_allows() {
+    let scratch = Scratch::new("busy");
+    let path = scratch.file();
+    let store = made(&path);
+    let mut lock_name = path.as_os_str().to_owned();
+    lock_name.push(".lock");
+    let holder = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&lock_name)
+        .expect("the lock file is beside the file");
+    holder.lock().expect("held");
+
+    let mut request = Writing::default();
+    request.item = Some("item".to_owned());
+    request.fields = vec![Field::new("password", "busy-marker-value")];
+    request.caller.deadline_ms = Some(100);
+    let started = std::time::Instant::now();
+    let fault = store
+        .write(request.clone(), &NoHost)
+        .expect_err("a lock held past the deadline is a fault");
+    assert!(started.elapsed() >= Duration::from_millis(100));
+    let words = format!("{fault:?} {fault}");
+    assert!(words.contains("locked by another writer"), "{words}");
+    assert!(!words.contains("busy-marker-value"), "never a value");
+
+    holder.unlock().expect("let go");
+    assert_eq!(
+        Written::from_answer(&store.write(request, &NoHost).expect("write answers"))
+            .expect("a Written")
+            .outcome,
+        Outcome::Done
     );
 }

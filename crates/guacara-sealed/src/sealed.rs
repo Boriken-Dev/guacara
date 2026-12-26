@@ -3,6 +3,7 @@
 
 use core::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use zeroize::Zeroizing;
 
@@ -36,6 +37,9 @@ pub const CEILING: Cost = Cost {
     lanes: 16,
 };
 
+/// How long a change waits for another writer's lock before it answers [`Error::Busy`]: 5 seconds.
+pub const DEFAULT_LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// What a file is opened and written with: the derivation's bounds and cost, and the random source.
 #[derive(Clone, Copy)]
 pub(crate) struct Env {
@@ -43,6 +47,7 @@ pub(crate) struct Env {
     pub ceiling: Cost,
     pub cost: Cost,
     pub fill: Fill,
+    pub lock_timeout: Duration,
 }
 
 impl Env {
@@ -51,6 +56,7 @@ impl Env {
         ceiling: CEILING,
         cost: DEFAULT_COST,
         fill: crypto::system_fill,
+        lock_timeout: DEFAULT_LOCK_TIMEOUT,
     };
 }
 
@@ -283,13 +289,32 @@ fn open_payload(master: &Key, file_id: &[u8; 16], payload: &Payload) -> Option<Z
 /// # Errors
 ///
 /// [`Error::Exists`] when something is at `path`; [`Error::Argument`] for a label over [`crate::MAX_LABEL`] bytes or
-/// an empty password; [`Error::Io`] when the directory is missing or cannot be written; [`Error::Random`].
+/// an empty password; [`Error::Busy`] when another writer holds the file's lock for [`DEFAULT_LOCK_TIMEOUT`];
+/// [`Error::Io`] when the directory is missing or cannot be written; [`Error::Random`].
 pub fn create(path: impl AsRef<Path>, first: NewSlot<'_>) -> Result<Sealed, Error> {
     create_with(path.as_ref(), first, Env::SYSTEM)
 }
 
+/// As [`create`], waiting up to `limit` for another writer's lock instead of [`DEFAULT_LOCK_TIMEOUT`]; the file
+/// answered keeps that limit for its own changes (see [`Sealed::set_lock_timeout`]).
+///
+/// # Errors
+///
+/// As [`create`], and [`Error::Busy`] when the lock is still held after `limit`.
+pub fn create_within(
+    path: impl AsRef<Path>,
+    first: NewSlot<'_>,
+    limit: Duration,
+) -> Result<Sealed, Error> {
+    let env = Env {
+        lock_timeout: limit,
+        ..Env::SYSTEM
+    };
+    create_with(path.as_ref(), first, env)
+}
+
 pub(crate) fn create_with(path: &Path, first: NewSlot<'_>, env: Env) -> Result<Sealed, Error> {
-    let _lock = Lock::acquire(path)?;
+    let _lock = Lock::acquire(path, env.lock_timeout)?;
     if path.symlink_metadata().is_ok() {
         return Err(Error::Exists);
     }
@@ -371,6 +396,11 @@ impl Locked {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Sets how long what this opens waits for another writer's lock (default [`DEFAULT_LOCK_TIMEOUT`]).
+    pub fn set_lock_timeout(&mut self, limit: Duration) {
+        self.env.lock_timeout = limit;
     }
 
     /// Opens the file with `password`, trying every password slot in order. A file's password slots together cost at
@@ -515,6 +545,12 @@ impl Sealed {
         &self.path
     }
 
+    /// Sets how long every later change waits for another writer's lock (default [`DEFAULT_LOCK_TIMEOUT`]); a
+    /// change that cannot take it in time answers [`Error::Busy`] and leaves the file as it was.
+    pub fn set_lock_timeout(&mut self, limit: Duration) {
+        self.env.lock_timeout = limit;
+    }
+
     /// The id of the slot that opened it (1 for a file just made); `None` once that slot is removed or the file is
     /// re-keyed. Unlocking a file again with a password tells which slot that password opens.
     #[must_use]
@@ -555,7 +591,8 @@ impl Sealed {
     ///
     /// [`Error::TooLarge`] past [`crate::MAX_PAYLOAD`]; [`Error::Changed`] when the file on disk is not the one last
     /// read or written here (another writer wrote it, at whatever counter); [`Error::RolledBack`] when it is an older
-    /// state of this file; [`Error::Replaced`]; [`Error::Io`].
+    /// state of this file; [`Error::Busy`] when the lock is not free within the time limit; [`Error::Replaced`];
+    /// [`Error::Io`].
     pub fn write(&mut self, plain: &[u8]) -> Result<(), Error> {
         if plain.len() > MAX_PAYLOAD {
             return Err(Error::TooLarge);
@@ -691,7 +728,7 @@ impl Sealed {
         &mut self,
         change: impl FnOnce(&Env, &mut Key, &mut Header, &mut Payload) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let _lock = Lock::acquire(&self.path)?;
+        let _lock = Lock::acquire(&self.path, self.env.lock_timeout)?;
         let bytes = file::read(&self.path)?;
         let (disk, disk_payload) = format::parse(&bytes, self.env.floor, self.env.ceiling)?;
         if disk.file_id != self.header.file_id {

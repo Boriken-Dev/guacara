@@ -15,11 +15,11 @@ use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
-    Acted, Acting, Answer, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
+    Acted, Acting, Answer, Caller, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
     ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing,
     Written,
 };
-use guacara_sealed::{Error as SealedError, Sealed};
+use guacara_sealed::{DEFAULT_LOCK_TIMEOUT, Error as SealedError, Sealed};
 use zeroize::Zeroizing;
 
 mod book;
@@ -156,6 +156,9 @@ fn fault(error: &SealedError) -> ProviderError {
         SealedError::Damaged => {
             internal("the file named by `path` does not verify: it was altered")
         }
+        SealedError::Busy => internal(
+            "the file named by `path` is locked by another writer that did not let it go in time",
+        ),
         SealedError::RolledBack => internal(
             "an older copy of the file named by `path` was put in its place: lock the instance and unlock it again to take what is there",
         ),
@@ -167,6 +170,13 @@ fn fault(error: &SealedError) -> ProviderError {
         }
         other => internal(other.to_string()),
     }
+}
+
+/// How long a change waits for another writer's lock: the time `caller` gives it, else the library's default.
+fn lock_limit(caller: &Caller) -> Duration {
+    caller
+        .deadline_ms
+        .map_or(DEFAULT_LOCK_TIMEOUT, Duration::from_millis)
 }
 
 /// Whole seconds from now to `end`, rounded up.
@@ -254,6 +264,7 @@ impl FileStore {
     fn change<T>(
         &self,
         state: &mut State,
+        caller: &Caller,
         mut apply: impl FnMut(&mut Book) -> Result<Changed<T>, ProviderError>,
     ) -> Result<Result<T, Closed>, ProviderError> {
         for _ in 0..RETRIES {
@@ -269,6 +280,7 @@ impl FileStore {
             let Some(opened) = state.open.as_mut() else {
                 return Ok(Err(Closed::Locked));
             };
+            opened.sealed.set_lock_timeout(lock_limit(caller));
             match opened.sealed.write(&bytes) {
                 Ok(()) => return Ok(Ok(answer)),
                 Err(SealedError::Changed) => {}
@@ -372,7 +384,7 @@ impl SecretProvider for FileStore {
 
     fn write(&self, request: Writing, _host: &dyn Host) -> Result<Value, ProviderError> {
         let mut state = self.state();
-        match self.change(&mut state, |book| book.write(&request))? {
+        match self.change(&mut state, &request.caller, |book| book.write(&request))? {
             Ok(written) => written,
             Err(closed) => Written::not(closed.outcome(), closed.why(), None),
         }
@@ -382,7 +394,11 @@ impl SecretProvider for FileStore {
     fn remove(&self, request: Removing, _host: &dyn Host) -> Result<Written, ProviderError> {
         let mut state = self.state();
         Ok(
-            match self.change(&mut state, |book| Ok(book.remove(&request)))? {
+            match self.change(
+                &mut state,
+                &request.caller,
+                |book| Ok(book.remove(&request)),
+            )? {
                 Ok(written) => written,
                 Err(closed) => Written::not(closed.outcome(), closed.why(), None),
             },

@@ -6,10 +6,10 @@ use guacara_api::error::bad_value;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Schema, Secret};
 use guacara_api::{Acted, Acting, ActionInfo, Outcome};
-use guacara_sealed::{Error as SealedError, NewSlot, Sealed, SlotKind};
+use guacara_sealed::{Error as SealedError, NewSlot, Sealed, SlotKind, create_within};
 
 use crate::book::Book;
-use crate::{FileStore, Opened, RETRIES, State, fault};
+use crate::{FileStore, Opened, RETRIES, State, fault, lock_limit};
 
 /// The action that makes the file, offered while it is not there and `create` is set.
 pub const SET_UP: &str = "set_up";
@@ -128,6 +128,7 @@ pub(crate) fn act(
     request: &Acting,
 ) -> Result<Acted, ProviderError> {
     let sealed = &mut opened.sealed;
+    sealed.set_lock_timeout(lock_limit(&request.caller));
     let done = match request.action.as_str() {
         SET_UP => {
             return Ok(Acted::not(
@@ -218,7 +219,11 @@ impl FileStore {
     ) -> Result<Acted, ProviderError> {
         let input: SetUp = input(request, "set_up takes a password")?;
         let new = password(&input.password)?;
-        match guacara_sealed::create(&self.path, NewSlot::password(PASSPHRASE, new)) {
+        match create_within(
+            &self.path,
+            NewSlot::password(PASSPHRASE, new),
+            lock_limit(&request.caller),
+        ) {
             Ok(mut sealed) => {
                 sealed
                     .write(&Book::default().encode()?)

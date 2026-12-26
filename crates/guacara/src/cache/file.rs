@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use guacara_api::guatiao::value::wire;
 use guacara_api::guatiao::{Alloc, FromValue, List, Map, Number, Secret, ToValue, TryAsRef, Value};
 use guacara_api::{Caller, Field, Outcome, Reference};
-use guacara_sealed::{Error as SealedError, NewSlot, Sealed};
+use guacara_sealed::{DEFAULT_LOCK_TIMEOUT, Error as SealedError, NewSlot, Sealed, create_within};
 use zeroize::Zeroizing;
 
 use super::{Cache, Entry, Key};
@@ -132,6 +132,10 @@ impl Shelf {
         match put(sealed, &bytes) {
             Ok(()) => {}
             Err(SealedError::RolledBack) => Self::rolled_back(cache, &mut state),
+            // Another process holds the lock: this write is skipped, and the next change writes everything again.
+            Err(SealedError::Busy) => {
+                tracing::warn!("the cache file is locked by another writer; it was not written");
+            }
             Err(error) => {
                 let error = fault(&error);
                 tracing::warn!(%error, "the cache file was not written; it is closed");
@@ -308,7 +312,11 @@ enum Opener<'a> {
 }
 
 /// Opens the file with `opener`, making it when it is not there; `None` when the opener opens no slot.
-fn open_file(guacara: &Guacara, opener: &Opener<'_>) -> Result<Option<(Sealed, Stored)>, Error> {
+fn open_file(
+    guacara: &Guacara,
+    opener: &Opener<'_>,
+    caller: &Caller,
+) -> Result<Option<(Sealed, Stored)>, Error> {
     let Some(settings) = guacara.cache_settings.file.as_ref() else {
         return Err(cache_error("no cache.file is set"));
     };
@@ -318,8 +326,15 @@ fn open_file(guacara: &Guacara, opener: &Opener<'_>) -> Result<Option<(Sealed, S
             Opener::Password(password) => NewSlot::password(PASSWORD_SLOT, password),
             Opener::Key(key) => NewSlot::key(KEY_SLOT, key),
         };
-        match guacara_sealed::create(path, slot) {
-            Ok(sealed) => return Ok(Some((sealed, Stored::default()))),
+        // The caller's deadline bounds this wait only; later writes have no caller and wait the default.
+        let limit = caller
+            .deadline_ms
+            .map_or(DEFAULT_LOCK_TIMEOUT, Duration::from_millis);
+        match create_within(path, slot, limit) {
+            Ok(mut sealed) => {
+                sealed.set_lock_timeout(DEFAULT_LOCK_TIMEOUT);
+                return Ok(Some((sealed, Stored::default())));
+            }
             // Another process made it first: open what it made.
             Err(SealedError::Exists) => {}
             Err(error) => return Err(fault(&error)),
@@ -374,7 +389,7 @@ pub(super) fn unlock(
             Opener::Key(&key)
         }
     };
-    match open_file(guacara, &opener)? {
+    match open_file(guacara, &opener, caller)? {
         Some((sealed, stored)) => {
             keep(guacara, sealed, stored);
             Ok(Outcome::Done)
@@ -400,7 +415,7 @@ pub(super) fn open_by_key(guacara: &Guacara, caller: &Caller) {
         state.key_done = true;
     }
     let opened = read_key(guacara, &reference, caller)
-        .and_then(|key| open_file(guacara, &Opener::Key(&key)));
+        .and_then(|key| open_file(guacara, &Opener::Key(&key), caller));
     match opened {
         Ok(Some((sealed, stored))) => keep(guacara, sealed, stored),
         Ok(None) => {

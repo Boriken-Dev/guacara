@@ -34,6 +34,8 @@ pub enum Error {
     /// The file at the path is an older state of this one: its counter is under the one verified here, so an older
     /// copy was put back. It is not accepted; open the file again to take what is there.
     RolledBack,
+    /// Another writer held the file's lock for the whole time limit.
+    Busy,
     /// Something is already at the path given to [`crate::create`].
     Exists,
     /// The file has no slot with that id, or none of the kind the operation needs.
@@ -74,6 +76,7 @@ impl fmt::Display for Error {
             Self::RolledBack => {
                 f.write_str("the sealed file at the path is older than the one opened here")
             }
+            Self::Busy => f.write_str("the sealed file is locked by another writer"),
             Self::Exists => f.write_str("something is already at the path"),
             Self::NoSlot => f.write_str("no such slot"),
             Self::LastSlot => f.write_str("the last slot cannot be removed"),

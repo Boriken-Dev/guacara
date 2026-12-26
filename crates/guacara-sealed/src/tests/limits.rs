@@ -2,9 +2,11 @@
 
 use super::{CHEAP, KEY, PASSWORD, Scratch, open_cheap, two_slots};
 use crate::error::Error;
+use crate::file::Lock;
 use crate::format::{self, Body, Cost, Header, Payload, Slot};
-use crate::sealed::{CEILING, DEFAULT_COST, SlotKind};
+use crate::sealed::{CEILING, DEFAULT_COST, NewSlot, SlotKind, create_within};
 use std::fs;
+use std::time::{Duration, Instant};
 
 /// The file at `path` with `count` password slots of `cost`, ids from 1, none of them opening.
 fn planted(path: &std::path::Path, made: &(Header, Payload), count: u16, cost: Cost) {
@@ -86,4 +88,68 @@ fn one_password_slot_is_tried_by_its_id_and_no_other() {
         locked.unlock_password_slot(99, PASSWORD),
         Err(Error::NoSlot)
     ));
+}
+
+#[test]
+fn a_change_waits_for_a_held_lock_up_to_its_limit_and_then_answers_busy() {
+    let scratch = Scratch::new("busy");
+    let path = scratch.file("store.sealed");
+    let mut sealed = two_slots(&path, b"before");
+    let before = fs::read(&path).expect("read");
+    let held = Lock::acquire(&path, Duration::ZERO).expect("the lock is free");
+
+    let limit = Duration::from_millis(150);
+    sealed.set_lock_timeout(limit);
+    let started = Instant::now();
+    assert!(matches!(sealed.write(b"after"), Err(Error::Busy)));
+    assert!(started.elapsed() >= limit, "it waited for the whole limit");
+    assert!(
+        started.elapsed() < Duration::from_secs(30),
+        "and not for ever"
+    );
+    assert!(matches!(sealed.add_password("p", b"q"), Err(Error::Busy)));
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        before,
+        "nothing was written"
+    );
+
+    drop(held);
+    sealed
+        .write(b"after")
+        .expect("written once the lock is free");
+    assert_eq!(sealed.read().expect("read").as_slice(), b"after");
+}
+
+#[test]
+fn a_lock_let_go_while_a_writer_waits_lets_it_through() {
+    let scratch = Scratch::new("wait");
+    let path = scratch.file("store.sealed");
+    let mut sealed = two_slots(&path, b"before");
+    let held = Lock::acquire(&path, Duration::ZERO).expect("the lock is free");
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(held);
+        });
+        sealed.set_lock_timeout(Duration::from_secs(20));
+        sealed
+            .write(b"after")
+            .expect("written when the lock is let go");
+    });
+}
+
+#[test]
+fn making_a_file_waits_for_the_lock_too_and_makes_nothing_when_it_gives_up() {
+    let scratch = Scratch::new("create-busy");
+    let path = scratch.file("store.sealed");
+    let held = Lock::acquire(&path, Duration::ZERO).expect("the lock is free");
+    let made = create_within(
+        &path,
+        NewSlot::password("passphrase", PASSWORD),
+        Duration::from_millis(50),
+    );
+    assert!(matches!(made, Err(Error::Busy)));
+    assert!(!path.exists());
+    drop(held);
 }

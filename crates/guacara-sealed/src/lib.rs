@@ -14,6 +14,6 @@ mod tests;
 pub use error::Error;
 pub use format::{Cost, MAX_LABEL, MAX_PAYLOAD, MAX_SLOTS, MAX_UNLOCK_WORK};
 pub use sealed::{
-    CEILING, DEFAULT_COST, FLOOR, Locked, NewSlot, Plaintext, Sealed, SlotInfo, SlotKind, create,
-    open,
+    CEILING, DEFAULT_COST, DEFAULT_LOCK_TIMEOUT, FLOOR, Locked, NewSlot, Plaintext, Sealed,
+    SlotInfo, SlotKind, create, create_within, open,
 };

@@ -5,9 +5,11 @@
 //! access list of its directory, which in a user's own profile is that user's.
 
 use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::crypto::{Fill, random};
 use crate::error::Error;
@@ -59,6 +61,9 @@ fn owner_only(options: &mut OpenOptions) {
 #[cfg(not(unix))]
 fn owner_only(_options: &mut OpenOptions) {}
 
+/// How long a writer sleeps between tries for a lock another holds.
+const POLL: Duration = Duration::from_millis(10);
+
 /// The exclusive lock of the file at a path, held until dropped.
 #[derive(Debug)]
 pub struct Lock {
@@ -66,21 +71,35 @@ pub struct Lock {
 }
 
 impl Lock {
-    /// Waits for the lock of `path`, held through `<path>.lock`; the lock file stays when the lock is let go, so
-    /// two writers never race over making it.
+    /// Takes the lock of `path`, held through `<path>.lock`, waiting up to `limit` for another writer to let it go;
+    /// the lock file stays when the lock is let go, so two writers never race over making it.
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] when the lock file cannot be made or locked.
-    pub fn acquire(path: &Path) -> Result<Self, Error> {
+    /// [`Error::Busy`] when another writer still holds it after `limit`; [`Error::Io`] when the lock file cannot
+    /// be made or locked.
+    pub fn acquire(path: &Path, limit: Duration) -> Result<Self, Error> {
         let file = options()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(beside(path, ".lock"))?;
-        file.lock()?;
-        Ok(Self { file })
+        let end = Instant::now().checked_add(limit);
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Self { file }),
+                Err(TryLockError::Error(error)) => return Err(Error::Io(error)),
+                Err(TryLockError::WouldBlock) => {
+                    let now = Instant::now();
+                    let left = end.map(|end| end.saturating_duration_since(now));
+                    if left.is_some_and(|left| left.is_zero()) {
+                        return Err(Error::Busy);
+                    }
+                    thread::sleep(left.map_or(POLL, |left| left.min(POLL)));
+                }
+            }
+        }
     }
 }
 
