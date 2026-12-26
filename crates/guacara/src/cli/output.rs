@@ -2,8 +2,8 @@
 
 use std::io::Write;
 
+use guacara_api::Outcome;
 use guacara_api::guatiao::ToValue;
-use guacara_api::{ItemInfo, Outcome};
 use guatiao_serde::Presentation;
 
 use super::{Context, Fail, Format, word};
@@ -28,72 +28,7 @@ pub(crate) fn print<T: ToValue>(
     Ok(())
 }
 
-/// A field's description: its name and kind, never its value.
-#[derive(ToValue, Debug)]
-#[map(crate = ::guacara_api::guatiao)]
-pub(crate) struct FieldOut {
-    pub(crate) name: String,
-    pub(crate) kind: Option<String>,
-    pub(crate) public: bool,
-    pub(crate) main: bool,
-}
-
-/// An action open on an item.
-#[derive(ToValue, Debug)]
-#[map(crate = ::guacara_api::guatiao)]
-pub(crate) struct ActionOut {
-    pub(crate) name: String,
-    pub(crate) title: Option<String>,
-    pub(crate) needs_approval: bool,
-}
-
-/// An item as it stands.
-#[derive(ToValue, Debug)]
-#[map(crate = ::guacara_api::guatiao)]
-pub(crate) struct ItemOut {
-    pub(crate) id: String,
-    pub(crate) title: Option<String>,
-    pub(crate) kind: String,
-    pub(crate) fields: Vec<FieldOut>,
-    pub(crate) hosts: Vec<String>,
-    pub(crate) revision: Option<String>,
-    pub(crate) status: Option<String>,
-    pub(crate) status_ends_in: Option<u64>,
-    pub(crate) actions: Vec<ActionOut>,
-}
-
-impl From<&ItemInfo> for ItemOut {
-    fn from(item: &ItemInfo) -> Self {
-        Self {
-            id: item.id.clone(),
-            title: item.title.clone(),
-            kind: item.kind.clone(),
-            fields: item
-                .fields
-                .iter()
-                .map(|f| FieldOut {
-                    name: f.name.clone(),
-                    kind: Some(f.kind.clone()),
-                    public: f.public,
-                    main: f.main,
-                })
-                .collect(),
-            hosts: item.hosts.clone(),
-            revision: item.revision.clone(),
-            status: item.status.clone(),
-            status_ends_in: item.status_ends_in,
-            actions: item
-                .actions
-                .iter()
-                .map(|a| ActionOut {
-                    name: a.name.clone(),
-                    title: a.title.clone(),
-                    needs_approval: a.needs_approval,
-                })
-                .collect(),
-        }
-    }
-}
+pub(crate) use crate::view::{FieldOut, ItemOut};
 
 impl ItemOut {
     pub(crate) fn lines(&self, out: &mut dyn Write, indent: &str) -> std::io::Result<()> {

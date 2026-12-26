@@ -12,6 +12,7 @@ mod instances;
 mod list;
 mod lock;
 mod look;
+mod mcp;
 mod output;
 mod prompt;
 mod providers;
@@ -122,6 +123,8 @@ pub enum Command {
     Unlock(unlock::Args),
     /// Lock an instance.
     Lock(lock::Args),
+    /// Serve tools to an agent over standard input and output (the Model Context Protocol).
+    Mcp(mcp::Args),
 }
 
 /// A failure: what to say on standard error and the status to end with.
@@ -206,6 +209,7 @@ pub(crate) struct Context<'a> {
     pub(crate) format: Format,
     pub(crate) caller: Caller,
     pub(crate) prompting: bool,
+    pub(crate) agents: crate::AgentSettings,
     pub(crate) interrupted: Arc<AtomicBool>,
     pub(crate) out: &'a mut dyn Write,
     pub(crate) err: &'a mut dyn Write,
@@ -229,12 +233,16 @@ impl Context<'_> {
 /// Runs a parsed command line, writing results to `out` and diagnostics to `err`, and answers the exit status.
 pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let interrupted = Arc::new(AtomicBool::new(false));
-    let prompting =
-        !cli.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    // The tool server never prompts: its standard input is the protocol.
+    let prompting = !cli.no_prompt
+        && !matches!(cli.command, Command::Mcp(_))
+        && std::io::stdin().is_terminal()
+        && std::io::stderr().is_terminal();
     let settings = match settings(cli.config.as_deref()) {
         Ok(settings) => settings,
         Err(fail) => return finish(err, &fail),
     };
+    let agents = settings.agents.clone();
     let mut builder = Guacara::builder().settings(settings);
     if prompting {
         builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
@@ -253,6 +261,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         format: cli.format,
         caller,
         prompting,
+        agents,
         interrupted,
         out,
         err,
@@ -271,6 +280,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Act(args) => act::run(&mut context, args),
         Command::Unlock(args) => unlock::run(&mut context, args),
         Command::Lock(args) => lock::run(&mut context, args),
+        Command::Mcp(args) => mcp::run(&mut context, args),
     };
     let interrupted = context.interrupted.load(Ordering::SeqCst);
     match result {

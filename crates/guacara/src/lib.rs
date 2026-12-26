@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+mod agents;
 mod ask;
 mod builtin;
 mod cache;
@@ -16,15 +17,21 @@ mod guacara;
 mod host;
 #[cfg(feature = "inject")]
 pub mod inject;
+#[cfg(feature = "mcp")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mcp")))]
+pub mod mcp;
 mod report;
 mod resolve;
 mod settings;
 mod unlock;
+#[cfg(any(feature = "cli", feature = "mcp"))]
+mod view;
 
 #[cfg(feature = "cli")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cli")))]
 pub mod cli;
 
+pub use agents::{AgentSettings, Denied, RunPolicy};
 pub use ask::{Ask, Asked, Asker};
 pub use error::Error;
 pub use guacara::{Builder, Guacara};

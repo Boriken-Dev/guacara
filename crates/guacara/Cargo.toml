@@ -23,11 +23,13 @@ bitwarden = ["dep:guacara-secrets-bitwarden", "http"]
 http = ["dep:coqui-syshttp", "dep:ureq"]
 # Running a program with secrets handed to it and its output masked (`inject`), and generating a value: the system's random source.
 inject = ["dep:getrandom"]
+# The tool server for agents (`guacara::mcp`: the Model Context Protocol over standard input and output, JSON by Guatiao).
+mcp = ["inject", "dep:guatiao-serde"]
 # `Settings::from_file` and `Settings::default_path`: the configuration file in TOML or JSON.
 config-file = ["dep:anycfg", "dep:guatiao-serde"]
 # The `guacara` command: clap, a no-echo prompt and a log subscriber, the default host's network, and the providers over
 # the system's store and over Bitwarden so it works out of the box.
-cli = ["config-file", "http", "system", "bitwarden", "inject", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
+cli = ["config-file", "http", "system", "bitwarden", "inject", "mcp", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
 
 [[bin]]
 name = "guacara"
@@ -37,6 +39,14 @@ required-features = ["cli"]
 [[test]]
 name = "cli"
 required-features = ["cli", "memory"]
+
+[[test]]
+name = "mcp"
+required-features = ["cli", "memory"]
+
+[[test]]
+name = "mcp_caller"
+required-features = ["mcp"]
 
 [[test]]
 name = "inject"

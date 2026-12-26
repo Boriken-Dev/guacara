@@ -29,6 +29,8 @@ pub struct Control {
     pub field_expires_in: AtomicU64,
     /// The provider's own store, so a test can change it behind the library's back.
     pub memory: Mutex<Option<Arc<Memory>>>,
+    /// The caller of every call that reached the provider, in order.
+    pub callers: Mutex<Vec<Caller>>,
 }
 
 pub fn control(tag: &str) -> Arc<Control> {
@@ -105,6 +107,11 @@ impl SecretProvider for Probe {
     }
 
     fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError> {
+        self.control
+            .callers
+            .lock()
+            .unwrap()
+            .push(request.caller.clone());
         self.control.reads.fetch_add(1, Ordering::SeqCst);
         if self.system_lock && !self.control.system_open.load(Ordering::SeqCst) {
             return Read::not(guacara_api::Outcome::Locked, "the system holds it")
@@ -163,6 +170,11 @@ impl SecretProvider for Probe {
     }
 
     fn list(&self, request: Listing, host: &dyn Host) -> Result<Listed, ProviderError> {
+        self.control
+            .callers
+            .lock()
+            .unwrap()
+            .push(request.caller.clone());
         if self.system_lock && !self.control.system_open.load(Ordering::SeqCst) {
             let mut listed = Listed::not(guacara_api::Outcome::Locked, "the system holds it");
             listed.needs_person = true;
@@ -172,10 +184,20 @@ impl SecretProvider for Probe {
     }
 
     fn look(&self, request: Looking, host: &dyn Host) -> Result<Looked, ProviderError> {
+        self.control
+            .callers
+            .lock()
+            .unwrap()
+            .push(request.caller.clone());
         self.memory.look(request, host)
     }
 
     fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {
+        self.control
+            .callers
+            .lock()
+            .unwrap()
+            .push(request.caller.clone());
         self.memory.write(request, host)
     }
 
