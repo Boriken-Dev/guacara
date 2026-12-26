@@ -42,6 +42,11 @@ impl Asker for Person {
 }
 
 fn library(items: Vec<SeedItem>, asker: Option<Person>) -> Guacara {
+    library_with(items, Vec::new(), asker)
+}
+
+/// `vault`, a strict instance over `items`, and `loose`, one that finds `loosely` by any spelling.
+fn library_with(items: Vec<SeedItem>, loosely: Vec<SeedItem>, asker: Option<Person>) -> Guacara {
     let memory = MemorySettings {
         items,
         ..MemorySettings::default()
@@ -54,6 +59,9 @@ fn library(items: Vec<SeedItem>, asker: Option<Person>) -> Guacara {
             memory.to_value().expect("a value"),
         ),
     );
+    settings
+        .instances
+        .insert("loose".to_owned(), common::loose("ssh-agent", loosely));
     let mut builder = Guacara::builder().registry(registry()).settings(settings);
     if let Some(asker) = asker {
         builder = builder.asker(asker);
@@ -215,6 +223,59 @@ fn a_key_marked_for_confirmation_needs_a_yes() {
             let asked = asked.lock().unwrap();
             assert_eq!(asked.len(), uses, "every use is asked about");
             assert!(asked[0].contains("\"k\"") && asked[0].contains("asked by a test"));
+        }
+    }
+}
+
+/// An agent's answer to a signature with `key`, and what the person was asked, over a loosely matching instance `loose`
+/// and a strict one `vault` that both hold it.
+fn signed_beside(key: &PrivateKey, settings: SshAgentSettings) -> (bool, usize) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let person = Person {
+        says: || Asked::Answered(Value::from(true)),
+        asked: Arc::clone(&asked),
+    };
+    let mut held = item("abc", key, true);
+    held.title = Some("My key".to_owned());
+    let library = library_with(vec![item("k", key, true)], vec![held], Some(person));
+    let agent = SshAgent::new(&library, settings, attended());
+    let answer = agent.answer("a test", &sign_request(key.public_key(), 0));
+    let asked = asked.lock().unwrap().len();
+    (answer != FAILURE, asked)
+}
+
+#[test]
+fn a_key_named_by_another_spelling_of_its_id_is_not_offered() {
+    let key = made(Algorithm::Ed25519);
+    let exact = offering(&["loose/abc"], &["loose/abc"]);
+    assert_eq!(signed_beside(&key, exact), (true, 1));
+    for other in ["loose/ABC", "loose/Abc", "loose/My key"] {
+        let settings = offering(&[other], &[other]);
+        assert_eq!(signed_beside(&key, settings), (false, 0), "{other}");
+    }
+}
+
+#[test]
+fn a_confirmation_that_names_no_stored_id_is_asked_about_every_key_of_its_instance() {
+    let key = made(Algorithm::Ed25519);
+    for (instance, confirm) in [
+        ("loose", "loose/ABC"),
+        ("loose", "loose/My key"),
+        ("vault", "vault/K"),
+        ("vault", "vault/gone"),
+    ] {
+        let settings = offering(&[instance], &[confirm]);
+        assert_eq!(signed_beside(&key, settings), (true, 1), "{confirm}");
+    }
+}
+
+#[test]
+fn a_key_two_instances_hold_is_confirmed_when_either_says_so() {
+    let key = made(Algorithm::Ed25519);
+    for confirm in ["vault/k", "loose/abc"] {
+        for keys in [["vault", "loose"], ["loose", "vault"]] {
+            let settings = offering(&keys, &[confirm]);
+            assert_eq!(signed_beside(&key, settings), (true, 1), "{confirm}");
         }
     }
 }

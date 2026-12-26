@@ -94,7 +94,11 @@ impl Vaults for Fake {
         if vault != "home" || self.locked.load(Ordering::SeqCst) {
             return Looked::not(Kept::Locked, "a fake");
         }
-        match Self::all().into_iter().find(|info| info.id == item) {
+        // Found in any letter case, as some vaults do.
+        let found = Self::all()
+            .into_iter()
+            .find(|info| info.id.eq_ignore_ascii_case(item));
+        match found {
             Some(info) => Looked::of(info),
             None => Looked::not(Kept::Missing, "a fake"),
         }
@@ -558,6 +562,7 @@ fn what_is_no_login_of_an_open_vault_is_not_given() {
     let url = "https://example.com";
     for (item, outcome) in [
         ("secret:home/nothing", Outcome::Missing),
+        ("secret:home/MAIN", Outcome::Missing),
         ("secret:home/note", Outcome::Refused),
         ("secret:home/main#password", Outcome::Missing),
         ("main", Outcome::Missing),

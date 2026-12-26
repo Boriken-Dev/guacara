@@ -67,7 +67,7 @@ mod here {
     use std::sync::{Mutex, PoisonError};
 
     use guacara_api::model::{PRIVATE_KEY, PUBLIC_KEY};
-    use guacara_api::{Caller, FieldInfo, ItemInfo, Looking, Outcome, Reading, Signed, Signing};
+    use guacara_api::{Caller, FieldInfo, ItemInfo, Outcome, Reading, Signed, Signing};
     use signature::Signer;
     use ssh_key::private::KeypairData;
     use ssh_key::{HashAlg, PrivateKey, PublicKey};
@@ -188,12 +188,9 @@ mod here {
 
     impl Guacara {
         pub(super) fn sign_here(&self, instance: &str, signing: &Signing) -> Result<Signed, Error> {
-            let mut looking = Looking::default();
-            looking.item.clone_from(&signing.item);
-            looking.caller = signing.caller.clone();
-            let looked = match self.look(instance, looking) {
+            let looked = match self.find(instance, &signing.item, &signing.caller) {
                 Ok(looked) => looked,
-                // A provider that does not look at items is read by the fields' own names.
+                // A provider that says nothing of its items is read by the fields' own names.
                 Err(Error::Fault {
                     unsupported: true, ..
                 }) => {
@@ -310,8 +307,9 @@ mod here {
 
         /// The keys an instance holds, or the one its item `item` is: the items of kind `key`, each with its public
         /// key, from the item's public field `public_key` when it has one. Without one the private key is read once
-        /// for each revision of the item and its public half is remembered. An instance that does not answer
-        /// (locked, not there, a fault) and an item that is no key give none, and the log says why.
+        /// for each revision of the item and its public half is remembered. `item` is an id exactly as it is stored
+        /// ([`Guacara::find`]). An instance that does not answer (locked, not there, a fault) and an item that is no
+        /// key give none, and the log says why.
         #[must_use]
         pub fn public_keys(
             &self,
@@ -357,22 +355,14 @@ mod here {
             /// The most items looked through for keys.
             const MOST: usize = 10_000;
             if let Some(item) = item {
-                let mut looking = Looking::default();
-                item.clone_into(&mut looking.item);
-                looking.caller = caller.clone();
-                match self.look(instance, looking) {
-                    Ok(looked) => {
-                        return match looked.item.filter(|_| looked.outcome.is_done()) {
-                            Some(found) if found.kind == "key" => Ok(vec![found]),
-                            Some(_) => Err("the item is not of kind `key`".to_owned()),
-                            None => Err(format!("{:?}", looked.outcome)),
-                        };
-                    }
-                    Err(Error::Fault {
-                        unsupported: true, ..
-                    }) => {}
-                    Err(error) => return Err(error.to_string()),
-                }
+                let looked = self
+                    .find(instance, item, caller)
+                    .map_err(|error| error.to_string())?;
+                return match looked.item.filter(|_| looked.outcome.is_done()) {
+                    Some(found) if found.kind == "key" => Ok(vec![found]),
+                    Some(_) => Err("the item is not of kind `key`".to_owned()),
+                    None => Err(format!("{:?}", looked.outcome)),
+                };
             }
             let mut found = Vec::new();
             let mut listing = guacara_api::Listing::default();
@@ -386,9 +376,7 @@ mod here {
                     return Err(format!("{:?}", listed.outcome));
                 }
                 seen += listed.items.len();
-                found.extend(listed.items.into_iter().filter(|held| {
-                    held.kind == "key" && item.is_none_or(|wanted| held.id == wanted)
-                }));
+                found.extend(listed.items.into_iter().filter(|held| held.kind == "key"));
                 if listed.next.is_none() || seen > MOST {
                     return Ok(found);
                 }

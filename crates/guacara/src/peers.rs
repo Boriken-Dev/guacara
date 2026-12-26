@@ -149,12 +149,9 @@ impl Peers {
         if self.guacara.is_relay(instance, &caller) {
             return Err(refused("what it holds is another machine's"));
         }
-        let mut looking = Looking::default();
-        item.clone_into(&mut looking.item);
-        looking.caller = caller;
         let looked = self
             .guacara
-            .look(instance, looking)
+            .find(instance, item, &caller)
             .map_err(|error| stopped(instance, &error))?;
         let Some(found) = looked.item.filter(|_| looked.outcome.is_done()) else {
             return Err(Not {
@@ -166,15 +163,6 @@ impl Peers {
                 needs_person: looked.needs_person,
             });
         };
-        // A provider may take a title for an id: what is granted is the item that was found.
-        if !names(&asked.settings.secrets, instance, &found.id) {
-            tracing::warn!(
-                instance,
-                item = found.id,
-                "refused: the grant names this item by something else than its id"
-            );
-            return Err(not_granted());
-        }
         if found.kind == SESSION {
             return Err(refused("a session is not given to another machine"));
         }
@@ -361,16 +349,12 @@ impl Serving for Peers {
             return failure();
         };
         let offered = SshAgentSettings {
-            confirm: if settings.confirm {
-                settings.keys.clone()
-            } else {
-                Vec::new()
-            },
             keys: settings.keys.clone(),
             ..SshAgentSettings::default()
         };
         let answer = SshAgent::new(&self.guacara, offered, self.caller(&name))
             .without_relaying()
+            .confirming_every_use(settings.confirm)
             .answer(&format!("the paired machine {name:?}, {peer}"), request);
         if self.stands(peer, &name, &settings) {
             answer

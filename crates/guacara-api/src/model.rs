@@ -605,6 +605,13 @@ impl ItemInfo {
         }
     }
 
+    /// Whether this is the item `asked` names, letter for letter. A provider may find an item by its title or by another
+    /// spelling of its id: what was granted, confirmed or refused for `asked` then says nothing of the item it found.
+    #[must_use]
+    pub fn has_id(&self, asked: &str) -> bool {
+        self.id == asked
+    }
+
     /// This, with the name `title` for people.
     #[must_use]
     pub fn with_title(mut self, title: Option<String>) -> Self {

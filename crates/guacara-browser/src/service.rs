@@ -447,6 +447,15 @@ impl Shared {
         let Some(info) = looked.item.filter(|_| looked.outcome.is_done()) else {
             return ended(&looked.outcome);
         };
+        if !info.has_id(&id) {
+            tracing::warn!(
+                vault,
+                asked = id,
+                stored = info.id,
+                "not given: the id asked for does not match the stored one"
+            );
+            return Answer::not(Outcome::Missing, "no such login");
+        }
         if info.kind != login::KIND {
             return Answer::not(Outcome::Refused, "that is not a login");
         }

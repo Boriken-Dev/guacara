@@ -22,6 +22,7 @@ use ssh_key::public::KeyData;
 use ssh_key::{Algorithm, PublicKey, Signature};
 use zeroize::Zeroizing;
 
+use crate::agents::names;
 use crate::confirm::Confirmed;
 use crate::settings::SshAgentSettings;
 use crate::{Error, Guacara, KeyInfo};
@@ -53,6 +54,8 @@ pub struct SshAgent<'a> {
     caller: Caller,
     /// Whether keys of an instance that is itself another machine's are offered.
     relays: bool,
+    /// Whether every use of every key is asked about, whatever the settings name.
+    confirms: bool,
     /// The keys last listed, so a signature does not list every item again.
     listed: Mutex<Vec<Offered>>,
 }
@@ -61,6 +64,8 @@ pub struct SshAgent<'a> {
 struct Offered {
     key: KeyInfo,
     public: PublicKey,
+    /// Whether a person is asked about every use.
+    confirm: bool,
 }
 
 impl core::fmt::Debug for SshAgent<'_> {
@@ -119,6 +124,7 @@ impl<'a> SshAgent<'a> {
             settings,
             caller,
             relays: true,
+            confirms: false,
             listed: Mutex::default(),
         }
     }
@@ -127,6 +133,14 @@ impl<'a> SshAgent<'a> {
     #[must_use]
     pub fn without_relaying(mut self) -> Self {
         self.relays = false;
+        self
+    }
+
+    /// This, asking a person about every use of every key when `every`; the keys the settings name are asked about
+    /// either way.
+    #[must_use]
+    pub fn confirming_every_use(mut self, every: bool) -> Self {
+        self.confirms = every;
         self
     }
 
@@ -162,7 +176,7 @@ impl<'a> SshAgent<'a> {
 
     /// The keys the settings offer now, each once.
     fn offered(&self) -> Vec<Offered> {
-        let mut offered: Vec<Offered> = Vec::new();
+        let mut held: Vec<Offered> = Vec::new();
         for entry in &self.settings.keys {
             let (instance, item) = match entry.split_once('/') {
                 Some((instance, item)) => (instance, Some(item)),
@@ -179,12 +193,23 @@ impl<'a> SshAgent<'a> {
                 let Ok(public) = PublicKey::from_openssh(&key.public_key) else {
                     continue;
                 };
-                if !offered
-                    .iter()
-                    .any(|held| held.public.key_data() == public.key_data())
-                {
-                    offered.push(Offered { key, public });
-                }
+                held.push(Offered {
+                    key,
+                    public,
+                    confirm: self.confirms,
+                });
+            }
+        }
+        self.mark_confirmed(&mut held);
+        let mut offered: Vec<Offered> = Vec::new();
+        for key in held {
+            match offered
+                .iter_mut()
+                .find(|other| other.public.key_data() == key.public.key_data())
+            {
+                // One key held twice is asked about when either is.
+                Some(other) => other.confirm |= key.confirm,
+                None => offered.push(key),
             }
         }
         self.listed
@@ -192,6 +217,44 @@ impl<'a> SshAgent<'a> {
             .unwrap_or_else(PoisonError::into_inner)
             .clone_from(&offered);
         offered
+    }
+
+    /// Marks the keys `confirm` names. An entry that is no stored id may be meant for any key of its instance, and one
+    /// that names no instance for any key: all of those are asked about.
+    fn mark_confirmed(&self, held: &mut [Offered]) {
+        for entry in self.settings.confirm.iter().filter(|e| !e.is_empty()) {
+            let (instance, item) = match entry.split_once('/') {
+                Some((instance, item)) => (instance, Some(item)),
+                None => (entry.as_str(), None),
+            };
+            let mut within = |marked: &dyn Fn(&KeyInfo) -> bool| {
+                for each in held.iter_mut().filter(|each| marked(&each.key)) {
+                    each.confirm = true;
+                }
+            };
+            if !self.guacara.instances.contains_key(instance) {
+                tracing::warn!(
+                    entry,
+                    "ssh_agent.confirm names no instance: every key is asked about"
+                );
+                within(&|_| true);
+                continue;
+            }
+            let stored = item.is_none_or(|item| {
+                self.guacara
+                    .find(instance, item, &self.caller)
+                    .is_ok_and(|looked| looked.outcome.is_done())
+            });
+            if stored {
+                within(&|key| names(core::slice::from_ref(entry), &key.instance, &key.item));
+            } else {
+                tracing::warn!(
+                    entry,
+                    "ssh_agent.confirm names no item by its stored id: every key of the instance is asked about"
+                );
+                within(&|key| key.instance == instance);
+            }
+        }
     }
 
     fn identities(&self, from: &str) -> Vec<u8> {
@@ -233,7 +296,7 @@ impl<'a> SshAgent<'a> {
                 return failure();
             }
         };
-        if crate::agents::names(&self.settings.confirm, instance, item) {
+        if held.confirm {
             let name = held.key.title.as_deref().unwrap_or(item);
             let asked = self.guacara.confirm(
                 &self.caller,

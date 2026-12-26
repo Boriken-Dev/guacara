@@ -54,6 +54,7 @@ Guacara::resolve(&self, &Reference, &Caller) -> Result<Read, Error>
 Guacara::read(&self, instance: &str, Reading) -> Result<Read, Error>
 Guacara::list(&self, instance: &str, Listing) -> Result<Listed, Error>
 Guacara::look(&self, instance: &str, Looking) -> Result<Looked, Error>
+Guacara::find(&self, instance: &str, item: &str, &Caller) -> Result<Looked, Error>  // by its stored id exactly, else Missing
 Guacara::places(&self, instance: &str, Placing) -> Result<Placed, Error>
 Guacara::write(&self, instance: &str, Writing) -> Result<Written, Error>
 Guacara::remove(&self, instance: &str, Removing) -> Result<Written, Error>
@@ -324,6 +325,7 @@ does not answer gives none, and a warning in the log says why.
 pub struct SshAgent<'a>;                                              // Debug
 SshAgent::new(&'a Guacara, SshAgentSettings, Caller) -> SshAgent<'a>
 SshAgent::without_relaying(self) -> Self                              // offers no key of an instance that `relays`
+SshAgent::confirming_every_use(self, every: bool) -> Self             // asks about every key, whatever `confirm` names
 SshAgent::answer(&self, from: &str, request: &[u8]) -> Vec<u8>        // one message in, one out, both without their length
 pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error>     // coqui_transport_pipe::Listener; None: ENDPOINT
 pub fn serve(&Listener, stop: &AtomicBool, answer: &(dyn Fn(&str, &[u8]) -> Vec<u8> + Sync))   // blocks until `stop`
@@ -334,10 +336,12 @@ pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32; ENDPOINT: &
 
 It answers `SSH_AGENTC_REQUEST_IDENTITIES` and `SSH_AGENTC_SIGN_REQUEST`; every other request, a malformed one and one
 past `MAX_MESSAGE` is `SSH_AGENT_FAILURE`, decided by its number before anything is decoded. `keys` and `confirm` name
-an instance (`vault`: every item of kind `key`) or one item (`vault/github`, that id exactly); an identity's comment
-is `<instance>/<item>`. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and a request with
-neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered. A key in `confirm` is used
-only when `caller.attended`, the library has an `Asker` and it answers `true`, asked at every use; otherwise refused.
+an instance (`vault`: every item of kind `key`) or one item (`vault/github`, its id letter for letter as it is stored);
+an identity's comment is `<instance>/<item>`. A `keys` entry a provider finds by a title or another spelling offers
+nothing, and the log names the stored id. A `confirm` entry that is no stored id asks about every key of its instance,
+one that names no instance about every key, and a key two entries hold is asked about when either says so. A key in `confirm` is used only when `caller.attended`, the library has an `Asker` and it answers
+`true`, asked at every use; otherwise refused. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and
+a request with neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered.
 
 The endpoint opens to this user alone: a socket of mode 0600, refused in a directory others write to, or a pipe whose
 descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
@@ -356,9 +360,9 @@ pub const KEPT_FOR: u64 = 300;                                        // seconds
 called for every request and once a second while one runs, so it should answer from what is true then. A peer is the one entry whose `id` is the
 key its link proved; two entries with one id are refused both.
 
-- `keys` and `secrets` name an instance or one item (`vault/github`) by its id exactly: an item a provider finds by its
-  title under a grant that names the title is refused, with a warning. `keys` opens signing only, `secrets` reading
-  only, and every field of it.
+- `keys` and `secrets` name an instance or one item (`vault/github`) by its id letter for letter as it is stored: an item
+  a provider finds by its title or another spelling is refused, with a warning that names the stored id. `keys` opens
+  signing only, `secrets` reading only, and every field of it.
 - Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
   `relays` (or that cannot be described), an item of kind `session`, a read that names a lease, over 32 fields.
 - `confirm`: asked through the `Asker` at every signature and every read, naming the machine, its id, the item and the

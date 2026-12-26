@@ -95,6 +95,12 @@ impl Two {
             "vault".to_owned(),
             instance("guacara_secrets_memory", memory.to_value().unwrap()),
         );
+        let mut titled = item("abc", &key, true);
+        titled.title = Some("My key".to_owned());
+        let held = vec![secret("mail", "login"), titled];
+        settings
+            .instances
+            .insert("loose".to_owned(), common::loose("peers", held));
         // A third machine's: nothing listens there, and nothing may be asked of it.
         let mut far = Map::new();
         far.set("address", "127.0.0.1:1");
@@ -270,6 +276,31 @@ fn an_instance_grant_gives_its_items_but_never_a_session() {
     let session = read(&link, "vault/web").unwrap();
     assert_eq!(session.outcome, Outcome::Refused);
     assert!(session.fields.is_empty());
+}
+
+#[test]
+fn a_grant_in_another_spelling_than_the_stored_id_grants_nothing() {
+    for confirm in [true, false] {
+        let two = Two::new(
+            &["loose/ABC", "loose/My key"],
+            &["loose/MAIL", "loose/title of mail"],
+            confirm,
+            true,
+        );
+        let link = two.link();
+        assert!(!two.sign(&link));
+        for item in ["loose/MAIL", "loose/title of mail", "loose/mail"] {
+            let answer = read(&link, item).unwrap();
+            assert_ne!(answer.outcome, Outcome::Done, "{item}");
+            assert!(answer.fields.is_empty());
+        }
+        assert!(two.asked.lock().unwrap().is_empty());
+    }
+    let two = Two::new(&["loose/abc"], &["loose/mail"], true, true);
+    let link = two.link();
+    assert!(two.sign(&link));
+    assert_eq!(read(&link, "loose/mail").unwrap().outcome, Outcome::Done);
+    assert_eq!(two.asked.lock().unwrap().len(), 2);
 }
 
 #[test]

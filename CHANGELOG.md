@@ -248,6 +248,10 @@ All notable changes to this project are documented here. The format is based on
   configuration file), served by `AppProvider` over one configuration file. Every call is made for the caller
   `guacara-app`, attended, with no `Asker`: a locked answer comes back as data. Tokens and leases stay in the provider.
   `describes/` holds the kind's description, its models' schemas and the forms it serves, pinned by a test.
+- `guacara`: `Guacara::find` answers an item only by its stored id, letter for letter (`ItemInfo::has_id`), and every
+  grant, confirmation and signature goes by it: a provider that finds an item by its title or another spelling opens
+  nothing and skips no question. An entry of `ssh_agent.confirm` that is no stored id asks about every key of its
+  instance, and `SshAgent::confirming_every_use` asks about every key.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the
