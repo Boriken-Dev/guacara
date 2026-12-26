@@ -274,7 +274,15 @@ fn seal_payload(
     })
 }
 
+/// How many payloads this thread has decrypted: what the tests count to see a payload opened once.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static DECRYPTED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
 fn open_payload(master: &Key, file_id: &[u8; 16], payload: &Payload) -> Option<Zeroizing<Vec<u8>>> {
+    #[cfg(test)]
+    DECRYPTED.with(|count| count.set(count.get() + 1));
     let key = crypto::payload_key(master, file_id, &payload.salt);
     crypto::open(
         &key,
@@ -337,6 +345,7 @@ pub(crate) fn create_with(path: &Path, first: NewSlot<'_>, env: Env) -> Result<S
         header,
         payload,
         opened_by: Some(1),
+        ready: Some(Zeroizing::new(Vec::new())),
     })
 }
 
@@ -453,11 +462,11 @@ impl Locked {
             }
         }
         let (id, master) = opened.ok_or(Error::Refused)?;
-        if !header_verifies(&master, &self.header, &self.payload)?
-            || open_payload(&master, &self.header.file_id, &self.payload).is_none()
-        {
+        if !header_verifies(&master, &self.header, &self.payload)? {
             return Err(Error::Damaged);
         }
+        let plain =
+            open_payload(&master, &self.header.file_id, &self.payload).ok_or(Error::Damaged)?;
         Ok(Sealed {
             path: self.path.clone(),
             env: self.env,
@@ -465,6 +474,7 @@ impl Locked {
             header: self.header.clone(),
             payload: self.payload.clone(),
             opened_by: Some(id),
+            ready: Some(plain),
         })
     }
 }
@@ -513,6 +523,8 @@ pub struct Sealed {
     header: Header,
     payload: Payload,
     opened_by: Option<u16>,
+    /// The payload the call that made this already opened, until the first read takes it or a change replaces it.
+    ready: Option<Zeroizing<Vec<u8>>>,
 }
 
 impl fmt::Debug for Sealed {
@@ -558,7 +570,9 @@ impl Sealed {
         self.opened_by
     }
 
-    /// The payload as it is on disk now, read again and verified, in memory that is wiped when dropped.
+    /// The payload as it is on disk now, read again and verified, in memory that is wiped when dropped. The first
+    /// read after [`Locked::unlock_password`] (or its siblings) or [`create`] takes the payload that call already
+    /// opened when the file is still exactly that one; every later read decrypts what it reads.
     ///
     /// # Errors
     ///
@@ -579,7 +593,11 @@ impl Sealed {
         if header.counter < self.header.counter {
             return Err(Error::RolledBack);
         }
-        let plain = open_payload(&self.master, &header.file_id, &payload).ok_or(Error::Damaged)?;
+        // What unlocking or making the file opened is handed over once, and only while the file is still that.
+        let plain = match self.ready.take() {
+            Some(plain) if header == self.header && payload == self.payload => plain,
+            _ => open_payload(&self.master, &header.file_id, &payload).ok_or(Error::Damaged)?,
+        };
         self.header = header;
         self.payload = payload;
         Ok(Plaintext(plain))
@@ -762,6 +780,7 @@ impl Sealed {
         self.master = master;
         self.header = header;
         self.payload = payload;
+        self.ready = None;
         Ok(())
     }
 }

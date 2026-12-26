@@ -217,3 +217,79 @@ fn a_path_with_nothing_at_it_is_written_as_given() {
             .is_symlink()
     );
 }
+
+fn decrypted() -> usize {
+    crate::sealed::DECRYPTED.with(core::cell::Cell::get)
+}
+
+#[test]
+fn a_payload_opened_by_unlocking_is_not_decrypted_again_by_the_first_read() {
+    let scratch = Scratch::new("once");
+    let path = scratch.file("store.sealed");
+    drop(two_slots(&path, b"the payload"));
+    let locked = open_cheap(&path).expect("opened");
+
+    let start = decrypted();
+    let mut sealed = locked.unlock_key(&KEY).expect("unlocked");
+    assert_eq!(decrypted() - start, 1, "unlocking opens it once");
+    assert_eq!(sealed.read().expect("read").as_slice(), b"the payload");
+    assert_eq!(
+        decrypted() - start,
+        1,
+        "the first read took what was opened"
+    );
+    assert_eq!(sealed.read().expect("read").as_slice(), b"the payload");
+    assert_eq!(
+        decrypted() - start,
+        2,
+        "later reads read the file again and decrypt it"
+    );
+}
+
+#[test]
+fn a_first_read_after_another_writer_changed_the_file_returns_what_is_on_disk() {
+    let scratch = Scratch::new("once-changed");
+    let path = scratch.file("store.sealed");
+    drop(two_slots(&path, b"first"));
+    let mut sealed = open_cheap(&path)
+        .expect("opened")
+        .unlock_key(&KEY)
+        .expect("unlocked");
+    let mut other = open_cheap(&path)
+        .expect("opened")
+        .unlock_key(&KEY)
+        .expect("unlocked");
+    other.write(b"second").expect("written");
+    assert_eq!(sealed.read().expect("read").as_slice(), b"second");
+}
+
+#[test]
+fn a_first_read_after_the_cipher_text_was_altered_is_damaged() {
+    let scratch = Scratch::new("once-altered");
+    let path = scratch.file("store.sealed");
+    drop(two_slots(&path, b"first"));
+    let mut sealed = open_cheap(&path)
+        .expect("opened")
+        .unlock_key(&KEY)
+        .expect("unlocked");
+    let mut bytes = fs::read(&path).expect("read");
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    fs::write(&path, &bytes).expect("altered");
+    assert!(matches!(sealed.read(), Err(Error::Damaged)));
+}
+
+#[test]
+fn a_file_just_made_reads_as_empty_without_decrypting() {
+    let scratch = Scratch::new("once-created");
+    let path = scratch.file("store.sealed");
+    let mut sealed = crate::sealed::create_with(
+        &path,
+        NewSlot::password("passphrase", PASSWORD),
+        super::fast(),
+    )
+    .expect("made");
+    let start = decrypted();
+    assert!(sealed.read().expect("read").is_empty());
+    assert_eq!(decrypted() - start, 0);
+}
