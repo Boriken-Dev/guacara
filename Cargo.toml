@@ -55,6 +55,12 @@ apple-native-keyring-store = { version = "1", default-features = false, features
 # The Secret Service (GNOME Keyring, KWallet) behind keyring-core, in pure Rust: its own runtime and its own cipher.
 zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
 
+# The sealed file: one master key under key slots; the file provider keeps its items in it.
+guacara-sealed = { path = "crates/guacara-sealed" }
+# The provider that keeps items in a sealed file, linked in behind a feature.
+guacara-secrets-file = { path = "providers/secrets/file" }
+# A 32-byte key written in a setting as base64. MIT OR Apache-2.0.
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # Argon2id, which turns a password into the key of a sealed file's slot; `alloc` for its working memory. MIT OR Apache-2.0.
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 # XChaCha20-Poly1305, the sealed file's cipher: its 192-bit nonce may be drawn at random for every write. Apache-2.0 OR MIT.

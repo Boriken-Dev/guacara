@@ -1,0 +1,335 @@
+//! What the file provider does beyond the contract: its states, its actions, its key, and two instances on one file.
+
+mod support;
+
+use core::time::Duration;
+use std::thread;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use guacara_api::testing::NoHost;
+use guacara_api::{LockState, Locking, Outcome, SecretProvider};
+use guacara_secrets_file::{
+    ADD_PASSWORD, CHANGE_PASSWORD, FileSettings, FileStore, PASSPHRASE, REMOVE_PASSWORD, SET_UP,
+};
+
+use support::{PASSWORD, Scratch, act, get, instance, made, map, put, state, unlock};
+
+fn lock(store: &FileStore) {
+    let lock = store
+        .lock(Locking::default(), &NoHost)
+        .expect("lock answers");
+    assert_eq!(lock.state, LockState::Locked);
+}
+
+#[test]
+fn a_missing_directory_makes_it_unavailable_and_a_missing_file_offers_set_up_or_is_unavailable() {
+    let scratch = Scratch::new("states");
+    let nowhere = instance(&scratch.0.join("no-such-directory").join("items.sealed"));
+    assert_eq!(state(&nowhere).state, LockState::Unavailable);
+    assert_eq!(get(&nowhere, "x").outcome, Outcome::Unavailable);
+
+    let offered = instance(&scratch.file());
+    let lock = state(&offered);
+    assert_eq!(lock.state, LockState::Locked);
+    assert!(!lock.takes_secret, "set_up makes it, not a secret");
+    assert_eq!(
+        lock.actions
+            .iter()
+            .map(|action| action.name.as_str())
+            .collect::<Vec<_>>(),
+        [SET_UP]
+    );
+    assert!(lock.actions[0].form.is_some(), "set_up says what it takes");
+    assert_eq!(unlock(&offered, Some(PASSWORD)).outcome, Outcome::Locked);
+
+    let not_made = FileStore::try_from(FileSettings::new(scratch.file())).expect("built");
+    assert_eq!(state(&not_made).state, LockState::Unavailable);
+    assert_eq!(
+        act(&not_made, SET_UP, Some(map(&[("password", PASSWORD)]))).outcome,
+        Outcome::Unavailable
+    );
+
+    assert_eq!(
+        act(&offered, SET_UP, Some(map(&[("password", PASSWORD)]))).outcome,
+        Outcome::Done
+    );
+    let lock = state(&offered);
+    assert_eq!(lock.state, LockState::Unlocked, "set_up leaves it open");
+    let names: Vec<_> = lock
+        .actions
+        .iter()
+        .map(|action| action.name.as_str())
+        .collect();
+    assert_eq!(names, [ADD_PASSWORD, CHANGE_PASSWORD, REMOVE_PASSWORD]);
+
+    let other = FileStore::try_from(FileSettings::new(scratch.file())).expect("built");
+    let lock = state(&other);
+    assert_eq!(lock.state, LockState::Locked);
+    assert!(lock.takes_secret);
+    assert_eq!(
+        act(&offered, SET_UP, Some(map(&[("password", "again")]))).outcome,
+        Outcome::Conflict
+    );
+    assert_eq!(
+        act(&other, SET_UP, Some(map(&[("password", "again")]))).outcome,
+        Outcome::Conflict
+    );
+}
+
+#[test]
+fn items_persist_across_instances_and_the_password_opens_them() {
+    let scratch = Scratch::new("persist");
+    let path = scratch.file();
+    let first = made(&path);
+    assert_eq!(
+        put(&first, "github", "ghp-marker-value", None).outcome,
+        Outcome::Done
+    );
+    drop(first);
+
+    let bytes = std::fs::read(&path).expect("read");
+    assert!(
+        !bytes
+            .windows(16)
+            .any(|window| window == b"ghp-marker-value"),
+        "the value is not on disk in the clear"
+    );
+
+    let again = instance(&path);
+    assert_eq!(get(&again, "github").outcome, Outcome::Locked);
+    let wrong = unlock(&again, Some("not the password"));
+    assert_eq!(wrong.outcome, Outcome::Refused);
+    assert!(!wrong.why.unwrap_or_default().contains("not the password"));
+    assert_eq!(
+        unlock(&again, None).outcome,
+        Outcome::Refused,
+        "no secret does not open it"
+    );
+    assert_eq!(unlock(&again, Some(PASSWORD)).outcome, Outcome::Done);
+    assert_eq!(
+        get(&again, "github").fields[0].value.expose(),
+        "ghp-marker-value"
+    );
+}
+
+#[test]
+fn passwords_are_added_changed_and_removed_but_never_the_last() {
+    let scratch = Scratch::new("passwords");
+    let path = scratch.file();
+    let store = made(&path);
+    put(&store, "item", "value", None);
+
+    let add = |label: &str, password: &str| {
+        act(
+            &store,
+            ADD_PASSWORD,
+            Some(map(&[("label", label), ("password", password)])),
+        )
+    };
+    assert_eq!(add("laptop", "second password").outcome, Outcome::Done);
+    assert_eq!(
+        add("laptop", "third password").outcome,
+        Outcome::Conflict,
+        "labels are one each"
+    );
+    let empty = store.act(
+        {
+            let mut request = guacara_api::Acting::default();
+            request.action = ADD_PASSWORD.to_owned();
+            request.input = Some(map(&[("label", "x"), ("password", "")]));
+            request
+        },
+        &NoHost,
+    );
+    assert!(empty.is_err(), "an empty password is a bad value");
+
+    let change = |current: &str, new: &str| {
+        act(
+            &store,
+            CHANGE_PASSWORD,
+            Some(map(&[("current", current), ("password", new)])),
+        )
+    };
+    assert_eq!(change("wrong", "x").outcome, Outcome::Refused);
+    assert_eq!(
+        change("second password", "changed second").outcome,
+        Outcome::Done
+    );
+
+    let remove = |label: &str| act(&store, REMOVE_PASSWORD, Some(map(&[("label", label)])));
+    assert_eq!(remove("nobody").outcome, Outcome::Missing);
+    assert_eq!(remove(PASSPHRASE).outcome, Outcome::Done);
+    assert_eq!(
+        remove("laptop").outcome,
+        Outcome::Refused,
+        "the last password stays"
+    );
+
+    let other = instance(&path);
+    assert_eq!(unlock(&other, Some(PASSWORD)).outcome, Outcome::Refused);
+    assert_eq!(
+        unlock(&other, Some("second password")).outcome,
+        Outcome::Refused
+    );
+    assert_eq!(
+        unlock(&other, Some("changed second")).outcome,
+        Outcome::Done
+    );
+    assert_eq!(get(&other, "item").fields[0].value.expose(), "value");
+}
+
+#[test]
+fn a_key_opens_it_whenever_it_is_used_until_it_is_locked_by_hand() {
+    let scratch = Scratch::new("key");
+    let path = scratch.file();
+    let store = made(&path);
+    put(&store, "item", "value", None);
+    drop(store);
+    let key = [0x33; 32];
+    guacara_sealed::open(&path)
+        .and_then(|locked| locked.unlock_password(PASSWORD.as_bytes()))
+        .and_then(|mut sealed| sealed.add_key("another store", &key))
+        .expect("a key slot");
+
+    let keyed = |key: &[u8]| {
+        let mut settings = FileSettings::new(&path);
+        settings.key = Some(STANDARD.encode(key).into());
+        FileStore::try_from(settings)
+    };
+    assert!(keyed(&[1; 31]).is_err(), "a key is 32 bytes");
+    let mut settings = FileSettings::new(&path);
+    settings.key = Some("not base64!".to_owned().into());
+    assert!(FileStore::try_from(settings).is_err());
+
+    let store = keyed(&key).expect("built");
+    assert_eq!(state(&store).state, LockState::Unlocked, "the key opens it");
+    assert_eq!(get(&store, "item").fields[0].value.expose(), "value");
+    lock(&store);
+    assert_eq!(
+        get(&store, "item").outcome,
+        Outcome::Locked,
+        "locked by hand, the key waits"
+    );
+    assert_eq!(unlock(&store, Some(PASSWORD)).outcome, Outcome::Done);
+
+    let wrong = keyed(&[0x44; 32]).expect("built");
+    let lock = state(&wrong);
+    assert_eq!(
+        lock.state,
+        LockState::Locked,
+        "a key that opens no slot leaves it locked"
+    );
+    assert!(lock.takes_secret);
+}
+
+#[test]
+fn it_locks_itself_after_locks_after_secs() {
+    let scratch = Scratch::new("timeout");
+    let path = scratch.file();
+    drop(made(&path));
+    let mut settings = FileSettings::new(&path);
+    settings.locks_after_secs = Some(1);
+    let store = FileStore::try_from(settings).expect("built");
+    assert_eq!(unlock(&store, Some(PASSWORD)).outcome, Outcome::Done);
+    let open = state(&store);
+    assert!(open.locks_in.is_some_and(|seconds| seconds <= 1));
+    thread::sleep(Duration::from_millis(1300));
+    assert_eq!(state(&store).state, LockState::Locked);
+    assert_eq!(get(&store, "x").outcome, Outcome::Locked);
+}
+
+#[test]
+fn one_instance_sees_what_another_wrote_on_its_next_call() {
+    let scratch = Scratch::new("two");
+    let path = scratch.file();
+    let a = made(&path);
+    let b = instance(&path);
+    assert_eq!(unlock(&b, Some(PASSWORD)).outcome, Outcome::Done);
+    let written = put(&a, "shared", "from a", None);
+    let seen = get(&b, "shared");
+    assert_eq!(seen.fields[0].value.expose(), "from a");
+    assert_eq!(seen.revision, written.revision);
+
+    let revision = written.revision.as_deref();
+    assert_eq!(put(&b, "shared", "from b", revision).outcome, Outcome::Done);
+    let stale = put(&a, "shared", "from a again", revision);
+    assert_eq!(
+        stale.outcome,
+        Outcome::Conflict,
+        "a checks b's write, not its own memory"
+    );
+    assert_eq!(get(&a, "shared").fields[0].value.expose(), "from b");
+}
+
+#[test]
+fn instances_writing_at_once_on_one_file_lose_no_update() {
+    let scratch = Scratch::new("at-once");
+    let path = scratch.file();
+    drop(made(&path));
+    const WRITERS: usize = 4;
+    const EACH: usize = 8;
+    let stores: Vec<FileStore> = (0..WRITERS)
+        .map(|_| {
+            let store = instance(&path);
+            assert_eq!(unlock(&store, Some(PASSWORD)).outcome, Outcome::Done);
+            store
+        })
+        .collect();
+    thread::scope(|scope| {
+        for (n, store) in stores.iter().enumerate() {
+            scope.spawn(move || {
+                for at in 0..EACH {
+                    let written = put(store, &format!("w{n}-{at}"), "value", None);
+                    assert_eq!(written.outcome, Outcome::Done);
+                }
+            });
+        }
+    });
+    for n in 0..WRITERS {
+        for at in 0..EACH {
+            assert_eq!(
+                get(&stores[0], &format!("w{n}-{at}")).outcome,
+                Outcome::Done,
+                "w{n}-{at} was lost"
+            );
+        }
+    }
+}
+
+#[test]
+fn after_lock_the_instance_holds_nothing_of_the_file() {
+    let scratch = Scratch::new("after-lock");
+    let path = scratch.file();
+    let store = made(&path);
+    put(&store, "item", "secret-marker", None);
+    lock(&store);
+    let shown = format!("{store:?}");
+    assert!(!shown.contains("secret-marker"));
+    assert!(!shown.contains(PASSWORD));
+    assert_eq!(get(&store, "item").outcome, Outcome::Locked);
+    assert_eq!(state(&store).state, LockState::Locked);
+}
+
+#[test]
+fn a_file_re_keyed_elsewhere_locks_an_instance_that_held_the_old_key() {
+    let scratch = Scratch::new("rekeyed");
+    let path = scratch.file();
+    let store = made(&path);
+    put(&store, "item", "value", None);
+    let mut sealed = guacara_sealed::open(&path)
+        .and_then(|locked| locked.unlock_password(PASSWORD.as_bytes()))
+        .expect("unlocked");
+    sealed
+        .rekey(&[guacara_sealed::NewSlot::password(
+            PASSPHRASE,
+            b"after the re-key",
+        )])
+        .expect("re-keyed");
+    assert_eq!(get(&store, "item").outcome, Outcome::Locked);
+    assert_eq!(
+        unlock(&store, Some("after the re-key")).outcome,
+        Outcome::Done
+    );
+    assert_eq!(get(&store, "item").fields[0].value.expose(), "value");
+}
