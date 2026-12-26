@@ -56,8 +56,8 @@ fn read_hidden(what: &str, interrupted: &AtomicBool) -> Result<Secret<String>, F
 /// Asks the person at the terminal. Built only when standard input and error are terminals.
 pub(crate) struct Terminal {
     interrupted: Arc<AtomicBool>,
-    /// One question at a time: a command that serves asks from many threads.
-    asking: Mutex<()>,
+    /// One question at a time: a command that serves asks from many threads. Whether one was asked before.
+    asking: Mutex<bool>,
 }
 
 /// How long a question may take from when it was asked, its turn included: whoever waits for it gives up not much
@@ -67,6 +67,8 @@ const ANSWERED_WITHIN: Duration = Duration::from_secs(120);
 const LEAST: Duration = Duration::from_secs(5);
 /// How long the keyboard has to be quiet before a question is shown.
 const QUIET: Duration = Duration::from_millis(30);
+/// The same after another question: a yes on its way to that one is not for this one.
+const QUIET_BETWEEN: Duration = Duration::from_millis(700);
 /// How often a waiting question looks whether the command was stopped.
 const LOOK: Duration = Duration::from_millis(200);
 
@@ -74,7 +76,7 @@ impl Terminal {
     pub(crate) fn new(interrupted: Arc<AtomicBool>) -> Self {
         Self {
             interrupted,
-            asking: Mutex::new(()),
+            asking: Mutex::new(false),
         }
     }
 }
@@ -161,17 +163,18 @@ enum Typed {
     TimedOut,
 }
 
-/// Shows `what` once the keys pressed before it are thrown away, and takes a line until `until`. `echo` shows what is
-/// typed.
+/// Shows `what` once no key was pressed for `quiet`, those pressed before it thrown away, and takes a line until `until`.
+/// `echo` shows what is typed.
 fn typed(
     keys: &mut dyn Keys,
     err: &mut dyn Write,
     what: &str,
     echo: bool,
+    quiet: Duration,
     until: Instant,
     stop: &AtomicBool,
 ) -> std::io::Result<Typed> {
-    while keys.next(QUIET)?.is_some() {
+    while keys.next(quiet)?.is_some() {
         if Instant::now() >= until {
             return Ok(Typed::TimedOut);
         }
@@ -223,7 +226,7 @@ fn is_yes(line: &str) -> bool {
 impl Asker for Terminal {
     fn ask(&self, ask: Ask) -> Asked {
         let until = Instant::now() + ANSWERED_WITHIN;
-        let _one = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut before = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
         if until.saturating_duration_since(Instant::now()) < LEAST {
             return Asked::TimedOut;
         }
@@ -235,6 +238,11 @@ impl Asker for Terminal {
         if yes_or_no {
             what.push_str(" [y/N]");
         }
+        let quiet = if core::mem::replace(&mut *before, true) {
+            QUIET_BETWEEN
+        } else {
+            QUIET
+        };
         let mut err = std::io::stderr();
         let answer = Raw::new().and_then(|mut keys| {
             typed(
@@ -242,6 +250,7 @@ impl Asker for Terminal {
                 &mut err,
                 &what,
                 yes_or_no,
+                quiet,
                 until,
                 &self.interrupted,
             )
@@ -317,7 +326,7 @@ mod tests {
         let mut shown = Vec::new();
         let until = Instant::now() + Duration::from_millis(100);
         let stop = AtomicBool::new(false);
-        let answer = typed(&mut script, &mut shown, "Sign", echo, until, &stop).unwrap();
+        let answer = typed(&mut script, &mut shown, "Sign", echo, QUIET, until, &stop).unwrap();
         (answer, String::from_utf8(shown).unwrap())
     }
 
@@ -338,6 +347,33 @@ mod tests {
         assert_eq!(asked("n\n", "y\n", true).0, line("y"));
     }
 
+    /// Keys that come some time after the one before.
+    struct Paced(VecDeque<(Duration, Key)>);
+
+    impl Keys for Paced {
+        fn next(&mut self, within: Duration) -> std::io::Result<Option<Key>> {
+            match self.0.front_mut() {
+                Some((after, _)) if *after > within => *after -= within,
+                Some(_) => return Ok(self.0.pop_front().map(|(_, key)| key)),
+                None => std::thread::sleep(within),
+            }
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn a_yes_on_its_way_to_one_question_does_not_answer_the_next() {
+        let late = |quiet| {
+            let pace = Duration::from_millis(300);
+            let mut keys = Paced([(pace, Key::Text('y')), (pace, Key::Enter)].into());
+            let until = Instant::now() + Duration::from_millis(100);
+            let stop = AtomicBool::new(false);
+            typed(&mut keys, &mut Vec::new(), "", true, quiet, until, &stop).unwrap()
+        };
+        assert_eq!(late(QUIET_BETWEEN), Typed::TimedOut);
+        assert_eq!(late(QUIET), line("y"), "typed after it was shown");
+    }
+
     #[test]
     fn a_question_nobody_answers_ends_by_itself() {
         let started = Instant::now();
@@ -354,10 +390,10 @@ mod tests {
             };
             let until = Instant::now() + Duration::from_secs(60);
             let stop = AtomicBool::new(false);
-            let answer = typed(&mut script, &mut Vec::new(), "", true, until, &stop);
+            let answer = typed(&mut script, &mut Vec::new(), "", true, QUIET, until, &stop);
             assert_eq!(answer.unwrap(), end);
             stop.store(true, Ordering::SeqCst);
-            let answer = typed(&mut script, &mut Vec::new(), "", true, until, &stop);
+            let answer = typed(&mut script, &mut Vec::new(), "", true, QUIET, until, &stop);
             assert_eq!(answer.unwrap(), Typed::Interrupted);
         }
     }
