@@ -34,7 +34,7 @@ const MOST: usize = 1000;
 #[derive(FromValue, Schema)]
 #[map(crate = ::guacara_api::guatiao)]
 struct NewPassword {
-    /// The password that unlocks the instance from now on.
+    /// The password that unlocks this vault from now on.
     password: Secret<String>,
 }
 

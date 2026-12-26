@@ -8,7 +8,11 @@ use guacara_api::guatiao::{FromValue, Schema, ToValue};
 pub struct SystemSettings {
     /// The name every entry of this instance lives under in the system's store, so another program's entries and
     /// these never meet, and two installations with different names never share an entry. Default `guacara`.
-    #[schema(title = "Service")]
+    #[schema(
+        title = "Name in the system's store",
+        description = "The name your entries are filed under in the system's own store. Leave it as it is unless you want a separate set of entries.",
+        advanced
+    )]
     pub service: String,
 }
 

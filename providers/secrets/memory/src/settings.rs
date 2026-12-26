@@ -40,8 +40,7 @@ pub struct SeedItem {
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct MemorySettings {
-    /// What unlocks it. When set, the instance starts locked, `unlock` takes this and `lock` closes it again; when
-    /// absent it is never locked.
+    /// What unlocks this vault. When set, the vault starts locked and this opens it; when absent it is never locked.
     pub password: Option<Secret<String>>,
     /// The items it starts with.
     pub items: Vec<SeedItem>,

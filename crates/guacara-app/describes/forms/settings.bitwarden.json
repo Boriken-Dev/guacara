@@ -8,7 +8,8 @@
         "null"
       ],
       "title": "Server",
-      "description": "The vault's address: `https://vault.bitwarden.com` (the default), `https://vault.bitwarden.eu`, or a self-hosted server's or a Vaultwarden's. `https` unless `allow_http` is set."
+      "description": "Leave empty for bitwarden.com. For Bitwarden's other service or a server of your own, type its address, for example https://vault.example.com.",
+      "x-order": 2
     },
     "identity_url": {
       "type": [
@@ -16,20 +17,23 @@
         "null"
       ],
       "title": "Identity service",
-      "description": "The identity service's address, for a server that keeps it apart; `<server>/identity` when absent (Bitwarden's own clouds have theirs built in)."
+      "description": "Only for a server that keeps its sign-in service at another address. Leave empty to use the server's own.",
+      "x-advanced": true
     },
     "api_url": {
       "type": [
         "string",
         "null"
       ],
-      "title": "API",
-      "description": "The API's address, for a server that keeps it apart; `<server>/api` when absent."
+      "title": "API address",
+      "description": "Only for a server that keeps its API at another address. Leave empty to use the server's own.",
+      "x-advanced": true
     },
     "allow_http": {
       "type": "boolean",
       "title": "Allow an unencrypted server address",
-      "description": "Whether `http` addresses are accepted for this server. With it the vault is still encrypted, but the API key, the proof of the master password and the access token cross the network in the clear. Default false.",
+      "description": "Lets you use an address that starts with http instead of https. Your vault stays encrypted, but your sign-in details cross the network in the clear. Leave it off unless you know the connection is safe.",
+      "x-advanced": true,
       "default": false
     },
     "email": {
@@ -38,7 +42,8 @@
         "null"
       ],
       "title": "E-mail address",
-      "description": "The account's e-mail address: the master key is salted with it, and a password login names it."
+      "description": "The address you sign in to Bitwarden with.",
+      "x-order": 1
     },
     "password": {
       "type": [
@@ -48,15 +53,17 @@
       "writeOnly": true,
       "x-sensitive": true,
       "title": "Master password",
-      "description": "The master password the instance unlocks the vault with when it is first needed, a secret. Without it the instance starts locked and a caller unlocks it with the master password."
+      "description": "Fill it in to unlock this vault whenever it is needed. Leave it empty to type it each time you unlock.",
+      "x-order": 3
     },
     "client_id": {
       "type": [
         "string",
         "null"
       ],
-      "title": "API key's client ID",
-      "description": "The personal API key's `client_id` (`user.<uuid>`): logs in without two-step login. Needs `client_secret`."
+      "title": "API key: client ID",
+      "description": "To sign in with a personal API key instead of your password, which skips the two-step sign-in. It starts with user. and needs the client secret too.",
+      "x-advanced": true
     },
     "client_secret": {
       "type": [
@@ -65,16 +72,18 @@
       ],
       "writeOnly": true,
       "x-sensitive": true,
-      "title": "API key's client secret",
-      "description": "The personal API key's `client_secret`, a secret. Needs `client_id`."
+      "title": "API key: client secret",
+      "description": "The secret that goes with the client ID.",
+      "x-advanced": true
     },
     "device_id": {
       "type": [
         "string",
         "null"
       ],
-      "title": "Device identifier",
-      "description": "The identifier this instance gives the server as its device: a UUID. Not a secret. One is made when the instance is built if absent; keep it in the configuration, or the server sees a new device every time."
+      "title": "Device ID",
+      "description": "How this app names itself to the server. One is made for you; keep it, or the server shows a new device every time.",
+      "x-advanced": true
     },
     "timeout_secs": {
       "type": "integer",
@@ -82,7 +91,8 @@
       "maximum": 18446744073709551615,
       "format": "seconds",
       "title": "A call may take",
-      "description": "How many seconds one exchange with the server may take. Default 60.",
+      "description": "How long to wait for the server to answer before giving up. The default is 60 seconds.",
+      "x-advanced": true,
       "default": 60
     },
     "ttl_secs": {
@@ -94,7 +104,8 @@
       "maximum": 18446744073709551615,
       "format": "seconds",
       "title": "Keep the vault for",
-      "description": "How many seconds the encrypted vault is kept in memory before it is fetched again, and how long a host may keep what it read (`Read::ask_again_in`). Absent: fetched for every call, and no `ask_again_in`."
+      "description": "How long the downloaded vault is kept before it is fetched again. Leave empty to fetch it every time.",
+      "x-advanced": true
     }
   },
   "additionalProperties": false
