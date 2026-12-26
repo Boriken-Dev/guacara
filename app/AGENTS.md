@@ -27,7 +27,8 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 - `NativeCore.start` spawns one isolate that loads the native file (`bundledLibraryPath('guatiao')`), makes the
   provider `guacara_app` and binds the kind. Every call goes there as a message and blocks only that isolate; an
   answer comes back as plain Dart, its native value closed at once (wiped, for a sensitive slot). A guatiao `Value`
-  or `Registry` never leaves that isolate.
+  or `Registry` never leaves that isolate. A new slot needs its line in `_call`, the isolate's dispatch, as well as
+  in `Core` and `NativeCore`: the widget tests run over `FakeCore` and miss it; only the integration walk calls it.
 - Answers are data: a locked instance is an `Outcome`, and the screens draw it. A call throws `CoreFailure` only
   when the library could not answer. A sensitive slot's own refusal has no words, which is why every one of them
   answers its problems as an outcome; `generate` is the exception and the generator checks its input first.
