@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id, what an instance names."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name for people."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Whether it can run here.",
+            "default": false
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not."
+          },
+          "settings": {
+            "description": "The JSON Schema of its settings, what the form of a new instance is drawn from."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "description": "Each provider the library offers, available here or not."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "providers"
+  ]
+}

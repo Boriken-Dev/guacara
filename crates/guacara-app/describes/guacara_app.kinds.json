@@ -1,0 +1,270 @@
+{
+  "kinds": [
+    {
+      "name": "guacara_app",
+      "floor_hash": 4257637442,
+      "object": false,
+      "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
+      "slots": [
+        {
+          "name": "config",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Where the configuration is and what went wrong reading it."
+        },
+        {
+          "name": "providers",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "What the library can make instances of, each with the schema of its settings."
+        },
+        {
+          "name": "instances",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "The configured instances, each with its lock state. Never a setting."
+        },
+        {
+          "name": "state",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "One instance as it stands now. Refused as not found for an unknown name."
+        },
+        {
+          "name": "unlock",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            },
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Unlocks an instance and answers an [`Unlocked`](crate::Unlocked). With no secret and no input, on an instance\nthat takes no secret, the system is asked to show its own window and the answer is `waiting`: ask `state`\nuntil it is unlocked. A second step's token is kept here and given with the next call."
+        },
+        {
+          "name": "lock",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Locks an instance, forgetting what unlocked it and any lease or token held for it."
+        },
+        {
+          "name": "list",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            },
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Every item of an instance, the provider's pages taken one after the other. Never a value."
+        },
+        {
+          "name": "look",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "reference",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "One item by its reference, with the values of its public fields."
+        },
+        {
+          "name": "read_field",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "reference",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "One field's value, by a reference that names it (`secret:<instance>/<item>#<field>`; with none, the item's\nmain field), and answers a [`Revealed`](crate::Revealed). Read under the lease this app holds, if any."
+        },
+        {
+          "name": "write",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            },
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Makes or changes an item and answers a [`Written`]."
+        },
+        {
+          "name": "remove",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "reference",
+              "type": "str"
+            },
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Removes an item by its reference."
+        },
+        {
+          "name": "act",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            },
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Runs an action of an item or of the instance and answers an [`Acted`](crate::Acted). A lease it answers is\nkept here and read under; a token for its next step too."
+        },
+        {
+          "name": "generate",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "A password from the system's randomness, answered as a [`Generated`](crate::Generated)."
+        },
+        {
+          "name": "instance_settings",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "name",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "An instance's settings with every secret replaced by a placeholder, for a form. Refused as not found for an\nunknown name."
+        },
+        {
+          "name": "save_instance",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Checks an instance's settings, keeps them in the running library and writes the configuration file; answers\na [`Saved`]. A secret must be a reference to another instance: one written as a value is refused, naming\nthe setting."
+        },
+        {
+          "name": "remove_instance",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "name",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Takes an instance out of the running library and of the configuration file."
+        }
+      ]
+    }
+  ]
+}

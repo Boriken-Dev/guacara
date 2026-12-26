@@ -1,0 +1,469 @@
+//! What crosses the app's kind: plain data a screen draws, never a value except where a model says so.
+//!
+//! An answer that is not a fault says how it ended in an [`Outcome`], with words that hold no value. A token or a
+//! lease a provider hands back stays in the library: the app is told only that one is held.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use guatiao::{FromValue, Schema, Secret, ToValue, Value};
+
+/// How the app's instance is opened.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields)]
+pub struct AppSettings {
+    /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara.toml`,
+    /// `$XDG_CONFIG_HOME/guacara.toml`).
+    pub config: Option<String>,
+}
+
+/// How a call ended, when it did not fail. The words of the library's own outcome, and `unknown` for one this build
+/// does not know.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+#[map(rename_all = "snake_case")]
+pub enum Outcome {
+    /// It was done.
+    Done,
+    /// No such item.
+    Missing,
+    /// The instance is locked.
+    Locked,
+    /// The instance cannot answer here, or could not be built.
+    Unavailable,
+    /// Not just now: try again later.
+    Unreachable,
+    /// Somebody else must act first; the system's window may be open.
+    Waiting,
+    /// Said no: a wrong secret, or the provider's rules.
+    Refused,
+    /// The item changed since it was read, or is there already.
+    Conflict,
+    /// More is needed: the answer holds a form.
+    NeedsInput,
+    /// Several items answer the name.
+    Ambiguous,
+    /// A word this build does not know. Not done.
+    Unknown,
+}
+
+/// Whether an instance can be read now.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+#[map(rename_all = "snake_case")]
+pub enum State {
+    /// It answers.
+    Unlocked,
+    /// It holds secrets and answers once unlocked.
+    Locked,
+    /// It cannot answer on this computer.
+    Unavailable,
+    /// The provider said a word this build does not know.
+    Unknown,
+    /// It could not be built: its settings, its provider or a secret it needs; `why` says which.
+    Broken,
+}
+
+/// Where the configuration is, and what went wrong reading it.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Config {
+    /// The file read and written.
+    pub path: String,
+    /// Why it could not be read; while it is set nothing is written to it.
+    pub problem: Option<String>,
+    /// Provider libraries that failed to load, each with the reason.
+    pub failed: Vec<String>,
+}
+
+/// What the library can make instances of.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct Providers {
+    /// Each provider the library offers, available here or not.
+    pub providers: Vec<ProviderRow>,
+}
+
+/// One provider.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct ProviderRow {
+    /// Its id, what an instance names.
+    pub id: String,
+    /// Its name for people.
+    pub name: String,
+    /// Whether it can run here.
+    #[map(default)]
+    pub available: bool,
+    /// Why not.
+    pub why: Option<String>,
+    /// The JSON Schema of its settings, what the form of a new instance is drawn from.
+    pub settings: Option<Value>,
+}
+
+/// An action a provider or an item offers.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct Action {
+    /// What `act` takes.
+    pub name: String,
+    /// Its name for people.
+    pub title: Option<String>,
+    /// The schema of what it takes; absent when it takes nothing.
+    pub form: Option<Value>,
+    /// Whether somebody else must approve it first.
+    #[map(default)]
+    pub needs_approval: bool,
+}
+
+/// The configured instances.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct Instances {
+    /// In the order of their names.
+    pub instances: Vec<InstanceRow>,
+}
+
+/// One instance as the list of instances shows it. Never a setting.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct InstanceRow {
+    /// Its name, the first part of a reference.
+    pub name: String,
+    /// Its provider's id.
+    pub provider: String,
+    /// Its provider's name for people.
+    pub provider_name: String,
+    /// What the provider calls itself, once built.
+    pub title: Option<String>,
+    /// Whether it can be read now.
+    pub state: State,
+    /// Why it cannot, in words that hold no value.
+    pub why: Option<String>,
+    /// Whether unlocking takes a secret; when not, the system shows its own window.
+    #[map(default)]
+    pub takes_secret: bool,
+    /// Whether it lists its items.
+    #[map(default)]
+    pub can_list: bool,
+    /// Whether it keeps what it is given (writing and removing items).
+    #[map(default)]
+    pub can_write: bool,
+    /// Whether it can be locked from here.
+    #[map(default)]
+    pub can_lock: bool,
+    /// Whether it offers actions.
+    #[map(default)]
+    pub can_act: bool,
+    /// Seconds until it locks itself, when it does.
+    pub locks_in: Option<u32>,
+    /// What can be done to the instance itself now.
+    #[map(default)]
+    pub actions: Vec<Action>,
+    /// Whether a second step of an unlock is waiting for input.
+    #[map(default)]
+    pub pending: bool,
+}
+
+/// What unlocking is given. A token for a second step is the library's to carry.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct Unlocking {
+    /// The secret that opens it (a master password).
+    pub secret: Option<Secret<String>>,
+    /// The values of the form a previous answer gave.
+    pub input: Option<Value>,
+}
+
+/// How an unlock ended.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Unlocked {
+    /// Done, refused, waiting, needs input, ...
+    pub outcome: Outcome,
+    /// Why not, in words that hold no value.
+    pub why: Option<String>,
+    /// With `needs_input`: the schema of what to give next.
+    pub form: Option<Value>,
+    /// The instance as it stands after.
+    pub instance: Option<InstanceRow>,
+}
+
+/// What to list.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct Listing {
+    /// Loose text the provider matches against an item's id, title and hosts.
+    pub query: Option<String>,
+}
+
+/// One field of an item: its name and what it holds, never its value.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct FieldRow {
+    /// Its name within the item.
+    pub name: String,
+    /// `text`, `password`, `url`, `totp`, `totp_seed`, `key`, `file`, or a word of the provider's.
+    pub kind: String,
+    /// Whether its value is not a secret, so the app may show it.
+    #[map(default)]
+    pub public: bool,
+    /// Whether a read that names no field reads it.
+    #[map(default)]
+    pub main: bool,
+}
+
+/// One item, never a value.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct Item {
+    /// `secret:<instance>/<item>`: what `look`, `read_field` and `remove` take, with `#<field>` for one field.
+    pub reference: String,
+    /// Its id within the instance.
+    pub id: String,
+    /// Its name for people.
+    pub title: Option<String>,
+    /// `login`, `token`, `key`, `note`, `file`, `session`, or a word of the provider's.
+    pub kind: String,
+    /// The hosts it is for.
+    #[map(default)]
+    pub hosts: Vec<String>,
+    /// Its fields.
+    #[map(default)]
+    pub fields: Vec<FieldRow>,
+    /// Its revision, which a change names to replace it.
+    pub revision: Option<String>,
+    /// `checked_out`, or a word of the provider's.
+    pub status: Option<String>,
+    /// Seconds until the status ends.
+    pub status_ends_in: Option<u32>,
+    /// What can be done to it now.
+    #[map(default)]
+    pub actions: Vec<Action>,
+    /// Whether this app holds a lease of it, which reads go under.
+    #[map(default)]
+    pub leased: bool,
+}
+
+/// The items of an instance.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Items {
+    /// Done, locked, unavailable, ...
+    pub outcome: Outcome,
+    /// Why not.
+    pub why: Option<String>,
+    /// Whether only a person can open it now.
+    #[map(default)]
+    pub needs_person: bool,
+    /// Every item, ordered as the provider gave them.
+    #[map(default)]
+    pub items: Vec<Item>,
+    /// Whether the provider had more than were taken.
+    #[map(default)]
+    pub more: bool,
+}
+
+/// A field that is not a secret, with its value.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct PublicField {
+    /// Its name.
+    pub name: String,
+    /// Its value.
+    pub value: String,
+}
+
+/// One item as it stands, with the values of its public fields.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Looked {
+    /// Done, missing, locked, ...
+    pub outcome: Outcome,
+    /// Why not.
+    pub why: Option<String>,
+    /// Whether only a person can open it now.
+    #[map(default)]
+    pub needs_person: bool,
+    /// The item.
+    pub item: Option<Item>,
+    /// The values of the fields the provider calls public, in the item's order.
+    #[map(default)]
+    pub public: Vec<PublicField>,
+}
+
+/// One field's value, read for the moment it is shown or copied.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Revealed {
+    /// Done, missing, locked, ...
+    pub outcome: Outcome,
+    /// Why not.
+    pub why: Option<String>,
+    /// Whether only a person can open it now.
+    #[map(default)]
+    pub needs_person: bool,
+    /// The value.
+    pub value: Option<Secret<String>>,
+    /// What it holds.
+    pub kind: Option<String>,
+    /// `base64` for bytes; absent is text.
+    pub encoding: Option<String>,
+    /// Seconds until it stops being good (a one-time code's).
+    pub expires_in: Option<u32>,
+}
+
+/// One field to keep.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct NewField {
+    /// Its name.
+    pub name: String,
+    /// Its value.
+    pub value: Secret<String>,
+    /// Whether it is not a secret.
+    #[map(default)]
+    pub public: bool,
+    /// What it holds; absent leaves it to the provider.
+    pub kind: Option<String>,
+}
+
+/// A new item, or a change to one. Fields not named stay.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct Writing {
+    /// The item's id; absent makes a new one.
+    pub item: Option<String>,
+    /// Its name for people.
+    pub title: Option<String>,
+    /// What it is.
+    pub kind: Option<String>,
+    /// Its hosts; absent leaves them, an empty list clears them.
+    pub hosts: Option<Vec<String>>,
+    /// Fields to keep.
+    pub fields: Vec<NewField>,
+    /// Fields to take away.
+    pub drop: Vec<String>,
+    /// The revision being replaced; another is a conflict.
+    pub expect: Option<String>,
+    /// A conflict when the item is there.
+    pub create_only: bool,
+}
+
+/// What removing an item checks.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct Removing {
+    /// The revision being removed; another is a conflict.
+    pub expect: Option<String>,
+}
+
+/// How a write or a remove ended.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Written {
+    /// Done, conflict, locked, ...
+    pub outcome: Outcome,
+    /// Why not.
+    pub why: Option<String>,
+    /// Whether only a person can open it now.
+    #[map(default)]
+    pub needs_person: bool,
+    /// The item's id.
+    pub item: Option<String>,
+    /// Its revision after.
+    pub revision: Option<String>,
+}
+
+/// An action to run. A token or a lease from an earlier answer is the library's to carry.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct Acting {
+    /// The item's id; absent: an action of the instance itself.
+    pub item: Option<String>,
+    /// The action's name.
+    pub action: String,
+    /// The values of its form.
+    pub input: Option<Value>,
+}
+
+/// How an action ended.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Acted {
+    /// Done, waiting, needs input, refused, ...
+    pub outcome: Outcome,
+    /// Why not.
+    pub why: Option<String>,
+    /// Whether only a person can open it now.
+    #[map(default)]
+    pub needs_person: bool,
+    /// The item as it is after.
+    pub item: Option<Item>,
+    /// With `needs_input`: the schema of what to give next.
+    pub form: Option<Value>,
+    /// Whether the app now holds a lease of the item.
+    #[map(default)]
+    pub leased: bool,
+    /// Seconds until that lease ends.
+    pub lease_ends_in: Option<u32>,
+}
+
+/// What a password is made of.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+#[map(default)]
+pub struct Generating {
+    /// How many characters, 4 to 128.
+    pub length: u32,
+    /// `a` to `z`.
+    pub lower: bool,
+    /// `A` to `Z`.
+    pub upper: bool,
+    /// `0` to `9`.
+    pub digits: bool,
+    /// `!@#$%^&*`.
+    pub symbols: bool,
+}
+
+impl Default for Generating {
+    fn default() -> Self {
+        Self {
+            length: 20,
+            lower: true,
+            upper: true,
+            digits: true,
+            symbols: true,
+        }
+    }
+}
+
+/// A password made from the system's randomness.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Generated {
+    /// The password.
+    pub value: Secret<String>,
+}
+
+/// An instance's settings as a form shows them: every place the provider's schema marks secret holds
+/// `placeholder`, and what was there stays in the file.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct InstanceForm {
+    /// Its name.
+    pub name: String,
+    /// Its provider's id.
+    pub provider: String,
+    /// The provider's settings, redacted.
+    pub settings: Value,
+    /// What stands where a secret is kept; given back where the person left it alone.
+    pub placeholder: String,
+    /// The reference of the secret that unlocks it, when another instance holds it.
+    pub unlock_with: Option<String>,
+}
+
+/// An instance to keep in the configuration file.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct SavingInstance {
+    /// Its name.
+    pub name: String,
+    /// The name it had, when it is renamed or edited; absent for a new one.
+    pub previous: Option<String>,
+    /// Its provider's id.
+    pub provider: String,
+    /// The provider's settings. A secret is a reference (`secret:<instance>/<item>#<field>`); the placeholder of
+    /// [`InstanceForm`] keeps what the file holds there.
+    pub settings: Option<Value>,
+    /// The reference of the secret that unlocks it.
+    pub unlock_with: Option<String>,
+}
+
+/// How a change to the configuration ended.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Saved {
+    /// Done, refused (the settings), conflict (the name is taken), unavailable (the file).
+    pub outcome: Outcome,
+    /// Why not, naming a setting and never its value.
+    pub why: Option<String>,
+}

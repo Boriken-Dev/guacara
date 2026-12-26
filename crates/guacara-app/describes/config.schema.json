@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "The file read and written."
+    },
+    "problem": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it could not be read; while it is set nothing is written to it."
+    },
+    "failed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Provider libraries that failed to load, each with the reason."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "path",
+    "failed"
+  ]
+}

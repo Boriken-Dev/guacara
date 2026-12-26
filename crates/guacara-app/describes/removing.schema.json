@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "expect": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The revision being removed; another is a conflict."
+    }
+  },
+  "additionalProperties": false
+}

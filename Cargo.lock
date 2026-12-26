@@ -528,7 +528,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -657,6 +657,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "guacara-app"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "guacara",
+ "guacara-api",
+ "guatiao",
+ "guatiao-serde",
+ "zeroize",
+]
+
+[[package]]
+name = "guacara-native"
+version = "0.0.0"
+dependencies = [
+ "guacara-app",
+ "guatiao",
+ "guatiao-intake",
+]
+
+[[package]]
 name = "guacara-secrets-bitwarden"
 version = "0.0.0"
 dependencies = [
@@ -739,6 +760,7 @@ dependencies = [
  "guatiao-derive",
  "libloading",
  "object",
+ "regex",
  "sha2 0.10.9",
  "winapi-util",
 ]
@@ -751,6 +773,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "guatiao-intake"
+version = "0.0.0-alpha.1"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=db837c57707d59e77779b903b5ba987f4c03292d#db837c57707d59e77779b903b5ba987f4c03292d"
+dependencies = [
+ "guatiao",
 ]
 
 [[package]]
@@ -1445,7 +1475,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1747,7 +1777,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2052,7 +2082,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

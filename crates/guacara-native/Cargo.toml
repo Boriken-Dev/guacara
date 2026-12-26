@@ -1,0 +1,26 @@
+[package]
+name = "guacara-native"
+description = "The one native file Guácara's desktop app ships: the app's kind and guatiao's C surfaces"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+# Only a cdylib: it exports the entry a registry loads it by, and the C surfaces the app's Dart packages call.
+[lib]
+name = "guacara_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+guacara-app = { path = "../guacara-app" }
+# The core surface and a registry that loads; `regex` so a form checks a schema's `pattern`.
+guatiao = { workspace = true, features = ["load", "regex"] }
+# The forms' surface, which the app's form widgets call.
+guatiao-intake = { workspace = true }
+
+[lints]
+workspace = true
