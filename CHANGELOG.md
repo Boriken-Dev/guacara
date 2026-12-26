@@ -88,3 +88,12 @@ All notable changes to this project are documented here. The format is based on
   `allow_http`, `data_dir`, `session`, `password`, `client_id`, `client_secret`, `timeout_secs`, `ttl_secs`. Tested
   against a stand-in for the host that answers what `bw` prints; a test against a real vault is ignored unless asked.
 - `guacara` feature `bitwarden` links the Bitwarden provider in; `cli` turns it on.
+- `guacara-sealed`: an encrypted file like LUKS, with nothing of Guácara in it. One random master key encrypts the
+  payload (XChaCha20-Poly1305, a fresh HKDF-SHA256 payload key and a fresh 192-bit nonce on every write) and each key
+  slot wraps it under a password (Argon2id, 64 MiB, 3 passes, 1 lane) or a 32-byte key (HKDF-SHA256). A header code
+  under a key derived from the master key covers the slot table and the payload's salt, so a slot added, removed,
+  altered or spliced in is found once a slot opens; Argon2id costs under a floor or over a ceiling and lengths past
+  their bounds are refused before anything is derived or allocated. Adding, changing and removing a slot rewrite only
+  the header; `rekey` draws a new master key. Writes are whole (a temporary file renamed over the file), one at a time
+  through a lock file, and answer `Changed` when another writer wrote since the file was read. The master key and the
+  opened payload are wiped when dropped. The format is documented field by field and pinned by a known-answer test.

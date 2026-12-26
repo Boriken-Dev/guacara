@@ -55,6 +55,19 @@ apple-native-keyring-store = { version = "1", default-features = false, features
 # The Secret Service (GNOME Keyring, KWallet) behind keyring-core, in pure Rust: its own runtime and its own cipher.
 zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
 
+# Argon2id, which turns a password into the key of a sealed file's slot; `alloc` for its working memory. MIT OR Apache-2.0.
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+# XChaCha20-Poly1305, the sealed file's cipher: its 192-bit nonce may be drawn at random for every write. Apache-2.0 OR MIT.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+# HKDF-SHA256, which derives the sealed file's payload, header and key-slot keys. MIT OR Apache-2.0.
+hkdf = { version = "0.13", default-features = false }
+# HMAC-SHA256, the sealed file's header code. MIT OR Apache-2.0.
+hmac = { version = "0.13", default-features = false, features = ["zeroize"] }
+# SHA-256 under HKDF and HMAC. MIT OR Apache-2.0.
+sha2 = { version = "0.11", default-features = false, features = ["zeroize"] }
+# The system's random source, for the sealed file's keys, salts and nonces. MIT OR Apache-2.0.
+getrandom = { version = "0.4", default-features = false }
+
 # The Secret Service's own client, to read whether its default collection is locked and to ask for its window without
 # waiting; the store crate above uses the same one. MIT OR Apache-2.0.
 secret-service = { version = "6", default-features = false, features = ["rt-default"] }
@@ -74,3 +87,10 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+# Argon2id at its working size takes seconds unoptimised; tests open sealed files at the real cost.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

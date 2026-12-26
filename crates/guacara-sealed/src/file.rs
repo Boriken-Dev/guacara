@@ -1,0 +1,135 @@
+//! The file on disk: read within bounds, written whole through a temporary file and a rename, and one writer at a
+//! time through a lock file beside it.
+//!
+//! On Unix every file this crate makes is readable by its owner only (0600). On Windows a file takes the default
+//! access list of its directory, which in a user's own profile is that user's.
+
+use std::ffi::OsString;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+use crate::crypto::{Fill, random};
+use crate::error::Error;
+use crate::format::MAX_FILE;
+
+/// The whole file at `path`, refused past [`MAX_FILE`] before it is read whole.
+///
+/// # Errors
+///
+/// [`Error::Io`] when it cannot be read, [`Error::Malformed`] when it is too large.
+pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    let file = File::open(path)?;
+    let len = file.metadata()?.len();
+    let most = u64::try_from(MAX_FILE).unwrap_or(u64::MAX);
+    if len > most {
+        return Err(Error::Malformed {
+            what: "file length",
+        });
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+    file.take(most + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > MAX_FILE {
+        return Err(Error::Malformed {
+            what: "file length",
+        });
+    }
+    Ok(bytes)
+}
+
+/// `path` with `suffix` added to its file name.
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().map(OsString::from).unwrap_or_default();
+    name.push(suffix);
+    path.with_file_name(name)
+}
+
+fn options() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    owner_only(&mut options);
+    options
+}
+
+#[cfg(unix)]
+fn owner_only(options: &mut OpenOptions) {
+    std::os::unix::fs::OpenOptionsExt::mode(options, 0o600);
+}
+
+/// Windows gives a new file its directory's access list.
+#[cfg(not(unix))]
+fn owner_only(_options: &mut OpenOptions) {}
+
+/// The exclusive lock of the file at a path, held until dropped.
+#[derive(Debug)]
+pub struct Lock {
+    file: File,
+}
+
+impl Lock {
+    /// Waits for the lock of `path`, held through `<path>.lock`; the lock file stays when the lock is let go, so
+    /// two writers never race over making it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the lock file cannot be made or locked.
+    pub fn acquire(path: &Path) -> Result<Self, Error> {
+        let file = options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(beside(path, ".lock"))?;
+        file.lock()?;
+        Ok(Self { file })
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+
+/// Puts `bytes` at `path` whole: written to a temporary file in the same directory, flushed to disk, then renamed
+/// over `path`. A reader sees the old file or the new one, never a part. The caller holds the [`Lock`].
+///
+/// # Errors
+///
+/// [`Error::Io`] when the temporary file cannot be written or renamed; it is removed then.
+pub fn replace(path: &Path, bytes: &[u8], fill: Fill) -> Result<(), Error> {
+    let tag: [u8; 8] = random(fill)?;
+    let mut suffix = String::from(".");
+    for byte in tag {
+        suffix.push_str(&format!("{byte:02x}"));
+    }
+    suffix.push_str(".tmp");
+    let temporary = beside(path, &suffix);
+    let written = (|| -> io::Result<()> {
+        let mut file = options().write(true).create_new(true).open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)?;
+        sync_directory(path)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written.map_err(Error::Io)
+}
+
+/// Makes the rename durable: on Unix the directory entry is flushed too.
+#[cfg(unix)]
+fn sync_directory(path: &Path) -> io::Result<()> {
+    let dir = match path.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => Path::new("."),
+    };
+    File::open(dir)?.sync_all()
+}
+
+/// Windows offers no handle to a directory through `std`; the rename is flushed with the volume.
+#[cfg(not(unix))]
+fn sync_directory(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
