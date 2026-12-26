@@ -739,6 +739,7 @@ dependencies = [
  "cbc",
  "data-encoding",
  "getrandom 0.4.4",
+ "guacara",
  "guacara-api",
  "guacara-secrets-bitwarden-plugin",
  "guatiao",

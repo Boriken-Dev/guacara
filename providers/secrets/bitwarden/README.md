@@ -104,8 +104,10 @@ cargo test -p guacara-secrets-bitwarden
 The contract suite and the behaviour tests run against a stand-in server behind a test host's `fetch`, whose vault
 is encrypted in the test with the same primitives; no network is used. The cryptography is checked against published
 vectors (RFC 7914 PBKDF2-SHA256, RFC 9106 Argon2id, RFC 5869 HKDF, RFC 4231 HMAC, NIST SP 800-38A
-AES, RFC 4226 and RFC 6238 one-time codes). A test against a real account, through the `guacara` library's default
-host, is ignored unless asked for: see `crates/guacara/tests/bitwarden_live.rs`.
+AES, RFC 4226 and RFC 6238 one-time codes). A test against a real server, through the `guacara` library's default
+host, is ignored unless asked for: see `tests/live.rs`. Given a server that takes sign-ups (a Vaultwarden container
+will do), it registers throwaway accounts, makes their items, an organisation and two-step login itself, runs every
+slot against them and deletes them.
 
 ### Releasing
 

@@ -71,10 +71,6 @@ required-features = ["config-file"]
 name = "linked"
 required-features = ["system", "bitwarden"]
 
-[[test]]
-name = "bitwarden_live"
-required-features = ["bitwarden"]
-
 [dependencies]
 guacara-api = { workspace = true }
 # Turns on `Registry` and the scans; named in code only through `guacara_api::guatiao`.

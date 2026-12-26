@@ -151,7 +151,7 @@ pub struct Server {
     inner: Mutex<Inner>,
 }
 
-fn random<const N: usize>() -> [u8; N] {
+pub fn random<const N: usize>() -> [u8; N] {
     let mut bytes = [0_u8; N];
     getrandom::fill(&mut bytes).expect("randomness");
     bytes
@@ -179,18 +179,28 @@ pub fn seal(key: &[u8; 64], plain: &[u8]) -> String {
 }
 
 /// One RSA key for every test: made once, at test time, so no key file is kept.
-fn rsa_key() -> &'static rsa::PrivateKey {
+pub fn rsa_key() -> &'static rsa::PrivateKey {
     static KEY: OnceLock<rsa::PrivateKey> = OnceLock::new();
     KEY.get_or_init(|| rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("an RSA key"))
 }
 
-/// The master key, derived as Bitwarden's clients derive it, written here apart from the provider's own code.
+/// The test account's master key.
 fn master_key(kdf: Kdf) -> [u8; 32] {
-    let salt = EMAIL.trim().to_lowercase();
+    master_key_of(EMAIL, MASTER, kdf)
+}
+
+/// The master key, derived as Bitwarden's clients derive it, written here apart from the provider's own code.
+pub fn master_key_of(email: &str, password: &str, kdf: Kdf) -> [u8; 32] {
+    let salt = email.trim().to_lowercase();
     let mut key = [0_u8; 32];
     match kdf {
         Kdf::Pbkdf2(iterations) => {
-            pbkdf2::pbkdf2_hmac::<Sha256>(MASTER.as_bytes(), salt.as_bytes(), iterations, &mut key);
+            pbkdf2::pbkdf2_hmac::<Sha256>(
+                password.as_bytes(),
+                salt.as_bytes(),
+                iterations,
+                &mut key,
+            );
         }
         Kdf::Argon2id {
             iterations,
@@ -201,7 +211,7 @@ fn master_key(kdf: Kdf) -> [u8; 32] {
                 .expect("params");
             argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
                 .hash_password_into(
-                    MASTER.as_bytes(),
+                    password.as_bytes(),
                     &Sha256::digest(salt.as_bytes()),
                     &mut key,
                 )
@@ -211,7 +221,16 @@ fn master_key(kdf: Kdf) -> [u8; 32] {
     key
 }
 
-fn stretched(master: &[u8; 32]) -> [u8; 64] {
+/// What proves the master password to the server: one PBKDF2-SHA256 round of the master key salted with the
+/// password, in base64.
+pub fn password_hash_of(master: &[u8; 32], password: &str) -> String {
+    let mut hash = [0_u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(master, password.as_bytes(), 1, &mut hash);
+    STANDARD.encode(hash)
+}
+
+/// The stretched master key: HKDF-Expand of the master key with the infos `enc` and `mac`.
+pub fn stretched(master: &[u8; 32]) -> [u8; 64] {
     let hkdf = hkdf::Hkdf::<Sha256>::from_prk(master).expect("prk");
     let mut key = [0_u8; 64];
     hkdf.expand(b"enc", &mut key[..32]).expect("enc");
@@ -219,11 +238,11 @@ fn stretched(master: &[u8; 32]) -> [u8; 64] {
     key
 }
 
-fn text(value: &str) -> Value {
+pub fn text(value: &str) -> Value {
     Value::from(value)
 }
 
-fn object(pairs: Vec<(&str, Value)>) -> Value {
+pub fn object(pairs: Vec<(&str, Value)>) -> Value {
     let mut map = Map::new();
     for (key, value) in pairs {
         map.set(key, value);
@@ -231,7 +250,7 @@ fn object(pairs: Vec<(&str, Value)>) -> Value {
     map.into()
 }
 
-fn array(values: Vec<Value>) -> Value {
+pub fn array(values: Vec<Value>) -> Value {
     let mut out = List::new();
     for value in values {
         out.push(value);
@@ -259,7 +278,7 @@ fn pascal(value: &Value) -> Value {
     value.clone()
 }
 
-fn to_json(value: &Value) -> String {
+pub fn to_json(value: &Value) -> String {
     json::to_string(value, Presentation::new()).expect("JSON")
 }
 
@@ -525,8 +544,7 @@ impl Server {
             own: random(),
         };
         let master = master_key(kdf);
-        let mut hash = [0_u8; 32];
-        pbkdf2::pbkdf2_hmac::<Sha256>(&master, MASTER.as_bytes(), 1, &mut hash);
+        let hash = password_hash_of(&master, MASTER);
         let protected = seal(&stretched(&master), &keys.user);
         use rsa::pkcs8::EncodePrivateKey as _;
         let der = rsa_key().to_pkcs8_der().expect("PKCS#8");
@@ -578,7 +596,7 @@ impl Server {
             keys,
             protected,
             private,
-            hash: STANDARD.encode(hash),
+            hash,
             inner: Mutex::new(Inner {
                 mode: Mode::Normal,
                 two_step: false,
@@ -954,20 +972,35 @@ impl Host for Server {
     }
 }
 
-/// HOTP's code for `counter` with six digits and SHA-1, written here apart from the provider's own code.
+/// The code of `SEED` at `unix`: six digits, SHA-1, written here apart from the provider's own code.
 pub fn code_at(unix: u64) -> String {
-    let mut mac =
-        <Hmac<sha1::Sha1> as KeyInit>::new_from_slice(b"12345678901234567890").expect("key");
-    mac.update(&(unix / 30).to_be_bytes());
-    let digest = mac.finalize().into_bytes();
-    let offset = usize::from(digest[19] & 0x0f);
+    code_of(b"12345678901234567890", unix, 6, false)
+}
+
+/// The TOTP code of `secret` at `unix` with a 30-second period, `digits` long, by HMAC-SHA-256 or HMAC-SHA-1.
+pub fn code_of(secret: &[u8], unix: u64, digits: u32, sha256: bool) -> String {
+    let counter = (unix / 30).to_be_bytes();
+    let digest = if sha256 {
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(secret).expect("key");
+        mac.update(&counter);
+        mac.finalize().into_bytes().to_vec()
+    } else {
+        let mut mac = <Hmac<sha1::Sha1> as KeyInit>::new_from_slice(secret).expect("key");
+        mac.update(&counter);
+        mac.finalize().into_bytes().to_vec()
+    };
+    let offset = usize::from(digest[digest.len() - 1] & 0x0f);
     let value = u32::from_be_bytes([
         digest[offset] & 0x7f,
         digest[offset + 1],
         digest[offset + 2],
         digest[offset + 3],
     ]);
-    format!("{:06}", value % 1_000_000)
+    format!(
+        "{:0width$}",
+        u64::from(value) % 10_u64.pow(digits),
+        width = digits as usize
+    )
 }
 
 pub fn settings() -> BitwardenSettings {
