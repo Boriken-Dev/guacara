@@ -320,10 +320,16 @@ fn pairing(app: &AppProvider) -> Pairing {
 }
 
 fn begin(app: &AppProvider, name: &str, to: Option<&str>, pin: Option<&str>) {
+    begin_with(app, name, to, pin, Access::None);
+}
+
+fn begin_with(app: &AppProvider, name: &str, to: Option<&str>, pin: Option<&str>, access: Access) {
     let request = PairingRequest {
         name: name.to_owned(),
         to: to.map(str::to_owned),
         pin: pin.map(|pin| Secret::new(pin.to_owned())),
+        access,
+        ask: None,
     };
     app.pair_machine(request).expect("answers");
 }
@@ -336,11 +342,11 @@ fn ended(app: &AppProvider) -> Pairing {
 }
 
 /// Pairs `laptop` with `desk`, which shows the PIN, and gives the laptop a vault `far` on the desk.
-fn paired(desk: &Computer, laptop: &Computer) {
+fn paired(desk: &Computer, laptop: &Computer, access: Access) {
     done(desk.app.serve_machines(true, "127.0.0.1:0"));
     let served = desk.sharing().machines;
     let at = served.at.expect("an address");
-    begin(&desk.app, "laptop", None, None);
+    begin_with(&desk.app, "laptop", None, None, access);
     let pin = until("a PIN", || pairing(&desk.app).pin);
     assert!(pairing(&desk.app).ends_in.is_some_and(|left| left > 0));
     begin(&laptop.app, "desk", Some(&at), Some(pin.expose()));
@@ -381,7 +387,7 @@ fn two_machines_pair_and_one_reads_what_the_other_grants() {
         desk.app.machines().unwrap().id.is_none(),
         "looking makes no key"
     );
-    paired(&desk, &laptop);
+    paired(&desk, &laptop, Access::None);
     let known = desk.app.machines().unwrap();
     assert!(known.id.is_some_and(|id| id.starts_with("sha256:")));
     let mut machine = known.machines[0].clone();
@@ -428,6 +434,75 @@ fn two_machines_pair_and_one_reads_what_the_other_grants() {
     let gone = read(&laptop, "secret:far/home/mail");
     assert_ne!(gone.recv_timeout(WAIT).unwrap().outcome, Outcome::Done);
     assert!(desk.sharing().question.is_none());
+}
+
+#[test]
+fn a_machine_paired_to_modify_changes_what_the_person_reads_and_removes_nothing() {
+    let (desk, laptop) = (
+        Computer::unlocked("level-desk"),
+        Computer::new("level-laptop"),
+    );
+    paired(&desk, &laptop, Access::Modify);
+    let mut machine = desk.app.machines().unwrap().machines.remove(0);
+    assert_eq!(machine.access, Access::Modify);
+    assert!(machine.ask, "asked unless said otherwise");
+    let theirs = laptop.app.machines().unwrap().machines.remove(0);
+    assert_eq!(theirs.access, Access::None, "each says what the other may");
+
+    let write = |item: &str, title: &str| {
+        let writing = Writing {
+            item: Some(item.to_owned()),
+            title: Some(title.to_owned()),
+            hosts: Some(vec!["mail.example".to_owned()]),
+            fields: vec![NewField {
+                name: "password".to_owned(),
+                value: Secret::new("changed-over-there".to_owned()),
+                public: false,
+                kind: None,
+            }],
+            ..Writing::default()
+        };
+        let (tell, told) = channel();
+        let config = laptop.config.clone();
+        thread::spawn(move || {
+            let answer = open(&config).write("far", writing).expect("answers");
+            let _ = tell.send(Written::from_value(&answer).expect("a Written"));
+        });
+        told
+    };
+    let answer = write("home/mail", "Post");
+    let question = desk.answer(false);
+    assert_eq!(question.wants, Wants::Change);
+    assert_eq!(question.title.as_deref(), Some("Mail"));
+    assert_eq!(question.renamed.as_deref(), Some("Post"));
+    assert_eq!(question.sites, Some(vec!["mail.example".to_owned()]));
+    assert_eq!(question.fields, ["password"]);
+    let refused = answer.recv_timeout(WAIT).unwrap();
+    assert_eq!(refused.outcome, Outcome::Refused);
+
+    let answer = write("home/made", "Made there");
+    let question = desk.answer(true);
+    assert_eq!(question.wants, Wants::Add);
+    assert_eq!(question.title.as_deref(), Some("Made there"));
+    assert!(question.renamed.is_none());
+    let made = answer.recv_timeout(WAIT).unwrap();
+    assert_eq!(made.outcome, Outcome::Done, "{:?}", made.why);
+    assert_eq!(made.item.as_deref(), Some("home/made"));
+    let items = desk.app.list("home", Listing::default()).unwrap().items;
+    assert_eq!(items.len(), 3);
+
+    let removed = |app: &AppProvider| {
+        app.remove("secret:far/home%2Fmade", Removing::default())
+            .expect("answers")
+            .outcome
+    };
+    assert_eq!(removed(&laptop.app), Outcome::Refused);
+    machine.access = Access::Full;
+    machine.ask = false;
+    done(desk.app.save_machine(machine));
+    assert_eq!(removed(&laptop.app), Outcome::Done);
+    let items = desk.app.list("home", Listing::default()).unwrap().items;
+    assert_eq!(items.len(), 2);
 }
 
 #[test]

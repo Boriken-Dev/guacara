@@ -8,7 +8,7 @@ use crate::ask::{Ask, Asked};
 use crate::guacara::Guacara;
 
 /// The most characters of a whole question; its parts are bounded where it is put together.
-pub(crate) const MAX_QUESTION: usize = 1000;
+pub(crate) const MAX_QUESTION: usize = 4000;
 
 /// What a person said to a yes or no.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

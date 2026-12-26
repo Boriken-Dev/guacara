@@ -19,7 +19,7 @@ MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (fe
 forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Library`, `Settings`, `InstanceSettings`, `CacheSettings`,
-`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `Access`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
 `guacara_api` (which re-exports `guatiao`). With `config-file`, `replace_file`. The module `view` describes an item
 without its values but a public user name; an agent (`mcp`) and a paired machine (`peers`) are not given that either
 (`view::without_username`). The library reads no environment variable of its own.
@@ -252,8 +252,9 @@ not hold back a shell, an interpreter or a program that starts others (`git -c a
 pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings, pub agents: AgentSettings,
                       pub ssh_agent: SshAgentSettings, pub peers: BTreeMap<String, PeerSettings>,
                       pub serve: ServeSettings, pub libraries: Vec<PathBuf> }
-pub struct PeerSettings { pub id: String, pub address: Option<String>, pub keys: Vec<String> /* [] */,
-                          pub secrets: Vec<String> /* [] */, pub confirm: bool /* true */ }
+pub enum Access { None /* default */, Read, Modify, Full }              // Ord: each gives what the one before gives
+pub struct PeerSettings { pub id: String, pub address: Option<String>, pub access: Access, pub keys: Vec<String> /* [] */,
+                          pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */ }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
@@ -374,21 +375,39 @@ Peers::new(Arc<Guacara>, Caller, now: impl Fn() -> BTreeMap<String, PeerSettings
 pub const KEPT_FOR: u64 = 300;                                        // seconds
 /// Each field once: the secret ones the item holds first, then those it does not say it has, then the public ones.
 pub fn fields_in_question(item: &ItemInfo, fields: &[String]) -> Vec<String>;
+pub const MAX_SITES: usize = 10;                                      // new ones in a change that is asked about
+/// Each site of a change once, by its host: those the item does not have first, and how many those are.
+pub fn sites_in_question(item: Option<&ItemInfo>, sites: &[String]) -> (Vec<String>, usize);
+pub fn reads_private_key(item: &ItemInfo, fields: &[String]) -> bool; // no fields: the main one; kind `key`, public or not
 ```
 
 `guacara_link::serve(&listener, &identity, &(Arc::new(Peers::new(..)) as Arc<dyn Serving>), &stop)` serves them. `now` is
 called for every request and once a second while one runs, so it should answer from what is true then. A peer is the one entry whose `id` is the
 key its link proved; two entries with one id are refused both.
 
+- `access` is over every instance, those added later too. `Read`: list, look and read, but no private key. `Modify`: add
+  and change items as well. `Full`: remove items, read private keys and sign with them as well. `keys`, `secrets` and
+  `write` give more, each where it names; a removal needs `Full`.
+- `write` names an instance (its items and new ones) or one item (changes of it only). It shows those items and reads
+  none. A change is written with `create_only` when it is a new item, so nothing that came meanwhile is replaced. Refused:
+  a write with `options` or `places` (a place may share an item), one of kind `session`, one that names no instance
+  while several could take it.
+- A change or removal names the revision of the item it was decided on (`expect`), so one that changed since is a
+  `Conflict`; after a question the item is looked at again, and one that is not as it was is `Refused`. So is a read of an
+  item whose kind or title changed meanwhile.
+- An instance whose name holds a `/` is not served: a peer names an item `<instance>/<item>`.
 - `keys` and `secrets` name an instance or one item (`vault/github`) by its id letter for letter as it is stored: an item
   a provider finds by its title or another spelling is refused, with a warning that names the stored id. `keys` opens
   signing only, `secrets` reading only, and every field of it.
 - Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
   `relays` (or that cannot be described), an item of kind `session`, a read that names a lease, over 32 fields.
-- `confirm`: asked through the `Asker` at every signature and every read, naming the machine, its id, the item and the
-  fields (`fields_in_question`); refused unless the answer is `true`, and at once when `caller` is not attended. A read
+- `confirm`: asked through the `Asker` at every signature, read, change and removal, naming the machine, its id, the item
+  and the fields (`fields_in_question`), and of a change every field it sets or
+  removes, its new kind and title and its sites, by host; one with over `MAX_SITES` new sites is refused unasked; refused unless the answer is
+  `true`, and at once when `caller` is not attended. A read
   of so many names the item does not say it has that the question could not name each is refused unasked. Listing and
-  looking, which give no value, ask nobody, not to unlock either: they are made for an unattended caller. For a read or
+  looking, which give no value, ask nobody, not to unlock either: they are made for an unattended caller. An instance with
+  `unlock_with` is opened by that secret for any request, asking nobody; a library made `without_unlocking` opens none. For a read or
   a signature the instance may ask to be unlocked, for an attended caller, by `unlock_with` or the `Asker`, whose `why`
   then says for whom.
 - One question waits for each peer, of any kind and over all its links: until it is answered, a request of that peer that
@@ -396,7 +415,8 @@ key its link proved; two entries with one id are refused both.
 - A peer's settings changed while a request ran give nothing.
 - A `Read` done carries `expires_in`: at most `KEPT_FOR`, and 0 when it was confirmed. Its lease is never passed on. The
   library's own cache may answer it.
-- A peer sees an item as `<instance>/<item>`, without actions. A page of `list` may be short or empty and have a `next`.
+- A peer sees an item as `<instance>/<item>`, without actions. A page of `list` may be short or empty and have a `next`: a
+  number that counts for that peer only, for its last 32 pages and as long as this `Peers` lives.
 - Every request leaves an event at `info`, target `guacara::served`: `peer`, `request`, `item`, `outcome`, `why`.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)

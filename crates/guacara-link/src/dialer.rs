@@ -72,4 +72,13 @@ impl Dialer {
             answered => answered,
         }
     }
+
+    /// Asks once, over the link that stands or a new one: for what must not be done twice.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Link::dial`] and of `ask`.
+    pub fn ask_once<T>(&self, ask: impl FnOnce(&Link) -> Result<T, Error>) -> Result<T, Error> {
+        ask(&self.link()?.0)
+    }
 }

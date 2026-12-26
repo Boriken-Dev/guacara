@@ -37,8 +37,8 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-secrets-remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote)**: a provider
   over another machine's Guácara, with a plugin library beside it.
 - **[`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)**: the link between two
-  machines: pairing by a PIN, proven keys, and signing and reading over it. What a paired machine may use is nothing
-  until the other's configuration grants it.
+  machines: pairing by a PIN, proven keys, and signing, reading and writing over it. What a paired machine may do is
+  chosen as it is paired: none, read, modify or full.
 - **[`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)**: the link a browser's
   extension asks the running desktop app for a login over: paired once in the app, every request decided there.
 - **[`guacara-sealed`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-sealed)**: the encrypted file
@@ -66,7 +66,7 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
 | `guacara-providers/<name>` | a provider built in: `file`, `system`, `bitwarden`, `remote`, `memory` | a host that does not load it from a file |
 | `guacara/ssh-agent` | an SSH agent over the keys the instances hold | serving SSH keys |
-| `guacara/peers` | the agent and reads of secrets for paired machines | serving other machines |
+| `guacara/peers` | the agent, reads and changes for paired machines | serving other machines |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
 
 ## Quick start

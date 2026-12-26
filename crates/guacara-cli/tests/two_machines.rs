@@ -238,3 +238,46 @@ fn a_paired_machine_signs_with_a_key_and_reads_the_secret_it_is_granted() {
     assert!(!sign(endpoint.path(), key.public_key()));
     assert_ne!(get("github").status.code(), Some(0));
 }
+
+#[test]
+fn a_machine_paired_with_a_level_does_what_the_level_says() {
+    let holds = Machine::new(
+        "level-holds",
+        &format!(
+            "[instances.vault]\nprovider = \"guacara_secrets_memory\"\n\
+             [[instances.vault.settings.items]]\nid = \"github\"\n\
+             [[instances.vault.settings.items.fields]]\nname = \"password\"\nvalue = \"{SECRET}-github\"\n"
+        ),
+    );
+    let asks = Machine::new("level-asks", "");
+    let mut waiting = holds.start(&["peers", "pair", "laptop", "--access", "modify"]);
+    let at = waiting.after("listening ");
+    let pin = waiting.after("pin ");
+    let paired = asks.run(&["peers", "pair", "desk", "--to", &at], Some(&pin));
+    assert!(paired.status.success(), "{}", text(&paired.stderr));
+    waiting.line();
+    waiting.after("paired laptop ");
+    assert!(waiting.0.wait().unwrap().success());
+    let listed = text(&holds.run(&["peers", "list"], None).stdout);
+    assert!(listed.contains("access: modify") && listed.contains("confirm: true"));
+    let there = text(&asks.run(&["peers", "list"], None).stdout);
+    assert!(there.contains("access: none"), "{there}");
+
+    // The level is this table's last line, so what is added belongs to it.
+    holds.append("confirm = false\n");
+    let mut serving = holds.start(&["serve"]);
+    let at = serving.after("listening ");
+    let id = serving.after("id ");
+    let own = asks.0.join("identity.pem");
+    asks.append(&format!(
+        "\n[instances.desk]\nprovider = \"remote\"\n[instances.desk.settings]\naddress = \"{at}\"\npeer = \"{id}\"\nidentity = {:?}\n",
+        own.display().to_string()
+    ));
+    let made = "secret:desk/vault%2Fmade#password";
+    let set = asks.run(&["set", made], Some("made-over-there"));
+    assert!(set.status.success(), "{}", text(&set.stderr));
+    let given = asks.run(&["get", "--show", made], None);
+    assert_eq!(text(&given.stdout), "made-over-there\n");
+    let removed = asks.run(&["remove", "--yes", "secret:desk/vault%2Fmade"], None);
+    assert_eq!(removed.status.code(), Some(6), "{}", text(&removed.stderr));
+}

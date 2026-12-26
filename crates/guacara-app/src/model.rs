@@ -6,6 +6,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use guacara::Access;
 use guatiao::{FromValue, Schema, Secret, ToValue, Value};
 
 /// How the app's instance is opened.
@@ -681,6 +682,12 @@ pub enum Wants {
     Sign,
     /// The value of a secret.
     Read,
+    /// To add an item.
+    Add,
+    /// To change an item.
+    Change,
+    /// To remove an item.
+    Remove,
 }
 
 /// A request that waits for the person. Its texts are what a vault or another machine wrote: show them as such.
@@ -698,15 +705,25 @@ pub struct Request {
     pub program: Option<String>,
     /// The vault.
     pub vault: String,
-    /// The item's id.
+    /// The item's id; empty for one that has none yet.
     pub item: String,
     /// The item's title.
     pub title: Option<String>,
+    /// Of a change: the title it would have.
+    pub renamed: Option<String>,
+    /// Of an addition or a change: the sites it would be filled in on, when it says them, those the item does not have
+    /// first: at most ten of those.
+    pub sites: Option<Vec<String>>,
+    /// Of an addition or a change: the kind it gives the item, when that is another than it has.
+    pub becomes: Option<String>,
     /// What the item is (`key`, `login`, ...), when it could be looked up.
     pub kind: Option<String>,
-    /// Of a read: the fields it names; none is the main one.
+    /// The fields it reads or sets; none of a read is the main one.
     #[map(default)]
     pub fields: Vec<String>,
+    /// Of a change: the fields it removes.
+    #[map(default)]
+    pub dropped: Vec<String>,
     /// Of a read: whether it hands over a private key.
     #[map(default)]
     pub private_key: bool,
@@ -761,10 +778,14 @@ pub struct Machine {
     pub id: String,
     /// Where it listens, `HOST:PORT`, when this machine asks it for something.
     pub address: Option<String>,
-    /// The SSH keys it may sign with.
+    /// What it may do with every vault.
+    pub access: Access,
+    /// The SSH keys it may sign with besides.
     pub keys: Vec<Grant>,
-    /// The secrets it may read.
+    /// The secrets it may read besides.
     pub secrets: Vec<Grant>,
+    /// Where it may add and change besides.
+    pub write: Vec<Grant>,
     /// Whether the person is asked at every use.
     pub ask: bool,
 }
@@ -779,6 +800,10 @@ pub struct PairingRequest {
     pub to: Option<String>,
     /// With `to`: the PIN it shows.
     pub pin: Option<Secret<String>>,
+    /// What the other machine may do with every vault here.
+    pub access: Access,
+    /// Whether the person is asked at every use; absent, they are.
+    pub ask: Option<bool>,
 }
 
 /// How far a pairing is.

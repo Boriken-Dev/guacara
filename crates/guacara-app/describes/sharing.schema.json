@@ -74,11 +74,17 @@
           "type": "string",
           "enum": [
             "sign",
-            "read"
+            "read",
+            "add",
+            "change",
+            "remove"
           ],
           "x-enum-labels": {
             "sign": "One signature by an SSH key.",
-            "read": "The value of a secret."
+            "read": "The value of a secret.",
+            "add": "To add an item.",
+            "change": "To change an item.",
+            "remove": "To remove an item."
           },
           "description": "What it asks for."
         },
@@ -109,7 +115,7 @@
         },
         "item": {
           "type": "string",
-          "description": "The item's id."
+          "description": "The item's id; empty for one that has none yet."
         },
         "title": {
           "type": [
@@ -117,6 +123,30 @@
             "null"
           ],
           "description": "The item's title."
+        },
+        "renamed": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of a change: the title it would have."
+        },
+        "sites": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "Of an addition or a change: the sites it would be filled in on, when it says them, those the item does not have first: at most ten of those."
+        },
+        "becomes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of an addition or a change: the kind it gives the item, when that is another than it has."
         },
         "kind": {
           "type": [
@@ -130,7 +160,15 @@
           "items": {
             "type": "string"
           },
-          "description": "Of a read: the fields it names; none is the main one.",
+          "description": "The fields it reads or sets; none of a read is the main one.",
+          "default": []
+        },
+        "dropped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Of a change: the fields it removes.",
           "default": []
         },
         "private_key": {

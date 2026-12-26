@@ -11,6 +11,8 @@ final class PairingRequest {
     this.name,
     this.to,
     this.pin,
+    this.access,
+    this.ask,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -25,6 +27,8 @@ final class PairingRequest {
       name: g.optional(map, 'name', path, g.readString),
       to: g.optional<String?>(map, 'to', path, g.nullable(g.readString)),
       pin: g.optional<String?>(map, 'pin', path, g.nullable(g.readString)),
+      access: g.optional(map, 'access', path, PairingRequestAccess.fromDart),
+      ask: g.optional<bool?>(map, 'ask', path, g.nullable(g.readBool)),
     );
   }
 
@@ -37,11 +41,19 @@ final class PairingRequest {
   /// With `to`: the PIN it shows.
   final String? pin;
 
+  /// What the other machine may do with every vault here.
+  final PairingRequestAccess? access;
+
+  /// Whether the person is asked at every use; absent, they are.
+  final bool? ask;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': ?name,
     'to': ?to,
     'pin': ?pin,
+    if (access case final v?) 'access': v.wire,
+    'ask': ?ask,
   };
 
   /// This as a value.
@@ -53,7 +65,9 @@ final class PairingRequest {
       other is PairingRequest &&
           g.equal(name, other.name) &&
           g.equal(to, other.to) &&
-          g.equal(pin, other.pin);
+          g.equal(pin, other.pin) &&
+          g.equal(access, other.access) &&
+          g.equal(ask, other.ask);
 
   @override
   int get hashCode => g.hashAll([
@@ -61,11 +75,44 @@ final class PairingRequest {
     name,
     to,
     pin,
+    access,
+    ask,
   ]);
 
   @override
   String toString() =>
       'PairingRequest(name: $name, '
       'to: $to, '
-      'pin: [sensitive])';
+      'pin: [sensitive], '
+      'access: $access, '
+      'ask: $ask)';
+}
+
+/// What the other machine may do with every vault here.
+enum PairingRequestAccess {
+  /// Nothing.
+  none('none'),
+  /// See and read the items, but no private key.
+  read('read'),
+  /// Add items and change them as well.
+  modify('modify'),
+  /// Everything: remove items, read private keys and sign with them.
+  full('full');
+
+  const PairingRequestAccess(this.wire);
+
+  /// The text this choice is written as.
+  final String wire;
+
+  /// Reads [value], a node of a value: refused when it is not one of
+  /// the choices.
+  static PairingRequestAccess fromValue(guatiao.Ref value) =>
+      fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  static PairingRequestAccess fromDart(Object? plain, [String path = r'$']) =>
+      g.choiceOf(values, (choice) => choice.wire)(plain, path);
+
+  /// This choice as a value.
+  guatiao.Value toValue() => guatiao.Value.string(wire);
 }

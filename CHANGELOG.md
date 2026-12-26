@@ -320,3 +320,8 @@ All notable changes to this project are documented here. The format is based on
 - The desktop app brings the `guacara` command, in `bin/` beside it, on Windows and Linux. Its settings have the browsers
   start it (`browser_setup`, `set_up_browsers`), only when the person chooses so, and give its whole path for an agent
   (`Agents::command`).
+- What a paired machine may do is chosen as it is paired: none, read, modify or full, over every instance (`Access`,
+  `peers.<name>.access`, `guacara peers pair --access`, and the app's dialog and page of the machine). A paired machine can
+  now add, change and remove items where it is let (`Asking::write`, `Asking::remove`; the provider `remote` writes and
+  removes), with a grant by name in `peers.<name>.write`. The person is asked about each change and removal, with its new
+  name and the sites of a login, and a private key is read only with full access or where its item is granted by name.

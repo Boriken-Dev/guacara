@@ -22,8 +22,9 @@ pub fn pair_join(address: &str, &Identity, pin: &str, work: &Path) -> Result<Pee
 
 pub enum Protocol { SshAgent /* "ssh-agent/1" */, Secrets /* "guacara-secrets/1" */ }   // non_exhaustive; Display
 Protocol::ALL; Protocol::name(self) -> &'static str
-pub struct Asking { pub list: Option<Listing>, pub look: Option<Looking>, pub read: Option<Reading> }   // non_exhaustive, Default
-Asking::{list(Listing), look(Looking), read(Reading)} -> Asking       // each empties `caller`
+pub struct Asking { pub list: Option<Listing>, pub look: Option<Looking>, pub read: Option<Reading>,
+                    pub write: Option<Writing>, pub remove: Option<Removing> }   // non_exhaustive, Default
+Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Removing)} -> Asking   // each empties `caller`
 
 pub struct Link;                                                      // Debug; closes on drop
 Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only
@@ -31,16 +32,18 @@ Link::over(Wire, &Identity, peer: PeerId) -> Result<Link, Error>
 Link::is_up(&self) -> bool
 Link::request(&self, Protocol, &[u8], within: Option<Duration>) -> Result<Zeroizing<Vec<u8>>, Error>
 Link::{list(Listing), look(Looking), read(Reading)}(&self, .., within: Option<Duration>) -> Result<Listed | Looked | Read, Error>
+Link::{write(Writing), remove(Removing)}(&self, .., within: Option<Duration>) -> Result<Written, Error>   // may be done though the link ended
 pub struct Dialer;                                                    // Debug; one link, made at the first question and again when it ended
 Dialer::new(dial: impl Fn() -> Result<Link, Error> + Send + Sync + 'static) -> Dialer
 Dialer::to(address: String, peer: PeerId, identity: Option<PathBuf>) -> Dialer
 Dialer::ask(&self, impl Fn(&Link) -> Result<T, Error>) -> Result<T, Error>     // may run the closure twice
+Dialer::ask_once(&self, impl FnOnce(&Link) -> Result<T, Error>) -> Result<T, Error>   // for what must not be done twice
 
 pub trait Serving: Send + Sync {
     fn admits(&self, &PeerId) -> bool;
     fn grants(&self, &PeerId, Protocol) -> bool;
     fn ssh_agent(&self, &PeerId, request: &[u8]) -> Vec<u8>;
-    fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked or Read as a value; None: no answer
+    fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read or Written as a value; None: no answer
 }
 pub fn serve(&TcpListener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)
 pub fn serve_link(Wire, source: Option<SocketAddr>, &Identity, &Arc<dyn Serving>, stop: &AtomicBool) -> Result<(), Error>
@@ -55,7 +58,7 @@ pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
 
 - **On the wire**: TCP, messages under a `u32` little-endian length, a Noise handshake that proves both keys, then named
   streams. Each request is a stream of its own opened under the protocol's name: one message, one answer. An answer of
-  `guacara-secrets/1` is the `Listed`, `Looked` or `Read` asked for, in Guatiao's wire format; an `Asking` with no part
+  `guacara-secrets/1` is the `Listed`, `Looked`, `Read` or `Written` asked for, in Guatiao's wire format; an `Asking` with no part
   this build knows is answered refused by `guacara::peers`. An item there is named `<instance>/<item>`.
 - **Who asks is the proven key.** `peer` in `Serving` is never read from a message. `admits` is asked in the handshake,
   and `admits` and `grants` at every request and once a second while one runs: a no ends the request or the link.

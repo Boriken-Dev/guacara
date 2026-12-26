@@ -10,7 +10,7 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::{
     Answer as _, Caller, Host, Listed, Listing, Looked, Looking, Outcome, ProviderInfo, Read,
-    Reading, SecretProvider, SettingUse,
+    Reading, Removing, SecretProvider, SettingUse, Writing, Written,
 };
 use guacara_link::{Dialer, Error, PeerId};
 
@@ -103,12 +103,27 @@ fn there(outcome: &mut Outcome, why: &mut Option<String>) {
     }
 }
 
+/// The answer to a change, which is asked for once: a link that ended leaves open whether it was done.
+fn changed(answer: Result<Written, Error>) -> Written {
+    let mut written = answer.unwrap_or_else(|error| {
+        let (outcome, mut why) = unanswered(&error);
+        if outcome == Outcome::Unreachable {
+            why.push_str("; if the other machine had the request already, it may have done it");
+        }
+        Written::not(outcome, why, None)
+    });
+    there(&mut written.outcome, &mut written.why);
+    written
+}
+
 impl SecretProvider for Remote {
     fn describe(&self) -> Result<ProviderInfo, ProviderError> {
         let mut info = ProviderInfo::new("Another Guácara");
-        info.description = Some("What a paired machine lets this one read".to_owned());
+        info.description = Some("What a paired machine lets this one use".to_owned());
         info.can_list = true;
         info.can_look = true;
+        // Whether this machine may is the other's to say, at each request.
+        info.can_write = true;
         info.relays = true;
         Ok(info)
     }
@@ -150,5 +165,17 @@ impl SecretProvider for Remote {
             });
         there(&mut looked.outcome, &mut looked.why);
         Ok(looked)
+    }
+
+    fn write(&self, request: Writing, _host: &dyn Host) -> Result<Value, ProviderError> {
+        let within = within(&request.caller);
+        changed(self.far.ask_once(|link| link.write(request, within))).to_answer()
+    }
+
+    fn remove(&self, request: Removing, _host: &dyn Host) -> Result<Written, ProviderError> {
+        let within = within(&request.caller);
+        Ok(changed(
+            self.far.ask_once(|link| link.remove(request, within)),
+        ))
     }
 }

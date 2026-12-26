@@ -1,6 +1,7 @@
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'access.dart';
 import 'core/core.dart';
 import 'dialogs.dart';
 import 'grants.dart';
@@ -119,7 +120,8 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
       ),
       SettingsGroup(
         title: 'Paired machines',
-        description: 'A machine that is paired may use nothing until you say so on its page.',
+        description:
+            'You choose what a machine may do as you pair it, and on its page.',
         trailing: TextButton.icon(
           onPressed: _pair,
           icon: const Icon(Icons.add, size: 18),
@@ -150,13 +152,23 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
   static String _summary(Machine machine) {
     String count(int n, String one, String many) => n == 1 ? one : '$n $many';
     final parts = [
-      if (machine.keys.isNotEmpty)
-        count(machine.keys.length, 'one key', 'keys'),
-      if (machine.secrets.isNotEmpty)
-        count(machine.secrets.length, 'one secret', 'secrets'),
+      ?switch (machine.access) {
+        MachineAccess.none => null,
+        MachineAccess.read => 'read every item',
+        MachineAccess.modify => 'read and change every item',
+        MachineAccess.full => 'do everything',
+      },
+      if (machine.access != MachineAccess.full) ...[
+        if (machine.keys.isNotEmpty)
+          'sign in with ${count(machine.keys.length, 'one key', 'keys')}',
+        if (machine.secrets.isNotEmpty)
+          'read ${count(machine.secrets.length, 'one secret', 'secrets')}',
+        if (machine.write.isNotEmpty)
+          'write in ${count(machine.write.length, 'one place', 'places')}',
+      ],
     ];
     if (parts.isEmpty) return 'May use nothing yet';
-    return 'May use ${parts.join(' and ')}${machine.ask ? ', and asks you each time' : ', without asking you'}';
+    return 'May ${parts.join(', ')}${machine.ask ? ', and asks you each time' : ', without asking you'}';
   }
 
   Widget _served(KnownMachines held, SharingMachines? served) {
@@ -167,8 +179,8 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
         SettingsSwitch(
           title: 'Let paired machines in',
           description:
-              'While Guácara is open, machines you paired can ask for what you gave them: to sign in with a key, or to '
-              'read a secret. They get nothing from a vault that is locked.',
+              'While Guácara is open, machines you paired can do what you let each of them do. They get nothing from a '
+              'vault that is locked.',
           value: on,
           onChanged: served == null ? null : (on) => _serve(on, held),
         ),
@@ -314,9 +326,15 @@ class MachineView extends StatelessWidget {
     for (final each in machine.secrets) (vault: each.vault, item: each.item),
   ];
 
+  List<Grant> get _write => [
+    for (final each in machine.write) (vault: each.vault, item: each.item),
+  ];
+
   void _change({
+    MachineAccess? access,
     List<Grant>? keys,
     List<Grant>? secrets,
+    List<Grant>? write,
     bool? ask,
     String? address,
   }) => onChanged(
@@ -324,6 +342,7 @@ class MachineView extends StatelessWidget {
       name: machine.name,
       id: machine.id,
       address: address ?? machine.address,
+      access: access ?? machine.access,
       keys: [
         for (final each in keys ?? _keys)
           MachineKeysItem(vault: each.vault, item: each.item),
@@ -331,6 +350,10 @@ class MachineView extends StatelessWidget {
       secrets: [
         for (final each in secrets ?? _secrets)
           MachineSecretsItem(vault: each.vault, item: each.item),
+      ],
+      write: [
+        for (final each in write ?? _write)
+          MachineWriteItem(vault: each.vault, item: each.item),
       ],
       ask: ask ?? machine.ask,
     ),
@@ -368,6 +391,20 @@ class MachineView extends StatelessWidget {
     }
   }
 
+  Future<void> _addPlace(BuildContext context) async {
+    final grant = await pickGrant(
+      context,
+      vault,
+      title: 'Let it write',
+      where: (item) => item.kind != 'session',
+      whole: 'Everything in it, and new items',
+      ownOnly: true,
+    );
+    if (grant != null && !_write.contains(grant)) {
+      _change(write: [..._write, grant]);
+    }
+  }
+
   Future<void> _address(BuildContext context) async {
     final address = await showVaultDialog<String>(
       context,
@@ -392,54 +429,40 @@ class MachineView extends StatelessWidget {
       SettingsGroup(
         title: oneLine(machine.name),
         children: [
+          SettingsRow(
+            title: 'What it may do here',
+            content: AccessChoice(
+              selected: machine.access,
+              onChanged: (access) => _change(access: access),
+            ),
+          ),
           SettingsSwitch(
             title: 'Ask me each time',
             description: machine.ask
-                ? 'Each request waits for your answer here.'
-                : 'It uses what is below, unseen, whenever its vault is open.',
+                ? 'Each value it reads, each change and each sign-in waits for your answer here.'
+                : 'It does what you chose unseen, whenever a vault is open.',
             value: machine.ask,
             onChanged: (ask) => _change(ask: ask),
           ),
-          SettingsRow(
-            title: 'Its id',
-            content: SelectableText(machine.id, style: monospace(context)),
-          ),
-          SettingsRow(
-            title: 'Where it listens',
-            description: machine.address ?? 'Not known. It is needed only for a vault kept by that machine.',
-            control: TextButton(
-              onPressed: () => _address(context),
-              child: const Text(
-                'Change',
-                semanticsLabel: 'Change where it listens',
-              ),
-            ),
-          ),
         ],
       ),
-      GrantGroup(
-        title: 'Keys it may sign in with',
-        description: 'It asks for a signature, and never gets the key itself.',
-        vault: vault,
-        grants: _keys,
-        whole: 'Every key',
-        empty: 'No key',
-        addLabel: 'Add a key',
-        onAdd: () => _addKey(context),
-        onRemove: (grant) =>
-            _change(keys: [..._keys.where((each) => each != grant)]),
-      ),
-      GrantGroup(
-        title: 'Secrets it may read',
-        description: 'It gets the secret itself, and may keep it.',
-        vault: vault,
-        grants: _secrets,
-        whole: 'Everything in it',
-        empty: 'No secret',
-        addLabel: 'Add a secret',
-        onAdd: () => _addSecret(context),
-        onRemove: (grant) =>
-            _change(secrets: [..._secrets.where((each) => each != grant)]),
+      ExpansionTile(
+        key: PageStorageKey('advanced ${machine.name}'),
+        tilePadding: EdgeInsets.zero,
+        initiallyExpanded:
+            _keys.isNotEmpty || _secrets.isNotEmpty || _write.isNotEmpty,
+        title: const Text('Advanced'),
+        subtitle: const Text(
+          'Single keys, secrets and places to write, its id and its address',
+        ),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final group in _advanced(context)) ...[
+            const SizedBox(height: 16),
+            group,
+          ],
+          const SizedBox(height: 8),
+        ],
       ),
       Align(
         alignment: AlignmentDirectional.centerStart,
@@ -450,6 +473,67 @@ class MachineView extends StatelessWidget {
       ),
     ],
   );
+
+  List<Widget> _advanced(BuildContext context) => [
+    SettingsGroup(
+      title: 'The machine',
+      children: [
+        SettingsRow(
+          title: 'Its id',
+          content: SelectableText(machine.id, style: monospace(context)),
+        ),
+        SettingsRow(
+          title: 'Where it listens',
+          description:
+              machine.address ??
+              'Not known. It is needed only for a vault kept by that machine.',
+          control: TextButton(
+            onPressed: () => _address(context),
+            child: const Text(
+              'Change',
+              semanticsLabel: 'Change where it listens',
+            ),
+          ),
+        ),
+      ],
+    ),
+    GrantGroup(
+      title: 'Keys it may sign in with',
+      description: 'It asks for a signature, and never gets the key itself.',
+      vault: vault,
+      grants: _keys,
+      whole: 'Every key',
+      empty: 'No key',
+      addLabel: 'Add a key',
+      onAdd: () => _addKey(context),
+      onRemove: (grant) =>
+          _change(keys: [..._keys.where((each) => each != grant)]),
+    ),
+    GrantGroup(
+      title: 'Secrets it may read',
+      description: 'It gets the secret itself, and may keep it.',
+      vault: vault,
+      grants: _secrets,
+      whole: 'Everything in it',
+      empty: 'No secret',
+      addLabel: 'Add a secret',
+      onAdd: () => _addSecret(context),
+      onRemove: (grant) =>
+          _change(secrets: [..._secrets.where((each) => each != grant)]),
+    ),
+    GrantGroup(
+      title: 'Where it may write',
+      description: 'It may change what is there, and in a whole vault add items. It reads nothing by this.',
+      vault: vault,
+      grants: _write,
+      whole: 'Everything in it, and new items',
+      empty: 'Nowhere',
+      addLabel: 'Add a place',
+      onAdd: () => _addPlace(context),
+      onRemove: (grant) =>
+          _change(write: [..._write.where((each) => each != grant)]),
+    ),
+  ];
 }
 
 class _AddressDialog extends StatefulWidget {

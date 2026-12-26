@@ -365,6 +365,89 @@ void main() {
     }
   });
 
+  testWidgets('what a machine would add, change or remove is said first', (
+    tester,
+  ) async {
+    await start(tester);
+    SharingQuestion of(
+      SharingQuestionWants wants, {
+      String? renamed,
+      List<String>? sites,
+      String? becomes,
+      List<String>? dropped,
+    }) => SharingQuestion(
+      id: wants.index + 20,
+      wants: wants,
+      machine: 'laptop',
+      machineId: 'sha256:${'a1' * 32}',
+      vault: 'personal',
+      item: 'mail',
+      title: 'Mail',
+      renamed: renamed,
+      sites: sites,
+      becomes: becomes,
+      dropped: dropped,
+      fields: const ['password'],
+    );
+    for (final (question, title, yes, no, warned) in [
+      (
+        of(SharingQuestionWants.add, sites: ['mail.example']),
+        'Let another machine add this item?',
+        'Add it',
+        'Do not add it',
+        false,
+      ),
+      (
+        of(
+          SharingQuestionWants.change,
+          renamed: 'Post',
+          sites: [for (var i = 0; i < 11; i++) 's$i.example'],
+          becomes: 'note',
+          dropped: ['totp'],
+        ),
+        'Let another machine change this item?',
+        'Change it',
+        'Do not change it',
+        true,
+      ),
+      (
+        of(SharingQuestionWants.remove),
+        'Let another machine remove this item?',
+        'Remove it',
+        'Keep it',
+        true,
+      ),
+    ]) {
+      core.sharedWith(question: question);
+      await polled(tester);
+      await settled(tester);
+      expect(find.text(title), findsOneWidget);
+      // Where something is warned about, no is the prominent answer.
+      expect(
+        find.widgetWithText(FilledButton, warned ? no : yes),
+        findsOneWidget,
+      );
+      if (question.renamed != null) {
+        expect(find.text('Post'), findsOneWidget);
+        expect(find.text('s9.example'), findsOneWidget);
+        expect(find.text('and 1 more it has now'), findsOneWidget);
+        expect(find.text('note'), findsOneWidget);
+        expect(find.text('totp'), findsOneWidget);
+        expect(find.textContaining('A wrong one there'), findsOneWidget);
+      }
+      // Two items may have one title.
+      expect(
+        find.text('Stored as'),
+        question.wants == SharingQuestionWants.add
+            ? findsNothing
+            : findsOneWidget,
+      );
+      await tester.tap(find.text(no));
+      await tester.pumpAndSettle();
+      expect(core.answeredRequests.last, (question.id, false));
+    }
+  });
+
   test('a text of somebody else is one line', () {
     expect(oneLine('a\r\n\u2029b\u202e c\u200b'), 'a b c');
     expect(oneLine('x' * 500, most: 10), '${'x' * 10}…');

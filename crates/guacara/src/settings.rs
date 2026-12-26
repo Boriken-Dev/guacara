@@ -97,6 +97,24 @@ pub struct SshAgentSettings {
     pub in_app: bool,
 }
 
+/// What a paired machine may do with every vault of this machine, the ones added later too. An item of kind `session` and
+/// what another machine keeps are never given.
+#[derive(
+    ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default,
+)]
+#[map(rename_all = "snake_case", crate = ::guacara_api::guatiao)]
+pub enum Access {
+    /// Nothing.
+    #[default]
+    None,
+    /// See and read the items, but no private key.
+    Read,
+    /// Add items and change them as well.
+    Modify,
+    /// Everything: remove items, read private keys and sign with them.
+    Full,
+}
+
 /// A paired machine: how it is known, and what it may use here. Unknown keys are refused.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
@@ -105,12 +123,17 @@ pub struct PeerSettings {
     pub id: String,
     /// Where it listens, `HOST:PORT`, for a machine this one asks.
     pub address: Option<String>,
+    /// What it may do with every vault. The lists below give more, each where it names.
+    pub access: Access,
     /// The SSH keys it may sign with, as in `ssh_agent.keys`. Empty, none.
     pub keys: Vec<String>,
     /// The secrets it may read: an instance (`vault`, every item it holds) or one item by its id (`vault/github`), every
     /// field of it, a private key's included. Empty, none.
     pub secrets: Vec<String>,
-    /// Whether a person is asked about every signature and every read. With nobody to ask, they are refused.
+    /// Where it may add and change: an instance (`vault`, new items included) or one item by its id (`vault/github`, its
+    /// changes only). It sees those items, and reads none by this. Empty, nowhere.
+    pub write: Vec<String>,
+    /// Whether a person is asked about every signature, read, change and removal. With nobody to ask, they are refused.
     pub confirm: bool,
 }
 
@@ -119,8 +142,10 @@ impl Default for PeerSettings {
         Self {
             id: String::new(),
             address: None,
+            access: Access::None,
             keys: Vec::new(),
             secrets: Vec::new(),
+            write: Vec::new(),
             confirm: true,
         }
     }

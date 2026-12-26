@@ -30,7 +30,7 @@ use crate::model::{
     State, Unlocked, Unlocking, Writing, Written,
 };
 use crate::registering::Registering;
-use crate::serving::{Sharer, machine_id};
+use crate::serving::{Given, Sharer, machine_id};
 
 /// Who every call is made for.
 pub const CALLER: &str = "guacara-app";
@@ -1238,6 +1238,8 @@ impl App for AppProvider {
             if let Some(peer) = settings.peers.get_mut(&request.name) {
                 peer.keys = grants::entries(&request.keys)?;
                 peer.secrets = grants::entries(&request.secrets)?;
+                peer.write = grants::entries(&request.write)?;
+                peer.access = request.access;
                 peer.confirm = request.ask;
                 peer.address = address;
             }
@@ -1270,7 +1272,12 @@ impl App for AppProvider {
             .to
             .map(|to| to.trim().to_owned())
             .filter(|to| !to.is_empty());
-        self.sharer.pair(request.name.trim(), to, request.pin);
+        let given = Given {
+            access: request.access,
+            confirm: request.ask.unwrap_or(true),
+        };
+        self.sharer
+            .pair(request.name.trim(), given, to, request.pin);
         wiped(&self.sharer.pairing())
     }
 

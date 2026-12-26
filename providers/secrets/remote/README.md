@@ -5,12 +5,14 @@
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
 
-A Guácara provider over **another machine's Guácara**: the items a paired machine lets this one read, asked over a proven
+A Guácara provider over **another machine's Guácara**: the items a paired machine lets this one use, asked over a proven
 link each time. A reference names one as `secret:<instance>/<their instance>%2F<their item>#<field>`.
 
 ## Features
 
-- Lists, looks and reads; it does not write, remove, lock or act.
+- Lists, looks, reads, writes and removes, as far as the other machine lets this one; it does not lock or act.
+- A write or a removal is asked for once. When the link ends before its answer, the answer says that it may have been
+  done.
 - The other machine decides every request: what is not granted is `Refused`, and a use its owner must confirm waits for
   them.
 - Nothing is kept here. A host's own cache may keep a value until the end it carries.

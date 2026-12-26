@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'access.dart';
 import 'core/core.dart';
 import 'plain_text.dart';
 import 'sharing.dart';
@@ -29,6 +30,10 @@ class _PairingDialogState extends State<PairingDialog> {
 
   /// Whether the PIN is shown here, or typed here.
   var _shows = true;
+
+  /// What the other machine may do here, and whether each use is asked about.
+  var _access = MachineAccess.none;
+  var _asks = true;
 
   Pairing? _now;
   String? _failed;
@@ -82,6 +87,8 @@ class _PairingDialogState extends State<PairingDialog> {
             name: _name.text.trim(),
             to: _shows ? null : _to.text.trim(),
             pin: _shows ? null : pin,
+            access: PairingRequestAccess.values.byName(_access.name),
+            ask: _asks,
           ),
         ),
       ),
@@ -181,6 +188,41 @@ class _PairingDialogState extends State<PairingDialog> {
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          Text(
+            'What it may do on this computer',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 8),
+          AccessChoice(
+            selected: _access,
+            onChanged: works
+                ? null
+                : (access) => setState(() => _access = access),
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Advanced'),
+            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsSwitch(
+                title: 'Ask me each time',
+                description: _asks
+                    ? 'Each value it reads, each change and each sign-in waits for your answer here.'
+                    : 'It does what you chose unseen, whenever a vault is open.',
+                value: _asks,
+                onChanged: works
+                    ? null
+                    : (asks) => setState(() => _asks = asks),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'Single keys, secrets and places to write are chosen on its page once it is paired.',
+                ),
+              ),
+            ],
+          ),
           if (works) ...[
             const SizedBox(height: 16),
             const LinearProgressIndicator(),
@@ -265,8 +307,16 @@ class _PairingDialogState extends State<PairingDialog> {
     final name = now.name ?? _name.text.trim();
     return ShellDialog(
       title: '$name is paired',
-      body: const Text(
-        'It may use nothing yet. Choose on its page which keys it may sign in with and which secrets it may read.',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('What it may do here: ${accessWords(_access)}'),
+          const SizedBox(height: 8),
+          const Text(
+            'You can change that on its page. What this computer may do there is chosen there.',
+          ),
+        ],
       ),
       actions: [
         TextButton(

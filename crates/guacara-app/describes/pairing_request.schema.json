@@ -22,6 +22,30 @@
       "writeOnly": true,
       "x-sensitive": true,
       "description": "With `to`: the PIN it shows."
+    },
+    "access": {
+      "type": "string",
+      "enum": [
+        "none",
+        "read",
+        "modify",
+        "full"
+      ],
+      "x-enum-labels": {
+        "none": "Nothing.",
+        "read": "See and read the items, but no private key.",
+        "modify": "Add items and change them as well.",
+        "full": "Everything: remove items, read private keys and sign with them."
+      },
+      "description": "What the other machine may do with every vault here.",
+      "default": "none"
+    },
+    "ask": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether the person is asked at every use; absent, they are."
     }
   },
   "additionalProperties": false

@@ -14,7 +14,9 @@ pub struct RemoteSettings { pub address: String /* HOST:PORT */, pub peer: Strin
                             pub identity: Option<PathBuf> /* guacara_link::Identity::default_path() */ }
 ```
 
-- `describe`: `can_list`, `can_look`, `relays`; every other slot is unsupported. `state` is always unlocked: the locks are
+- `describe`: `can_list`, `can_look`, `can_write`, `relays`; it writes and removes, and every other slot is unsupported.
+  Whether this machine may is the other's to say: `Refused`. A write or a removal is asked for once; `Unreachable` then
+  says that it may have been done. `state` is always unlocked: the locks are
   the other machine's, and an item behind one answers `Unavailable` ("locked at the other machine").
 - An item's id is `<their instance>/<their item>`, so a reference escapes the slash: `secret:desk/vault%2Fgithub#password`.
 - `Refused`: not granted, not confirmed, or the machine at `address` is not `peer`. `Unreachable`: not there, the link

@@ -196,6 +196,7 @@ identity = "laptop.pem"
       const reference = 'secret:far/vault/mail#password';
       expect((await laptop.readField(reference)).outcome, Outcome.refused);
 
+      await press(find.text('Advanced'));
       await press(find.text('Add a secret'));
       await press(find.byKey(const Key('grant-item-mail')));
       await press(find.text('Add it'));
@@ -209,6 +210,23 @@ identity = "laptop.pem"
       await say('Give this secret to another machine?', 'Do not give it');
       final refused = await again;
       expect((refused.outcome, refused.value), (Outcome.refused, null));
+
+      // The level is changed on its page: it may add now, and still not remove.
+      await press(find.text('Modify'));
+      await until(find.textContaining('add and change every item'));
+      final added = laptop.write(
+        'far',
+        const Writing(
+          item: 'vault/made',
+          title: 'Made there',
+          fields: [WritingFieldsItem(name: 'password', value: 'made-61b')],
+        ),
+      );
+      await say('Let another machine add this item?', 'Add it');
+      expect((await added).outcome, Outcome.done);
+      expect((await desk.list('vault')).items, hasLength(3));
+      final removed = await laptop.remove('secret:far/vault%2Fmade');
+      expect(removed.outcome, Outcome.refused);
 
       await laptop.close();
       await tester.pumpWidget(const SizedBox());

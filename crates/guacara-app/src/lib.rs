@@ -14,6 +14,7 @@ mod requests;
 mod serving;
 
 pub use browsers::BROWSER_CALLER;
+pub use guacara::Access;
 pub use kinds::{App, KINDS};
 pub use model::*;
 pub use provider::{AppProvider, CALLER, PLACEHOLDER};

@@ -2,7 +2,7 @@
 
 use guacara_api::guatiao::value::wire;
 use guacara_api::guatiao::{Alloc, FromValue, Schema, ToValue, Value};
-use guacara_api::{Caller, Listing, Looking, Reading};
+use guacara_api::{Caller, Listing, Looking, Reading, Removing, Writing};
 use zeroize::Zeroizing;
 
 use crate::{Error, MAX_ANSWER};
@@ -21,6 +21,10 @@ pub struct Asking {
     pub look: Option<Looking>,
     /// Fields of one item.
     pub read: Option<Reading>,
+    /// An item to add or to change.
+    pub write: Option<Writing>,
+    /// An item to remove.
+    pub remove: Option<Removing>,
 }
 
 impl Asking {
@@ -50,6 +54,26 @@ impl Asking {
         reading.caller = Caller::default();
         Self {
             read: Some(reading),
+            ..Self::default()
+        }
+    }
+
+    /// Asks to add or change an item.
+    #[must_use]
+    pub fn write(mut writing: Writing) -> Self {
+        writing.caller = Caller::default();
+        Self {
+            write: Some(writing),
+            ..Self::default()
+        }
+    }
+
+    /// Asks to remove an item.
+    #[must_use]
+    pub fn remove(mut removing: Removing) -> Self {
+        removing.caller = Caller::default();
+        Self {
+            remove: Some(removing),
             ..Self::default()
         }
     }

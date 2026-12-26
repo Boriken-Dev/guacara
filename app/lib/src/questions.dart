@@ -18,6 +18,9 @@ const questionSettles = Duration(milliseconds: 700);
 /// The most hosts of an item a question names.
 const _mostHosts = 3;
 
+/// The library refuses a change that brings more new sites than this, and names the new ones first.
+const _mostSites = 10;
+
 /// What waits for the person: a browser's question or a request of a program or a machine.
 sealed class _Waiting {
   const _Waiting();
@@ -377,31 +380,97 @@ _Words _fill(BrowsersQuestion question) {
 _Words _request(SharingQuestion question) {
   final machine = question.machine;
   final signs = question.wants == SharingQuestionWants.sign;
+  final reads = question.wants == SharingQuestionWants.read;
   final secret = question.privateKey ?? false;
   final fields = question.fields ?? const <String>[];
+  final sites = question.sites;
+  final dropped = question.dropped ?? const <String>[];
+  final changes = question.wants == SharingQuestionWants.change;
+  final removes = question.wants == SharingQuestionWants.remove;
+  // Every one is shown of a change, which the library keeps short; whoever reads may name more than fit.
+  final most = reads ? 5 : fields.length;
+  final (title, yes, no) = switch (question.wants) {
+    SharingQuestionWants.sign => (
+      'Use this key to sign in?',
+      'Use it',
+      'Do not use it',
+    ),
+    SharingQuestionWants.read => (
+      machine == null
+          ? 'Give this secret?'
+          : 'Give this secret to another machine?',
+      'Give it',
+      'Do not give it',
+    ),
+    SharingQuestionWants.add => (
+      'Let another machine add this item?',
+      'Add it',
+      'Do not add it',
+    ),
+    SharingQuestionWants.change => (
+      'Let another machine change this item?',
+      'Change it',
+      'Do not change it',
+    ),
+    SharingQuestionWants.remove => (
+      'Let another machine remove this item?',
+      'Remove it',
+      'Keep it',
+    ),
+  };
   return _Words(
-    title: signs
-        ? 'Use this key to sign in?'
-        : machine == null
-        ? 'Give this secret?'
-        : 'Give this secret to another machine?',
+    title: title,
     icon: signs ? Icons.vpn_key_outlined : Icons.devices_outlined,
-    yes: signs ? 'Use it' : 'Give it',
-    no: signs ? 'Do not use it' : 'Do not give it',
+    yes: yes,
+    no: no,
     warnings: [
       if (secret)
         'This hands over the private key itself: whoever has it can use it for ever, without asking. A machine that '
             'only signs in with the key does not need it.',
+      if (changes && sites != null) 'It also says which sites this login is filled in on. A wrong one there gets the password.',
+      if (removes) 'An item that is removed may not come back.',
     ],
     body: [
-      Fact(signs ? 'Key' : 'Secret', [
-        oneLine(question.title ?? question.item),
-      ]),
+      Fact(
+        signs
+            ? 'Key'
+            : reads
+            ? 'Secret'
+            : 'Item',
+        [oneLine(question.title ?? question.item)],
+      ),
+      if ((changes || removes) &&
+          question.title != null &&
+          question.title != question.item)
+        Fact('Stored as', [oneLine(question.item)]),
+      if (question.renamed case final renamed?)
+        Fact('New name', [oneLine(renamed)]),
       Fact('Vault', [oneLine(question.vault)]),
       if (!signs && fields.isNotEmpty)
-        Fact('Fields', [
-          for (final field in fields.take(5)) oneLine(field, most: 40),
-        ], note: fields.length > 5 ? 'and ${fields.length - 5} more' : null),
+        Fact(
+          reads ? 'Fields' : 'Sets',
+          [for (final field in fields.take(most)) oneLine(field, most: 40)],
+          note: fields.length > most
+              ? 'and ${fields.length - most} more'
+              : null,
+        ),
+      if (dropped.isNotEmpty)
+        Fact('Removes', [
+          for (final field in dropped) oneLine(field, most: 40),
+        ]),
+      if (question.becomes case final kind?)
+        Fact('Becomes', [oneLine(kind, most: 40)]),
+      if (sites != null)
+        Fact(
+          'Sites',
+          [for (final site in sites.take(_mostSites)) siteEnd(site)],
+          note: sites.isEmpty
+              ? 'none from now on'
+              : sites.length > _mostSites
+              ? 'and ${sites.length - _mostSites} more it has now'
+              : null,
+          whole: true,
+        ),
       if (machine != null)
         Fact('Machine', [oneLine(machine)])
       else

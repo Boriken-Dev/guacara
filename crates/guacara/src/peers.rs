@@ -3,20 +3,26 @@
 //! Pairing says who may connect and nothing else. What a peer may use is its [`PeerSettings`], looked up from the key
 //! its link proved for every request, never from a name in a message; empty settings give nothing. Nothing is relayed:
 //! an instance whose items are another machine's is not served, and neither is an item of kind `session`.
+//!
+//! A change is made once a person said yes, where they are asked, and what was granted still stands.
 
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use guacara_api::guatiao::{Alloc, ToValue as _, Value};
-use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain};
-use guacara_api::{Caller, ItemInfo, Listed, Listing, Looked, Looking, Outcome, Read, Reading};
+use guacara_api::model::PRIVATE_KEY;
+use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain, site};
+use guacara_api::{
+    Caller, Field, ItemInfo, Listed, Listing, Looked, Looking, Outcome, Read, Reading, Removing,
+    Writing, Written,
+};
 use guacara_link::{Asking, PeerId, Protocol, Serving};
 
-use crate::agents::names;
+use crate::agents::{names, names_whole};
 use crate::ask::{Ask, Asked as Said, Asker};
 use crate::confirm::Confirmed;
-use crate::settings::{PeerSettings, SshAgentSettings};
+use crate::settings::{Access, PeerSettings, SshAgentSettings};
 use crate::ssh_agent::{SERVED, SshAgent, failure};
 use crate::view::without_username;
 use crate::{Error, Guacara};
@@ -34,6 +40,12 @@ const FIELDS: usize = 32;
 const NAME: usize = 1024;
 /// The most characters of a field's name in a question.
 const MAX_FIELD: usize = 40;
+/// The most characters of a site in a question.
+const MAX_SITE: usize = 80;
+/// The most sites a question names, and so the most new ones a change may bring when a person is asked about it.
+pub const MAX_SITES: usize = 10;
+/// The most places in listings kept for one peer; the oldest is forgotten first.
+const PLACES: usize = 32;
 
 /// The peers as the settings name them now.
 type Now = Box<dyn Fn() -> BTreeMap<String, PeerSettings> + Send + Sync>;
@@ -45,6 +57,23 @@ pub struct Peers {
     now: Now,
     /// The peers a person is being asked about.
     waiting: Arc<Mutex<BTreeSet<PeerId>>>,
+    /// Where each peer's listings go on. A provider's own cursor may be the id of an item the peer may not see, so a
+    /// peer gets a number instead.
+    places: Mutex<BTreeMap<PeerId, Places>>,
+}
+
+/// Where the listings of one peer go on, by the number it was given.
+#[derive(Default)]
+struct Places {
+    last: u64,
+    kept: VecDeque<(u64, Goes)>,
+}
+
+/// An instance, and that instance's own cursor.
+#[derive(Clone)]
+struct Goes {
+    instance: String,
+    after: Option<String>,
 }
 
 impl core::fmt::Debug for Peers {
@@ -100,6 +129,49 @@ fn shown(instance: &str, mut item: ItemInfo) -> ItemInfo {
 
 const SESSION: &str = "session";
 
+impl PeerSettings {
+    fn may_read(&self, instance: &str, item: &str) -> bool {
+        self.access >= Access::Read || names(&self.secrets, instance, item)
+    }
+
+    /// Whether it may read a private key: by full access, or where it is granted the item by name.
+    fn may_read_keys(&self, instance: &str, item: &str) -> bool {
+        self.access == Access::Full || names(&self.secrets, instance, item)
+    }
+
+    fn may_change(&self, instance: &str, item: &str) -> bool {
+        self.access >= Access::Modify || names(&self.write, instance, item)
+    }
+
+    fn may_add(&self, instance: &str) -> bool {
+        self.access >= Access::Modify || names_whole(&self.write, instance)
+    }
+
+    /// Whether it may know that the item is there.
+    fn may_see(&self, instance: &str, item: &str) -> bool {
+        self.may_read(instance, item) || self.may_change(instance, item)
+    }
+}
+
+/// Whether reading `fields` of `item` hands over a private key. A field of kind `key` is one, also when its vault calls it
+/// public: it is what a signature is made with.
+#[must_use]
+pub fn reads_private_key(item: &ItemInfo, fields: &[String]) -> bool {
+    let secret = |name: &str| {
+        name == PRIVATE_KEY
+            || item
+                .fields
+                .iter()
+                .any(|field| field.name == name && field.kind == "key")
+    };
+    if fields.is_empty() {
+        let main = item.fields.iter().find(|field| field.main);
+        // A key's item whose main field is not known may hand over the key.
+        return main.map_or(item.kind == "key", |field| secret(&field.name));
+    }
+    fields.iter().any(|name| secret(name))
+}
+
 /// The fields a request reads, each once, as a question about it names them: the secret ones `item` holds first, then
 /// those it does not say it has, then the public ones. Whoever asks chooses the names and their order, and a question
 /// shows only the first few.
@@ -119,6 +191,49 @@ pub fn fields_in_question(item: &ItemInfo, fields: &[String]) -> Vec<String> {
         },
     );
     named
+}
+
+/// The sites a change would give a login, each once, as a question about it names them
+/// ([`site`]), and how many of them `item` does not have: those are the first. One with
+/// nothing to read in it is left out, since no page matches it.
+#[must_use]
+pub fn sites_in_question(item: Option<&ItemInfo>, sites: &[String]) -> (Vec<String>, usize) {
+    let held: Vec<String> = item.map_or_else(Vec::new, |item| {
+        item.hosts.iter().map(|host| site(host, MAX_SITE)).collect()
+    });
+    let mut named: Vec<String> = Vec::new();
+    for saved in sites {
+        let saved = site(saved, MAX_SITE);
+        if !saved.is_empty() && !named.contains(&saved) {
+            named.push(saved);
+        }
+    }
+    named.sort_by_key(|site| held.contains(site));
+    let new = named.iter().filter(|site| !held.contains(site)).count();
+    (named, new)
+}
+
+/// Whether `now` is still the item a person was asked about.
+fn is_same(now: &ItemInfo, then: &ItemInfo) -> bool {
+    now.id == then.id
+        && now.kind == then.kind
+        && now.title == then.title
+        && now.fields == then.fields
+        && now.hosts == then.hosts
+        && now.revision == then.revision
+}
+
+fn changed_meanwhile() -> Not {
+    refused("the item changed meanwhile")
+}
+
+/// How a question names an item: by its title, and by its id where the title says less.
+fn named(item: &ItemInfo) -> String {
+    let id = plain(&item.id, MAX_TEXT);
+    match item.title.as_deref().map(|title| plain(title, MAX_TEXT)) {
+        Some(title) if title != id && !title.is_empty() => format!("{title:?} (stored as {id:?})"),
+        _ => format!("{id:?}"),
+    }
 }
 
 /// Whether a question that names the first few of `fields` would leave out one that may be secret because of names
@@ -188,7 +303,27 @@ impl Peers {
             caller,
             now: Box::new(now),
             waiting: Arc::default(),
+            places: Mutex::default(),
         }
+    }
+
+    /// Where a listing of `peer` goes on, as the text it is given for it.
+    fn keep(&self, peer: &PeerId, goes: Goes) -> String {
+        let mut places = self.places.lock().unwrap_or_else(PoisonError::into_inner);
+        let places = places.entry(*peer).or_default();
+        places.last += 1;
+        if places.kept.len() == PLACES {
+            places.kept.pop_front();
+        }
+        places.kept.push_back((places.last, goes));
+        places.last.to_string()
+    }
+
+    fn kept(&self, peer: &PeerId, cursor: &str) -> Option<Goes> {
+        let number: u64 = cursor.parse().ok()?;
+        let places = self.places.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut kept = places.get(peer)?.kept.iter();
+        kept.find_map(|(at, goes)| (*at == number).then(|| goes.clone()))
     }
 
     /// The one peer configured with this key. A key under two names is refused: which grants hold would be a guess.
@@ -242,9 +377,10 @@ impl Peers {
         asked: &Asked<'_>,
         name: &'n str,
         caller: &Caller,
+        may: fn(&PeerSettings, &str, &str) -> bool,
     ) -> Result<(&'n str, ItemInfo), Not> {
         let (instance, item) = parts(name).ok_or_else(not_granted)?;
-        if !names(&asked.settings.secrets, instance, item) {
+        if !may(asked.settings, instance, item) {
             return Err(not_granted());
         }
         if asked.library.is_relay(instance, caller) {
@@ -271,7 +407,12 @@ impl Peers {
     }
 
     fn look(&self, asked: &Asked<'_>, looking: &Looking) -> Looked {
-        match Self::item(asked, &looking.item, &self.asking_nobody(asked.name)) {
+        match Self::item(
+            asked,
+            &looking.item,
+            &self.asking_nobody(asked.name),
+            PeerSettings::may_see,
+        ) {
             Ok((instance, item)) => Looked::of(shown(instance, item)),
             Err(not) => {
                 let mut looked = Looked::not(not.outcome, not.why);
@@ -301,7 +442,12 @@ impl Peers {
         }
         let named = core::mem::take(&mut reading.item);
         let caller = self.caller(asked.name);
-        let (instance, item) = Self::item(asked, &named, &caller)?;
+        let (instance, item) = Self::item(asked, &named, &caller, PeerSettings::may_read)?;
+        let keys = asked.settings.may_read_keys(instance, &item.id);
+        let no_key = || refused("a private key is not given to this machine");
+        if !keys && reads_private_key(&item, &reading.fields) {
+            return Err(no_key());
+        }
         if asked.settings.confirm {
             let what = match fields_in_question(&item, &reading.fields).as_slice() {
                 [] => "the main field".to_owned(),
@@ -333,12 +479,30 @@ impl Peers {
                 return Err(refused(answer.why()));
             }
         }
-        reading.item = item.id;
+        let found = item;
+        reading.item.clone_from(&found.id);
+        let reading_again = caller.clone();
         reading.caller = caller;
         let mut read = asked
             .library
             .read(instance, reading)
             .map_err(|error| stopped(instance, &error))?;
+        // The value may be another item's than the one decided on: one that took its id while a person was asked.
+        if read.outcome.is_done() {
+            let (_, now) = Self::item(asked, &named, &reading_again, PeerSettings::may_read)?;
+            if now.id != found.id || now.kind != found.kind || now.title != found.title {
+                return Err(changed_meanwhile());
+            }
+        }
+        // A provider may find a field by another spelling than the item lists.
+        let is_key = |field: &Field| {
+            field.kind.as_deref() == Some("key")
+                || field.name.eq_ignore_ascii_case(PRIVATE_KEY)
+                || reads_private_key(&found, core::slice::from_ref(&field.name))
+        };
+        if !keys && read.fields.iter().any(is_key) {
+            return Err(no_key());
+        }
         read.lease = None;
         if read.outcome.is_done() {
             let most = if asked.settings.confirm { 0 } else { KEPT_FOR };
@@ -348,28 +512,237 @@ impl Peers {
         Ok(read)
     }
 
-    /// A page of what the peer may see. The cursor is the place of an instance among the granted ones and that
-    /// instance's own.
+    /// The vault a new item goes to when the request names none: the one the peer may add to, when there is one.
+    fn only_vault(asked: &Asked<'_>, caller: &Caller) -> Result<String, Not> {
+        let mut open = vaults(&asked.library)
+            .filter(|name| asked.settings.may_add(name) && !asked.library.is_relay(name, caller));
+        match (open.next(), open.next()) {
+            (Some(one), None) => Ok(one),
+            (None, _) => Err(not_granted()),
+            _ => Err(refused(
+                "name the vault it goes to: the item is <vault>/<item>, or <vault>/ to have it named there",
+            )),
+        }
+    }
+
+    /// Asks the person about a change, where they are asked, and then looks again whether it is still granted and
+    /// `found` still the item it was: nothing is changed after a grant was taken away, and nothing they did not see.
+    fn agreed(
+        &self,
+        asked: &Asked<'_>,
+        caller: &Caller,
+        (instance, item, found): (&str, &str, Option<&ItemInfo>),
+        question: String,
+    ) -> Result<(), Not> {
+        if asked.settings.confirm {
+            let why = format!("asked over the network by {}", asked.id);
+            let answer = asked.library.confirm(caller, question, instance, item, why);
+            if answer != Confirmed::Yes {
+                return Err(refused(answer.why()));
+            }
+            if let Some(found) = found {
+                let looked = asked
+                    .library
+                    .find(instance, item, caller)
+                    .map_err(|error| stopped(instance, &error))?;
+                if !looked.item.is_some_and(|now| is_same(&now, found)) {
+                    return Err(changed_meanwhile());
+                }
+            }
+        }
+        if self.stands(asked.id, asked.name, asked.settings) {
+            Ok(())
+        } else {
+            Err(refused("what is granted changed meanwhile"))
+        }
+    }
+
+    fn write(&self, asked: &Asked<'_>, mut writing: Writing) -> Result<Written, Not> {
+        if writing.options.is_some() {
+            return Err(refused(
+                "a vault's own options are not taken from another machine",
+            ));
+        }
+        if writing.places.is_some() {
+            return Err(refused(
+                "where an item is kept is not taken from another machine",
+            ));
+        }
+        let hosts = writing.hosts.as_deref().unwrap_or_default();
+        if hosts.len() > FIELDS || hosts.iter().any(|host| host.len() > NAME) {
+            return Err(refused("too many sites, or one too long"));
+        }
+        let set: Vec<String> = writing.fields.iter().map(|f| f.name.clone()).collect();
+        let mut changed = set.iter().chain(&writing.drop);
+        if set.len() + writing.drop.len() > FIELDS || changed.any(|field| field.len() > NAME) {
+            return Err(refused("too many fields, or a name too long"));
+        }
+        if writing.kind.as_deref() == Some(SESSION) {
+            return Err(refused("a session is not taken from another machine"));
+        }
+        let caller = self.caller(asked.name);
+        let name = match writing.item.take() {
+            Some(name) => name,
+            None => format!("{}/", Self::only_vault(asked, &caller)?),
+        };
+        let (instance, item) = name
+            .split_once('/')
+            .filter(|(instance, _)| name.len() <= NAME && !instance.is_empty())
+            .ok_or_else(not_granted)?;
+        let found = if item.is_empty() {
+            None
+        } else {
+            match Self::item(asked, &name, &caller, PeerSettings::may_change) {
+                Ok((_, found)) => Some(found),
+                Err(not) if not.outcome == Outcome::Missing => None,
+                Err(not) => return Err(not),
+            }
+        };
+        if found.is_none() {
+            if !asked.settings.may_add(instance) {
+                return Err(not_granted());
+            }
+            if asked.library.is_relay(instance, &caller) {
+                return Err(refused("what it holds is another machine's"));
+            }
+        }
+        let id = found.as_ref().map_or(item, |found| found.id.as_str());
+        let what = match &found {
+            Some(found) => format!("change {}", named(found)),
+            None => {
+                let title = writing.title.as_deref().unwrap_or(id);
+                format!("add {:?}", plain(title, MAX_TEXT))
+            }
+        };
+        let does = Self::changes(asked, found.as_ref(), &writing, &set)?;
+        let question = format!(
+            "Let the paired machine {:?} {what} in {instance:?} ({does})?",
+            asked.name
+        );
+        self.agreed(asked, &caller, (instance, id, found.as_ref()), question)?;
+        // What was agreed to is a new item, or this one as it is: one that came or changed meanwhile stays as it is.
+        writing.create_only |= found.is_none() && !id.is_empty();
+        if let Some(held) = found.as_ref().and_then(|found| found.revision.as_ref())
+            && writing.expect.get_or_insert_with(|| held.clone()) != held
+        {
+            return Ok(conflict(held));
+        }
+        writing.item = Some(id.to_owned()).filter(|id| !id.is_empty());
+        writing.caller = caller;
+        let written = asked
+            .library
+            .write(instance, writing)
+            .map_err(|error| stopped(instance, &error))?;
+        Ok(theirs(instance, written))
+    }
+
+    /// What a change does, for the question about it: every field it sets and removes, the kind, the title and the
+    /// sites it gives. Refused when it brings more new sites than a question names.
+    fn changes(
+        asked: &Asked<'_>,
+        found: Option<&ItemInfo>,
+        writing: &Writing,
+        set: &[String],
+    ) -> Result<String, Not> {
+        let list = |all: &[String], most: usize, length: usize| match first_few(all, most, length) {
+            (few, 0) => format!("{few:?}"),
+            (few, more) => format!("{few:?} and {more} more"),
+        };
+        let unknown = ItemInfo::default();
+        let fields = |names: &[String]| {
+            let names = fields_in_question(found.unwrap_or(&unknown), names);
+            list(&names, FIELDS, MAX_FIELD)
+        };
+        let mut does = Vec::new();
+        if !set.is_empty() {
+            does.push(format!("sets {}", fields(set)));
+        }
+        if !writing.drop.is_empty() {
+            does.push(format!("removes {}", fields(&writing.drop)));
+        }
+        if let Some(kind) = &writing.kind
+            && found.is_none_or(|found| found.kind != *kind)
+        {
+            does.push(format!("makes it a {:?}", plain(kind, MAX_FIELD)));
+        }
+        if let Some(title) = &writing.title
+            && found.is_some_and(|found| found.title.as_ref() != Some(title))
+        {
+            does.push(format!("calls it {:?}", plain(title, MAX_TEXT)));
+        }
+        if let Some(hosts) = &writing.hosts {
+            let (sites, new) = sites_in_question(found, hosts);
+            if asked.settings.confirm && new > MAX_SITES {
+                return Err(refused("too many new sites for a person to be asked about"));
+            }
+            does.push(match sites.as_slice() {
+                [] => "is for no site from now on".to_owned(),
+                sites => format!("is for the sites {}", list(sites, MAX_SITES, MAX_TEXT)),
+            });
+        }
+        if does.is_empty() {
+            does.push("changes nothing it says".to_owned());
+        }
+        Ok(does.join(", "))
+    }
+
+    fn remove(&self, asked: &Asked<'_>, mut removing: Removing) -> Result<Written, Not> {
+        let may = |settings: &PeerSettings, _: &str, _: &str| settings.access == Access::Full;
+        let caller = self.caller(asked.name);
+        let name = core::mem::take(&mut removing.item);
+        let (instance, item) = Self::item(asked, &name, &caller, may)?;
+        let question = format!(
+            "Let the paired machine {:?} remove {} from {instance:?}?",
+            asked.name,
+            named(&item)
+        );
+        self.agreed(asked, &caller, (instance, &item.id, Some(&item)), question)?;
+        if let Some(held) = &item.revision
+            && removing.expect.get_or_insert_with(|| held.clone()) != held
+        {
+            return Ok(conflict(held));
+        }
+        removing.item = item.id;
+        removing.caller = caller;
+        let removed = asked
+            .library
+            .remove(instance, removing)
+            .map_err(|error| stopped(instance, &error))?;
+        Ok(theirs(instance, removed))
+    }
+
+    /// A page of what the peer may see.
     fn list(&self, asked: &Asked<'_>, mut listing: Listing) -> Listed {
-        let secrets = &asked.settings.secrets;
-        let instances: BTreeSet<&str> = secrets
-            .iter()
+        let own: Vec<String> = if asked.settings.access >= Access::Read {
+            vaults(&asked.library).collect()
+        } else {
+            Vec::new()
+        };
+        let named = asked.settings.secrets.iter().chain(&asked.settings.write);
+        let instances: BTreeSet<&str> = named
             .map(|entry| {
                 entry
                     .split_once('/')
                     .map_or(entry.as_str(), |(name, _)| name)
             })
             .filter(|name| !name.is_empty())
+            .chain(own.iter().map(String::as_str))
             .collect();
         let (mut at, mut after) = match listing.after.take() {
             None => (0, None),
-            Some(cursor) => match cursor
-                .split_once(':')
-                .and_then(|(at, rest)| Some((at.parse::<usize>().ok()?, rest.to_owned())))
-            {
-                Some((at, rest)) => (at, Some(rest).filter(|rest| !rest.is_empty())),
+            Some(cursor) => match self.kept(asked.id, &cursor) {
+                Some(goes) => {
+                    let before = instances.iter().take_while(|name| ***name < *goes.instance);
+                    let at = before.count();
+                    let same = instances.contains(goes.instance.as_str());
+                    (at, goes.after.filter(|_| same))
+                }
                 None => return Listed::not(Outcome::Refused, "that is no place in this listing"),
             },
+        };
+        let next = |at: usize, after: Option<String>| {
+            let instance = (*instances.iter().nth(at)?).to_owned();
+            Some(self.keep(asked.id, Goes { instance, after }))
         };
         listing.limit = Some(listing.limit.unwrap_or(PAGE).clamp(1, PAGE));
         listing.caller = self.asking_nobody(asked.name);
@@ -407,7 +780,7 @@ impl Peers {
                             .items
                             .into_iter()
                             .filter(|item| {
-                                item.kind != SESSION && names(secrets, instance, &item.id)
+                                item.kind != SESSION && asked.settings.may_see(instance, &item.id)
                             })
                             .filter_map(|item| without_username(&listing, item))
                             .map(|item| shown(instance, item)),
@@ -420,16 +793,38 @@ impl Peers {
                 at += 1;
             }
             if !items.is_empty() {
-                let next = (at < instances.len())
-                    .then(|| format!("{at}:{}", after.as_deref().unwrap_or_default()));
-                return Listed::of(items, next);
+                return Listed::of(items, next(at, after));
             }
         }
-        Listed::of(
-            Vec::new(),
-            Some(format!("{at}:{}", after.unwrap_or_default())),
-        )
+        Listed::of(Vec::new(), next(at, after))
     }
+}
+
+/// The instances a peer can name: `<instance>/<item>` is split at the first `/`, so one with a `/` in its own name would be
+/// taken for another.
+fn vaults(library: &Guacara) -> impl Iterator<Item = String> + use<> {
+    let names = library.names().into_iter();
+    names.filter(|name| !name.contains('/'))
+}
+
+/// The item is at `held`, and the peer named another revision.
+fn conflict(held: &str) -> Written {
+    let why = "the item is not at that revision";
+    Written::not(Outcome::Conflict, why, Some(held.to_owned()))
+}
+
+/// An answer to a change as a peer sees it: the item named with its instance.
+fn theirs(instance: &str, mut written: Written) -> Written {
+    written.item = written.item.map(|item| format!("{instance}/{item}"));
+    written
+}
+
+fn done(changed: Result<Written, Not>) -> Written {
+    changed.unwrap_or_else(|not| {
+        let mut written = Written::not(not.outcome, not.why, None);
+        written.needs_person = not.needs_person;
+        written
+    })
 }
 
 fn record(asked: &Asked<'_>, request: &str, item: &str, outcome: &Outcome, why: Option<&str>) {
@@ -451,8 +846,10 @@ impl Serving for Peers {
 
     fn grants(&self, peer: &PeerId, protocol: Protocol) -> bool {
         self.peer(peer).is_some_and(|(_, peer)| match protocol {
-            Protocol::SshAgent => !peer.keys.is_empty(),
-            Protocol::Secrets => !peer.secrets.is_empty(),
+            Protocol::SshAgent => !peer.keys.is_empty() || peer.access == Access::Full,
+            Protocol::Secrets => {
+                peer.access >= Access::Read || !peer.secrets.is_empty() || !peer.write.is_empty()
+            }
             _ => false,
         })
     }
@@ -461,8 +858,12 @@ impl Serving for Peers {
         let Some((name, settings)) = self.peer(peer) else {
             return failure();
         };
+        let mut keys = settings.keys.clone();
+        if settings.access == Access::Full {
+            keys.extend(vaults(&self.guacara));
+        }
         let offered = SshAgentSettings {
-            keys: settings.keys.clone(),
+            keys,
             ..SshAgentSettings::default()
         };
         let answer = SshAgent::new(&self.library(peer), offered, self.caller(&name))
@@ -485,19 +886,68 @@ impl Serving for Peers {
             settings: &settings,
             library: self.library(peer),
         };
-        let answer = match (asking.list, asking.look, asking.read) {
-            (Some(listing), None, None) => {
+        let answer = match asking {
+            Asking {
+                list: Some(listing),
+                look: None,
+                read: None,
+                write: None,
+                remove: None,
+                ..
+            } => {
                 let listed = self.list(&asked, listing);
                 record(&asked, "list", "", &listed.outcome, listed.why.as_deref());
                 listed.to_value_in(Alloc::wiping())
             }
-            (None, Some(looking), None) => {
+            Asking {
+                look: Some(looking),
+                list: None,
+                read: None,
+                write: None,
+                remove: None,
+                ..
+            } => {
                 let looked = self.look(&asked, &looking);
                 let why = looked.why.as_deref();
                 record(&asked, "look", &looking.item, &looked.outcome, why);
                 looked.to_value_in(Alloc::wiping())
             }
-            (None, None, Some(reading)) => {
+            Asking {
+                write: Some(writing),
+                list: None,
+                look: None,
+                read: None,
+                remove: None,
+                ..
+            } => {
+                let item = writing.item.clone().unwrap_or_default();
+                let written = done(self.write(&asked, writing));
+                let why = written.why.as_deref();
+                record(&asked, "write", &item, &written.outcome, why);
+                written.to_value_in(Alloc::wiping())
+            }
+            Asking {
+                remove: Some(removing),
+                list: None,
+                look: None,
+                read: None,
+                write: None,
+                ..
+            } => {
+                let item = removing.item.clone();
+                let removed = done(self.remove(&asked, removing));
+                let why = removed.why.as_deref();
+                record(&asked, "remove", &item, &removed.outcome, why);
+                removed.to_value_in(Alloc::wiping())
+            }
+            Asking {
+                read: Some(reading),
+                list: None,
+                look: None,
+                write: None,
+                remove: None,
+                ..
+            } => {
                 let item = reading.item.clone();
                 let mut read = self.read(&asked, reading);
                 if !self.stands(peer, &name, &settings) {

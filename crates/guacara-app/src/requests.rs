@@ -227,9 +227,13 @@ mod tests {
             vault: "vault".to_string(),
             item: "key".to_string(),
             title: None,
+            renamed: None,
+            sites: None,
             kind: None,
             fields: Vec::new(),
             private_key: false,
+            becomes: None,
+            dropped: Vec::new(),
         }
     }
 

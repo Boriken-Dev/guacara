@@ -57,7 +57,7 @@ final class Machines {
     'name': ?name,
     'id': ?id,
     'listen': ?listen,
-    'machines': [for (final x8 in machines) x8.toDart()],
+    'machines': [for (final x10 in machines) x10.toDart()],
   };
 
   /// This as a value.
@@ -94,8 +94,10 @@ final class MachinesMachinesItem {
     required this.name,
     required this.id,
     this.address,
+    required this.access,
     required this.keys,
     required this.secrets,
+    required this.write,
     required this.ask,
   });
 
@@ -116,6 +118,12 @@ final class MachinesMachinesItem {
         path,
         g.nullable(g.readString),
       ),
+      access: g.required(
+        map,
+        'access',
+        path,
+        MachinesMachinesItemAccess.fromDart,
+      ),
       keys: g.required(
         map,
         'keys',
@@ -127,6 +135,12 @@ final class MachinesMachinesItem {
         'secrets',
         path,
         g.listOf(MachinesMachinesItemSecretsItem.fromDart),
+      ),
+      write: g.required(
+        map,
+        'write',
+        path,
+        g.listOf(MachinesMachinesItemWriteItem.fromDart),
       ),
       ask: g.required(map, 'ask', path, g.readBool),
     );
@@ -141,11 +155,17 @@ final class MachinesMachinesItem {
   /// Where it listens, `HOST:PORT`, when this machine asks it for something.
   final String? address;
 
-  /// The SSH keys it may sign with.
+  /// What it may do with every vault.
+  final MachinesMachinesItemAccess access;
+
+  /// The SSH keys it may sign with besides.
   final List<MachinesMachinesItemKeysItem> keys;
 
-  /// The secrets it may read.
+  /// The secrets it may read besides.
   final List<MachinesMachinesItemSecretsItem> secrets;
+
+  /// Where it may add and change besides.
+  final List<MachinesMachinesItemWriteItem> write;
 
   /// Whether the person is asked at every use.
   final bool ask;
@@ -155,8 +175,10 @@ final class MachinesMachinesItem {
     'name': name,
     'id': id,
     'address': ?address,
+    'access': access.wire,
     'keys': [for (final x5 in keys) x5.toDart()],
     'secrets': [for (final x7 in secrets) x7.toDart()],
+    'write': [for (final x9 in write) x9.toDart()],
     'ask': ask,
   };
 
@@ -170,8 +192,10 @@ final class MachinesMachinesItem {
           g.equal(name, other.name) &&
           g.equal(id, other.id) &&
           g.equal(address, other.address) &&
+          g.equal(access, other.access) &&
           g.equal(keys, other.keys) &&
           g.equal(secrets, other.secrets) &&
+          g.equal(write, other.write) &&
           g.equal(ask, other.ask);
 
   @override
@@ -180,8 +204,10 @@ final class MachinesMachinesItem {
     name,
     id,
     address,
+    access,
     keys,
     secrets,
+    write,
     ask,
   ]);
 
@@ -190,9 +216,40 @@ final class MachinesMachinesItem {
       'MachinesMachinesItem(name: $name, '
       'id: $id, '
       'address: $address, '
+      'access: $access, '
       'keys: $keys, '
       'secrets: $secrets, '
+      'write: $write, '
       'ask: $ask)';
+}
+
+/// What it may do with every vault.
+enum MachinesMachinesItemAccess {
+  /// Nothing.
+  none('none'),
+  /// See and read the items, but no private key.
+  read('read'),
+  /// Add items and change them as well.
+  modify('modify'),
+  /// Everything: remove items, read private keys and sign with them.
+  full('full');
+
+  const MachinesMachinesItemAccess(this.wire);
+
+  /// The text this choice is written as.
+  final String wire;
+
+  /// Reads [value], a node of a value: refused when it is not one of
+  /// the choices.
+  static MachinesMachinesItemAccess fromValue(guatiao.Ref value) =>
+      fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  static MachinesMachinesItemAccess fromDart(Object? plain, [String path = r'$']) =>
+      g.choiceOf(values, (choice) => choice.wire)(plain, path);
+
+  /// This choice as a value.
+  guatiao.Value toValue() => guatiao.Value.string(wire);
 }
 
 final class MachinesMachinesItemKeysItem {
@@ -302,5 +359,60 @@ final class MachinesMachinesItemSecretsItem {
   @override
   String toString() =>
       'MachinesMachinesItemSecretsItem(vault: $vault, '
+      'item: $item)';
+}
+
+final class MachinesMachinesItemWriteItem {
+  const MachinesMachinesItemWriteItem({
+    required this.vault,
+    this.item,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory MachinesMachinesItemWriteItem.fromValue(guatiao.Ref value) =>
+      MachinesMachinesItemWriteItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory MachinesMachinesItemWriteItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return MachinesMachinesItemWriteItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      item: g.optional<String?>(map, 'item', path, g.nullable(g.readString)),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The item, by its id; absent is every item, now and later.
+  final String? item;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'item': ?item,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MachinesMachinesItemWriteItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(item, other.item);
+
+  @override
+  int get hashCode => g.hashAll([
+    MachinesMachinesItemWriteItem,
+    vault,
+    item,
+  ]);
+
+  @override
+  String toString() =>
+      'MachinesMachinesItemWriteItem(vault: $vault, '
       'item: $item)';
 }

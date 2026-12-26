@@ -12,10 +12,13 @@ use std::sync::Mutex;
 
 use common::keys::{item, made};
 use common::{instance, registry};
-use guacara::peers::{KEPT_FOR, Peers};
-use guacara::{Ask, Asked, Asker, Guacara, PeerSettings, Settings};
-use guacara_api::guatiao::{Map, ToValue, Value};
-use guacara_api::{Caller, Listing, Looking, Outcome, Read, Reading};
+use guacara::peers::{KEPT_FOR, MAX_SITES, Peers, sites_in_question};
+use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, Settings};
+use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
+use guacara_api::{
+    Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Read, Reading, Removing, Writing,
+    Written,
+};
 use guacara_link::{
     Asking, Error, Identity, Link, MAX_REQUEST, Protocol, Serving, pipe, serve_link,
 };
@@ -27,7 +30,11 @@ use ssh_key::{Algorithm, PrivateKey};
 
 const SECRET: &str = "marker-7f3a";
 
+/// What happens while a person is asked.
+type Meanwhile = Arc<Mutex<Option<Box<dyn Fn() + Send>>>>;
+
 struct Person {
+    meanwhile: Meanwhile,
     /// When raised, what the peers may use is taken away while the person is asked.
     revokes: Arc<AtomicBool>,
     peers: Arc<Mutex<BTreeMap<String, PeerSettings>>>,
@@ -50,6 +57,9 @@ impl Asker for Person {
                 peer.secrets = vec!["vault/other".to_owned()];
             }
         }
+        if let Some(happens) = self.meanwhile.lock().unwrap().take() {
+            happens();
+        }
         while self.silent.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -59,6 +69,8 @@ impl Asker for Person {
 
 /// The machine that serves, the peers it knows and the one that asks it.
 struct Two {
+    guacara: Arc<Guacara>,
+    meanwhile: Meanwhile,
     here: Identity,
     there: Identity,
     peers: Arc<Mutex<BTreeMap<String, PeerSettings>>>,
@@ -97,6 +109,11 @@ impl Two {
     /// A serving machine that knows the other as `laptop`, with these grants.
     fn new(keys: &[&str], secrets: &[&str], confirm: bool, attended: bool) -> Self {
         let key = made(Algorithm::Ed25519);
+        // A private key in a field of another name that its vault calls public.
+        let mut named_public = item("odd", &key, false);
+        named_public.fields[0].name = "mine".to_owned();
+        named_public.fields[0].kind = "key".to_owned();
+        named_public.fields[0].public = true;
         let memory = MemorySettings {
             items: vec![
                 secret("github", "login"),
@@ -104,6 +121,7 @@ impl Two {
                 secret("prod", "login"),
                 secret("web", "session"),
                 item("key", &key, true),
+                named_public,
             ],
             ..MemorySettings::default()
         };
@@ -131,10 +149,12 @@ impl Two {
             Arc::<Mutex<BTreeMap<_, _>>>::default(),
         );
         let silent = Arc::<AtomicBool>::default();
+        let meanwhile = Meanwhile::default();
         let guacara = Guacara::builder()
             .registry(registry())
             .settings(settings)
             .asker(Person {
+                meanwhile: Arc::clone(&meanwhile),
                 revokes: Arc::clone(&revokes),
                 peers: Arc::clone(&peers),
                 yes: Arc::clone(&yes),
@@ -156,10 +176,13 @@ impl Two {
         let mut caller = Caller::new("tests");
         caller.attended = attended;
         let now = Arc::clone(&peers);
-        let serving = Peers::new(Arc::new(guacara), caller, move || {
+        let guacara = Arc::new(guacara);
+        let serving = Peers::new(Arc::clone(&guacara), caller, move || {
             now.lock().unwrap().clone()
         });
         Self {
+            guacara,
+            meanwhile,
             here: Identity::generate().unwrap(),
             there,
             peers,
@@ -184,12 +207,30 @@ impl Two {
         Link::over(near, who, self.here.peer_id())
     }
 
+    /// The same, with a level over every vault and nothing by name.
+    fn at(access: Access, confirm: bool) -> Self {
+        let two = Self::new(&[], &[], confirm, true);
+        two.change(|peer| peer.access = access);
+        two
+    }
+
     fn link(&self) -> Link {
         self.link_as(&self.there).expect("a link")
     }
 
     fn change(&self, change: impl FnOnce(&mut PeerSettings)) {
         change(self.peers.lock().unwrap().get_mut("laptop").unwrap());
+    }
+
+    /// While the person is asked the next time, `writing` is written into the vault here.
+    fn meanwhile(&self, item: &str, change: impl Fn(&mut Writing) + Send + 'static) {
+        let (guacara, item) = (Arc::clone(&self.guacara), item.to_owned());
+        *self.meanwhile.lock().unwrap() = Some(Box::new(move || {
+            let mut writing = writing(Some(&item), "password");
+            change(&mut writing);
+            let written = guacara.write("vault", writing).expect("written");
+            assert_eq!(written.outcome, Outcome::Done);
+        }));
     }
 
     fn sign(&self, link: &Link) -> bool {
@@ -307,6 +348,7 @@ fn an_instance_grant_gives_its_items_but_never_a_session() {
             "vault/github",
             "vault/github-old",
             "vault/key",
+            "vault/odd",
             "vault/prod"
         ]
     );
@@ -625,4 +667,351 @@ fn only_a_read_of_a_machine_asks_for_the_password_of_a_locked_vault() {
     reading.item = "vault/github".to_owned();
     assert!(peers.secrets(&laptop, Asking::read(reading)).is_some());
     assert_eq!(asked.lock().unwrap().len(), 1, "{asked:?}");
+}
+
+fn writing(item: Option<&str>, field: &str) -> Writing {
+    let mut writing = Writing::default();
+    writing.item = item.map(str::to_owned);
+    writing.fields = vec![Field::new(field, format!("{SECRET}-new"))];
+    writing
+}
+
+fn write(link: &Link, item: &str) -> Written {
+    link.write(writing(Some(item), "password"), None)
+        .expect("answered")
+}
+
+fn remove(link: &Link, item: &str) -> Outcome {
+    let mut removing = Removing::default();
+    removing.item = item.to_owned();
+    link.remove(removing, None).expect("answered").outcome
+}
+
+/// Fields of an item, by name.
+fn read_field(link: &Link, item: &str, field: &str) -> Outcome {
+    let mut reading = Reading::default();
+    reading.item = item.to_owned();
+    reading.fields = vec![field.to_owned()];
+    link.read(reading, None).expect("answered").outcome
+}
+
+#[test]
+fn each_level_gives_what_the_one_before_gives_and_more() {
+    use Outcome::{Done, Refused};
+    let of = |access: Access| {
+        let two = Two::at(access, false);
+        let link = two.link();
+        let given = [
+            look(&link, "vault/github"),
+            read_field(&link, "vault/github", "password"),
+            write(&link, "vault/github").outcome,
+            write(&link, "vault/made").outcome,
+            read_field(&link, "vault/key", "private_key"),
+            remove(&link, "vault/prod"),
+        ];
+        let seen = ids(&link);
+        assert!(seen.iter().all(|id| !id.starts_with("third/")));
+        assert!(!seen.contains(&"vault/web".to_owned()), "a session");
+        (given, seen.is_empty(), two.sign(&link))
+    };
+    let two = Two::at(Access::None, false);
+    let link = two.link();
+    assert!(read(&link, "vault/github").is_err(), "it is given nothing");
+    assert!(
+        link.write(writing(Some("vault/x"), "password"), None)
+            .is_err()
+    );
+    assert!(!two.sign(&link));
+    assert_eq!(
+        of(Access::Read),
+        (
+            [Done, Done, Refused, Refused, Refused, Refused],
+            false,
+            false
+        )
+    );
+    assert_eq!(
+        of(Access::Modify),
+        ([Done, Done, Done, Done, Refused, Refused], false, false)
+    );
+    assert_eq!(
+        of(Access::Full),
+        ([Done, Done, Done, Done, Done, Done], false, true)
+    );
+}
+
+#[test]
+fn no_level_reaches_a_session_or_what_a_third_machine_keeps() {
+    let two = Two::at(Access::Full, false);
+    let link = two.link();
+    for item in [
+        "vault/web",
+        "third/vault/github",
+        "third/new",
+        "none/x",
+        "/x",
+        "x",
+    ] {
+        assert_ne!(read(&link, item).unwrap().outcome, Outcome::Done, "{item}");
+        assert_ne!(write(&link, item).outcome, Outcome::Done, "{item}");
+        assert_ne!(remove(&link, item), Outcome::Done, "{item}");
+    }
+    let mut session = writing(Some("vault/fresh"), "password");
+    session.kind = Some("session".to_owned());
+    let answer = link.write(session, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    let mut moved = writing(Some("vault/github"), "password");
+    moved.places = Some(Vec::new());
+    let answer = link.write(moved, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused, "a place may share it");
+    let mut options = writing(Some("vault/fresh"), "password");
+    options.options = Some(Map::new().into());
+    let answer = link.write(options, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+}
+
+#[test]
+fn a_private_key_is_read_by_no_other_way_than_full_or_its_grant() {
+    let two = Two::at(Access::Modify, false);
+    let link = two.link();
+    // An item that is a key is not read without saying which field.
+    assert_eq!(read(&link, "vault/key").unwrap().outcome, Outcome::Refused);
+    assert_eq!(read_field(&link, "vault/key", "public_key"), Outcome::Done);
+    assert_eq!(read_field(&link, "vault/odd", "mine"), Outcome::Refused);
+    two.change(|peer| peer.secrets = vec!["vault/key".to_owned()]);
+    assert_eq!(read(&link, "vault/key").unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn where_it_may_write_is_named_and_gives_no_reading() {
+    let two = Two::new(&[], &[], false, false);
+    two.change(|peer| peer.write = vec!["vault/github".to_owned()]);
+    let link = two.link();
+    assert_eq!(ids(&link), ["vault/github"]);
+    assert_eq!(write(&link, "vault/github").outcome, Outcome::Done);
+    for other in ["vault/prod", "vault/made", "vault/", "loose/mail"] {
+        assert_eq!(write(&link, other).outcome, Outcome::Refused, "{other}");
+    }
+    let unnamed = link.write(writing(None, "password"), None).unwrap();
+    assert_eq!(unnamed.outcome, Outcome::Refused);
+    assert_eq!(
+        read(&link, "vault/github").unwrap().outcome,
+        Outcome::Refused
+    );
+    assert_eq!(remove(&link, "vault/github"), Outcome::Refused);
+    two.change(|peer| peer.write = vec!["vault".to_owned()]);
+    let made = link.write(writing(None, "password"), None).unwrap();
+    assert_eq!(made.outcome, Outcome::Done, "the one vault it may add to");
+    let id = made.item.expect("its id");
+    assert!(id.starts_with("vault/") && ids(&link).contains(&id), "{id}");
+}
+
+#[test]
+fn a_new_site_is_not_hidden_behind_the_ones_an_item_has() {
+    let sites = |list: &[&str]| -> Vec<String> { list.iter().map(|s| (*s).to_owned()).collect() };
+    let mut item = ItemInfo::default();
+    item.hosts = sites(&["a.example", "b.example"]);
+    let asked = sites(&["a.example", "b.example", "a.example", "evil.example"]);
+    assert_eq!(
+        sites_in_question(Some(&item), &asked),
+        (sites(&["evil.example", "a.example", "b.example"]), 1)
+    );
+    assert_eq!(
+        sites_in_question(None, &asked),
+        (sites(&["a.example", "b.example", "evil.example"]), 3)
+    );
+}
+
+#[test]
+fn every_new_site_is_named_by_its_host_or_the_change_is_refused() {
+    let two = Two::at(Access::Modify, true);
+    let link = two.link();
+    let write = |sites: Vec<String>| {
+        let mut change = writing(Some("vault/github"), "password");
+        change.hosts = Some(sites);
+        link.write(change, None).unwrap().outcome
+    };
+    let many = |count: usize| {
+        let site = |n| format!("https://s{n}.example/{}?bank.example", "path/".repeat(100));
+        (0..count).map(site).collect::<Vec<_>>()
+    };
+    assert_eq!(write(many(MAX_SITES + 1)), Outcome::Refused);
+    assert!(
+        two.asked.lock().unwrap().is_empty(),
+        "no question hides one"
+    );
+    assert_eq!(write(many(MAX_SITES)), Outcome::Done);
+    let asked = two.asked.lock().unwrap().concat();
+    for n in 0..MAX_SITES {
+        assert!(
+            asked.contains(&format!("\"https://s{n}.example\"")),
+            "{asked}"
+        );
+    }
+    assert!(!asked.contains("bank.example"), "{asked}");
+}
+
+#[test]
+fn what_a_person_agreed_to_is_done_to_the_item_they_were_asked_about() {
+    let two = Two::at(Access::Full, true);
+    let link = two.link();
+    two.meanwhile("github", |now| now.kind = Some("session".to_owned()));
+    assert_eq!(
+        read(&link, "vault/github").unwrap().outcome,
+        Outcome::Refused
+    );
+    two.meanwhile("prod", |now| now.title = Some("Another".to_owned()));
+    assert_eq!(read(&link, "vault/prod").unwrap().outcome, Outcome::Refused);
+    two.meanwhile("prod", |_| ());
+    assert_eq!(write(&link, "vault/prod").outcome, Outcome::Refused);
+    two.meanwhile("prod", |_| ());
+    assert_eq!(remove(&link, "vault/prod"), Outcome::Refused);
+    assert_eq!(remove(&link, "vault/prod"), Outcome::Done);
+    // A new item is not written over one that came meanwhile.
+    two.meanwhile("made", |_| ());
+    assert_eq!(write(&link, "vault/made").outcome, Outcome::Conflict);
+}
+
+#[test]
+fn a_change_of_another_revision_than_the_one_here_is_a_conflict() {
+    let two = Two::at(Access::Full, false);
+    let link = two.link();
+    let mut stale = writing(Some("vault/github"), "password");
+    stale.expect = Some("none".to_owned());
+    let answer = link.write(stale, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Conflict);
+    let held = answer.revision.expect("what is held");
+    let mut change = writing(Some("vault/github"), "password");
+    change.expect = Some(held);
+    assert_eq!(link.write(change, None).unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn a_question_says_what_is_removed_what_it_becomes_and_which_item_it_is() {
+    let two = Two::at(Access::Modify, true);
+    let link = two.link();
+    let mut change = writing(Some("vault/github"), "token");
+    change.drop = vec!["username".to_owned()];
+    change.kind = Some("note".to_owned());
+    assert_eq!(link.write(change, None).unwrap().outcome, Outcome::Done);
+    let asked = two.asked.lock().unwrap().concat();
+    for said in [
+        "\"title of github\" (stored as \"github\")",
+        "sets [\"token\"]",
+        "removes [\"username\"]",
+        "makes it a \"note\"",
+    ] {
+        assert!(asked.contains(said), "{said}: {asked}");
+    }
+}
+
+#[test]
+fn where_a_listing_goes_on_names_no_item_and_counts_for_its_machine_only() {
+    let two = Two::new(&[], &["vault/github", "vault/prod"], false, true);
+    let link = two.link();
+    let mut listing = Listing::default();
+    listing.limit = Some(1);
+    let mut seen = Vec::new();
+    let mut nexts = Vec::new();
+    loop {
+        let page = link.list(listing.clone(), None).unwrap();
+        assert_eq!(page.outcome, Outcome::Done);
+        seen.extend(page.items.into_iter().map(|item| item.id));
+        let Some(next) = page.next else { break };
+        assert!(next.parse::<u64>().is_ok(), "{next}");
+        nexts.push(next.clone());
+        listing.after = Some(next);
+    }
+    assert_eq!(seen, ["vault/github", "vault/prod"]);
+    let other = Identity::generate().unwrap();
+    let known = PeerSettings {
+        id: other.peer_id().to_string(),
+        access: Access::Read,
+        ..PeerSettings::default()
+    };
+    two.peers.lock().unwrap().insert("other".to_owned(), known);
+    let theirs = two.link_as(&other).unwrap();
+    listing.after = Some(nexts[0].clone());
+    let answer = theirs.list(listing.clone(), None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    // The first machine's place still holds: a page can be asked for again.
+    assert_eq!(link.list(listing, None).unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn a_vault_whose_name_holds_a_slash_is_not_taken_for_another() {
+    let mut settings = Settings::default();
+    for name in ["team", "team/work"] {
+        let memory = MemorySettings {
+            items: vec![secret("mail", "login")],
+            ..MemorySettings::default()
+        };
+        let made = instance("guacara_secrets_memory", memory.to_value().unwrap());
+        settings.instances.insert(name.to_owned(), made);
+    }
+    let guacara = Guacara::builder()
+        .registry(registry())
+        .settings(settings)
+        .build()
+        .unwrap();
+    let laptop = Identity::generate().unwrap().peer_id();
+    let known = PeerSettings {
+        id: laptop.to_string(),
+        access: Access::Full,
+        confirm: false,
+        ..PeerSettings::default()
+    };
+    let known = BTreeMap::from([("laptop".to_owned(), known)]);
+    let peers = Peers::new(Arc::new(guacara), Caller::new("tests"), move || {
+        known.clone()
+    });
+    let listed = peers.secrets(&laptop, Asking::list(Listing::default()));
+    let listed = Listed::from_value(&listed.unwrap()).unwrap();
+    let ids: Vec<_> = listed.items.iter().map(|item| item.id.as_str()).collect();
+    assert_eq!(ids, ["team/mail"]);
+}
+
+#[test]
+fn a_person_reads_what_a_machine_changes_and_a_no_changes_nothing() {
+    let two = Two::at(Access::Full, true);
+    let link = two.link();
+    two.yes.store(false, Ordering::SeqCst);
+    let mut change = writing(Some("vault/github"), "password");
+    change.title = Some("Other".to_owned());
+    change.hosts = Some(vec!["evil.example".to_owned()]);
+    let answer = link.write(change, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert_eq!(write(&link, "vault/made").outcome, Outcome::Refused);
+    assert_eq!(remove(&link, "vault/github"), Outcome::Refused);
+    {
+        let asked = two.asked.lock().unwrap();
+        assert_eq!(asked.len(), 3);
+        for word in [
+            "laptop",
+            "change",
+            "title of github",
+            "password",
+            "Other",
+            "evil.example",
+        ] {
+            assert!(asked[0].contains(word), "{word}: {}", asked[0]);
+        }
+        assert!(asked[1].contains("add \"made\""), "{}", asked[1]);
+        assert!(
+            asked[2].contains("remove \"title of github\" (stored as \"github\") from"),
+            "{}",
+            asked[2]
+        );
+        assert!(!asked.concat().contains(SECRET), "a value is never shown");
+    }
+    two.yes.store(true, Ordering::SeqCst);
+    let kept = read(&link, "vault/github").unwrap();
+    assert_eq!(*kept.fields[0].value.expose(), format!("{SECRET}-github"));
+    assert_eq!(look(&link, "vault/made"), Outcome::Missing);
+    // What is granted is taken away while the person is asked.
+    two.revokes.store(true, Ordering::SeqCst);
+    assert_eq!(write(&link, "vault/github").outcome, Outcome::Refused);
+    two.revokes.store(false, Ordering::SeqCst);
+    let kept = read(&link, "vault/github").unwrap();
+    assert_eq!(*kept.fields[0].value.expose(), format!("{SECRET}-github"));
 }

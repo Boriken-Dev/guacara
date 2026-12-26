@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use clap::{Args as ClapArgs, Subcommand};
+use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use guacara_api::guatiao::ToValue;
 use guacara_link::{PeerId, pair_answer, pair_join};
 
@@ -10,10 +10,10 @@ use super::output::print;
 use super::serve::{bind, identity};
 use super::{Context, Fail, Run, prompt};
 use guacara::replace_file as replace;
-use guacara::{Error, PeerSettings, Settings};
+use guacara::{Access, Error, PeerSettings, Settings};
 
 /// The machines this one is paired with. Pairing says who may connect; what a machine may use is what its table
-/// `[peers.<name>]` in the configuration file grants, which is nothing until it is written there.
+/// `[peers.<name>]` in the configuration file grants: the level chosen at pairing, and what is named there.
 #[derive(Debug, ClapArgs)]
 pub struct Args {
     #[command(subcommand)]
@@ -25,7 +25,8 @@ enum What {
     /// The paired machines and what each may use.
     List,
     /// Pair with a machine. Run it first at the one that will serve, which shows a PIN, then at the other with `--to`,
-    /// which asks for it. Each writes the other's id to its configuration file, with nothing granted.
+    /// which asks for it. Each writes the other's id to its configuration file, with nothing granted unless `--access`
+    /// says so.
     Pair(Pair),
     /// Forget a machine: it cannot connect any more, and a link it holds ends.
     Remove {
@@ -47,6 +48,41 @@ struct Pair {
     /// Where to wait for the other machine. Without it, `serve.listen`.
     #[arg(long, value_name = "ADDR:PORT")]
     listen: Option<String>,
+    /// What the other machine may do with every vault here. What this one may do there is chosen there.
+    #[arg(long, value_enum, value_name = "LEVEL", default_value_t = Level::None)]
+    access: Level,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum Level {
+    /// Nothing, until the configuration file names something.
+    None,
+    /// See and read the items, but no private key.
+    Read,
+    /// Add items and change them as well.
+    Modify,
+    /// Everything: remove items, read private keys and sign with them.
+    Full,
+}
+
+impl Level {
+    const fn access(self) -> Access {
+        match self {
+            Self::None => Access::None,
+            Self::Read => Access::Read,
+            Self::Modify => Access::Modify,
+            Self::Full => Access::Full,
+        }
+    }
+}
+
+const fn word(access: Access) -> &'static str {
+    match access {
+        Access::None => "none",
+        Access::Read => "read",
+        Access::Modify => "modify",
+        Access::Full => "full",
+    }
 }
 
 #[derive(ToValue)]
@@ -55,8 +91,10 @@ struct PeerOut {
     name: String,
     id: String,
     address: Option<String>,
+    access: Access,
     keys: Vec<String>,
     secrets: Vec<String>,
+    write: Vec<String>,
     confirm: bool,
 }
 
@@ -68,6 +106,8 @@ impl PeerOut {
             address: peer.address.clone(),
             keys: peer.keys.clone(),
             secrets: peer.secrets.clone(),
+            write: peer.write.clone(),
+            access: peer.access,
             confirm: peer.confirm,
         }
     }
@@ -96,8 +136,10 @@ fn list(context: &mut Context<'_>) -> Run {
                 [] => "none".to_owned(),
                 list => list.join(", "),
             };
+            writeln!(w, "  access: {}", word(peer.access))?;
             writeln!(w, "  keys: {}", named(&peer.keys))?;
             writeln!(w, "  secrets: {}", named(&peer.secrets))?;
+            writeln!(w, "  write: {}", named(&peer.write))?;
             writeln!(w, "  confirm: {}", peer.confirm)?;
         }
         Ok(())
@@ -151,7 +193,7 @@ fn write(path: &Path, text: &str, wanted: &Settings, name: &str) -> Result<(), F
 /// Adds a peer: its table at the end of a TOML file, whose other lines stay as they are.
 fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
     let (mut settings, mut text) = current(path)?;
-    let (id, address) = (peer.id.clone(), peer.address.clone());
+    let (id, address, access) = (peer.id.clone(), peer.address.clone(), peer.access);
     settings.peers.insert(name.to_owned(), peer);
     if is_json(path) {
         return Ok(settings.write_file(path)?);
@@ -165,6 +207,9 @@ fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
     text.push_str(&format!("[peers.{name}]\nid = \"{id}\"\n"));
     if let Some(address) = address {
         text.push_str(&format!("address = {address:?}\n"));
+    }
+    if access != Access::None {
+        text.push_str(&format!("access = \"{}\"\n", word(access)));
     }
     write(path, &text, &settings, name)
 }
@@ -233,7 +278,10 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
             why: error.to_string(),
         })
     };
-    let mut peer = PeerSettings::default();
+    let mut peer = PeerSettings {
+        access: args.access.access(),
+        ..PeerSettings::default()
+    };
     let id: PeerId = if let Some(to) = &args.to {
         let pin = prompt::secret(context, "PIN shown by the other machine")?;
         peer.address = Some(args.address.clone().unwrap_or_else(|| to.clone()));
@@ -278,9 +326,13 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
     let out = PeerOut::of(name, &peer);
     add(&path, name, peer)?;
     print(context, &out, |w| writeln!(w, "paired {name} {}", out.id))?;
+    let given = match args.access {
+        Level::None => "nothing is granted to it: set access, or name keys and secrets,",
+        _ => "each use is asked about where guacara serves it; change that and what it may do",
+    };
     let _ = writeln!(
         context.err,
-        "guacara: nothing is granted to it: name keys and secrets in [peers.{name}] of {}",
+        "guacara: {given} in [peers.{name}] of {}",
         path.display()
     );
     Ok(super::DONE)

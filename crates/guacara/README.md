@@ -35,9 +35,9 @@ own prompt, and keeps an optional cache in memory. It names no provider: a host 
   masks them in its output; `guacara run` is that on the command line.
 - **An SSH agent.** `guacara ssh-agent` lets `ssh`, `git` and `ssh-add -l` use the SSH keys the instances hold: a key is
   read for one signature inside this process and is never handed out, and only the keys the settings name are offered.
-- **Between two machines.** `guacara serve` lets a paired machine sign with the keys and read the secrets its settings
-  grant, which is nothing until they are named, and asks a person at every signature and every read unless told not
-  to.
+- **Between two machines.** `guacara serve` lets a paired machine do what its settings say: `access` (none, read, modify or
+  full) over every instance, and single keys, secrets and places to write by name. A person is asked at every signature,
+  read, change and removal unless told not to.
 
 The `guacara` command over it is
 [`guacara-cli`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-cli).
@@ -55,7 +55,7 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
 | `sign` | `Guacara::sign` with the SSH key an item holds, and `Guacara::public_keys` | a host that signs | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys; implies `sign` | a host that serves an SSH agent | off |
-| `peers` | `guacara::peers`: that agent and reads of secrets for paired machines; implies `ssh-agent` | a host that serves other machines | off |
+| `peers` | `guacara::peers`: that agent, reads and changes for paired machines; implies `ssh-agent` | a host that serves other machines | off |
 
 A default build depends on `guacara-api`, `guatiao` and `tracing` only.
 

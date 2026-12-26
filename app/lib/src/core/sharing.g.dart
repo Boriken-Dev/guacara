@@ -234,8 +234,12 @@ final class SharingQuestion {
     required this.vault,
     required this.item,
     this.title,
+    this.renamed,
+    this.sites,
+    this.becomes,
     this.kind,
     this.fields,
+    this.dropped,
     this.privateKey,
   });
 
@@ -271,8 +275,27 @@ final class SharingQuestion {
       vault: g.required(map, 'vault', path, g.readString),
       item: g.required(map, 'item', path, g.readString),
       title: g.optional<String?>(map, 'title', path, g.nullable(g.readString)),
+      renamed: g.optional<String?>(
+        map,
+        'renamed',
+        path,
+        g.nullable(g.readString),
+      ),
+      sites: g.optional<List<String>?>(
+        map,
+        'sites',
+        path,
+        g.nullable(g.listOf(g.readString)),
+      ),
+      becomes: g.optional<String?>(
+        map,
+        'becomes',
+        path,
+        g.nullable(g.readString),
+      ),
       kind: g.optional<String?>(map, 'kind', path, g.nullable(g.readString)),
       fields: g.optional(map, 'fields', path, g.listOf(g.readString)),
+      dropped: g.optional(map, 'dropped', path, g.listOf(g.readString)),
       privateKey: g.optional(map, 'private_key', path, g.readBool),
     );
   }
@@ -295,17 +318,29 @@ final class SharingQuestion {
   /// The vault.
   final String vault;
 
-  /// The item's id.
+  /// The item's id; empty for one that has none yet.
   final String item;
 
   /// The item's title.
   final String? title;
 
+  /// Of a change: the title it would have.
+  final String? renamed;
+
+  /// Of an addition or a change: the sites it would be filled in on, when it says them, those the item does not have first: at most ten of those.
+  final List<String>? sites;
+
+  /// Of an addition or a change: the kind it gives the item, when that is another than it has.
+  final String? becomes;
+
   /// What the item is (`key`, `login`, ...), when it could be looked up.
   final String? kind;
 
-  /// Of a read: the fields it names; none is the main one.
+  /// The fields it reads or sets; none of a read is the main one.
   final List<String>? fields;
+
+  /// Of a change: the fields it removes.
+  final List<String>? dropped;
 
   /// Of a read: whether it hands over a private key.
   final bool? privateKey;
@@ -320,8 +355,12 @@ final class SharingQuestion {
     'vault': vault,
     'item': item,
     'title': ?title,
+    'renamed': ?renamed,
+    'sites': ?sites,
+    'becomes': ?becomes,
     'kind': ?kind,
     'fields': ?fields,
+    'dropped': ?dropped,
     'private_key': ?privateKey,
   };
 
@@ -340,8 +379,12 @@ final class SharingQuestion {
           g.equal(vault, other.vault) &&
           g.equal(item, other.item) &&
           g.equal(title, other.title) &&
+          g.equal(renamed, other.renamed) &&
+          g.equal(sites, other.sites) &&
+          g.equal(becomes, other.becomes) &&
           g.equal(kind, other.kind) &&
           g.equal(fields, other.fields) &&
+          g.equal(dropped, other.dropped) &&
           g.equal(privateKey, other.privateKey);
 
   @override
@@ -355,8 +398,12 @@ final class SharingQuestion {
     vault,
     item,
     title,
+    renamed,
+    sites,
+    becomes,
     kind,
     fields,
+    dropped,
     privateKey,
   ]);
 
@@ -370,8 +417,12 @@ final class SharingQuestion {
       'vault: $vault, '
       'item: $item, '
       'title: $title, '
+      'renamed: $renamed, '
+      'sites: $sites, '
+      'becomes: $becomes, '
       'kind: $kind, '
       'fields: $fields, '
+      'dropped: $dropped, '
       'privateKey: $privateKey)';
 }
 
@@ -380,7 +431,13 @@ enum SharingQuestionWants {
   /// One signature by an SSH key.
   sign('sign'),
   /// The value of a secret.
-  read('read');
+  read('read'),
+  /// To add an item.
+  add('add'),
+  /// To change an item.
+  change('change'),
+  /// To remove an item.
+  remove('remove');
 
   const SharingQuestionWants(this.wire);
 

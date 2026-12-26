@@ -16,12 +16,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use guacara::peers::{Peers, fields_in_question};
+use guacara::peers::{Peers, fields_in_question, reads_private_key, sites_in_question};
 use guacara::ssh_agent::{self, SshAgent};
 use guacara::{
-    Ask, Asked, Asker, Guacara, InstanceSettings, PeerSettings, ServeSettings, Settings,
+    Access, Ask, Asked, Asker, Guacara, InstanceSettings, PeerSettings, ServeSettings, Settings,
 };
-use guacara_api::{Caller, Looking};
+use guacara_api::{Caller, ItemInfo, Looking, Outcome};
 use guacara_link::{
     Asking, Identity, PeerId, Protocol, Serving as Answers, pair_answer, pair_join,
 };
@@ -68,6 +68,51 @@ struct Asks {
     machine: Option<(String, PeerId)>,
     program: Option<String>,
     fields: Vec<String>,
+    /// The fields a change removes.
+    dropped: Vec<String>,
+    /// The kind an addition or a change gives.
+    kind: Option<String>,
+    /// The title an addition or a change gives.
+    title: Option<String>,
+    /// The sites an addition or a change gives.
+    sites: Option<Vec<String>>,
+}
+
+impl Asks {
+    /// What asks for `wants` and names nothing.
+    fn plain(wants: Wants) -> Self {
+        Self {
+            wants,
+            machine: None,
+            program: None,
+            fields: Vec::new(),
+            dropped: Vec::new(),
+            kind: None,
+            title: None,
+            sites: None,
+        }
+    }
+
+    fn of(asking: &Asking) -> Self {
+        if let Some(writing) = &asking.write {
+            return Self {
+                fields: writing.fields.iter().map(|f| f.name.clone()).collect(),
+                dropped: writing.drop.clone(),
+                kind: writing.kind.clone(),
+                title: writing.title.clone(),
+                sites: writing.hosts.clone(),
+                ..Self::plain(Wants::Change)
+            };
+        }
+        if asking.remove.is_some() {
+            return Self::plain(Wants::Remove);
+        }
+        let read = asking.read.as_ref();
+        Self {
+            fields: read.map_or_else(Vec::new, |reading| reading.fields.clone()),
+            ..Self::plain(Wants::Read)
+        }
+    }
 }
 
 /// Puts one served request to the person, when the library asks for their yes.
@@ -101,38 +146,55 @@ impl Asker for Person {
         let mut looking = Looking::default();
         looking.item.clone_from(&id);
         looking.caller = self.caller.clone();
-        let item = self
-            .looks
-            .look(&ask.instance, looking)
-            .ok()
-            .and_then(|looked| looked.item);
-        // Which of the item's fields the request reads, and whether one is a private key.
-        let read = |name: &str, main: bool| match self.asks.fields.as_slice() {
-            [] => main,
-            fields => fields.iter().any(|field| field == name),
+        let looked = match id.as_str() {
+            "" => None,
+            _ => self.looks.look(&ask.instance, looking).ok(),
         };
+        let new = id.is_empty()
+            || looked
+                .as_ref()
+                .is_some_and(|looked| looked.outcome == Outcome::Missing);
+        let item = looked.and_then(|looked| looked.item);
+        let unknown = ItemInfo::default();
         let private_key = self.asks.wants == Wants::Read
-            && match &item {
-                None => read("private_key", false),
-                Some(item) => item.fields.iter().any(|field| {
-                    (field.kind == "key" && !field.public || field.name == "private_key")
-                        && read(&field.name, field.main)
-                }),
-            };
-        let fields = match &item {
-            Some(item) => fields_in_question(item, &self.asks.fields),
-            None => self.asks.fields.clone(),
+            && reads_private_key(item.as_ref().unwrap_or(&unknown), &self.asks.fields);
+        let wants = match self.asks.wants {
+            Wants::Change if new => Wants::Add,
+            wants => wants,
         };
+        let held = item.as_ref().and_then(|item| item.title.clone());
+        let given = self.asks.title.clone();
+        let (title, renamed) = match wants {
+            Wants::Add => (given, None),
+            _ => {
+                let renamed = given.filter(|given| held.as_ref() != Some(given));
+                (held, renamed)
+            }
+        };
+        let fields =
+            |names: &[String]| fields_in_question(item.as_ref().unwrap_or(&unknown), names);
+        let dropped = fields(&self.asks.dropped);
+        let fields = fields(&self.asks.fields);
+        let becomes = self.asks.kind.clone();
+        let becomes = becomes.filter(|kind| item.as_ref().is_none_or(|item| item.kind != *kind));
         let request = Request {
             id: 0,
-            wants: self.asks.wants,
+            wants,
             machine: self.asks.machine.as_ref().map(|(name, _)| name.clone()),
             machine_id: self.asks.machine.as_ref().map(|(_, id)| id.to_string()),
             program: self.asks.program.clone(),
             private_key,
-            title: item.as_ref().and_then(|item| item.title.clone()),
+            title,
+            renamed,
+            sites: self
+                .asks
+                .sites
+                .as_ref()
+                .map(|sites| sites_in_question(item.as_ref(), sites).0),
+            becomes,
             kind: item.map(|item| item.kind),
             fields,
+            dropped,
             vault: ask.instance,
             item: id,
         };
@@ -170,10 +232,8 @@ fn sign(
         looks: guacara.clone(),
         caller: caller(KEYS_CALLER),
         asks: Asks {
-            wants: Wants::Sign,
-            machine: None,
             program: Some(from.to_owned()),
-            fields: Vec::new(),
+            ..Asks::plain(Wants::Sign)
         },
         vaults: settings.instances,
         allowed: Box::new({
@@ -199,7 +259,7 @@ fn peers_now(library: &Library) -> alloc::collections::BTreeMap<String, PeerSett
 
 impl Machines {
     /// What answers a request of `peer` that asks for `wants`, asking the person through `requests`.
-    fn answers(&self, peer: &PeerId, wants: Wants, fields: Vec<String>) -> Peers {
+    fn answers(&self, peer: &PeerId, asks: Asks) -> Peers {
         let (guacara, settings) = handle(&self.library);
         let now = {
             let library = Arc::clone(&self.library);
@@ -219,10 +279,8 @@ impl Machines {
                     looks: guacara.clone(),
                     caller: caller(MACHINES_CALLER),
                     asks: Asks {
-                        wants,
                         machine: Some((name.clone(), *peer)),
-                        program: None,
-                        fields,
+                        ..asks
                     },
                     vaults: settings.instances,
                     allowed: Box::new(move |now| now.peers.get(&name) == Some(&known)),
@@ -237,27 +295,21 @@ impl Machines {
 
 impl Answers for Machines {
     fn admits(&self, peer: &PeerId) -> bool {
-        self.answers(peer, Wants::Read, Vec::new()).admits(peer)
+        self.answers(peer, Asks::plain(Wants::Read)).admits(peer)
     }
 
     fn grants(&self, peer: &PeerId, protocol: Protocol) -> bool {
-        self.answers(peer, Wants::Read, Vec::new())
+        self.answers(peer, Asks::plain(Wants::Read))
             .grants(peer, protocol)
     }
 
     fn ssh_agent(&self, peer: &PeerId, request: &[u8]) -> Vec<u8> {
-        self.answers(peer, Wants::Sign, Vec::new())
+        self.answers(peer, Asks::plain(Wants::Sign))
             .ssh_agent(peer, request)
     }
 
     fn secrets(&self, peer: &PeerId, asking: Asking) -> Option<Value> {
-        let fields = asking
-            .read
-            .as_ref()
-            .map(|reading| reading.fields.clone())
-            .unwrap_or_default();
-        self.answers(peer, Wants::Read, fields)
-            .secrets(peer, asking)
+        self.answers(peer, Asks::of(&asking)).secrets(peer, asking)
     }
 }
 
@@ -274,9 +326,18 @@ struct Service {
     thread: Option<Thread>,
 }
 
+/// What a machine is given as it is paired.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Given {
+    pub(crate) access: Access,
+    /// Whether the person is asked at every use.
+    pub(crate) confirm: bool,
+}
+
 /// A pairing by a PIN shown here, for the thread that listens.
 struct Showing {
     name: String,
+    given: Given,
     stop: Arc<AtomicBool>,
 }
 
@@ -332,12 +393,14 @@ impl Shared {
         }
     }
 
-    /// Keeps the machine paired as `name`, with nothing granted.
-    fn keep(&self, name: &str, id: PeerId, address: Option<String>) -> Pairing {
+    /// Keeps the machine paired as `name`, with what it was given.
+    fn keep(&self, name: &str, given: Given, id: PeerId, address: Option<String>) -> Pairing {
         let mut opened = self.library.write().unwrap_or_else(PoisonError::into_inner);
         let peer = PeerSettings {
             id: id.to_string(),
             address,
+            access: given.access,
+            confirm: given.confirm,
             ..PeerSettings::default()
         };
         match opened.change(|settings| {
@@ -370,6 +433,7 @@ impl Shared {
             let showing = lock(&self.showing).take();
             if let Some(Showing {
                 name,
+                given,
                 stop: given_up,
             }) = showing
             {
@@ -386,7 +450,7 @@ impl Shared {
                 });
                 let end = match shown {
                     Ok(_) if given_up.load(Ordering::SeqCst) => pairing(PairingStep::None),
-                    Ok(id) => self.keep(&name, id, None),
+                    Ok(id) => self.keep(&name, given, id, None),
                     Err(_) if given_up.load(Ordering::SeqCst) => pairing(PairingStep::None),
                     Err(error) => failed(error.to_string()),
                 };
@@ -646,7 +710,13 @@ impl Sharer {
 
     /// Begins to pair with a machine to be called `name`: with the one at `to` that shows `pin`, or by showing a PIN
     /// here. Answers at once; [`Sharer::pairing`] says how it goes.
-    pub(crate) fn pair(&self, name: &str, to: Option<String>, pin: Option<Secret<String>>) {
+    pub(crate) fn pair(
+        &self,
+        name: &str,
+        given: Given,
+        to: Option<String>,
+        pin: Option<Secret<String>>,
+    ) {
         self.stop_pairing();
         let stop = Arc::clone(&lock(&self.shared.pairing).stop);
         let (allowed, serve) = {
@@ -668,7 +738,7 @@ impl Sharer {
                     return self.shared.end_pairing(&stop, failed(why));
                 }
                 lock(&self.shared.pairing).here = true;
-                *lock(&self.shared.showing) = Some(Showing { name, stop });
+                *lock(&self.shared.showing) = Some(Showing { name, given, stop });
                 self.shared.pause.store(true, Ordering::SeqCst);
             }
             Some(to) => {
@@ -683,7 +753,7 @@ impl Sharer {
                         return;
                     }
                     let end = match paired {
-                        Ok(id) => shared.keep(&name, id, Some(to)),
+                        Ok(id) => shared.keep(&name, given, id, Some(to)),
                         Err(why) => failed(why),
                     };
                     shared.end_pairing(&stop, end);

@@ -157,18 +157,28 @@ comes with Windows opens it. The name stays the same from one run to the next.
 
 ### Between two machines
 
-One machine holds the keys and secrets (`desk`), another asks for them (`laptop`). Pair them once:
+One machine holds the keys and secrets (`desk`), another asks for them (`laptop`). Pair them once, and say what the other
+may do here:
 
 ```bash
-desk$   guacara peers pair laptop --listen 0.0.0.0:7722        # shows a PIN and waits
+desk$   guacara peers pair laptop --listen 0.0.0.0:7722 --access read   # shows a PIN and waits
 laptop$ guacara peers pair desk --to desk.example.org:7722     # asks for the PIN
 ```
 
 A PIN is good for one guess. A wrong one brings another PIN on `desk`, with a word that it came, and the third wrong one
 ends the pairing and says so: if it was not you, someone else reaches that address.
 
-Each writes the other's id to its configuration file, as `[peers.<name>]`, and **grants nothing**. On `desk`, say what
-`laptop` may use and serve it:
+`--access` is what the other machine may do with every instance of this one, those added later too:
+
+| Level | It may |
+| --- | --- |
+| `none`, the default | nothing |
+| `read` | see and read every item, but no private key |
+| `modify` | also add items and change them |
+| `full` | also remove items, read private keys and sign with them |
+
+Each side chooses for itself: here `laptop` gave no level, so `desk` may do nothing there. Each writes the other's id to
+its configuration file, as `[peers.<name>]`, where the level is changed and single items are named besides:
 
 ```toml
 [serve]
@@ -176,9 +186,11 @@ listen = "0.0.0.0:7722"              # no default; `--listen` says it too
 
 [peers.laptop]
 id = "sha256:..."                    # written by pairing
+access = "read"                      # none, read, modify or full, over every instance
 keys = ["vault/github"]              # SSH keys it may sign with: an instance, or one item by its id
-secrets = ["vault/npm", "lab"]       # secrets it may read
-confirm = true                       # the default: asked on desk's terminal at every signature and every read of a value
+secrets = ["vault/deploy"]           # secrets it may read whole, a private key's field too
+write = ["lab"]                      # where it may add and change; one item (`lab/box`) is that item's changes only
+confirm = true                       # the default: asked on desk's terminal at every signature, read, change and removal
 ```
 
 ```bash
@@ -189,12 +201,12 @@ laptop$ guacara ssh-agent --from desk                          # SSH_AUTH_SOCK=.
 With `confirm`, a use is refused when nobody is at `desk`'s terminal, when the question is not answered within two
 minutes, and while another question for the same machine waits. Looking at a granted item and listing what is granted
 (titles, field names, never a value) ask nobody: of a locked instance they say that it is locked. Reading a value of a
-locked instance, or using the keys in it, asks on `desk`'s terminal for its password. `keys` and `secrets` name an item
-by its stored id, letter for letter.
+locked instance, or using the keys in it, asks on `desk`'s terminal for its password. An instance with
+`unlock_with` is opened by that secret instead, **whether or not anybody is there**. `keys`, `secrets` and `write` name an item by its stored id, letter for letter.
 
-To read secrets, `laptop` names `desk` as an instance of the provider
-[`remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote), and reads
-`secret:desk/vault%2Fnpm#token`. `guacara peers list` shows what each machine may use, and `guacara peers remove laptop`
+To use the items, `laptop` names `desk` as an instance of the provider
+[`remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote), and reads or
+sets `secret:desk/vault%2Fnpm#token`. `guacara peers list` shows what each machine may use, and `guacara peers remove laptop`
 ends it.
 
 What is protected, and what is not:
@@ -205,6 +217,8 @@ What is protected, and what is not:
 - **Signing never gives the key away.** The key stays on `desk`. Without `confirm`, though, `laptop`, and any program of
   its user while `ssh-agent --from` runs, can sign whatever it likes for as long as the grant stands. With `confirm` the
   question names the key and the machine; it cannot say what the signature is for.
+- **A machine that may change an item can change the sites a login is filled in on.** With `confirm` the question names
+  each new one, and a change that brings more than ten is refused. A change is not undone by taking the level away.
 - A grant in `secrets` opens every field of the item, an SSH private key's too. To let a machine use a key without having
   it, name the item in `keys` and in no `secrets`.
 - Who asks is the key its connection proved, checked at every request against the file as it is then: a change to

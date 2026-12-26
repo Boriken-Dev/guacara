@@ -45,8 +45,8 @@ pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
 pub use settings::{
-    CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ServeSettings, Settings,
-    SshAgentSettings,
+    Access, CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ServeSettings,
+    Settings, SshAgentSettings,
 };
 #[cfg(feature = "sign")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sign")))]

@@ -7,7 +7,7 @@ use cabuya::mux::{LinkState, Mux, Side, StreamEnd};
 use coqui_peer::PeerId;
 use coqui_transport::{Channel as _, Failure};
 use guacara_api::guatiao::FromValue;
-use guacara_api::{Listed, Listing, Looked, Looking, Read, Reading};
+use guacara_api::{Listed, Listing, Looked, Looking, Read, Reading, Removing, Writing, Written};
 use zeroize::Zeroizing;
 
 use crate::message::{read, written};
@@ -153,5 +153,23 @@ impl Link {
     /// As [`Link::request`].
     pub fn read(&self, reading: Reading, within: Option<Duration>) -> Result<Read, Error> {
         self.ask(&Asking::read(reading), within)
+    }
+
+    /// Adds or changes an item. When the link ends before the answer, it may have been done.
+    ///
+    /// # Errors
+    ///
+    /// As [`Link::request`].
+    pub fn write(&self, writing: Writing, within: Option<Duration>) -> Result<Written, Error> {
+        self.ask(&Asking::write(writing), within)
+    }
+
+    /// Removes an item. When the link ends before the answer, it may have been done.
+    ///
+    /// # Errors
+    ///
+    /// As [`Link::request`].
+    pub fn remove(&self, removing: Removing, within: Option<Duration>) -> Result<Written, Error> {
+        self.ask(&Asking::remove(removing), within)
     }
 }

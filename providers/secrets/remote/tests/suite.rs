@@ -3,11 +3,11 @@
 extern crate alloc;
 
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use guacara_api::guatiao::{Alloc, ToValue, Value};
 use guacara_api::testing::{NoHost, Setup, suite};
-use guacara_api::{Looked, Outcome, Read, Reading, SecretProvider};
+use guacara_api::{Answer, Looked, Outcome, Read, Reading, SecretProvider, Writing, Written};
 use guacara_link::{
     Asking, Dialer, Error, Identity, Link, PeerId, Protocol, Serving, pipe, serve_link,
 };
@@ -18,6 +18,7 @@ use guacara_secrets_remote::{Remote, RemoteSettings};
 struct Far {
     memory: Memory,
     granted: AtomicBool,
+    writes: AtomicUsize,
 }
 
 impl Serving for Far {
@@ -42,6 +43,15 @@ impl Serving for Far {
             let looked = self.memory.look(looking, &NoHost).ok()?;
             return looked.to_value_in(Alloc::wiping()).ok();
         }
+        if let Some(writing) = asking.write {
+            self.writes.fetch_add(1, Ordering::SeqCst);
+            let written = self.memory.write(writing, &NoHost).ok()?;
+            return written.to_value_in(Alloc::wiping()).ok();
+        }
+        if let Some(removing) = asking.remove {
+            let removed = self.memory.remove(removing, &NoHost).ok()?;
+            return removed.to_value_in(Alloc::wiping()).ok();
+        }
         self.memory.read(asking.read?, &NoHost).ok()
     }
 }
@@ -64,6 +74,7 @@ fn far(settings: MemorySettings) -> Arc<Far> {
     Arc::new(Far {
         memory: Memory::try_from(settings).expect("built"),
         granted: AtomicBool::new(true),
+        writes: AtomicUsize::new(0),
     })
 }
 
@@ -85,7 +96,7 @@ fn read(remote: &Remote, item: &str) -> Read {
     let mut reading = Reading::default();
     reading.item = item.to_owned();
     let answer = remote.read(reading, &NoHost).expect("no fault");
-    guacara_api::Answer::from_answer(&answer).expect("a read")
+    Read::from_answer(&answer).expect("a read")
 }
 
 #[test]
@@ -97,7 +108,7 @@ fn it_passes_the_suite() {
     let (remote, _) = remote(&far(settings));
     suite::run_all(&remote, &Setup::new());
     let info = remote.describe().unwrap();
-    assert!(info.relays && !info.can_write && !info.can_sign);
+    assert!(info.relays && info.can_write && !info.can_sign);
     assert_eq!(
         *read(&remote, "vault/a").fields[0].value.expose(),
         "seed-secret"
@@ -116,6 +127,37 @@ fn a_link_that_ended_is_made_again() {
     std::thread::sleep(core::time::Duration::from_millis(2500));
     stop.store(false, Ordering::SeqCst);
     assert_eq!(read(&remote, "vault/a").outcome, Outcome::Done);
+}
+
+#[test]
+fn a_change_is_asked_for_once_and_says_when_it_may_have_been_done() {
+    let far = far(MemorySettings::default());
+    let (remote, stop) = remote(&far);
+    let write = |remote: &Remote| {
+        let mut writing = Writing::default();
+        writing.item = Some("vault/new".to_owned());
+        writing.title = Some("New".to_owned());
+        let answer = remote.write(writing, &NoHost).expect("no fault");
+        Written::from_answer(&answer).expect("a Written")
+    };
+    assert_eq!(write(&remote).outcome, Outcome::Done);
+    assert_eq!(far.writes.load(Ordering::SeqCst), 1);
+    stop.store(true, Ordering::SeqCst);
+    std::thread::sleep(core::time::Duration::from_millis(2500));
+    stop.store(false, Ordering::SeqCst);
+    let _ = write(&remote);
+    assert!(
+        far.writes.load(Ordering::SeqCst) <= 2,
+        "never twice for one"
+    );
+
+    let nobody = Remote::over(Dialer::new(|| {
+        Err(Error::Unreachable {
+            why: "nobody is there".to_owned(),
+        })
+    }));
+    let written = write(&nobody);
+    assert_eq!(written.outcome, Outcome::Unreachable);
 }
 
 #[test]

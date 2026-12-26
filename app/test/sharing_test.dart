@@ -16,8 +16,10 @@ const _laptop = Machine(
   name: 'laptop',
   id: 'sha256:a1a1',
   address: '192.168.1.20:7722',
+  access: MachineAccess.none,
   keys: [],
   secrets: [],
+  write: [],
   ask: true,
 );
 
@@ -159,10 +161,14 @@ void main() {
     await tester.tap(find.text('Pair a machine'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('pairing-name')), 'laptop');
-    await tester.pump();
+    await press(tester, find.text('Modify'));
+    expect(find.textContaining('add and change every item'), findsOneWidget);
+    await tester.ensureVisible(find.text('Show a PIN'));
     await tester.tap(find.text('Show a PIN'));
     await tester.pump();
     expect((core.pairingAsked?.name, core.pairingAsked?.to), ('laptop', null));
+    expect(core.pairingAsked?.access, PairingRequestAccess.modify);
+    expect(core.pairingAsked?.ask, isTrue);
     core.pairs = const Pairing(
       step: PairingStep.shown,
       pin: '402917',
@@ -206,10 +212,14 @@ void main() {
       '192.168.1.20:7722',
     );
     await tester.enterText(find.byKey(const Key('pairing-pin')), '402917');
-    await tester.pump();
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Ask me each time'));
+    expect(find.textContaining('unseen'), findsOneWidget);
     await tester.tap(find.text('Pair'));
     await tester.pump();
     expect(core.pairingAsked?.pin, '402917');
+    expect(core.pairingAsked?.access, PairingRequestAccess.none);
+    expect(core.pairingAsked?.ask, isFalse);
     core.pairs = const Pairing(
       step: PairingStep.failed,
       why: 'the PIN is not right',
@@ -231,6 +241,8 @@ void main() {
     expect(find.text('laptop is paired'), findsOneWidget);
     await tester.tap(find.text('Choose what it may use'));
     await tester.pumpAndSettle();
+    expect(find.text('No key'), findsNothing);
+    await press(tester, find.text('Advanced'));
     expect(find.text('No key'), findsOneWidget);
     expect(find.text('No secret'), findsOneWidget);
     expect(isOn(tester, 'Ask me each time'), isTrue);
@@ -243,6 +255,7 @@ void main() {
     await open(tester, 'Other machines');
     expect(find.text('May use nothing yet'), findsOneWidget);
     await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
 
     await press(tester, find.text('Add a secret'));
     await press(tester, find.byKey(const Key('grant-item-mail')));
@@ -276,6 +289,35 @@ void main() {
     expect(core.paired, isEmpty);
     expect(find.text('No machine is paired'), findsOneWidget);
   });
+
+  testWidgets(
+    'the level of a machine is changed on its page, and the rest stays',
+    (tester) async {
+      core.paired.add(_laptop);
+      await open(tester, 'Other machines');
+      await press(tester, find.text('Change'));
+      expect(find.textContaining('Nothing, until you add'), findsOneWidget);
+      await press(tester, find.text('Full'));
+      expect(core.paired.single.access, MachineAccess.full);
+      expect(core.paired.single.address, _laptop.address);
+      expect(core.paired.single.ask, isTrue);
+      expect(find.textContaining('private keys themselves'), findsOneWidget);
+      await press(tester, find.text('Read'));
+      await press(tester, find.text('Advanced'));
+      await press(tester, find.text('Add a place'));
+      await press(tester, find.byKey(const Key('grant-whole')));
+      await press(tester, find.text('Add it'));
+      expect(core.paired.single.write.single.item, isNull);
+      expect(core.paired.single.access, MachineAccess.read);
+      await press(tester, find.text('Other machines').last);
+      expect(
+        find.text(
+          'May read every item, write in one place, and asks you each time',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('an agent may do nothing until it is allowed', (tester) async {
     await open(tester, 'Agents');

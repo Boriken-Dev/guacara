@@ -87,7 +87,7 @@ PLACE]... [--no-place] [--show]`,
 - `peers pair <name>` prints `listening`, `pin` and how long it stands, and waits; a wrong PIN spends it, and the three
   lines come again with another, three in all, with a word on standard error; `--to` reads the PIN from standard input
   or a prompt. Both write `[peers.<name>]` with `id` (and `address`, from `--address`, else `--to`) at the end of the
-  configuration file, whose other lines stay, and grant nothing. `peers remove` takes the table out; a table written
+  configuration file, whose other lines stay, and grant what `--access none|read|modify|full` says of the other machine: `none` unless given. `peers remove` takes the table out; a table written
   another way is left, with an error saying to edit it by hand. A `.json` file is written whole.
 - `run` resolves every reference first (the unlocking rules of `get`); one that is not done ends the command with
   that outcome's status, a line on standard error naming the reference ("not started") and no program. Then the

@@ -115,8 +115,10 @@ pub(crate) fn machine(name: &str, peer: &PeerSettings) -> Machine {
         name: name.to_owned(),
         id: peer.id.clone(),
         address: peer.address.clone(),
+        access: peer.access,
         keys: grants(&peer.keys),
         secrets: grants(&peer.secrets),
+        write: grants(&peer.write),
         ask: peer.confirm,
     }
 }
@@ -177,7 +179,7 @@ pub(crate) fn moved(settings: &mut Settings, from: &str, to: Option<&str>) {
     let peers = settings
         .peers
         .values_mut()
-        .flat_map(|peer| [&mut peer.keys, &mut peer.secrets]);
+        .flat_map(|peer| [&mut peer.keys, &mut peer.secrets, &mut peer.write]);
     for list in lists.into_iter().chain(peers) {
         list.retain_mut(|line| {
             let (vault, item) = split(line);
@@ -273,6 +275,7 @@ mod tests {
         settings.agents.write = lines(&["home", "work/b"]);
         let peer = PeerSettings {
             secrets: lines(&["home/a", "work"]),
+            write: lines(&["home"]),
             ..PeerSettings::default()
         };
         settings.peers.insert("laptop".to_owned(), peer);
@@ -280,10 +283,12 @@ mod tests {
         assert_eq!(settings.ssh_agent.keys, ["house", "homes/x"]);
         assert_eq!(settings.agents.reveal, ["house/a"]);
         assert_eq!(settings.agents.write, ["house", "work/b"]);
+        assert_eq!(settings.peers["laptop"].write, ["house"]);
         moved(&mut settings, "house", None);
         assert_eq!(settings.ssh_agent.keys, ["homes/x"]);
         assert!(settings.ssh_agent.confirm.is_empty() && settings.agents.reveal.is_empty());
         assert_eq!(settings.agents.write, ["work/b"]);
         assert_eq!(settings.peers["laptop"].secrets, ["work"]);
+        assert!(settings.peers["laptop"].write.is_empty());
     }
 }

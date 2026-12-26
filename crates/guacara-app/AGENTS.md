@@ -125,15 +125,18 @@ pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub 
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32 }
 pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
-pub enum Wants { Sign, Read }
+pub enum Wants { Sign, Read, Add, Change, Remove }
 pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program: Option<String>, pub vault, pub item: String,
-    pub title, pub kind: Option<String>, pub fields: Vec<String> /* [] the main one */, pub private_key: bool }
+    pub title, pub renamed: Option<String>, pub sites: Option<Vec<String>>, pub kind: Option<String>,
+    pub fields: Vec<String> /* read or set; [] of a read: the main one */, pub dropped: Vec<String>,
+    pub becomes: Option<String> /* another kind */, pub private_key: bool }
 pub struct Grant { pub vault: String, pub item: Option<String> /* none: every item */ }
 pub struct OfferedKey { pub vault: String, pub item: Option<String>, pub ask: bool }
 pub struct SshKeys { pub keys: Vec<OfferedKey> }
 pub struct Machines { pub name, pub id, pub listen: Option<String>, pub machines: Vec<Machine> }
-pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub keys, pub secrets: Vec<Grant>, pub ask: bool }
-pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>> }
+pub enum Access { None, Read, Modify, Full }                                            // guacara's: over every vault
+pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>, pub ask: bool }
+pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>>, pub access: Access /* None */, pub ask: Option<bool> /* none: asked */ }
 pub enum PairingStep { None, Working, Shown, Done, Failed }
 pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String>,
     pub wrong: u32 /* PINs a wrong guess has spent */ }
@@ -168,7 +171,7 @@ served from the moment the provider is made until it is dropped, on threads of i
 - `Request`'s texts are written by whoever filled the vault or by the program that asks: draw them as such. `private_key`
   says a read hands over a private key.
 - `pair_machine` with `to` asks the machine there with its `pin` and keeps `to` as its address; without, this machine shows
-  a PIN on the listener, which must be on, and answers no paired machine meanwhile. Pairing grants nothing. `Machines::id`
+  a PIN on the listener, which must be on, and answers no paired machine meanwhile. Pairing grants what `access` says, and the person is asked at each use unless `ask` is `false`. `Machines::id`
   is absent until this machine's key was made; looking makes none.
 - A vault that is renamed keeps what is granted of it; one removed, or given another provider, loses it.
 - `save_machine` with another address changes the vaults that name the machine too (by the settings their provider marks,

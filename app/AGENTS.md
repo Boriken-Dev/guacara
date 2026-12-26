@@ -22,6 +22,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/questions.dart` | `Questions`: the dialog for whatever waits for the person, a browser, a program or a machine, one at a time |
 | `lib/src/plain_text.dart` | `oneLine`, `siteEnd`, `Fact`, `Warnings`, `choices`: text of somebody else in a dialog, and its two ways out |
 | `lib/src/settings_page.dart` | `LoadedPageState`: a settings page over what the library keeps; `keep` says why a change was refused |
+| `lib/src/access.dart` | what a paired machine may do (none, read, modify, full), chosen as it is paired and on its page |
 | `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's own page |
 | `lib/src/pairing_dialog.dart` | pairing a machine by a PIN shown or typed here |
 | `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), and the picker of a vault's items (`pickGrant`) |

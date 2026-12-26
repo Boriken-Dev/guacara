@@ -203,6 +203,10 @@ impl Guacara {
         entries
     }
 
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.instances.keys().cloned().collect()
+    }
+
     /// The configured instances: name, provider, title, whether locked. Never a setting.
     ///
     /// Building an instance may need a secret from another; this never asks a person for it, so an instance that

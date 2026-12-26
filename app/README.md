@@ -65,8 +65,9 @@ guacara.exe --config demo.toml
 - **Settings, SSH keys:** off until it is turned on; then the app is an SSH agent while it is open, for the keys named
   there and no other. Each use is asked about unless that is turned off for the key.
 - **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is
-  paired by a PIN that one shows and the other is given, and may use nothing until its page says which keys it may sign in
-  with and which secrets it may read.
+  paired by a PIN that one shows and the other is given, and with it you choose what it may do here: none, read, modify or
+  full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides. You are asked
+  at each use unless you turn that off.
 - **Settings, Agents:** what an agent may do through `guacara mcp`, all off at first, and the command to register.
 - **A question** (a page that is not the login's, a program that signs in, a machine that asks) is a dialog; Enter refuses.
   Requests that come together wait behind one another, and those of one machine or program can be refused together.
