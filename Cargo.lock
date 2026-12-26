@@ -1105,6 +1105,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "guacara-secrets-remote"
+version = "0.0.0"
+dependencies = [
+ "guacara-api",
+ "guacara-link",
+ "guacara-secrets-memory",
+ "guacara-secrets-remote-plugin",
+ "guatiao",
+]
+
+[[package]]
+name = "guacara-secrets-remote-plugin"
+version = "0.0.0"
+dependencies = [
+ "guacara-api",
+ "guacara-secrets-remote",
+]
+
+[[package]]
 name = "guacara-secrets-system"
 version = "0.0.0"
 dependencies = [
