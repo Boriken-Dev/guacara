@@ -12,6 +12,7 @@ final class Writing {
     this.title,
     this.kind,
     this.hosts,
+    this.places,
     this.fields,
     this.drop,
     this.expect,
@@ -33,6 +34,12 @@ final class Writing {
       hosts: g.optional<List<String>?>(
         map,
         'hosts',
+        path,
+        g.nullable(g.listOf(g.readString)),
+      ),
+      places: g.optional<List<String>?>(
+        map,
+        'places',
         path,
         g.nullable(g.listOf(g.readString)),
       ),
@@ -65,6 +72,9 @@ final class Writing {
   /// Its hosts; absent leaves them, an empty list clears them.
   final List<String>? hosts;
 
+  /// Where it sits, as people write a place (`Work/Servers`); absent leaves them, an empty list is the top.
+  final List<String>? places;
+
   /// Fields to keep.
   final List<WritingFieldsItem>? fields;
 
@@ -83,7 +93,8 @@ final class Writing {
     'title': ?title,
     'kind': ?kind,
     'hosts': ?hosts,
-    if (fields case final v?) 'fields': [for (final x6 in v) x6.toDart()],
+    'places': ?places,
+    if (fields case final v?) 'fields': [for (final x8 in v) x8.toDart()],
     'drop': ?drop,
     'expect': ?expect,
     'create_only': ?createOnly,
@@ -100,6 +111,7 @@ final class Writing {
           g.equal(title, other.title) &&
           g.equal(kind, other.kind) &&
           g.equal(hosts, other.hosts) &&
+          g.equal(places, other.places) &&
           g.equal(fields, other.fields) &&
           g.equal(drop, other.drop) &&
           g.equal(expect, other.expect) &&
@@ -112,6 +124,7 @@ final class Writing {
     title,
     kind,
     hosts,
+    places,
     fields,
     drop,
     expect,
@@ -124,6 +137,7 @@ final class Writing {
       'title: $title, '
       'kind: $kind, '
       'hosts: $hosts, '
+      'places: $places, '
       'fields: $fields, '
       'drop: $drop, '
       'expect: $expect, '

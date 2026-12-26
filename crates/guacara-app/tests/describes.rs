@@ -46,6 +46,7 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("listing.schema.json", &schema::<Listing>());
     held("items.schema.json", &schema::<Items>());
     held("item.schema.json", &schema::<Item>());
+    held("places.schema.json", &schema::<Places>());
     held("looked.schema.json", &schema::<Looked>());
     held("revealed.schema.json", &schema::<Revealed>());
     held("writing.schema.json", &schema::<Writing>());

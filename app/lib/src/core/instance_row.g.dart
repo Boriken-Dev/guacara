@@ -19,6 +19,8 @@ final class InstanceRow {
     this.canWrite,
     this.canLock,
     this.canAct,
+    this.canPlace,
+    this.canWritePlaces,
     this.locksIn,
     this.actions,
     this.pending,
@@ -44,6 +46,8 @@ final class InstanceRow {
       canWrite: g.optional(map, 'can_write', path, g.readBool),
       canLock: g.optional(map, 'can_lock', path, g.readBool),
       canAct: g.optional(map, 'can_act', path, g.readBool),
+      canPlace: g.optional(map, 'can_place', path, g.readBool),
+      canWritePlaces: g.optional(map, 'can_write_places', path, g.readBool),
       locksIn: g.optional<int?>(map, 'locks_in', path, g.nullable(g.readInt)),
       actions: g.optional(
         map,
@@ -88,6 +92,12 @@ final class InstanceRow {
   /// Whether it offers actions.
   final bool? canAct;
 
+  /// Whether it keeps items in places (folders, collections): `places` answers them.
+  final bool? canPlace;
+
+  /// Whether a write may say where an item sits.
+  final bool? canWritePlaces;
+
   /// Seconds until it locks itself, when it does.
   final int? locksIn;
 
@@ -110,6 +120,8 @@ final class InstanceRow {
     'can_write': ?canWrite,
     'can_lock': ?canLock,
     'can_act': ?canAct,
+    'can_place': ?canPlace,
+    'can_write_places': ?canWritePlaces,
     'locks_in': ?locksIn,
     if (actions case final v?) 'actions': [for (final x4 in v) x4.toDart()],
     'pending': ?pending,
@@ -133,6 +145,8 @@ final class InstanceRow {
           g.equal(canWrite, other.canWrite) &&
           g.equal(canLock, other.canLock) &&
           g.equal(canAct, other.canAct) &&
+          g.equal(canPlace, other.canPlace) &&
+          g.equal(canWritePlaces, other.canWritePlaces) &&
           g.equal(locksIn, other.locksIn) &&
           g.equal(actions, other.actions) &&
           g.equal(pending, other.pending);
@@ -151,6 +165,8 @@ final class InstanceRow {
     canWrite,
     canLock,
     canAct,
+    canPlace,
+    canWritePlaces,
     locksIn,
     actions,
     pending,
@@ -169,6 +185,8 @@ final class InstanceRow {
       'canWrite: $canWrite, '
       'canLock: $canLock, '
       'canAct: $canAct, '
+      'canPlace: $canPlace, '
+      'canWritePlaces: $canWritePlaces, '
       'locksIn: $locksIn, '
       'actions: $actions, '
       'pending: $pending)';

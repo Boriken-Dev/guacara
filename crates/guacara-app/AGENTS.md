@@ -22,6 +22,7 @@ pub trait App: Send + Sync {
     #[sensitive] fn unlock(&self, instance: &str, request: Unlocking) -> Result<Value, ProviderError>;   // an Unlocked
     fn lock(&self, instance: &str) -> Result<InstanceRow, ProviderError>;
     fn list(&self, instance: &str, request: Listing) -> Result<Items, ProviderError>;
+    fn places(&self, instance: &str) -> Result<Places, ProviderError>;              // every place, parents first
     fn look(&self, reference: &str) -> Result<Looked, ProviderError>;
     #[sensitive] fn read_field(&self, reference: &str) -> Result<Value, ProviderError>;                 // a Revealed
     #[sensitive] fn write(&self, instance: &str, request: Writing) -> Result<Value, ProviderError>;     // a Written
@@ -56,21 +57,26 @@ pub struct ProviderRow { pub id, pub name: String, pub available: bool, pub why:
 pub struct Action { pub name: String, pub title: Option<String>, pub form: Option<Value>, pub needs_approval: bool }
 pub struct Instances { pub instances: Vec<InstanceRow> }
 pub struct InstanceRow { pub name, pub provider, pub provider_name: String, pub title: Option<String>, pub state: State,
-    pub why: Option<String>, pub takes_secret, pub can_list, pub can_write, pub can_lock, pub can_act: bool,
+    pub why: Option<String>, pub takes_secret, pub can_list, pub can_write, pub can_lock, pub can_act, pub can_place,
+    pub can_write_places: bool,
     pub locks_in: Option<u32>, pub actions: Vec<Action>, pub pending: bool /* a second unlock step is held */ }
 pub struct Unlocking { pub secret: Option<Secret<String>>, pub input: Option<Value> }
 pub struct Unlocked { pub outcome: Outcome, pub why: Option<String>, pub form: Option<Value>, pub instance: Option<InstanceRow> }
-pub struct Listing { pub query: Option<String> }
+pub struct Listing { pub query: Option<String>, pub under: Option<String> /* a place's text; "/" the top */, pub deep: bool }
+pub struct Spot { pub text: String /* Work/Servers, \/ inside a name */, pub segments: Vec<String> }
+pub struct PlaceRow { pub text: String, pub segments: Vec<String>, pub title, pub kind: Option<String>, pub writable: bool, pub items: Option<u32> }
+pub struct Places { pub outcome: Outcome, pub why: Option<String>, pub needs_person: bool, pub places: Vec<PlaceRow> }
 pub struct FieldRow { pub name, pub kind: String, pub public, pub main: bool }
 pub struct Item { pub reference, pub id: String, pub title: Option<String>, pub kind: String, pub hosts: Vec<String>,
-    pub fields: Vec<FieldRow>, pub revision, pub status: Option<String>, pub status_ends_in: Option<u32>,
+    pub places: Vec<Spot>, pub fields: Vec<FieldRow>, pub revision, pub status: Option<String>, pub status_ends_in: Option<u32>,
     pub actions: Vec<Action>, pub leased: bool }
 pub struct Items { pub outcome: Outcome, pub why: Option<String>, pub needs_person: bool, pub items: Vec<Item>, pub more: bool }
 pub struct PublicField { pub name, pub value: String }
 pub struct Looked { pub outcome, pub why, pub needs_person, pub item: Option<Item>, pub public: Vec<PublicField> }
 pub struct Revealed { pub outcome, pub why, pub needs_person, pub value: Option<Secret<String>>, pub kind, pub encoding: Option<String>, pub expires_in: Option<u32> }
 pub struct NewField { pub name: String, pub value: Secret<String>, pub public: bool, pub kind: Option<String> }
-pub struct Writing { pub item, pub title, pub kind: Option<String>, pub hosts: Option<Vec<String>>, pub fields: Vec<NewField>,
+pub struct Writing { pub item, pub title, pub kind: Option<String>, pub hosts: Option<Vec<String>>,
+    pub places: Option<Vec<String>> /* texts; absent leaves them, [] the top */, pub fields: Vec<NewField>,
     pub drop: Vec<String>, pub expect: Option<String>, pub create_only: bool }
 pub struct Removing { pub expect: Option<String> }
 pub struct Written { pub outcome, pub why, pub needs_person, pub item, pub revision: Option<String> }
@@ -92,6 +98,10 @@ instance, is told by `config().problem`, and is never written (`save_instance` a
 `lock` and a change of the instance forget them.
 
 - `list` takes the provider's pages one after the other, 1000 at a time, at most 50 (`more` when there were more).
+- `list` passes `under` (parsed with `Place::parse`) and `deep` on; `places` asks the library for every place
+  (`deep`, from the top) and answers a library `Error`, a provider that keeps none included, as `unavailable`.
+  A place travels as its text (what `under` and a write's `places` take back) beside its segments (what a tree
+  draws), so the app never splits one.
 - `look` reads the item's public fields too, keeping only those both the listing and the read call public, and only
   text (no `encoding`).
 - `read_field` reads one field (none named: the item's main field) under the lease held for the item.

@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use guacara::{Error, Guacara, InstanceSettings, Settings};
-use guacara_api::{ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Reading, Reference};
+use guacara_api::{
+    ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
+};
 use guatiao::library::ProviderError;
 use guatiao::schema::{SchemaRef, inline_refs, redact, unredact};
 use guatiao::{Alloc, FromValue, Map, Provider, Secret, ToValue, Value};
@@ -17,9 +19,9 @@ use crate::generate;
 use crate::kinds::App;
 use crate::model::{
     Acted, Acting, Action, AppSettings, Config, FieldRow, Generated, Generating, InstanceForm,
-    InstanceRow, Instances, Item, Items, Listing, Looked, Outcome, ProviderRow, Providers,
-    PublicField, Removing, Revealed, Saved, SavingInstance, State, Unlocked, Unlocking, Writing,
-    Written,
+    InstanceRow, Instances, Item, Items, Listing, Looked, Outcome, PlaceRow, Places, ProviderRow,
+    Providers, PublicField, Removing, Revealed, Saved, SavingInstance, Spot, State, Unlocked,
+    Unlocking, Writing, Written,
 };
 
 /// Who every call is made for.
@@ -186,6 +188,7 @@ fn item(instance: &str, info: &ItemInfo, leased: bool) -> Item {
         title: info.title.clone(),
         kind: info.kind.clone(),
         hosts: info.hosts.clone(),
+        places: info.places.iter().map(spot).collect(),
         fields: info
             .fields
             .iter()
@@ -201,6 +204,13 @@ fn item(instance: &str, info: &ItemInfo, leased: bool) -> Item {
         status_ends_in: seconds(info.status_ends_in),
         actions: info.actions.iter().map(action).collect(),
         leased,
+    }
+}
+
+fn spot(place: &Place) -> Spot {
+    Spot {
+        text: place.to_string(),
+        segments: place.segments.clone(),
     }
 }
 
@@ -251,6 +261,8 @@ impl AppProvider {
             can_write: false,
             can_lock: false,
             can_act: false,
+            can_place: false,
+            can_write_places: false,
             locks_in: None,
             actions: Vec::new(),
             pending: self.held().unlock.contains_key(name),
@@ -264,6 +276,8 @@ impl AppProvider {
                 row.can_write = info.can_write;
                 row.can_lock = info.can_lock;
                 row.can_act = info.can_act;
+                row.can_place = info.can_place;
+                row.can_write_places = info.can_write_places;
                 match guacara.state(name, &caller) {
                     Ok(lock) => {
                         row.state = state(&lock.state);
@@ -444,6 +458,8 @@ impl App for AppProvider {
         for page in 0..PAGES {
             let mut listing = guacara_api::Listing::default();
             listing.query = request.query.clone().filter(|query| !query.is_empty());
+            listing.under = request.under.as_deref().map(Place::parse);
+            listing.deep = request.deep;
             listing.after = after.clone();
             listing.limit = Some(PAGE);
             listing.caller = caller();
@@ -493,6 +509,41 @@ impl App for AppProvider {
             needs_person: false,
             items,
             more,
+        })
+    }
+
+    fn places(&self, instance: &str) -> Result<Places, ProviderError> {
+        let opened = self.read();
+        let mut placing = Placing::new(caller());
+        placing.deep = true;
+        let not = |outcome, why, needs_person| Places {
+            outcome,
+            why,
+            needs_person,
+            places: Vec::new(),
+        };
+        Ok(match opened.guacara.places(instance, placing) {
+            Err(error) => not(Outcome::Unavailable, Some(error.to_string()), false),
+            Ok(placed) if !placed.outcome.is_done() => {
+                not(outcome(&placed.outcome), placed.why, placed.needs_person)
+            }
+            Ok(placed) => Places {
+                outcome: Outcome::Done,
+                why: None,
+                needs_person: false,
+                places: placed
+                    .places
+                    .iter()
+                    .map(|info| PlaceRow {
+                        text: info.place.to_string(),
+                        segments: info.place.segments.clone(),
+                        title: info.title.clone(),
+                        kind: info.kind.clone(),
+                        writable: info.writable,
+                        items: info.items.map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
+                    })
+                    .collect(),
+            },
         })
     }
 
@@ -619,6 +670,9 @@ impl App for AppProvider {
         writing.title = request.title;
         writing.kind = request.kind;
         writing.hosts = request.hosts;
+        writing.places = request
+            .places
+            .map(|places| places.iter().map(|text| Place::parse(text)).collect());
         writing.fields = request
             .fields
             .into_iter()

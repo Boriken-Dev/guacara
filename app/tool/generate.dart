@@ -17,6 +17,7 @@ const _types = [
   ('listing', 'Listing'),
   ('items', 'Items'),
   ('item', 'Item'),
+  ('places', 'Places'),
   ('looked', 'Looked'),
   ('revealed', 'Revealed'),
   ('writing', 'Writing'),

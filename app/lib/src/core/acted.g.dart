@@ -167,6 +167,7 @@ final class ActedItem {
     this.title,
     required this.kind,
     this.hosts,
+    this.places,
     this.fields,
     this.revision,
     this.status,
@@ -189,6 +190,12 @@ final class ActedItem {
       title: g.optional<String?>(map, 'title', path, g.nullable(g.readString)),
       kind: g.required(map, 'kind', path, g.readString),
       hosts: g.optional(map, 'hosts', path, g.listOf(g.readString)),
+      places: g.optional(
+        map,
+        'places',
+        path,
+        g.listOf(ActedItemPlacesItem.fromDart),
+      ),
       fields: g.optional(
         map,
         'fields',
@@ -238,6 +245,9 @@ final class ActedItem {
   /// The hosts it is for.
   final List<String>? hosts;
 
+  /// Where it sits; none is the top.
+  final List<ActedItemPlacesItem>? places;
+
   /// Its fields.
   final List<ActedItemFieldsItem>? fields;
 
@@ -263,11 +273,12 @@ final class ActedItem {
     'title': ?title,
     'kind': kind,
     'hosts': ?hosts,
-    if (fields case final v?) 'fields': [for (final x3 in v) x3.toDart()],
+    if (places case final v?) 'places': [for (final x4 in v) x4.toDart()],
+    if (fields case final v?) 'fields': [for (final x5 in v) x5.toDart()],
     'revision': ?revision,
     'status': ?status,
     'status_ends_in': ?statusEndsIn,
-    if (actions case final v?) 'actions': [for (final x8 in v) x8.toDart()],
+    if (actions case final v?) 'actions': [for (final x10 in v) x10.toDart()],
     'leased': ?leased,
   };
 
@@ -283,6 +294,7 @@ final class ActedItem {
           g.equal(title, other.title) &&
           g.equal(kind, other.kind) &&
           g.equal(hosts, other.hosts) &&
+          g.equal(places, other.places) &&
           g.equal(fields, other.fields) &&
           g.equal(revision, other.revision) &&
           g.equal(status, other.status) &&
@@ -298,6 +310,7 @@ final class ActedItem {
     title,
     kind,
     hosts,
+    places,
     fields,
     revision,
     status,
@@ -313,12 +326,68 @@ final class ActedItem {
       'title: $title, '
       'kind: $kind, '
       'hosts: $hosts, '
+      'places: $places, '
       'fields: $fields, '
       'revision: $revision, '
       'status: $status, '
       'statusEndsIn: $statusEndsIn, '
       'actions: $actions, '
       'leased: $leased)';
+}
+
+final class ActedItemPlacesItem {
+  const ActedItemPlacesItem({
+    this.text,
+    this.segments,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory ActedItemPlacesItem.fromValue(guatiao.Ref value) =>
+      ActedItemPlacesItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory ActedItemPlacesItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return ActedItemPlacesItem(
+      text: g.optional(map, 'text', path, g.readString),
+      segments: g.optional(map, 'segments', path, g.listOf(g.readString)),
+    );
+  }
+
+  /// `Work/Servers`, `\/` for a slash inside a name: what a listing's `under` and a write's `places` take.
+  final String? text;
+
+  /// The names from the top, each whole.
+  final List<String>? segments;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'text': ?text,
+    'segments': ?segments,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActedItemPlacesItem &&
+          g.equal(text, other.text) &&
+          g.equal(segments, other.segments);
+
+  @override
+  int get hashCode => g.hashAll([
+    ActedItemPlacesItem,
+    text,
+    segments,
+  ]);
+
+  @override
+  String toString() =>
+      'ActedItemPlacesItem(text: $text, '
+      'segments: $segments)';
 }
 
 final class ActedItemFieldsItem {

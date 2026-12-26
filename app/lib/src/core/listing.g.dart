@@ -9,6 +9,8 @@ import 'package:guatiao/types.dart' as g;
 final class Listing {
   const Listing({
     this.query,
+    this.under,
+    this.deep,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -21,15 +23,25 @@ final class Listing {
     final map = g.readMap(plain, path);
     return Listing(
       query: g.optional<String?>(map, 'query', path, g.nullable(g.readString)),
+      under: g.optional<String?>(map, 'under', path, g.nullable(g.readString)),
+      deep: g.optional(map, 'deep', path, g.readBool),
     );
   }
 
   /// Loose text the provider matches against an item's id, title and hosts.
   final String? query;
 
+  /// Only the items in this place, as a [`PlaceRow`] or an item's [`Spot`] writes it; `/` is the top.
+  final String? under;
+
+  /// With `under`, also the items in every place beneath it.
+  final bool? deep;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'query': ?query,
+    'under': ?under,
+    'deep': ?deep,
   };
 
   /// This as a value.
@@ -39,15 +51,21 @@ final class Listing {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is Listing &&
-          g.equal(query, other.query);
+          g.equal(query, other.query) &&
+          g.equal(under, other.under) &&
+          g.equal(deep, other.deep);
 
   @override
   int get hashCode => g.hashAll([
     Listing,
     query,
+    under,
+    deep,
   ]);
 
   @override
   String toString() =>
-      'Listing(query: $query)';
+      'Listing(query: $query, '
+      'under: $under, '
+      'deep: $deep)';
 }

@@ -71,6 +71,16 @@
       "description": "Whether it offers actions.",
       "default": false
     },
+    "can_place": {
+      "type": "boolean",
+      "description": "Whether it keeps items in places (folders, collections): `places` answers them.",
+      "default": false
+    },
+    "can_write_places": {
+      "type": "boolean",
+      "description": "Whether a write may say where an item sits.",
+      "default": false
+    },
     "locks_in": {
       "type": [
         "integer",

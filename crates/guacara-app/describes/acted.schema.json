@@ -77,6 +77,30 @@
           "description": "The hosts it is for.",
           "default": []
         },
+        "places": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "`Work/Servers`, `\\/` for a slash inside a name: what a listing's `under` and a write's `places` take.",
+                "default": ""
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The names from the top, each whole.",
+                "default": []
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Where it sits; none is the top.",
+          "default": []
+        },
         "fields": {
           "type": "array",
           "items": {

@@ -10,8 +10,8 @@ use guatiao::library::kind::{Describe, Kind};
 
 use crate::model::Generating;
 use crate::model::{
-    Acting, Config, InstanceForm, InstanceRow, Instances, Items, Listing, Looked, Providers,
-    Removing, Saved, SavingInstance, Unlocking, Writing, Written,
+    Acting, Config, InstanceForm, InstanceRow, Instances, Items, Listing, Looked, Places,
+    Providers, Removing, Saved, SavingInstance, Unlocking, Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -48,6 +48,10 @@ pub trait App: Send + Sync {
 
     /// Every item of an instance, the provider's pages taken one after the other. Never a value.
     fn list(&self, instance: &str, request: Listing) -> Result<Items, ProviderError>;
+
+    /// Every place of an instance (folders, collections), parents before what they hold. Unavailable, with the
+    /// provider's words, for one that keeps none.
+    fn places(&self, instance: &str) -> Result<Places, ProviderError>;
 
     /// One item by its reference, with the values of its public fields.
     fn look(&self, reference: &str) -> Result<Looked, ProviderError>;

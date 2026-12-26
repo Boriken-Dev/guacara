@@ -116,6 +116,7 @@ fn the_walk_of_the_app_locked_unlocked_listed_revealed_locked() {
             "vault",
             Listing {
                 query: Some("mail.example".to_owned()),
+                ..Listing::default()
             },
         )
         .expect("answers");
@@ -217,6 +218,49 @@ fn an_item_is_written_changed_and_removed() {
         Outcome::Missing
     );
     assert!(app.look("no reference").is_err());
+}
+
+#[test]
+fn an_item_is_put_in_a_folder_and_found_under_it() {
+    let dir = dir("places");
+    let app = open(&config(&dir));
+    let locked = app.places("vault").expect("answers");
+    assert_eq!(locked.outcome, Outcome::Locked);
+    let row = unlock(&app, PASSWORD).instance.expect("the row");
+    assert!(row.can_place && row.can_write_places);
+    let request = Writing {
+        item: Some("mail".to_owned()),
+        places: Some(vec!["Work/Mail".to_owned(), "Shared/a\\/b".to_owned()]),
+        ..Writing::default()
+    };
+    let written = Written::from_value(&app.write("vault", request).expect("answers")).unwrap();
+    assert_eq!(written.outcome, Outcome::Done, "{:?}", written.why);
+
+    let places = app.places("vault").expect("answers");
+    assert_eq!(places.outcome, Outcome::Done);
+    let texts: Vec<&str> = places.places.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["Shared", "Shared/a\\/b", "Work", "Work/Mail"]);
+    assert_eq!(places.places[1].segments, ["Shared", "a/b"]);
+    assert_eq!(places.places[3].items, Some(1));
+    assert_eq!(places.places[3].kind.as_deref(), Some("folder"));
+
+    let under = |text: &str, deep: bool| -> Vec<String> {
+        let listing = Listing {
+            under: Some(text.to_owned()),
+            deep,
+            ..Listing::default()
+        };
+        let items = app.list("vault", listing).expect("answers");
+        items.items.into_iter().map(|item| item.id).collect()
+    };
+    assert!(under("Work", false).is_empty());
+    assert_eq!(under("Work", true), ["mail"]);
+    assert_eq!(under(&places.places[1].text, false), ["mail"]);
+    assert_eq!(under("/", false), ["deploy"]);
+    let looked = app.look("secret:vault/mail").expect("answers");
+    let spots = looked.item.expect("there").places;
+    assert_eq!(spots[0].text, "Work/Mail");
+    assert_eq!(spots[1].segments, ["Shared", "a/b"]);
 }
 
 #[test]

@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 4257637442,
+      "floor_hash": 1416351576,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -106,6 +106,21 @@
             "type": "value"
           },
           "doc": "Every item of an instance, the provider's pages taken one after the other. Never a value."
+        },
+        {
+          "name": "places",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "instance",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Every place of an instance (folders, collections), parents before what they hold. Unavailable, with the\nprovider's words, for one that keeps none."
         },
         {
           "name": "look",

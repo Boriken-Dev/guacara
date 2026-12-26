@@ -8,6 +8,18 @@
         "null"
       ],
       "description": "Loose text the provider matches against an item's id, title and hosts."
+    },
+    "under": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Only the items in this place, as a [`PlaceRow`] or an item's [`Spot`] writes it; `/` is the top."
+    },
+    "deep": {
+      "type": "boolean",
+      "description": "With `under`, also the items in every place beneath it.",
+      "default": false
     }
   },
   "additionalProperties": false

@@ -147,6 +147,12 @@ pub struct InstanceRow {
     /// Whether it offers actions.
     #[map(default)]
     pub can_act: bool,
+    /// Whether it keeps items in places (folders, collections): `places` answers them.
+    #[map(default)]
+    pub can_place: bool,
+    /// Whether a write may say where an item sits.
+    #[map(default)]
+    pub can_write_places: bool,
     /// Seconds until it locks itself, when it does.
     pub locks_in: Option<u32>,
     /// What can be done to the instance itself now.
@@ -186,6 +192,53 @@ pub struct Unlocked {
 pub struct Listing {
     /// Loose text the provider matches against an item's id, title and hosts.
     pub query: Option<String>,
+    /// Only the items in this place, as a [`PlaceRow`] or an item's [`Spot`] writes it; `/` is the top.
+    pub under: Option<String>,
+    /// With `under`, also the items in every place beneath it.
+    pub deep: bool,
+}
+
+/// Where an item sits: as people write it and as its segments.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default, PartialEq, Eq)]
+#[map(default)]
+pub struct Spot {
+    /// `Work/Servers`, `\/` for a slash inside a name: what a listing's `under` and a write's `places` take.
+    pub text: String,
+    /// The names from the top, each whole.
+    pub segments: Vec<String>,
+}
+
+/// One place of an instance, for its tree.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct PlaceRow {
+    /// `Work/Servers`, `\/` for a slash inside a name: what a listing's `under` and a write's `places` take.
+    pub text: String,
+    /// The names from the top, each whole.
+    pub segments: Vec<String>,
+    /// Its name for people, when it is not the last segment.
+    pub title: Option<String>,
+    /// `folder`, `organisation`, `collection`, or a word of the provider's.
+    pub kind: Option<String>,
+    /// Whether an item may be put in it.
+    pub writable: bool,
+    /// How many items sit directly in it, when the provider says.
+    pub items: Option<u32>,
+}
+
+/// The places of an instance, every one, parents before what they hold.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Places {
+    /// Done, locked, unavailable, ...
+    pub outcome: Outcome,
+    /// Why not.
+    pub why: Option<String>,
+    /// Whether only a person can open it now.
+    #[map(default)]
+    pub needs_person: bool,
+    /// The places.
+    #[map(default)]
+    pub places: Vec<PlaceRow>,
 }
 
 /// One field of an item: its name and what it holds, never its value.
@@ -217,6 +270,9 @@ pub struct Item {
     /// The hosts it is for.
     #[map(default)]
     pub hosts: Vec<String>,
+    /// Where it sits; none is the top.
+    #[map(default)]
+    pub places: Vec<Spot>,
     /// Its fields.
     #[map(default)]
     pub fields: Vec<FieldRow>,
@@ -324,6 +380,8 @@ pub struct Writing {
     pub kind: Option<String>,
     /// Its hosts; absent leaves them, an empty list clears them.
     pub hosts: Option<Vec<String>>,
+    /// Where it sits, as people write a place (`Work/Servers`); absent leaves them, an empty list is the top.
+    pub places: Option<Vec<String>>,
     /// Fields to keep.
     pub fields: Vec<NewField>,
     /// Fields to take away.

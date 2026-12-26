@@ -33,6 +33,16 @@
       },
       "description": "Its hosts; absent leaves them, an empty list clears them."
     },
+    "places": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Where it sits, as people write a place (`Work/Servers`); absent leaves them, an empty list is the top."
+    },
     "fields": {
       "type": "array",
       "items": {

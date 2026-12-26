@@ -141,6 +141,8 @@ final class UnlockedInstance {
     this.canWrite,
     this.canLock,
     this.canAct,
+    this.canPlace,
+    this.canWritePlaces,
     this.locksIn,
     this.actions,
     this.pending,
@@ -166,6 +168,8 @@ final class UnlockedInstance {
       canWrite: g.optional(map, 'can_write', path, g.readBool),
       canLock: g.optional(map, 'can_lock', path, g.readBool),
       canAct: g.optional(map, 'can_act', path, g.readBool),
+      canPlace: g.optional(map, 'can_place', path, g.readBool),
+      canWritePlaces: g.optional(map, 'can_write_places', path, g.readBool),
       locksIn: g.optional<int?>(map, 'locks_in', path, g.nullable(g.readInt)),
       actions: g.optional(
         map,
@@ -210,6 +214,12 @@ final class UnlockedInstance {
   /// Whether it offers actions.
   final bool? canAct;
 
+  /// Whether it keeps items in places (folders, collections): `places` answers them.
+  final bool? canPlace;
+
+  /// Whether a write may say where an item sits.
+  final bool? canWritePlaces;
+
   /// Seconds until it locks itself, when it does.
   final int? locksIn;
 
@@ -232,6 +242,8 @@ final class UnlockedInstance {
     'can_write': ?canWrite,
     'can_lock': ?canLock,
     'can_act': ?canAct,
+    'can_place': ?canPlace,
+    'can_write_places': ?canWritePlaces,
     'locks_in': ?locksIn,
     if (actions case final v?) 'actions': [for (final x5 in v) x5.toDart()],
     'pending': ?pending,
@@ -255,6 +267,8 @@ final class UnlockedInstance {
           g.equal(canWrite, other.canWrite) &&
           g.equal(canLock, other.canLock) &&
           g.equal(canAct, other.canAct) &&
+          g.equal(canPlace, other.canPlace) &&
+          g.equal(canWritePlaces, other.canWritePlaces) &&
           g.equal(locksIn, other.locksIn) &&
           g.equal(actions, other.actions) &&
           g.equal(pending, other.pending);
@@ -273,6 +287,8 @@ final class UnlockedInstance {
     canWrite,
     canLock,
     canAct,
+    canPlace,
+    canWritePlaces,
     locksIn,
     actions,
     pending,
@@ -291,6 +307,8 @@ final class UnlockedInstance {
       'canWrite: $canWrite, '
       'canLock: $canLock, '
       'canAct: $canAct, '
+      'canPlace: $canPlace, '
+      'canWritePlaces: $canWritePlaces, '
       'locksIn: $locksIn, '
       'actions: $actions, '
       'pending: $pending)';
