@@ -18,6 +18,8 @@ network, and decrypts the vault on this host: no Bitwarden program is needed. Ke
 - Logs in with the master password (two-step login by authenticator app, YubiKey OTP or e-mail code, and the
   server's new-device check, answered through `unlock`) or with a personal API key. Either way the master password
   unlocks: it derives the key that opens the vault (PBKDF2-SHA256 or Argon2id, as the account says).
+- SSH keys: the public half is said in a listing, the private one read only by name, so Guácara's SSH agent can sign with
+  them.
 - Personal items, organisations' items (through the account's RSA key) and items with a key of their own.
 - Every exchange goes through the `Host` the caller passes (`fetch`): the host applies its proxy and certificates.
   `https` only, unless `allow_http` is set.
@@ -87,8 +89,8 @@ An unknown key is refused.
 - **Servers.** Run against Vaultwarden 1.38.0. Bitwarden's own server (self-hosted or its clouds) follows the same
   API and has not been run against yet. A server limits logins from one address (Vaultwarden allows ten, then one a
   minute); its refusal answers `unreachable`.
-- **Not done.** Writing, attachments, Sends, passkeys, and the fields of cards, identities and SSH keys (they list;
-  only login, note and custom fields read). An account whose key predates EncString type 2 is refused: opening it once
+- **Not done.** Writing, attachments, Sends, passkeys, and the fields of cards and identities (they list; only
+  their notes and custom fields read). An account whose key predates EncString type 2 is refused: opening it once
   in a Bitwarden client brings it up to date.
 
 ## API overview

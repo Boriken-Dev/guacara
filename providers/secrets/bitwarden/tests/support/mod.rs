@@ -40,13 +40,15 @@ pub const CUSTOM: &str = "planted-custom-0451";
 pub const ORG_PASSWORD: &str = "planted-org-password-0451";
 pub const OWN_PASSWORD: &str = "planted-own-key-password-0451";
 pub const TRASHED_PASSWORD: &str = "planted-trashed-password-0451";
+pub const KEY_PRIVATE: &str = "planted-private-key-0451";
+pub const KEY_PUBLIC: &str = "ssh-ed25519 AAAAplanted alice@example.test";
 pub const TWO_STEP_CODE: &str = "246810";
 pub const DEVICE_CODE: &str = "135791";
 /// RFC 6238's SHA-1 secret, `12345678901234567890`, in base32.
 pub const SEED: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 /// What the server sends that must never reach an answer, a log or an error.
 pub const SERVER_WORDS: &str = "planted-server-words-0451";
-pub const ALL: [&str; 9] = [
+pub const ALL: [&str; 10] = [
     MASTER,
     CLIENT_SECRET,
     ITEM_PASSWORD,
@@ -55,6 +57,7 @@ pub const ALL: [&str; 9] = [
     ORG_PASSWORD,
     OWN_PASSWORD,
     TRASHED_PASSWORD,
+    KEY_PRIVATE,
     SERVER_WORDS,
 ];
 
@@ -68,6 +71,7 @@ pub const OWN_KEY: &str = "6b1e4f2a-0000-4000-8000-000000000007";
 pub const TRASHED: &str = "6b1e4f2a-0000-4000-8000-000000000008";
 /// An organisation's item in no collection the account can see.
 pub const ORG_LOOSE: &str = "6b1e4f2a-0000-4000-8000-000000000009";
+pub const SSH_KEY: &str = "6b1e4f2a-0000-4000-8000-00000000000a";
 /// The account's folders: `Work`, `Work/Servers`, `Empty` and `Personal/Banking` (no `Personal` folder of its own).
 pub const FOLDER_WORK: &str = "6b1e4f2a-0000-4000-8000-0000000000f1";
 pub const FOLDER_SERVERS: &str = "6b1e4f2a-0000-4000-8000-0000000000f2";
@@ -86,7 +90,7 @@ pub const ORG: &str = "6b1e4f2a-0000-4000-8000-0000000000cc";
 pub const DEVICE: &str = "6b1e4f2a-0000-4000-8000-0000000000dd";
 pub const REVISION: &str = "2026-12-26T01:02:03.000Z";
 /// The items a listing shows: all but the one in the trash.
-pub const LISTED: usize = 8;
+pub const LISTED: usize = 9;
 
 pub const SERVER: &str = "https://vault.example.test";
 
@@ -388,6 +392,18 @@ impl Cipher<'_> {
             ("notes", opt(self.notes)),
             ("login", login.unwrap_or_else(Value::null)),
             (
+                "sshKey",
+                if self.kind == 5 {
+                    object(vec![
+                        ("privateKey", seal(KEY_PRIVATE)),
+                        ("publicKey", seal(KEY_PUBLIC)),
+                        ("keyFingerprint", seal("SHA256:planted")),
+                    ])
+                } else {
+                    Value::null()
+                },
+            ),
+            (
                 "fields",
                 array(
                     self.fields
@@ -498,6 +514,12 @@ fn ciphers() -> Vec<Cipher<'static>> {
             name: "own key",
             password: Some(OWN_PASSWORD),
             own_key: true,
+            ..Cipher::default()
+        },
+        Cipher {
+            id: SSH_KEY,
+            kind: 5,
+            name: "deploy key",
             ..Cipher::default()
         },
         Cipher {

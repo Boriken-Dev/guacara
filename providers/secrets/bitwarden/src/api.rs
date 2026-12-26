@@ -199,6 +199,16 @@ pub(crate) struct Login {
     pub uris: Option<Vec<LoginUri>>,
 }
 
+/// The key of an SSH key item, as OpenSSH writes each half: both EncStrings.
+#[derive(FromValue, Debug, Default, Clone)]
+#[map(default, crate = ::guacara_api::guatiao)]
+pub(crate) struct SshKey {
+    #[map(rename = "privateKey")]
+    pub private_key: Option<String>,
+    #[map(rename = "publicKey")]
+    pub public_key: Option<String>,
+}
+
 /// A custom field of an item: name and value EncStrings; `type` 0 text, 1 hidden, 2 boolean, 3 linked.
 #[derive(FromValue, Debug, Default, Clone)]
 #[map(default, crate = ::guacara_api::guatiao)]
@@ -222,6 +232,8 @@ pub(crate) struct Cipher {
     pub name: Option<String>,
     pub notes: Option<String>,
     pub login: Option<Login>,
+    #[map(rename = "sshKey")]
+    pub ssh_key: Option<SshKey>,
     pub fields: Option<Vec<CustomField>>,
     pub key: Option<String>,
     #[map(rename = "revisionDate")]

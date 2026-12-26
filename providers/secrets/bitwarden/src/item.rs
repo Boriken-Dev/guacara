@@ -3,6 +3,7 @@
 //! Only what a call needs is decrypted: a listing decrypts the title, the addresses and the names of custom fields; a
 //! value is decrypted only when a read names it. A field is there when the vault holds a value for it, empty or not.
 
+use guacara_api::model::{PRIVATE_KEY, PUBLIC_KEY};
 use guacara_api::{Field, FieldInfo, ItemInfo};
 use zeroize::Zeroizing;
 
@@ -47,6 +48,14 @@ impl<'a> Item<'a> {
 
     fn login(&self) -> Option<&crate::api::Login> {
         self.cipher.login.as_ref()
+    }
+
+    fn private_key(&self) -> Option<&str> {
+        self.cipher.ssh_key.as_ref()?.private_key.as_deref()
+    }
+
+    fn public_key(&self) -> Option<&str> {
+        self.cipher.ssh_key.as_ref()?.public_key.as_deref()
     }
 
     /// The item's title.
@@ -141,6 +150,12 @@ impl<'a> Item<'a> {
         {
             add(&mut infos, URI, "url", true, false);
         }
+        if self.private_key().is_some() {
+            add(&mut infos, PRIVATE_KEY, "key", false, false);
+        }
+        if self.public_key().is_some() {
+            add(&mut infos, PUBLIC_KEY, "text", true, false);
+        }
         if self.cipher.notes.is_some() {
             add(&mut infos, NOTES, "text", false, !has_password);
         }
@@ -210,6 +225,14 @@ impl<'a> Item<'a> {
                 .into_iter()
                 .next()
                 .map(|value| (value, "url", true)),
+            PRIVATE_KEY => self
+                .private_key()
+                .map(|text| open(text, &self.key).map(|value| (value, "key", false)))
+                .transpose()?,
+            PUBLIC_KEY => self
+                .public_key()
+                .map(|text| open(text, &self.key).map(|value| (value, "text", true)))
+                .transpose()?,
             NOTES => self
                 .cipher
                 .notes

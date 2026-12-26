@@ -309,3 +309,5 @@ All notable changes to this project are documented here. The format is based on
 - `guacara-api`: `SettingUse`, what a provider says one of its settings is for (`x-guacara-use`): a paired machine's id and
   address, this machine's identity, items for a demonstration. The app kind answers it (`ProviderRow::machine`,
   `demonstration`) with `InstanceRow::relays`, and neither the kind nor the app compares a provider's id.
+- `guacara-secrets-bitwarden`: the SSH keys of a vault, as `private_key` and a public `public_key`, so they serve the SSH
+  agent.

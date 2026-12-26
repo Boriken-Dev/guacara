@@ -419,6 +419,44 @@ fn a_read_naming_no_field_gives_the_password_and_a_note_gives_its_notes() {
 }
 
 #[test]
+fn an_ssh_key_says_its_public_half_and_gives_the_private_one_only_by_name() {
+    let (p, server) = with_password();
+    let item = list(&p, &server, None, None)
+        .items
+        .into_iter()
+        .find(|item| item.id == SSH_KEY)
+        .expect("the key is listed");
+    assert_eq!(item.kind, "key");
+    let said: Vec<(&str, &str, bool, bool)> = item
+        .fields
+        .iter()
+        .map(|field| {
+            (
+                field.name.as_str(),
+                field.kind.as_str(),
+                field.public,
+                field.main,
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        vec![
+            ("private_key", "key", false, false),
+            ("public_key", "text", true, false)
+        ]
+    );
+    let both = read(&p, &server, SSH_KEY, &["private_key", "public_key"]);
+    assert_eq!(value(&both, "private_key").as_deref(), Some(KEY_PRIVATE));
+    assert_eq!(value(&both, "public_key").as_deref(), Some(KEY_PUBLIC));
+    let unnamed = read(&p, &server, SSH_KEY, &[]);
+    assert!(
+        unnamed.fields.is_empty(),
+        "a private key is never the main field"
+    );
+}
+
+#[test]
 fn an_organisations_item_opens_through_the_accounts_rsa_key() {
     let (p, server) = with_password();
     assert_eq!(
