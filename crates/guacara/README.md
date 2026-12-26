@@ -224,9 +224,12 @@ comes with Windows opens it. The name stays the same from one run to the next.
   signature with SHA-1. `public_key` is optional: without it the public half is worked out from the private key once.
 - Only this user can connect. **Any program of this user can**, and can then sign with a key that is not in `confirm`
   for as long as the agent runs. It cannot take the key.
+- On Windows, another user of the machine can take the pipe's name while the agent is not running. The agent then says so
+  and does not start; a program that still has the name in `SSH_AUTH_SOCK` talks to that user, who gets no key.
 - `keys` and `confirm` name an item by its id as it is stored, letter for letter: `guacara list` shows it. An entry of
   `keys` in another spelling offers nothing. An entry of `confirm` that is no stored id makes every key of its instance
-  ask, so a slip there asks too often and never too seldom.
+  ask, and one whose instance is locked or does not answer makes every key ask, so it asks too often and never too
+  seldom.
 - A question is answered by what is typed after it is shown, `y` or `yes` and Enter. One nobody answers is refused two
   minutes after it was asked.
 - Each request leaves one line on standard error: which process, which key and how it ended.
@@ -264,7 +267,9 @@ laptop$ guacara ssh-agent --from desk                          # SSH_AUTH_SOCK=.
 
 With `confirm`, a use is refused when nobody is at `desk`'s terminal, when the question is not answered within two
 minutes, and while another question for the same machine waits. Looking at a granted item and listing what is granted
-(titles, field names, never a value) ask nobody. `keys` and `secrets` name an item by its stored id, letter for letter.
+(titles, field names, never a value) ask nobody: of a locked instance they say that it is locked. Reading a value of a
+locked instance, or using the keys in it, asks on `desk`'s terminal for its password. `keys` and `secrets` name an item
+by its stored id, letter for letter.
 
 To read secrets, `laptop` names `desk` as an instance of the provider
 [`remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote), and reads
@@ -287,8 +292,9 @@ What is protected, and what is not:
 - What `desk` itself reads from a third machine is never served onwards, and neither is an item of kind `session`.
 - The connection is encrypted and both ends are proven, on any network. A stranger can see that something listens and is
   given nothing. Connections that have proved no key have places of their own, 16 in all and 4 for one address, for at
-  most five seconds: a stranger that keeps opening them can slow a paired machine's connecting down, not take the places
-  of the ones already connected.
+  most five seconds. Whoever keeps opening them never takes the place of a machine already connected, but can keep one
+  from connecting for as long as it goes on: from the address that machine comes from (behind one router, say), or from
+  many addresses at once.
 - Each request leaves a line on `desk`'s standard error: the machine, the item and how it ended, never a value.
 
 ### For agents: `guacara mcp`
@@ -335,7 +341,9 @@ reveal = ["scratch"]       # read_secret may give a value of these instances or 
   `run = "any"`. An agent that may run a program with a secret can make that program send the secret away. Masking only
   guards against accidents. The safest entry is a script of your own that does one thing and takes no arguments.
 - `write` says where an agent may add or change items, moving one to another place included. An item's `hosts` decide
-  which sites the browser extension offers its login on, so setting them takes `hosts = true` too.
+  which sites the browser extension offers its login on, so setting them takes `hosts = true` too. While `reveal` is
+  empty, an agent may copy any secret of an open instance to where it may write: do not let it write where a paired
+  machine reads without being asked about.
 - `reveal` says which values `read_secret` gives: an entry is an instance (`lab`) or one item of it (`vault/github`).
   Otherwise it is refused and the answer points to `use_secret`. While `reveal` names anything, an agent copies only
   what it may read, so no copy brings another value there. What was put into an instance before you name it is readable

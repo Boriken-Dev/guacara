@@ -278,14 +278,22 @@ All notable changes to this project are documented here. The format is based on
   and the browser link uses it. `guacara-browser`'s `Subject::Fill` and `guacara-app`'s `BrowserQuestion` name at most
   five hosts of a login and count the others in `more_hosts`.
 - `guacara-link`: a connection that has proved no key has a seat of its own kind (`MAX_UNPROVEN`,
-  `MAX_UNPROVEN_OF_A_SOURCE`, 5 seconds, the oldest ended for a newcomer) and takes none of the `MAX_LINKS` of proven
-  peers. `pair_answer` shows another PIN after a wrong guess, `MAX_PINS` in all and one guess each, and says at the end
+  `MAX_UNPROVEN_OF_A_SOURCE`, 5 seconds; for a newcomer the oldest of its address is ended, or the oldest of an address
+  that holds the most) and takes none of the `MAX_LINKS` of proven peers. `pair_answer` shows another PIN after a wrong guess, `MAX_PINS` in all and one guess each, and says at the end
   that wrong PINs ended it; `Shown::wrong` counts them.
 - `guacara ssh-agent` listens by default at `\\.\pipe\guacara-ssh-agent-<SID>` on Windows, so two users of one machine have
   one each. The line it prints names it.
 - `guacara serve` and `guacara ssh-agent`: a question at the terminal is answered only by what is typed after it is shown,
   and one nobody answers is refused by itself after two minutes. A paired machine has one question waiting at a time
-  (`Asked::Busy`); its other requests that need one are refused meanwhile, for every host's `Asker`.
+  (`Asked::Busy`); its other requests that need one are refused meanwhile, for every host's `Asker`. A question that
+  follows another is shown once the keyboard was quiet for 0.7 seconds, so a late yes does not answer it.
+- `guacara::ssh_agent`: while the instance a `confirm` entry names is locked or does not answer, every key is asked
+  about, since another instance may offer the same one.
+- `guacara::peers`: a look and a listing of a paired machine never ask for the password of a locked instance. The
+  question about a read names the secret fields the item holds first (`fields_in_question`), and a read with too many
+  names the item does not have is refused.
+- The desktop app shows a key as asked about wherever the agent would ask, so saving the page keeps it, and says when a
+  wrong PIN came while a machine is paired.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

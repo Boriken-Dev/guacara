@@ -352,7 +352,8 @@ past `MAX_MESSAGE` is `SSH_AGENT_FAILURE`, decided by its number before anything
 an instance (`vault`: every item of kind `key`) or one item (`vault/github`, its id letter for letter as it is stored);
 an identity's comment is `<instance>/<item>`. A `keys` entry a provider finds by a title or another spelling offers
 nothing, and the log names the stored id. A `confirm` entry that is no stored id asks about every key of its instance,
-one that names no instance about every key, and a key two entries hold is asked about when either says so. A key in `confirm` is used only when `caller.attended`, the library has an `Asker` and it answers
+one that names no instance, or one that is locked or does not answer, about every key, and a key two entries hold is
+asked about when either says so. A key in `confirm` is used only when `caller.attended`, the library has an `Asker` and it answers
 `true`, asked at every use; otherwise refused. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and
 a request with neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered.
 
@@ -369,6 +370,8 @@ A message has ten seconds to come in once it began. Every request leaves a `trac
 pub struct Peers;                                                     // Debug; impl guacara_link::Serving
 Peers::new(Arc<Guacara>, Caller, now: impl Fn() -> BTreeMap<String, PeerSettings> + Send + Sync + 'static) -> Peers
 pub const KEPT_FOR: u64 = 300;                                        // seconds
+/// Each field once: the secret ones the item holds first, then those it does not say it has, then the public ones.
+pub fn fields_in_question(item: &ItemInfo, fields: &[String]) -> Vec<String>;
 ```
 
 `guacara_link::serve(&listener, &identity, &(Arc::new(Peers::new(..)) as Arc<dyn Serving>), &stop)` serves them. `now` is
@@ -381,9 +384,11 @@ key its link proved; two entries with one id are refused both.
 - Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
   `relays` (or that cannot be described), an item of kind `session`, a read that names a lease, over 32 fields.
 - `confirm`: asked through the `Asker` at every signature and every read, naming the machine, its id, the item and the
-  fields; refused unless the answer is `true`, and at once when `caller` is not attended. Listing and looking, which give
-  no value, are not asked about. The instance may ask to be unlocked, for an attended caller, by `unlock_with` or the
-  `Asker`, whose `why` then says for whom.
+  fields (`fields_in_question`); refused unless the answer is `true`, and at once when `caller` is not attended. A read
+  of so many names the item does not say it has that the question could not name each is refused unasked. Listing and
+  looking, which give no value, ask nobody, not to unlock either: they are made for an unattended caller. For a read or
+  a signature the instance may ask to be unlocked, for an attended caller, by `unlock_with` or the `Asker`, whose `why`
+  then says for whom.
 - One question waits for each peer, of any kind and over all its links: until it is answered, a request of that peer that
   needs another is refused (`Asked::Busy`), and one that needs none is answered.
 - A peer's settings changed while a request ran give nothing.
