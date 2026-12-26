@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "password": {
+      "type": "string",
+      "writeOnly": true,
+      "x-sensitive": true,
+      "description": "The password that opens the file."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "password"
+  ]
+}

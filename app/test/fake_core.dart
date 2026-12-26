@@ -85,6 +85,9 @@ class FakeCore implements Core {
   /// The provider's word for a place, where it is not a folder, by its text.
   final placeKinds = <String, String>{};
 
+  /// Instances whose store is not made yet: `set_up` with this password makes it.
+  final unmade = <String>{};
+
   void add(
     String name, {
     String? password,
@@ -92,21 +95,30 @@ class FakeCore implements Core {
     bool unlocked = false,
     bool canWrite = true,
     bool places = false,
+    bool unmade = false,
     InstanceRowState? state,
     String? why,
     List<FakeItem> holds = const [],
   }) {
     if (password != null) passwords[name] = password;
     items[name] = [...holds];
+    if (unmade) this.unmade.add(name);
     rows[name] = _row(
       name,
       state ?? (unlocked ? InstanceRowState.unlocked : InstanceRowState.locked),
-      takesSecret: !system,
+      takesSecret: !system && !unmade,
       canWrite: canWrite,
       places: places,
+      unmade: unmade,
       why: why,
     );
   }
+
+  /// The form of the password that makes a store not made yet, as the file provider serves it.
+  static final setUpForm = jsonDecode(
+    File('../crates/guacara-app/describes/forms/action.file.set_up.json')
+        .readAsStringSync(),
+  ) as Map<String, Object?>;
 
   static InstanceRow _row(
     String name,
@@ -114,6 +126,7 @@ class FakeCore implements Core {
     bool takesSecret = true,
     bool canWrite = true,
     bool places = false,
+    bool unmade = false,
     String? why,
   }) => InstanceRow(
     name: name,
@@ -129,7 +142,15 @@ class FakeCore implements Core {
     canAct: false,
     canPlace: places,
     canWritePlaces: places,
-    actions: const [],
+    actions: [
+      if (unmade)
+        InstanceRowActionsItem(
+          name: 'set_up',
+          title: 'Set up',
+          form: setUpForm,
+          needsApproval: false,
+        ),
+    ],
     pending: false,
   );
 
@@ -141,6 +162,7 @@ class FakeCore implements Core {
       takesSecret: row.takesSecret ?? true,
       canWrite: row.canWrite ?? true,
       places: row.canPlace ?? false,
+      unmade: unmade.contains(name),
       why: row.why,
     );
   }
@@ -185,6 +207,10 @@ class FakeCore implements Core {
   @override
   Future<Config> config() async => const Config(path: 'fake.toml', failed: []);
 
+  static Object? _form(String name) => jsonDecode(
+    File('../crates/guacara-app/describes/forms/$name.json').readAsStringSync(),
+  );
+
   @override
   Future<List<ProviderRow>> providers() async => [
     const ProviderRow(
@@ -211,6 +237,18 @@ class FakeCore implements Core {
         File('../crates/guacara-app/describes/forms/settings.bitwarden.json')
             .readAsStringSync(),
       ),
+    ),
+    ProviderRow(
+      id: 'system',
+      name: 'System store',
+      available: true,
+      settings: _form('settings.system'),
+    ),
+    ProviderRow(
+      id: 'file',
+      name: 'File',
+      available: true,
+      settings: _form('settings.file'),
     ),
   ];
 
@@ -395,9 +433,22 @@ class FakeCore implements Core {
     return const Wrote(Outcome.done);
   }
 
+  /// Every action asked, with its input.
+  final acted = <Acting>[];
+
   @override
-  Future<Acted> act(String instance, Acting request) async =>
-      const Acted(Outcome.refused, why: 'no actions here');
+  Future<Acted> act(String instance, Acting request) async {
+    acted.add(request);
+    if (request.action == 'set_up' && unmade.remove(instance)) {
+      final input = request.input;
+      if (input is Map && input['password'] is String) {
+        passwords[instance] = input['password'] as String;
+      }
+      _with(instance, InstanceRowState.unlocked);
+      return const Acted(Outcome.done);
+    }
+    return const Acted(Outcome.refused, why: 'no actions here');
+  }
 
   @override
   Future<String> generate(Generating request) async =>

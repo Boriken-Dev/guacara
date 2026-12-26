@@ -72,6 +72,8 @@ All notable changes to this project are documented here. The format is based on
   an item sits in as links over its fields, and a Folder field in the item editor where the vault writes places (one
   of its folders, or a new one typed). The provider's own word for a place (organisation, collection) is the icon's
   tooltip.
+- `guacara-app` links the `file` provider, so the desktop app offers Memory, Bitwarden, the system's store and a file.
+  `app/`: a file vault not made yet shows its `set_up` form, a password and Create, in place of the unlock form.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that

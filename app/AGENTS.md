@@ -16,7 +16,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/vault.dart` | `Vault` (instances, choice, items, search) and the left and middle panes; a vault that is locked has the whole room, the items are rows; a vault's folders are a tree under it in place of its kinds |
 | `lib/src/dialogs.dart` | `showVaultDialog`: every dialog opens through it, and a revealed value is hidden as one opens |
 | `lib/src/detail.dart` | the item: where it sits (a link per folder), fields, reveal, copy, one-time codes, actions, edit, remove |
-| `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items |
+| `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items; the Create form of a store not made yet (`set_up`) |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |
 | `integration_test/` | one walk over the real native file and a memory instance |
@@ -43,6 +43,9 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   `can_place`; a folder chosen lists the items directly in it, or everything beneath with the toggle. The item editor
   has a Folder field only where the row says `can_write_places`, and sends `places` only when it changed, keeping the
   item's other places.
+- **A store not made yet** (the file provider's file before its first unlock) answers `takes_secret` false and the
+  action `set_up` in its state: the locked pane draws that action's form and a Create button in place of "Unlock with
+  the system".
 
 ## Secrets in Dart
 

@@ -10,8 +10,11 @@ import 'vault.dart';
 /// How long the window waits between two questions to a vault that the system is unlocking.
 const pollEvery = Duration(seconds: 1);
 
+/// The action a vault whose store is not made yet offers: making it (a sealed file, with its first password).
+const setUpAction = 'set_up';
+
 /// Unlocks a locked vault, drawn in place of its items: a password where it takes one, the form a provider asked
-/// for, or a button that asks the system to show its own window.
+/// for, a button that asks the system to show its own window, or, for a store not made yet, the form that makes it.
 class UnlockView extends StatefulWidget {
   const UnlockView({super.key, required this.vault, required this.row});
 
@@ -36,12 +39,60 @@ class _UnlockViewState extends State<UnlockView> {
 
   InstanceRow get row => widget.row;
 
+  /// The form that makes the store, when the vault offers to.
+  FormModel? _create;
+
   @override
   void initState() {
     super.initState();
     if (row.pending == true) {
       _said = 'The last try asked for more. Unlock again to start over.';
     }
+    final setUp = (row.actions ?? const <InstanceRowActionsItem>[])
+        .where((action) => action.name == setUpAction && action.form is Map)
+        .firstOrNull;
+    if (setUp != null) {
+      _create = FormModel(
+        schema: Map<String, Object?>.from(setUp.form! as Map),
+      );
+    }
+  }
+
+  Future<void> _makeStore() async {
+    final form = _create;
+    if (form == null || _busy) return;
+    if (form.check().isNotEmpty) {
+      setState(() => _said = 'Fill in what the form asks for.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _said = null;
+    });
+    final Acted answer;
+    final InstanceRow now;
+    try {
+      answer = await widget.vault.core.act(
+        row.name,
+        Acting(action: setUpAction, input: form.value()),
+      );
+      now = await widget.vault.core.state(row.name);
+    } on CoreFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _said = failure.message;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!answer.done) {
+      setState(() => _said = 'Not made: ${answer.why ?? answer.outcome.name}.');
+      return;
+    }
+    await widget.vault.unlocked(now);
   }
 
   @override
@@ -52,6 +103,7 @@ class _UnlockViewState extends State<UnlockView> {
       ..dispose();
     _focus.dispose();
     _form?.dispose();
+    _create?.dispose();
     super.dispose();
   }
 
@@ -164,6 +216,7 @@ class _UnlockViewState extends State<UnlockView> {
     final theme = Theme.of(context);
     final look = LookTokens.of(context);
     final form = _form;
+    final create = _create;
     final waiting = _poll?.isActive ?? false;
     return Center(
       child: SingleChildScrollView(
@@ -177,7 +230,9 @@ class _UnlockViewState extends State<UnlockView> {
               Icon(Icons.lock_outline, size: 48, color: look.accent),
               const SizedBox(height: 12),
               Text(
-                '${row.name} is locked',
+                create != null
+                    ? '${row.name} is not made yet'
+                    : '${row.name} is locked',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleLarge,
               ),
@@ -188,7 +243,22 @@ class _UnlockViewState extends State<UnlockView> {
                 style: theme.textTheme.bodyMedium?.copyWith(color: look.muted),
               ),
               const SizedBox(height: 24),
-              if (form != null) ...[
+              if (create != null) ...[
+                Text(
+                  'Choose the password that will open it. It is kept nowhere else: without it, what is '
+                  'in this vault cannot be read.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 16),
+                IntakeFormView(model: create, onSubmitted: (_) => _makeStore()),
+                const SizedBox(height: 16),
+                FilledButton(
+                  key: const Key('create-store'),
+                  onPressed: _busy ? null : _makeStore,
+                  child: const Text('Create'),
+                ),
+              ] else if (form != null) ...[
                 IntakeFormView(model: form, onSubmitted: (_) => _unlock()),
                 const SizedBox(height: 16),
                 FilledButton(

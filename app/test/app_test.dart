@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/look.dart';
+import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:guacara/main.dart';
 import 'package:guacara/src/core/core.dart';
 import 'package:guacara/src/instance_dialog.dart';
@@ -52,6 +53,17 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+  }
+
+  /// Chooses a type of vault in the dialog: a segment, or an entry of the menu the segments fold into where they do
+  /// not fit beside each other.
+  Future<void> chooseType(WidgetTester tester, String name) async {
+    if (find.text(name).evaluate().isEmpty) {
+      await tester.tap(find.byType(SegmentedChoice<String>));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text(name).last);
     await tester.pumpAndSettle();
   }
 
@@ -406,8 +418,7 @@ void main() {
       await start(tester);
       await tester.tap(find.widgetWithText(FilledButton, 'Add a vault'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bitwarden'));
-      await tester.pumpAndSettle();
+      await chooseType(tester, 'Bitwarden');
       expect(find.textContaining('E-mail address'), findsOneWidget);
       expect(find.textContaining('Server'), findsOneWidget);
       expect(
@@ -437,6 +448,49 @@ void main() {
       expect(find.textContaining('<server>'), findsNothing);
     },
   );
+
+  testWidgets('the add-vault dialog offers every type of vault', (
+    tester,
+  ) async {
+    await start(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add a vault'));
+    await tester.pumpAndSettle();
+    if (find.text('System store').evaluate().isEmpty) {
+      await tester.tap(find.byType(SegmentedChoice<String>));
+      await tester.pumpAndSettle();
+    }
+    for (final name in ['Memory', 'Bitwarden', 'System store', 'File']) {
+      expect(find.text(name), findsWidgets, reason: name);
+    }
+  });
+
+  testWidgets('a file vault not made yet is made with a password', (
+    tester,
+  ) async {
+    core.add('notes', unmade: true);
+    await start(tester);
+    expect(find.text('notes is not made yet'), findsOneWidget);
+    expect(find.text('Unlock with the system'), findsNothing);
+    final password = find.descendant(
+      of: find.byType(IntakeFormView),
+      matching: find.byType(TextField),
+    );
+    // The password that will open it is a secret: dots.
+    expect(
+      tester
+          .widget<EditableText>(
+            find.descendant(of: password, matching: find.byType(EditableText)),
+          )
+          .obscureText,
+      isTrue,
+    );
+    await tester.enterText(password, 'new-file-pass');
+    await tester.tap(find.byKey(const Key('create-store')));
+    await tester.pumpAndSettle();
+    expect(core.acted.single.action, 'set_up');
+    expect(core.passwords['notes'], 'new-file-pass');
+    expect(find.text('Nothing in notes yet'), findsOneWidget);
+  });
 
   group('folders', () {
     FakeItem forge() => FakeItem(

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "title": "File",
+      "description": "The sealed file the items are kept in."
+    },
+    "create": {
+      "type": "boolean",
+      "title": "Offer to make the file",
+      "description": "Whether the instance offers `set_up` to make the file when it is not there. Default false: a missing file makes the instance unavailable.",
+      "default": false
+    },
+    "locks_after_secs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "format": "seconds",
+      "title": "Lock after",
+      "description": "How many seconds after it was opened the instance locks itself; never when absent."
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "title": "Key",
+      "description": "A 32-byte key in base64 that opens a key slot of the file, a secret, typically a reference to another instance. With it the instance opens itself whenever it is used, until it is locked by hand."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "path"
+  ]
+}

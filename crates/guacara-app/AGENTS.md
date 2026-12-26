@@ -4,7 +4,7 @@ Header-file-style reference for the `guacara-app` crate: the kind the desktop ap
 that serves it. It ships inside the package and is self-contained. Development documentation lives with the source at
 <https://github.com/Boriken-Dev/guacara>.
 
-MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `memory`, `system`, `bitwarden`),
+MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `memory`, `system`, `bitwarden`, `file`),
 `guacara-api`, `guatiao`, `getrandom` and `zeroize`. No features. The crate forbids `unsafe`.
 
 Imports: the root re-exports `App`, `KINDS`, `AppProvider`, `CALLER`, `PLACEHOLDER` and every model; `generate`
@@ -118,8 +118,8 @@ instance, is told by `config().problem`, and is never written (`save_instance` a
 ## Tests and documents
 
 `describes/forms/` holds the schemas the app draws as forms as `AppProvider` serves them (each provider's settings,
-the memory provider's action forms), compared with the build by `tests/describes.rs` too; the app's tests walk them
-for secrets drawn as plain text.
+the memory provider's action forms, the file provider's `set_up`), compared with the build by `tests/describes.rs`
+too; the app's tests walk them for secrets drawn as plain text.
 `describes/` holds `guacara_app.kinds.json` and one `<model>.schema.json` per model, compared with the build by
 `tests/describes.rs`; `GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes` writes them again, and
 then the app's Dart classes are written from them (`dart run tool/generate.dart` in `app/`). `tests/app.rs` walks the

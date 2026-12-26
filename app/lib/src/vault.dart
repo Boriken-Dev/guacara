@@ -541,7 +541,7 @@ class ItemsPage extends StatelessWidget {
       return EmptyState(
         icon: Icons.inventory_2_outlined,
         title: vault.problem == null ? 'No vaults yet' : 'No vaults',
-        body: vault.problem ?? 'Add a vault: a Bitwarden account, the system\'s store, or one for trying things out.',
+        body: vault.problem ?? 'Add a vault: a Bitwarden account, the system\'s store, a file of your own, or one for trying things out.',
         problem: vault.problem != null,
         actions: [
           FilledButton(

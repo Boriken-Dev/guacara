@@ -74,7 +74,9 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
         "[instances.vault]\nprovider = \"guacara_secrets_memory\"\n\
          [instances.vault.settings]\npassword = \"forms-password\"\n\
          [[instances.vault.settings.items]]\nid = \"deploy\"\nlendable = true\n\
-         fields = [{ name = \"token\", value = \"lent\" }]\n",
+         fields = [{ name = \"token\", value = \"lent\" }]\n\
+         [instances.new]\nprovider = \"file\"\n\
+         [instances.new.settings]\npath = \"new.sealed\"\ncreate = true\n",
     )
     .expect("written");
     let app = AppProvider::try_from(AppSettings {
@@ -83,7 +85,7 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
     .expect("opens");
 
     let providers = app.providers().expect("answers").providers;
-    for id in ["guacara_secrets_memory", "system", "bitwarden"] {
+    for id in ["guacara_secrets_memory", "system", "bitwarden", "file"] {
         let row = providers
             .iter()
             .find(|row| row.id == id)
@@ -117,4 +119,14 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
         drawn > 0,
         "the memory provider offers an action with a form"
     );
+
+    // A file instance whose file is not there yet offers to make it: the form of its password.
+    let new = app.state("new").expect("answers");
+    let set_up = new
+        .actions
+        .iter()
+        .find(|action| action.name == "set_up")
+        .and_then(|action| action.form.as_ref())
+        .expect("a file not made yet offers set_up with a form");
+    held("forms/action.file.set_up.json", set_up);
 }
