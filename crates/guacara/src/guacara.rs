@@ -460,7 +460,12 @@ impl Builder {
 }
 
 /// Registers one linked library under `name`, saying in the report when it is skipped or fails.
-#[cfg(any(feature = "memory", feature = "system", feature = "bitwarden"))]
+#[cfg(any(
+    feature = "memory",
+    feature = "system",
+    feature = "bitwarden",
+    feature = "file"
+))]
 macro_rules! register {
     ($registry:expr, $report:expr, $name:literal, $library:path) => {{
         use guacara_api::guatiao::library::Loading;
@@ -497,7 +502,19 @@ fn register_linked(registry: &mut Registry, report: &mut Report) {
         "guacara-bitwarden",
         crate::builtin::bitwarden::library
     );
-    #[cfg(not(any(feature = "memory", feature = "system", feature = "bitwarden")))]
+    #[cfg(feature = "file")]
+    register!(
+        registry,
+        report,
+        "guacara-file",
+        crate::builtin::file::library
+    );
+    #[cfg(not(any(
+        feature = "memory",
+        feature = "system",
+        feature = "bitwarden",
+        feature = "file"
+    )))]
     let _ = (registry, report);
 }
 

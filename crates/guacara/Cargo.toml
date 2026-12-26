@@ -18,11 +18,13 @@ memory = ["dep:guacara-secrets-memory"]
 system = ["dep:guacara-secrets-system"]
 # The provider over a Bitwarden or Vaultwarden vault through the `bw` command line, linked in and offered as `bitwarden`.
 bitwarden = ["dep:guacara-secrets-bitwarden"]
+# The provider that keeps items in a sealed file opened by a password or a key, linked in and offered as `file`.
+file = ["dep:guacara-secrets-file"]
 # `Settings::from_file` and `Settings::default_path`: the configuration file in TOML or JSON.
 config-file = ["dep:anycfg", "dep:guatiao-serde"]
-# The `guacara` command: clap, a no-echo prompt and a log subscriber, and the providers over the system's store and over
-# Bitwarden so it works out of the box.
-cli = ["config-file", "system", "bitwarden", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
+# The `guacara` command: clap, a no-echo prompt and a log subscriber, and the providers over the system's store, over
+# Bitwarden and in a sealed file so it works out of the box.
+cli = ["config-file", "system", "bitwarden", "file", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
 
 [[bin]]
 name = "guacara"
@@ -50,6 +52,7 @@ process-wrap = { workspace = true }
 guacara-secrets-memory = { workspace = true, optional = true }
 guacara-secrets-system = { workspace = true, optional = true }
 guacara-secrets-bitwarden = { workspace = true, optional = true }
+guacara-secrets-file = { workspace = true, optional = true }
 anycfg = { workspace = true, optional = true }
 guatiao-serde = { workspace = true, optional = true, features = ["anycfg", "toml", "json"] }
 clap = { workspace = true, optional = true }

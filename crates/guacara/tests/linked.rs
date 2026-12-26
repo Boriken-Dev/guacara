@@ -19,5 +19,7 @@ fn the_providers_linked_in_are_offered_and_available() {
     assert!(offered.iter().any(|id| id == "system"), "{offered:?}");
     #[cfg(feature = "bitwarden")]
     assert!(offered.iter().any(|id| id == "bitwarden"), "{offered:?}");
+    #[cfg(feature = "file")]
+    assert!(offered.iter().any(|id| id == "file"), "{offered:?}");
     assert!(guacara.report().is_clean(), "{:?}", guacara.report());
 }

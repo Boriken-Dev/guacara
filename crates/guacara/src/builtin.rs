@@ -22,3 +22,12 @@ pub(crate) mod bitwarden {
         providers = [guacara_secrets_bitwarden::Bitwarden],
     );
 }
+
+#[cfg(feature = "file")]
+pub(crate) mod file {
+    guacara_api::guatiao::local_providers!(
+        id = "guacara-secrets-file",
+        version = ::core::env!("CARGO_PKG_VERSION"),
+        providers = [guacara_secrets_file::FileStore],
+    );
+}

@@ -9,8 +9,9 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `memory` | the memory provider linked in, offered as `guacara_secrets_memory` | off |
 | `system` | the system provider linked in, offered as `system` | off |
 | `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden` | off |
+| `file` | the sealed-file provider linked in, offered as `file` | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `system` and `bitwarden` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `system`, `bitwarden` and `file` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -31,7 +32,7 @@ Builder::clock(self, impl Fn() -> Instant + Send + Sync + 'static) -> Self  // w
 Builder::build(self) -> Result<Guacara, Error>   // Error::Loop only
 ```
 
-`build` registers the linked providers (features `memory`, `system`, `bitwarden`) with `register_local`, then scans `Settings::libraries`
+`build` registers the linked providers (features `memory`, `system`, `bitwarden`, `file`) with `register_local`, then scans `Settings::libraries`
 (only libraries that declare the kind `guacara_secrets`), then checks that no instance needs itself. A library that
 fails to load never fails the build: see `Guacara::report`. `Guacara` is `Send + Sync`; instances are built the first
 time they are used, since building one may need a secret from another.

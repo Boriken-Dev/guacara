@@ -452,6 +452,7 @@ dependencies = [
  "clap",
  "guacara-api",
  "guacara-secrets-bitwarden",
+ "guacara-secrets-file",
  "guacara-secrets-memory",
  "guacara-secrets-memory-plugin",
  "guacara-secrets-system",
