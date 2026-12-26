@@ -16,8 +16,8 @@ Identity::open_or_create(&Path) -> Result<Identity, Error>            // Unix: 0
 Identity::peer_id(&self) -> PeerId
 pub use coqui_peer::PeerId;                                           // Display and FromStr: sha256:<hex>
 
-pub struct Shown<'a> { pub pin: &'a str, pub seconds: u64 }           // non_exhaustive; Debug hides the PIN
-pub fn pair_answer(&TcpListener, &Identity, work: &Path, stop: &Arc<AtomicBool>, show: impl FnOnce(Shown<'_>)) -> Result<PeerId, Error>
+pub struct Shown<'a> { pub pin: &'a str, pub seconds: u64, pub wrong: u32 /* PINs a wrong guess spent before it */ }   // non_exhaustive; Debug hides the PIN
+pub fn pair_answer(&TcpListener, &Identity, work: &Path, stop: &Arc<AtomicBool>, show: impl FnMut(Shown<'_>)) -> Result<PeerId, Error>
 pub fn pair_join(address: &str, &Identity, pin: &str, work: &Path) -> Result<PeerId, Error>
 
 pub enum Protocol { SshAgent /* "ssh-agent/1" */, Secrets /* "guacara-secrets/1" */ }   // non_exhaustive; Display
@@ -48,6 +48,7 @@ pub type Wire = Box<dyn coqui_transport::Channel>;
 pub fn pipe() -> Result<(Wire, Wire), Error>
 
 pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; ANSWER_WITHIN = 150 s;
+pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
 #[non_exhaustive] pub enum Error { Identity { why }, Unreachable { why }, NotProven { why }, Refused { why }, TimedOut,
                                    Message { why }, Pairing { why } }   // Clone, Eq; never a secret, a key or a PIN
 ```
@@ -58,7 +59,13 @@ pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS 
   this build knows is answered refused by `guacara::peers`. An item there is named `<instance>/<item>`.
 - **Who asks is the proven key.** `peer` in `Serving` is never read from a message. `admits` is asked in the handshake,
   and `admits` and `grants` at every request and once a second while one runs: a no ends the request or the link.
-- `pair_answer` serves one PIN: it pairs one machine, and a wrong one spends attempts until it is gone. It keeps nothing:
-  the id it answers is the caller's to keep. `work` holds a directory with the other's public key while it runs.
+- `pair_answer` pairs one machine. A PIN is good for one guess: after a wrong one `show` is called again with another
+  and `Shown::wrong` counting, `MAX_PINS` in all, then `Error::Pairing` says that wrong PINs ended it and where the last
+  came from. While whoever spent a PIN is still being answered, new connections are closed. It keeps nothing: the id it
+  answers is the caller's to keep. `work` holds a directory with the other's public key while it runs.
+- **Before the proof** (`serve`, `pair_answer`): a connection holds one of `MAX_UNPROVEN` seats, of which one address (of
+  IPv6 a /64) has `MAX_UNPROVEN_OF_A_SOURCE`, for 5 seconds (10 to pair). One more ends the oldest of its address, or
+  the oldest of all. `MAX_LINKS` counts proven links only, so what proves nothing keeps no peer out; it can still make
+  a peer's own connection the oldest and have it dial again.
 - A stranger may learn that something listens, and nothing else: its handshake fails, or its link ends unanswered.
 - What a link carries is wiped where this crate holds it. The link's own buffers are not.

@@ -4,10 +4,12 @@ extern crate alloc;
 
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::io::Write as _;
+use core::time::Duration;
+use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
@@ -83,6 +85,116 @@ fn a_pin_pairs_one_machine_and_a_wrong_one_pairs_none() {
     let left = std::fs::read_dir(&dir).unwrap().count();
     assert_eq!(left, 0, "a pairing leaves no key behind");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Another PIN than `pin`.
+fn wrong(pin: &str) -> String {
+    let first = if pin.starts_with('0') { "1" } else { "0" };
+    format!("{first}{}", &pin[1..])
+}
+
+#[test]
+fn a_strangers_wrong_pin_does_not_end_the_pairing() {
+    let dir = work("stranger");
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    let (told, pins) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (answer, joined) = std::thread::scope(|scope| {
+        let answer = scope.spawn(|| {
+            let told = told;
+            pair_answer(&listener, &here, &dir, &stop, |shown| {
+                told.send((shown.pin.to_owned(), shown.wrong)).unwrap();
+            })
+        });
+        let (first, none) = pins.recv().unwrap();
+        assert_eq!(none, 0);
+        // Connections that say nothing take nobody's place.
+        let _silent: Vec<TcpStream> = (0..40).map(|_| TcpStream::connect(at).unwrap()).collect();
+        let stranger = Identity::generate().unwrap();
+        assert!(pair_join(&at.to_string(), &stranger, &wrong(&first), &dir).is_err());
+        let joined = pins
+            .recv_timeout(Duration::from_secs(30))
+            .map(|(second, wrong)| {
+                assert_eq!(wrong, 1);
+                pair_join(&at.to_string(), &there, &second, &dir)
+            });
+        (answer.join().unwrap(), joined)
+    });
+    assert_eq!(answer.unwrap(), there.peer_id());
+    assert_eq!(joined.unwrap().unwrap(), here.peer_id());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
+    let dir = work("guesses");
+    let here = Identity::generate().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap().to_string();
+    let (told, pins) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (answer, tries) = std::thread::scope(|scope| {
+        let answer = scope.spawn(|| {
+            let told = told;
+            pair_answer(&listener, &here, &dir, &stop, |shown| {
+                told.send(shown.pin.to_owned()).unwrap();
+            })
+        });
+        let mut tries = 0;
+        while let Ok(pin) = pins.recv() {
+            let stranger = Identity::generate().unwrap();
+            assert!(pair_join(&at, &stranger, &wrong(&pin), &dir).is_err());
+            tries += 1;
+        }
+        (answer.join().unwrap(), tries)
+    });
+    let Err(Error::Pairing { why }) = answer else {
+        panic!("paired: {answer:?}");
+    };
+    assert_eq!(tries, 3);
+    assert!(
+        why.contains("wrong PIN") && why.contains("127.0.0.1"),
+        "{why}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn connections_that_prove_nothing_keep_no_peer_out() {
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| serve(&listener, &here, &serving, &stop));
+        let dial = || Link::dial(&address.to_string(), &there, here.peer_id());
+        let ask = |link: &Link| link.request(Protocol::SshAgent, b"hello", None);
+        let before = dial().expect("a link");
+        let started = Instant::now();
+        let mut silent: Vec<TcpStream> = (0..100)
+            .map(|_| TcpStream::connect(address).unwrap())
+            .collect();
+        let after = dial();
+        // None is waited for long.
+        let last = silent.last_mut().unwrap();
+        last.set_read_timeout(Some(Duration::from_secs(12)))
+            .unwrap();
+        let closed = last.read(&mut [0]);
+        let waited = started.elapsed();
+        let stands = ask(&before).is_ok();
+        let answered = after.as_ref().is_ok_and(|link| ask(link).is_ok());
+        stop.store(true, Ordering::SeqCst);
+        assert!(stands, "the link that stood goes on");
+        assert!(answered, "a peer gets its link: {after:?}");
+        assert!(!matches!(&closed, Ok(1..)), "{closed:?}");
+        assert!(
+            waited < Duration::from_secs(12),
+            "{closed:?} after {waited:?}"
+        );
+    });
 }
 
 #[test]

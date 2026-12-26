@@ -523,7 +523,8 @@ PLACE]... [--no-place] [--show]`,
 - `ssh-agent --from <peer>` offers the keys the machine at `peers.<peer>.address` grants this one, and none of its own.
 - `serve` prints `listening <address>` and `id <this machine's id>`, then serves until it is interrupted. `[peers]` is read
   from the file again for every request; one that cannot be read grants nothing. Instances are those of the start.
-- `peers pair <name>` prints `listening`, `pin` and how long it stands, and waits; `--to` reads the PIN from standard input
+- `peers pair <name>` prints `listening`, `pin` and how long it stands, and waits; a wrong PIN spends it, and the three
+  lines come again with another, three in all, with a word on standard error; `--to` reads the PIN from standard input
   or a prompt. Both write `[peers.<name>]` with `id` (and `address`, from `--address`, else `--to`) at the end of the
   configuration file, whose other lines stay, and grant nothing. `peers remove` takes the table out; a table written
   another way is left, with an error saying to edit it by hand. A `.json` file is written whole.

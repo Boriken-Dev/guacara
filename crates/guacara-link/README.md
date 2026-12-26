@@ -15,8 +15,12 @@ protocols over it**. It carries requests and answers; what a machine may use is 
 - `ssh-agent/1`: messages of the SSH agent protocol, so a key signs at the machine that holds it.
 - `guacara-secrets/1`: list, look and read, as Guatiao values of `guacara-api`'s own models.
 - Every question is decided from the key the link proved, for every request, and once a second while one runs.
-- Limits on both sides: 256 KiB a request, 1 MiB an answer, 8 requests a link, 4 links a peer, 32 connections in all,
-  15 seconds for a proof and 150 for an answer.
+- Limits on both sides: 256 KiB a request, 1 MiB an answer, 8 requests a link, 4 links a peer, 32 links in all, 150
+  seconds for an answer.
+- A connection that has proved no key takes no peer's place: 16 at once beside the links, 4 from one address, 5 seconds
+  each, and a newcomer ends the oldest.
+- A PIN takes one guess. A wrong one, which may be a stranger's, shows another PIN, three in all, and then the pairing
+  ends and says so.
 - The link is [cabuya](https://github.com/Boriken-Dev/cabuya)'s: a Noise session over TCP, sealed end to end.
 
 ## Installation

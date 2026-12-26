@@ -7,6 +7,7 @@ mod client;
 mod dialer;
 mod error;
 mod identity;
+mod lobby;
 mod message;
 mod pair;
 mod server;
@@ -32,10 +33,16 @@ pub const MAX_REQUEST: usize = 256 * 1024;
 pub const MAX_ANSWER: usize = 1 << 20;
 /// The most requests one link holds at once.
 pub const MAX_STREAMS: usize = 8;
-/// The most connections served at once, proven or not.
+/// The most links of proven peers served at once.
 pub const MAX_LINKS: usize = 32;
+/// The most connections nothing is proven on yet, beside the links. One more ends the one that waited longest.
+pub const MAX_UNPROVEN: usize = 16;
+/// The most of those from one address (of IPv6, one network of 64 bits). One more ends that address's own oldest.
+pub const MAX_UNPROVEN_OF_A_SOURCE: usize = 4;
 /// The most links of one peer served at once.
 pub const MAX_LINKS_OF_A_PEER: usize = 4;
+/// The most PINs one pairing shows, each good for one guess: a wrong one spends it.
+pub const MAX_PINS: u32 = 3;
 /// How long an answer may take: a person may have to be asked at the other end.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(150);
 

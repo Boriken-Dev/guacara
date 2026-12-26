@@ -265,6 +265,10 @@ All notable changes to this project are documented here. The format is based on
   for a question: no control, format or line separator character, and a bounded length. Every question of the library
   and the browser link uses it. `guacara-browser`'s `Subject::Fill` and `guacara-app`'s `BrowserQuestion` name at most
   five hosts of a login and count the others in `more_hosts`.
+- `guacara-link`: a connection that has proved no key has a seat of its own kind (`MAX_UNPROVEN`,
+  `MAX_UNPROVEN_OF_A_SOURCE`, 5 seconds, the oldest ended for a newcomer) and takes none of the `MAX_LINKS` of proven
+  peers. `pair_answer` shows another PIN after a wrong guess, `MAX_PINS` in all and one guess each, and says at the end
+  that wrong PINs ended it; `Shown::wrong` counts them.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

@@ -17,8 +17,12 @@ pub type Wire = Box<dyn Channel>;
 
 /// The longest message of a proof or a pairing.
 pub(crate) const PROOF_MESSAGE: usize = 1 << 16;
-/// How long a proof or a pairing may take, and a request to come in once its stream is open.
+/// How long a proof or a pairing may take where it was asked for, and a request to come in once its stream is open.
 pub(crate) const PROOF_WITHIN: Duration = Duration::from_secs(15);
+/// How long whoever connects may take to prove a key.
+pub(crate) const PROVEN_WITHIN: Duration = Duration::from_secs(5);
+/// How long whoever connects may take to pair, once the PIN is typed over there.
+pub(crate) const PAIRED_WITHIN: Duration = Duration::from_secs(10);
 /// How long a connection may take to open.
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 /// The longest record: the longest message and what sealing it adds.
