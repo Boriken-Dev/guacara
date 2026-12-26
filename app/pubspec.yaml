@@ -14,7 +14,7 @@ dependencies:
   caney:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: 08107b366b41bd392bfb747f2b2213dfe014e7c5
+      ref: 4c81eb43a5b97bf12361f20737002d7502f29b17
   # In place of package:flutter/material.dart, which caney's widgets do not see.
   material_ui: ^1.11.1
   path_provider: ^2.1.5
