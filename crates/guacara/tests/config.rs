@@ -88,3 +88,29 @@ fn an_instances_settings_are_never_printed() {
     let settings = Settings::from_file(&path).unwrap();
     assert!(!format!("{settings:?}").contains("TOPSECRETVALUE"));
 }
+
+#[test]
+fn settings_written_to_a_file_read_back_the_same_in_both_formats() {
+    let dir = dir("written");
+    let read = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        Settings::from_file(&path).unwrap()
+    };
+    let settings = read(
+        "source.toml",
+        "[cache]\nenabled = true\n[instances.v]\nprovider = \"p\"\nunlock_with = \"secret:k/master#password\"\n[instances.v.settings]\nkey = \"x\"\nlist = [1, 2]\n[instances.v.settings.nested]\nflag = true\n[instances.w]\nprovider = \"q\"\n",
+    );
+    for name in ["out.toml", "out.json", "folder/made/out.toml"] {
+        let path = dir.join(name);
+        settings.write_file(&path).unwrap();
+        assert_eq!(Settings::from_file(&path).unwrap(), settings, "{name}");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.ends_with('\n') && !text.contains('\r'), "{name}");
+        assert!(!path.with_file_name(".out.toml.new").exists());
+    }
+    // A second write replaces the first whole.
+    let path = dir.join("out.toml");
+    Settings::default().write_file(&path).unwrap();
+    assert_eq!(Settings::from_file(&path).unwrap(), Settings::default());
+}

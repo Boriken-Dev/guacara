@@ -6,9 +6,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use guacara_api::guatiao::library::{Offer, Order, Registry, ScanRules, SearchPath, scan_path};
-use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact};
+use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact, validate_map};
 use guacara_api::guatiao::{Alloc, Map, Text, TryAsMut, TryAsRef, Value};
-use guacara_api::{Caller, Host, Reference, SecretProvider, Stating};
+use guacara_api::{Caller, Host, ProviderInfo, Reference, SecretProvider, Stating};
 
 use crate::ask::Asker;
 use crate::cache::Cache;
@@ -368,6 +368,146 @@ fn walk(
         }
     }
     Ok(())
+}
+
+/// What a sensitive setting that is not a reference is refused with.
+fn not_a_reference(instance: &str, key: &str) -> Error {
+    settings_error(
+        instance,
+        &format!(
+            "setting {key:?} is sensitive: write a reference to where it is kept \
+             (`secret:<instance>/<item>#<field>`), never the secret itself"
+        ),
+    )
+}
+
+impl Guacara {
+    /// The schema of a provider's settings as it declares it, `None` for a provider the registry does not offer or
+    /// one that declares none. What a form for a new instance is drawn from.
+    #[must_use]
+    pub fn settings_schema(&self, provider: &str) -> Option<Value> {
+        let registry = self.registry();
+        let offer = registry.offer::<dyn SecretProvider>(provider)?.ok()?;
+        offer
+            .config_schema()
+            .and_then(|schema| schema.clone_in(Alloc::rust()).ok())
+    }
+
+    /// The settings an instance is configured with, as they were given; `None` for an unknown name. They may hold a
+    /// secret written in the file: show them only through the provider's schema, redacted.
+    #[must_use]
+    pub fn instance_settings(&self, instance: &str) -> Option<&InstanceSettings> {
+        self.instances.get(instance).map(|slot| &slot.settings)
+    }
+
+    /// What an instance's provider says it is and can do, building the instance when it is not built yet.
+    ///
+    /// # Errors
+    ///
+    /// The errors of building the instance, and a provider's fault.
+    pub fn describe(&self, instance: &str, caller: &Caller) -> Result<ProviderInfo, Error> {
+        let provider = self.provider(instance, caller, &mut Vec::new())?;
+        provider
+            .describe()
+            .map_err(|error| Error::fault(instance, &error))
+    }
+
+    /// Checks one instance's settings as [`Guacara::set_instance`] would keep them, without building anything: the
+    /// provider is offered and available here, the settings pass its schema, and every setting the schema marks
+    /// sensitive is a reference (`secret:<instance>/<item>#<field>`) to another instance, never a value.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownProvider`], [`Error::ProviderUnavailable`], [`Error::Settings`] naming the key that is
+    /// refused (a sensitive one written as a value, a reference that does not parse, one that needs the instance
+    /// itself), never its value.
+    pub fn check_instance(&self, name: &str, settings: &InstanceSettings) -> Result<(), Error> {
+        if name.is_empty() {
+            return Err(settings_error(name, "an instance needs a name"));
+        }
+        if let Some(reference) = &settings.unlock_with
+            && reference.instance() == name
+        {
+            return Err(settings_error(
+                name,
+                "`unlock_with` names the instance itself",
+            ));
+        }
+        let offer = self.offer(name, &settings.provider)?;
+        let Some(schema) = offer.config_schema() else {
+            return Ok(());
+        };
+        let mut value = settings
+            .settings
+            .clone_in(Alloc::wiping())
+            .map(Value::from)
+            .map_err(|_| settings_error(name, "the settings could not be copied"))?;
+        let inlined = inline_refs(schema)
+            .map_err(|_| settings_error(name, "the provider's schema could not be read"))?;
+        if let Some(reader) = SchemaRef::new(&inlined) {
+            validate_map(reader, &value)
+                .map_err(|error| settings_error(name, &error.to_string()))?;
+        }
+        visit_sensitive(
+            name,
+            schema,
+            &mut value,
+            &mut |key, text| match as_reference(name, key, text)? {
+                None => Err(not_a_reference(name, key)),
+                Some(reference) if reference.instance() == name => Err(settings_error(
+                    name,
+                    &format!("setting {key:?} names the instance itself"),
+                )),
+                Some(_) => Ok(None),
+            },
+        )?;
+        Ok(())
+    }
+
+    /// Adds an instance or replaces the one of that name, after [`Guacara::check_instance`]. The instance is built
+    /// on its next use; what the cache held of the old one is dropped, and so is the old one itself, with whatever
+    /// unlocked it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Guacara::check_instance`], and [`Error::Loop`] when the instances would need each other in a
+    /// circle; nothing changes then.
+    pub fn set_instance(&mut self, name: &str, settings: InstanceSettings) -> Result<(), Error> {
+        self.check_instance(name, &settings)?;
+        let old = self.instances.insert(
+            name.to_owned(),
+            Slot {
+                settings,
+                built: Mutex::new(None),
+            },
+        );
+        if let Err(error) = self.refuse_circles() {
+            match old {
+                Some(old) => self.instances.insert(name.to_owned(), old),
+                None => self.instances.remove(name),
+            };
+            return Err(error);
+        }
+        self.cache.forget_instance(name);
+        Ok(())
+    }
+
+    /// Takes an instance away and answers its settings. An instance whose settings or `unlock_with` name it is
+    /// left as it is, and answers [`Error::NotGiven`] when it needs it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownInstance`] for a name that is not configured.
+    pub fn remove_instance(&mut self, name: &str) -> Result<InstanceSettings, Error> {
+        let slot = self
+            .instances
+            .remove(name)
+            .ok_or_else(|| Error::UnknownInstance {
+                name: name.to_owned(),
+            })?;
+        self.cache.forget_instance(name);
+        Ok(slot.settings)
+    }
 }
 
 impl Builder {
