@@ -209,6 +209,7 @@ impl Guacara {
         entries
     }
 
+    #[cfg(feature = "peers")]
     pub(crate) fn names(&self) -> Vec<String> {
         self.instances.keys().cloned().collect()
     }
