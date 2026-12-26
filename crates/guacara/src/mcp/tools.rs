@@ -615,10 +615,8 @@ fn read_secret(server: &Server<'_>, caller: &Caller, args: &ReferenceArgs) -> Re
         Ok(reference) => reference,
         Err(reply) => return reply,
     };
-    if let Err(denied) = server
-        .agents
-        .check_reveal(reference.instance(), reference.item())
-    {
+    let policy = server.agents;
+    if let Err(denied) = policy.check_reveal(reference.instance(), reference.item()) {
         return refused(&denied);
     }
     let read = match server.guacara.resolve(&reference, caller) {
