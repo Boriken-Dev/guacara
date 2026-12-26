@@ -24,7 +24,7 @@ generator, and adding, changing and removing instances in the configuration file
   settings with each secret replaced by a placeholder, and the placeholder is put back on save.
 
 - **Browsers are let in by the person.** The link the browser extension uses
-  ([`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)) is off until the app turns it
+  ([`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)) is off until the app turns it
   on, and gives nothing from a vault that is not already unlocked.
 
 ## Usage

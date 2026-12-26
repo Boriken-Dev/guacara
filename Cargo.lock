@@ -925,7 +925,7 @@ dependencies = [
  "ctrlc",
  "getrandom 0.4.4",
  "guacara-api",
- "guacara-link",
+ "guacara-browser",
  "guacara-sealed",
  "guacara-secrets-bitwarden",
  "guacara-secrets-file",
@@ -961,14 +961,14 @@ dependencies = [
  "getrandom 0.4.4",
  "guacara",
  "guacara-api",
- "guacara-link",
+ "guacara-browser",
  "guatiao",
  "guatiao-serde",
  "zeroize",
 ]
 
 [[package]]
-name = "guacara-link"
+name = "guacara-browser"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",

@@ -1,4 +1,4 @@
-# `guacara-link` — API header
+# `guacara-browser` — API header
 
 Header-file-style reference: every public item with its contract and gotchas. It ships inside the package and is
 self-contained. No Cargo features. MSRV 1.89, edition 2024, no `unsafe`. Every call blocks.

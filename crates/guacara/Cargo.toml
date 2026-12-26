@@ -33,7 +33,7 @@ config-file = ["dep:anycfg", "dep:guatiao-serde"]
 # The `guacara` command: clap, a no-echo prompt and a log subscriber, the default host's network, and the providers over
 # the system's store, over Bitwarden and in a sealed file so it works out of the box; and the program a browser starts
 # for the extension (`guacara native-host`).
-cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "dep:guacara-link", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
+cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "dep:guacara-browser", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
 
 [[bin]]
 name = "guacara"
@@ -80,7 +80,7 @@ required-features = ["system", "bitwarden"]
 guacara-api = { workspace = true }
 # Turns on `Registry` and the scans; named in code only through `guacara_api::guatiao`.
 guatiao = { workspace = true, features = ["load"] }
-guacara-link = { workspace = true, optional = true }
+guacara-browser = { workspace = true, optional = true }
 tracing = { workspace = true }
 process-wrap = { workspace = true }
 guacara-secrets-memory = { workspace = true, optional = true }
@@ -106,7 +106,7 @@ guacara-secrets-memory = { workspace = true }
 # Named so cargo builds its library beside the tests, which load it as a host would; never named in code.
 guacara-secrets-memory-plugin = { path = "../../providers/secrets/memory/plugin" }
 # The other end of the relay in its test.
-guacara-link = { workspace = true }
+guacara-browser = { workspace = true }
 cabuya = { workspace = true }
 base64 = { workspace = true }
 guatiao-serde = { workspace = true, features = ["toml", "json"] }

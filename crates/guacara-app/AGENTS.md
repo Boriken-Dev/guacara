@@ -101,7 +101,7 @@ pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 
 ## The browser link
 
-`serve_browsers(true)` serves `guacara-link` on threads of the library's own until `serve_browsers(false)` or the
+`serve_browsers(true)` serves `guacara-browser` on threads of the library's own until `serve_browsers(false)` or the
 provider is dropped; the four slots answer at once and never wait for a person. A question stays in `question` until
 `answer_browser` or until it is withdrawn (it ran out of time, or the browser went). `browser` and `site` are what the
 browser says. A browser gets logins of vaults that are unlocked at that moment: its request never unlocks one, not

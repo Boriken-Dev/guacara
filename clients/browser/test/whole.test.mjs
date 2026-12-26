@@ -122,7 +122,7 @@ test("the extension's id is the one the relay's registration allows", () => {
   const { key } = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
   const digest = createHash("sha256").update(Buffer.from(key, "base64")).digest("hex").slice(0, 32);
   const named = [...digest].map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join("");
-  const source = readFileSync(join(root, "../../crates/guacara-link/src/lib.rs"), "utf8");
+  const source = readFileSync(join(root, "../../crates/guacara-browser/src/lib.rs"), "utf8");
   assert.match(source, new RegExp(`EXTENSION: &str = "${named}"`));
   assert.equal(id ?? named, named);
 });

@@ -35,7 +35,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::{Error, Guacara, Settings};
 use guacara_api::{Caller, Outcome};
-pub use guacara_link::relay::started_by_browser;
+pub use guacara_browser::relay::started_by_browser;
 
 /// Exit status: done.
 pub const DONE: u8 = 0;
@@ -323,7 +323,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
 /// standard input and output, so the caller may not hold a lock on either.
 #[must_use]
 pub fn native_host() -> u8 {
-    match guacara_link::relay::native_host() {
+    match guacara_browser::relay::native_host() {
         Ok(()) => DONE,
         Err(error) => {
             tracing::error!("the browser could not be served: {error}");

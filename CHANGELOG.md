@@ -63,7 +63,7 @@ All notable changes to this project are documented here. The format is based on
   asks about a pairing, showing the code, and about a login for a page it is not plainly saved for.
 - The desktop app begins a new vault as a file, and a release build no longer offers Memory, which forgets everything when
   the app closes, unless the configuration already has a memory vault.
-- `guacara-link`: the link between a browser's extension and the running desktop app, over cabuya on a pipe or socket
+- `guacara-browser`: the link between a browser's extension and the running desktop app, over cabuya on a pipe or socket
   only this user can open. A browser is paired once, by a code both sides show and the person accepts in the app; the app
   keeps its public id only. A paired browser may ask whether a vault is open, which logins match a site (never a
   secret), and for one of them to fill, and each request is decided on its own. An exact host over `https` is filled; another

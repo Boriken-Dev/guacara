@@ -18,10 +18,10 @@ use coqui_transport::frame::LengthPrefix;
 use coqui_transport::memory::{Stream, pipe};
 use coqui_transport::{Channel, Failure, StreamChannel, StreamChannelBuilder};
 use guacara_api::{Field, FieldInfo, ItemInfo, Looked, Outcome as Kept, Read};
-use guacara_link::door::DoorError;
-use guacara_link::message::{LOGINS, MAX_MESSAGE, PAIR};
-use guacara_link::relay::{self, FromBrowser, Open, Pair, ToBrowser};
-use guacara_link::{
+use guacara_browser::door::DoorError;
+use guacara_browser::message::{LOGINS, MAX_MESSAGE, PAIR};
+use guacara_browser::relay::{self, FromBrowser, Open, Pair, ToBrowser};
+use guacara_browser::{
     Answer, Match, Outcome, Question, Request, Service, Standing, Subject, Vaults, Want,
 };
 use guatiao::Secret;
@@ -356,7 +356,7 @@ fn pairing_shows_both_sides_one_code_and_keeps_only_the_public_key() {
     assert_eq!(answer.app.as_ref(), Some(&app.id));
 
     let kept = app.peers.get(&peer(1)).unwrap().unwrap();
-    let paired = guacara_link::Paired::from(&kept);
+    let paired = guacara_browser::Paired::from(&kept);
     assert_eq!(paired.name, "Chrome on thiscomputer");
     assert!(paired.paired_at.is_some());
     assert!(!format!("{kept:?}").contains(&STANDARD.encode([1; 32])));

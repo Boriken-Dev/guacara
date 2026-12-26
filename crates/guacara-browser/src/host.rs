@@ -40,7 +40,7 @@ impl Host {
         let listener = door::listen(name)?;
         let serving = service.clone();
         let listening = thread::Builder::new()
-            .name("guacara-link".into())
+            .name("guacara-browser".into())
             .spawn(move || accept(&listener, &serving))
             .map_err(|error| DoorError::Failed(error.to_string()))?;
         Ok(Self {

@@ -12,8 +12,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::PeerStore;
 use guacara_api::{Caller, ItemInfo, LockState, Looked, Looking, Outcome, Read, Reading};
-use guacara_link::pairings::Pairings;
-use guacara_link::{Host, Service, Standing, Subject, Vaults, door};
+use guacara_browser::pairings::Pairings;
+use guacara_browser::{Host, Service, Standing, Subject, Vaults, door};
 
 use crate::model::{Asked, BrowserQuestion, Browsers, PairedBrowser};
 use crate::provider::{Opened, PAGE, PAGES};

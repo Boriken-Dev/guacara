@@ -234,7 +234,7 @@ guacara native uninstall
 It writes one manifest for each browser and, on Windows, a key of the current user that names it; nothing outside this
 user's own places. The manifest names the program that ran `install`, so run it again after moving that. What the
 browser starts (`guacara native-host`) opens no vault: it relays to the app, which decides
-([`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)).
+([`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)).
 
 ## API overview
 

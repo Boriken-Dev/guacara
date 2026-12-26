@@ -12,13 +12,13 @@ use cabuya::auth::{Identity, Method};
 use cabuya::peers::MemoryPeers;
 use coqui_transport::Channel;
 use guacara_api::{ItemInfo, Looked, Outcome, Read};
-use guacara_link::door::{self, DoorError};
-use guacara_link::registration::{Browser, Places, Registry};
-use guacara_link::{EXTENSION, FIREFOX_EXTENSION, Host, NATIVE_HOST, Service, Standing, Vaults};
+use guacara_browser::door::{self, DoorError};
+use guacara_browser::registration::{Browser, Places, Registry};
+use guacara_browser::{EXTENSION, FIREFOX_EXTENSION, Host, NATIVE_HOST, Service, Standing, Vaults};
 
 fn folder(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("guacara-link")
+        .join("guacara-browser")
         .join(name);
     if folder.exists() {
         std::fs::remove_dir_all(&folder).unwrap();
@@ -180,7 +180,7 @@ fn service() -> Service {
 #[test]
 fn the_door_opens_with_the_host_and_closes_with_it() {
     let own = if cfg!(windows) {
-        format!("pipe:guacara-link-test-{}", std::process::id())
+        format!("pipe:guacara-browser-test-{}", std::process::id())
     } else {
         format!("unix:{}", folder("s").join("s").display())
     };

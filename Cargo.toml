@@ -105,7 +105,7 @@ base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
 
 # The link between the desktop app and a browser's extension.
-guacara-link = { path = "crates/guacara-link" }
+guacara-browser = { path = "crates/guacara-browser" }
 # The link itself: a proven session and named streams, over the owner's own pipe or socket. The revision that goes with
 # the guatiao above; not released yet, so by commit, like the three below.
 cabuya = { git = "https://github.com/Boriken-Dev/cabuya", rev = "75a62bcd19df197c3bc3e3b485baf80ffbb0ecaf", features = ["sealed"] }

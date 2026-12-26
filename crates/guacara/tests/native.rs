@@ -12,8 +12,8 @@ use base64::engine::general_purpose::STANDARD;
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::{MemoryPeers, PeerRecord, PeerStore};
 use guacara_api::{ItemInfo, Looked, Outcome, Read as Answered};
-use guacara_link::message::LOGINS;
-use guacara_link::{EXTENSION, Host, Service, Standing, Vaults, door};
+use guacara_browser::message::LOGINS;
+use guacara_browser::{EXTENSION, Host, Service, Standing, Vaults, door};
 
 struct Empty;
 

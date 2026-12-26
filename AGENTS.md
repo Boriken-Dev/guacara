@@ -7,7 +7,7 @@ the repository fits together and how to work in it.
 | --- | --- |
 | `crates/guacara-api/AGENTS.md` | the kinds, the models, `Reference`, `Answer`, the `testing` suite |
 | `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache, the command line |
-| `crates/guacara-link/AGENTS.md` | the link a browser's extension asks for a login over: pairing, the site rule, the relay, its registration |
+| `crates/guacara-browser/AGENTS.md` | the link a browser's extension asks for a login over: pairing, the site rule, the relay, its registration |
 | `crates/guacara-sealed/AGENTS.md` | the sealed file: one master key under password and key slots, its layout |
 | `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
@@ -30,7 +30,7 @@ the repository fits together and how to work in it.
 | `crates/guacara-api/include/guacara.kinds.json` | the kinds' description, generated |
 | `crates/guacara-api/include/guacara.schemas.json` | each model's schema by name, generated, for script SDKs |
 | `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
-| `crates/guacara-link/` | the browser link: the app's service, the relay behind `guacara native-host`; depends on `guacara-api`, never on `guacara` |
+| `crates/guacara-browser/` | the browser link: the app's service, the relay behind `guacara native-host`; depends on `guacara-api`, never on `guacara` |
 | `crates/guacara-sealed/` | the sealed file, with no dependency on the rest of the workspace so it can move unchanged |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |

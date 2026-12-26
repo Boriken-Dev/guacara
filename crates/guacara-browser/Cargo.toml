@@ -1,5 +1,5 @@
 [package]
-name = "guacara-link"
+name = "guacara-browser"
 description = "A paired link between a browser's extension and the running Guácara app: which logins match a site, and one of them to fill"
 version.workspace = true
 edition.workspace = true

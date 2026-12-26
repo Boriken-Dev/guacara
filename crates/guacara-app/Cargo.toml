@@ -15,7 +15,7 @@ exclude = [".*", "*.local.*"]
 guacara = { path = "../guacara", features = ["config-file", "memory", "system", "bitwarden", "file"] }
 guacara-api = { workspace = true }
 # The link a browser's extension asks for a login over, and the app's own key for it.
-guacara-link = { workspace = true }
+guacara-browser = { workspace = true }
 cabuya = { workspace = true }
 # The kind, its models and the provider derive.
 guatiao = { workspace = true }

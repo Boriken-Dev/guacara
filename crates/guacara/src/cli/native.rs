@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use guacara_api::guatiao::ToValue;
-use guacara_link::registration::{Browser, Places, Registered};
+use guacara_browser::registration::{Browser, Places, Registered};
 
 use super::output::write;
 use super::{DONE, FAILED, Fail, Format, MISSING, Run};

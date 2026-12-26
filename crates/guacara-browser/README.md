@@ -1,4 +1,4 @@
-# guacara-link
+# guacara-browser
 
 [![Version](https://img.shields.io/badge/version-planned-lightgrey.svg)](https://github.com/Boriken-Dev/guacara/blob/main/CHANGELOG.md#unreleased)
 [![Rust version](https://img.shields.io/badge/rust-1.89%2B-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/Cargo.toml)
@@ -57,7 +57,7 @@ under a suffix the list does not know (`a.lan`, `b.lan`) have nothing in common.
 
 ```rust
 use std::sync::Arc;
-use guacara_link::{Host, Service, Vaults, door, pairings::Pairings};
+use guacara_browser::{Host, Service, Vaults, door, pairings::Pairings};
 
 fn serve(vaults: Arc<dyn Vaults>, key: cabuya::auth::Identity) -> Result<Host, door::DoorError> {
     let peers = Arc::new(Pairings::new("paired.json"));

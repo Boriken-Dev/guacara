@@ -1,7 +1,7 @@
 # The browser extension
 
 Contributor orientation for `clients/browser/`. `README.md` has the setup, the permissions and the commands;
-`crates/guacara-link/AGENTS.md` has the messages and the rule for sites, which is Rust's alone.
+`crates/guacara-browser/AGENTS.md` has the messages and the rule for sites, which is Rust's alone.
 
 | Path | What it holds |
 | --- | --- |
@@ -17,7 +17,7 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 
 ## Rules
 
-- `key` in the manifest fixes the extension's id, which `guacara-link`'s `EXTENSION` names. It is a public key; its private
+- `key` in the manifest fixes the extension's id, which `guacara-browser`'s `EXTENSION` names. It is a public key; its private
   half is not kept, and a store gives the extension an id of its own (`guacara native install --extension <id>`).
 - The site is `tab.url` in the worker, never a word from the page. The worker does not decide whether a login fits:
   it sends the site and the app answers.

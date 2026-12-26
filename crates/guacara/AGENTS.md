@@ -14,7 +14,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
 | `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `system`, `bitwarden` and `file`, and brings `guacara-link` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `system`, `bitwarden` and `file`, and brings `guacara-browser` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -399,7 +399,7 @@ PLACE]... [--no-place] [--show]`,
   3 locked, 4 missing (also a field that is not there), 5 waiting or needs input, 6 refused, 7 unavailable or
   unreachable, 130 interrupted at a prompt. `state` with no name answers the highest status of any instance.
 - `native` and `native-host` read no configuration and open no vault. `native install` registers the running program
-  with this user's browsers (`guacara-link`'s `registration`); `--profile` writes into one Chromium `--user-data-dir`
+  with this user's browsers (`guacara-browser`'s `registration`); `--profile` writes into one Chromium `--user-data-dir`
   instead. `native status` ends with 4 when no browser knows it. `native-host` is the relay a browser starts for the
   extension: the binary also takes a browser's own arguments for it (`started_by_browser`) before parsing, and
   `cli::native_host()` runs it. It owns standard input and output, so the caller may hold no lock on either.
