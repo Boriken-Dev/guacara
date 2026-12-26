@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "item": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The item's id; absent: an action of the instance itself."
+    },
+    "action": {
+      "type": "string",
+      "description": "The action's name.",
+      "default": ""
+    },
+    "input": {
+      "description": "The values of its form."
+    }
+  },
+  "additionalProperties": false
+}

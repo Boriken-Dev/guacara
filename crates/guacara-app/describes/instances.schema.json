@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "instances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name, the first part of a reference."
+          },
+          "provider": {
+            "type": "string",
+            "description": "Its provider's id."
+          },
+          "provider_name": {
+            "type": "string",
+            "description": "Its provider's name for people."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the provider calls itself, once built."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unlocked",
+              "locked",
+              "unavailable",
+              "unknown",
+              "broken"
+            ],
+            "x-enum-labels": {
+              "unlocked": "It answers.",
+              "locked": "It holds secrets and answers once unlocked.",
+              "unavailable": "It cannot answer on this computer.",
+              "unknown": "The provider said a word this build does not know.",
+              "broken": "It could not be built: its settings, its provider or a secret it needs; `why` says which."
+            },
+            "description": "Whether it can be read now."
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it cannot, in words that hold no value."
+          },
+          "takes_secret": {
+            "type": "boolean",
+            "description": "Whether unlocking takes a secret; when not, the system shows its own window.",
+            "default": false
+          },
+          "can_list": {
+            "type": "boolean",
+            "description": "Whether it lists its items.",
+            "default": false
+          },
+          "can_write": {
+            "type": "boolean",
+            "description": "Whether it keeps what it is given (writing and removing items).",
+            "default": false
+          },
+          "can_lock": {
+            "type": "boolean",
+            "description": "Whether it can be locked from here.",
+            "default": false
+          },
+          "can_act": {
+            "type": "boolean",
+            "description": "Whether it offers actions.",
+            "default": false
+          },
+          "locks_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Seconds until it locks itself, when it does."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What `act` takes."
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Its name for people."
+                },
+                "form": {
+                  "description": "The schema of what it takes; absent when it takes nothing."
+                },
+                "needs_approval": {
+                  "type": "boolean",
+                  "description": "Whether somebody else must approve it first.",
+                  "default": false
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ]
+            },
+            "description": "What can be done to the instance itself now.",
+            "default": []
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Whether a second step of an unlock is waiting for input.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "provider",
+          "provider_name",
+          "state"
+        ]
+      },
+      "description": "In the order of their names."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "instances"
+  ]
+}

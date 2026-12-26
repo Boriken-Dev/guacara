@@ -1,0 +1,499 @@
+import 'package:caney/caney.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/core.dart';
+import 'vault.dart';
+
+/// Asks for a new item of the instance chosen and writes it.
+Future<void> addItem(BuildContext context, Vault vault) async {
+  final row = vault.row;
+  if (row == null || row.canWrite != true) return;
+  final reference = await showShellDialog<String>(
+    context,
+    maxWidth: 640,
+    label: 'Add an item',
+    builder: (context) => ItemDialog(vault: vault, instance: row.name),
+  );
+  if (reference == null) return;
+  await vault.load(row.name);
+  vault.chooseItem(reference);
+}
+
+/// Changes [item]. A secret field is written only when a new value is typed.
+Future<bool?> editItem(
+  BuildContext context,
+  Vault vault,
+  Item item,
+  Map<String, String> public,
+) async {
+  final row = vault.row;
+  if (row == null) return false;
+  final reference = await showShellDialog<String>(
+    context,
+    maxWidth: 640,
+    label: 'Edit ${item.title ?? item.id}',
+    builder: (context) => ItemDialog(
+      vault: vault,
+      instance: row.name,
+      item: item,
+      public: public,
+    ),
+  );
+  return reference != null;
+}
+
+/// One field in the form. A stored secret's value is never here: [value] holds only what is typed.
+class _Field {
+  _Field({
+    String name = '',
+    String value = '',
+    this.public = false,
+    this.stored = false,
+  }) : name = TextEditingController(text: name),
+       value = TextEditingController(text: value),
+       initial = value;
+
+  final TextEditingController name, value;
+  final String initial;
+  bool public;
+
+  /// It is in the store already: its name is fixed.
+  final bool stored;
+  bool dropped = false;
+  bool shown = false;
+
+  bool get changed => !stored || value.text != initial;
+
+  void dispose() {
+    value
+      ..clear()
+      ..dispose();
+    name.dispose();
+  }
+}
+
+/// The title, kind, hosts and fields of an item, with a password generator.
+class ItemDialog extends StatefulWidget {
+  const ItemDialog({
+    super.key,
+    required this.vault,
+    required this.instance,
+    this.item,
+    this.public = const {},
+  });
+
+  final Vault vault;
+  final String instance;
+
+  /// The item changed; null for a new one.
+  final Item? item;
+
+  /// The values of its public fields.
+  final Map<String, String> public;
+
+  @override
+  State<ItemDialog> createState() => _ItemDialogState();
+}
+
+class _ItemDialogState extends State<ItemDialog> {
+  late final _title = TextEditingController(text: widget.item?.title ?? '');
+  late final _kind = TextEditingController(text: widget.item?.kind ?? 'login');
+  late final _hosts = TextEditingController(
+    text: (widget.item?.hosts ?? const []).join('\n'),
+  );
+  late final List<_Field> _fields = widget.item == null
+      ? [_Field(name: 'username', public: true), _Field(name: 'password')]
+      : [
+          for (final field in widget.item!.fields ?? const <ItemFieldsItem>[])
+            _Field(
+              name: field.name,
+              value: field.public == true
+                  ? widget.public[field.name] ?? ''
+                  : '',
+              public: field.public == true,
+              stored: true,
+            ),
+        ];
+  String? _said;
+  var _busy = false;
+
+  @override
+  void dispose() {
+    for (final field in _fields) {
+      field.dispose();
+    }
+    _title.dispose();
+    _kind.dispose();
+    _hosts.dispose();
+    super.dispose();
+  }
+
+  Future<void> _generate(_Field field) async {
+    final value = await showShellDialog<String>(
+      context,
+      maxWidth: 420,
+      builder: (context) => _Generator(core: widget.vault.core),
+    );
+    if (value == null || !mounted) return;
+    setState(() => field.value.text = value);
+  }
+
+  Future<void> _save() async {
+    final item = widget.item;
+    final names = <String>{};
+    for (final field in _fields.where((f) => !f.dropped)) {
+      final name = field.name.text.trim();
+      if (name.isEmpty) {
+        setState(() => _said = 'Every field needs a name.');
+        return;
+      }
+      if (!names.add(name)) {
+        setState(() => _said = 'Two fields are named "$name".');
+        return;
+      }
+      if (!field.stored && field.value.text.isEmpty) {
+        setState(() => _said = 'The field "$name" has no value.');
+        return;
+      }
+    }
+    if (_title.text.trim().isEmpty) {
+      setState(() => _said = 'Give the item a title.');
+      return;
+    }
+    final hosts = [
+      for (final line in _hosts.text.split(RegExp(r'[\n,]')))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    final request = Writing(
+      item: item?.id,
+      title: _title.text.trim(),
+      kind: _kind.text.trim().isEmpty ? null : _kind.text.trim(),
+      hosts: hosts,
+      fields: [
+        for (final field in _fields)
+          if (!field.dropped && field.changed && field.value.text.isNotEmpty)
+            WritingFieldsItem(
+              name: field.name.text.trim(),
+              value: field.value.text,
+              public: field.public,
+            ),
+      ],
+      drop: [
+        for (final field in _fields)
+          if (field.dropped && field.stored) field.name.text,
+      ],
+      expect: item?.revision,
+      createOnly: item == null,
+    );
+    setState(() {
+      _busy = true;
+      _said = null;
+    });
+    final Wrote answer;
+    try {
+      answer = await widget.vault.core.write(widget.instance, request);
+    } on CoreFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _said = failure.message;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (answer.done) {
+      final id = answer.item ?? item?.id ?? '';
+      Navigator.of(context).pop('secret:${widget.instance}/$id');
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _said = switch (answer.outcome) {
+        Outcome.conflict => 'Not saved: it was changed elsewhere meanwhile. Close this and open it again.',
+        _ => 'Not saved: ${answer.why ?? answer.outcome.name}',
+      };
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = LookTokens.of(context);
+    final theme = Theme.of(context);
+    final item = widget.item;
+    return ShellDialog(
+      title: item == null ? 'Add an item' : 'Edit ${item.title ?? item.id}',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const Key('item-title'),
+            controller: _title,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Title',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _kind,
+            decoration: const InputDecoration(
+              labelText: 'Kind',
+              helperText: 'login, note, card, token, …',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _hosts,
+            minLines: 1,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              labelText: 'Hosts',
+              helperText: 'One per line: where this item is used',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Fields', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 8),
+          for (final (index, field) in _fields.indexed)
+            if (!field.dropped) _row(context, index, field),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _fields.add(_Field())),
+              icon: const Icon(Icons.add),
+              label: const Text('Add a field'),
+            ),
+          ),
+          if (_said case final said?) ...[
+            const SizedBox(height: 8),
+            Text(said, style: TextStyle(color: look.danger)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: Text(item == null ? 'Add' : 'Save'),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, int index, _Field field) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 150,
+          child: TextField(
+            key: Key('field-name-$index'),
+            controller: field.name,
+            readOnly: field.stored,
+            decoration: const InputDecoration(
+              labelText: 'Name',
+              isDense: true,
+              border: OutlineInputBorder(),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: TextField(
+            key: Key('field-value-$index'),
+            controller: field.value,
+            obscureText: !field.public && !field.shown,
+            enableSuggestions: false,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Value',
+              isDense: true,
+              hintText: field.stored && !field.public
+                  ? 'Kept as it is; type to replace'
+                  : null,
+              floatingLabelBehavior: field.stored && !field.public
+                  ? FloatingLabelBehavior.always
+                  : null,
+              border: const OutlineInputBorder(),
+              suffixIcon: field.public
+                  ? null
+                  : IconButton(
+                      tooltip: field.shown ? 'Hide' : 'Show what is typed',
+                      icon: Icon(
+                        field.shown
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 18,
+                      ),
+                      onPressed: () =>
+                          setState(() => field.shown = !field.shown),
+                    ),
+            ),
+          ),
+        ),
+        ToolButton(
+          icon: Icons.casino_outlined,
+          tooltip: 'Generate a password',
+          onPressed: field.public ? null : () => _generate(field),
+        ),
+        Tooltip(
+          message: 'Public: shown without revealing, and searched',
+          child: Checkbox(
+            value: field.public,
+            onChanged: field.stored
+                ? null
+                : (on) => setState(() => field.public = on ?? false),
+          ),
+        ),
+        ToolButton(
+          icon: Icons.close,
+          tooltip: 'Remove the field',
+          onPressed: () => setState(() {
+            if (field.stored) {
+              field.dropped = true;
+            } else {
+              _fields.remove(field);
+              field.dispose();
+            }
+          }),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A password of the length and characters chosen, made by the library.
+class _Generator extends StatefulWidget {
+  const _Generator({required this.core});
+
+  final Core core;
+
+  @override
+  State<_Generator> createState() => _GeneratorState();
+}
+
+class _GeneratorState extends State<_Generator> {
+  var _length = 20.0;
+  var _lower = true, _upper = true, _digits = true, _symbols = true;
+  String? _value;
+  String? _said;
+
+  bool get _any => _lower || _upper || _digits || _symbols;
+
+  @override
+  void initState() {
+    super.initState();
+    _make();
+  }
+
+  @override
+  void dispose() {
+    _value = null;
+    super.dispose();
+  }
+
+  Future<void> _make() async {
+    if (!_any) {
+      setState(() {
+        _value = null;
+        _said = 'Choose at least one kind.';
+      });
+      return;
+    }
+    try {
+      final value = await widget.core.generate(
+        Generating(
+          length: _length.round(),
+          lower: _lower,
+          upper: _upper,
+          digits: _digits,
+          symbols: _symbols,
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _value = value;
+          _said = null;
+        });
+      }
+    } on CoreFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _value = null;
+          _said = failure.message;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget check(String label, bool on, ValueChanged<bool> set) =>
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(label),
+          value: on,
+          onChanged: (to) {
+            setState(() => set(to ?? false));
+            _make();
+          },
+        );
+    return ShellDialog(
+      title: 'Generate a password',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SelectableText(
+            _value ?? '',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontFamily: 'monospace',
+              fontFamilyFallback: const ['Consolas', 'Menlo'],
+            ),
+          ),
+          if (_said case final said?)
+            Text(said, style: TextStyle(color: LookTokens.of(context).danger)),
+          const SizedBox(height: 12),
+          Text('Length: ${_length.round()}'),
+          Slider(
+            value: _length,
+            min: 8,
+            max: 64,
+            divisions: 56,
+            label: '${_length.round()}',
+            onChanged: (to) => setState(() => _length = to),
+            onChangeEnd: (_) => _make(),
+          ),
+          check('a–z', _lower, (on) => _lower = on),
+          check('A–Z', _upper, (on) => _upper = on),
+          check('0–9', _digits, (on) => _digits = on),
+          check('!@#\$%^&*', _symbols, (on) => _symbols = on),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(onPressed: _make, child: const Text('Again')),
+        FilledButton(
+          onPressed: _value == null
+              ? null
+              : () => Navigator.of(context).pop(_value),
+          child: const Text('Use it'),
+        ),
+      ],
+    );
+  }
+}

@@ -25,6 +25,12 @@ site/
 # Rust (the workspace builds a binary, so Cargo.lock is committed)
 /target/
 
+# Flutter: the desktop app's tools and generated runner files (app/.gitignore has the rest; build/ is above)
+.dart_tool/
+.flutter-plugins-dependencies
+**/flutter/ephemeral/
+**/Flutter/ephemeral/
+
 # OS/editor
 .DS_Store
 Thumbs.db

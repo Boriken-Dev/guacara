@@ -1,0 +1,203 @@
+import 'package:caney/caney.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'settings.dart';
+import 'src/core/core.dart';
+import 'src/instance_dialog.dart';
+import 'src/item_dialog.dart';
+import 'src/vault.dart';
+
+/// The app's window: the vaults and their items, the settings, the shortcuts and the command palette.
+class Shell extends StatefulWidget {
+  const Shell({
+    super.key,
+    required this.settings,
+    required this.layout,
+    required this.routes,
+    required this.vault,
+  });
+
+  final Settings settings;
+  final ShellLayout layout;
+  final ShellRoutes routes;
+  final Vault vault;
+
+  @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  final _frame = ShellFrameController();
+  final _search = FocusNode(debugLabel: 'search');
+
+  Vault get vault => widget.vault;
+
+  late final _sections = [
+    AppSection(
+      id: 'vault',
+      label: 'Vaults',
+      icon: Icons.shield_outlined,
+      side: (_) => InstancesPane(vault: vault, search: _search),
+      sideMin: 220,
+      main: (_) => ItemsPage(vault: vault, layout: widget.layout),
+    ),
+    AppSection(
+      id: 'settings',
+      label: 'Settings',
+      icon: Icons.settings_outlined,
+      atFoot: true,
+      main: (_) => SettingsPage(widget.settings),
+    ),
+  ];
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// The section in the address, else the one shown last.
+  String get _section {
+    final id = widget.routes.section ?? widget.layout.section;
+    return _sections.any((each) => each.id == id) ? id! : _sections.first.id;
+  }
+
+  void _go(String id) {
+    widget.layout.select(id);
+    widget.routes.go(id);
+  }
+
+  void _focusSearch() {
+    _go('vault');
+    _search.requestFocus();
+  }
+
+  void _lock() {
+    if (vault.row case final row?
+        when row.state == InstanceRowState.unlocked && row.canLock == true) {
+      vault.lock(row.name);
+    }
+  }
+
+  void _add() {
+    _go('vault');
+    addItem(context, vault);
+  }
+
+  void _find() {
+    final keys = widget.settings.shortcuts;
+    final rows = vault.rows ?? const <InstanceRow>[];
+    final open = vault.row;
+    showCommandPalette(
+      context,
+      items: [
+        CommandItem(
+          label: 'Search the items',
+          detail: keys.keys('search'),
+          icon: Icons.search,
+          run: _focusSearch,
+        ),
+        if (open != null &&
+            open.state == InstanceRowState.unlocked &&
+            open.canLock == true)
+          CommandItem(
+            label: 'Lock ${open.name}',
+            detail: keys.keys('lock'),
+            icon: Icons.lock_outline,
+            run: _lock,
+          ),
+        if (open != null &&
+            open.state == InstanceRowState.unlocked &&
+            open.canWrite == true)
+          CommandItem(
+            label: 'Add an item to ${open.name}',
+            detail: keys.keys('add'),
+            icon: Icons.add,
+            run: _add,
+          ),
+        if (vault.item != null)
+          CommandItem(
+            label: 'Close the item',
+            icon: Icons.close,
+            run: () => vault.chooseItem(null),
+          ),
+        CommandItem(
+          label: 'Add an instance',
+          icon: Icons.add_box_outlined,
+          run: () => addInstance(context, vault),
+        ),
+        for (final row in rows)
+          CommandItem(
+            label: 'Show ${row.name}',
+            detail: stateLabel(row.state),
+            icon: Icons.shield_outlined,
+            group: 'Vaults',
+            run: () {
+              _go('vault');
+              vault.choose(row.name);
+            },
+          ),
+        for (final row in rows)
+          if (row.state == InstanceRowState.unlocked && row.canLock == true)
+            CommandItem(
+              label: 'Lock ${row.name}',
+              icon: Icons.lock_outline,
+              group: 'Vaults',
+              run: () => vault.lock(row.name),
+            ),
+        CommandItem(
+          label: 'Open the settings',
+          detail: keys.keys('settings'),
+          icon: Icons.settings_outlined,
+          run: () => _go('settings'),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([widget.routes, widget.settings]),
+    builder: (context, _) {
+      final shortcuts = widget.settings.shortcuts;
+      return CallbackShortcuts(
+        bindings: shortcuts.bindings({
+          'find': _find,
+          'search': _focusSearch,
+          'lock': _lock,
+          'add': _add,
+          'settings': () => _go('settings'),
+        }),
+        child: ShellFrame(
+          controller: _frame,
+          layout: widget.layout,
+          // Two sections: the narrow rail at every width leaves the room to the vaults.
+          breakpoints: const ShellBreakpoints(
+            compact: 600,
+            wide: double.infinity,
+          ),
+          sections: _sections,
+          section: _section,
+          onSection: _go,
+          topBar: Material(
+            color: ShellLook.of(context).bar,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  const Expanded(child: Text('Guácara')),
+                  ToolButton(
+                    icon: Icons.search,
+                    tooltip: 'Find a command',
+                    keys: shortcuts.keys('find'),
+                    onPressed: _find,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}

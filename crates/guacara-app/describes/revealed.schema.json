@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "done",
+        "missing",
+        "locked",
+        "unavailable",
+        "unreachable",
+        "waiting",
+        "refused",
+        "conflict",
+        "needs_input",
+        "ambiguous",
+        "unknown"
+      ],
+      "x-enum-labels": {
+        "done": "It was done.",
+        "missing": "No such item.",
+        "locked": "The instance is locked.",
+        "unavailable": "The instance cannot answer here, or could not be built.",
+        "unreachable": "Not just now: try again later.",
+        "waiting": "Somebody else must act first; the system's window may be open.",
+        "refused": "Said no: a wrong secret, or the provider's rules.",
+        "conflict": "The item changed since it was read, or is there already.",
+        "needs_input": "More is needed: the answer holds a form.",
+        "ambiguous": "Several items answer the name.",
+        "unknown": "A word this build does not know. Not done."
+      },
+      "description": "Done, missing, locked, ..."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why not."
+    },
+    "needs_person": {
+      "type": "boolean",
+      "description": "Whether only a person can open it now.",
+      "default": false
+    },
+    "value": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "description": "The value."
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What it holds."
+    },
+    "encoding": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "`base64` for bytes; absent is text."
+    },
+    "expires_in": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "Seconds until it stops being good (a one-time code's)."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "outcome"
+  ]
+}

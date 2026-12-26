@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "config": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The configuration file to read and to write. Absent: the person's own (`%APPDATA%\\guacara.toml`, `$XDG_CONFIG_HOME/guacara.toml`)."
+    }
+  },
+  "additionalProperties": false
+}

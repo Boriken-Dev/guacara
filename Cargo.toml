@@ -30,6 +30,8 @@ guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "db837c57707d5
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
 # Text formats over guatiao values: the kinds' description in the contract test, the configuration file, and the command line's JSON.
 guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "db837c57707d59e77779b903b5ba987f4c03292d" }
+# Forms over a schema: the desktop app's native file carries its C surface, which the app's form widgets call.
+guatiao-intake = { git = "https://github.com/Boriken-Dev/guatiao", rev = "db837c57707d59e77779b903b5ba987f4c03292d" }
 # Events from the library; only the binary installs a subscriber.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # The binary's log, filtered by GUACARA_LOG.

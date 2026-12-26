@@ -94,6 +94,24 @@ field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
 - `providers` lists what the registry offers of the kind, available or not, with the reason; a provider whose table
   does not fit the kind is listed unavailable.
 
+Changing instances while the library runs, for a host that edits the configuration (the desktop app):
+
+```rust
+Guacara::settings_schema(&self, provider: &str) -> Option<Value>       // the provider's settings schema; None if not offered
+Guacara::instance_settings(&self, instance: &str) -> Option<&InstanceSettings>
+Guacara::describe(&self, instance: &str, &Caller) -> Result<ProviderInfo, Error>   // builds it if needed
+Guacara::check_instance(&self, name: &str, &InstanceSettings) -> Result<(), Error>
+Guacara::set_instance(&mut self, name: &str, InstanceSettings) -> Result<(), Error>
+Guacara::remove_instance(&mut self, name: &str) -> Result<InstanceSettings, Error>   // UnknownInstance if absent
+```
+
+- `check_instance` refuses an empty name, an `unlock_with` naming the instance itself, a provider not offered or not
+  available, settings the provider's schema refuses, and **every sensitive setting that is not a reference** to
+  another instance (`Error::Settings`, naming the setting, never its value). So settings saved this way never hold a
+  secret; a file written by hand still may.
+- `set_instance` checks, adds or replaces the instance (built again at its next use) and refuses a circle of
+  references (`Error::Loop`) leaving the old one in place. Neither writes a file: see `Settings::write_file`.
+
 ## Using a secret without reading it (feature `inject`: `guacara::inject`)
 
 ```rust
@@ -223,6 +241,8 @@ Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.t
 Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries` and
                                                           // `cache.file.path` are made relative to the file's directory
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name`'s extension chooses the format; default TOML
+Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
+Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames
 ```
 
 `InstanceSettings::settings` is the provider's own settings: they are checked against the provider's schema before it

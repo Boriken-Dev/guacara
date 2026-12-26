@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "item": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The item's id; absent makes a new one."
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Its name for people."
+    },
+    "kind": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What it is."
+    },
+    "hosts": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "Its hosts; absent leaves them, an empty list clears them."
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "value": {
+            "type": "string",
+            "writeOnly": true,
+            "x-sensitive": true,
+            "description": "Its value."
+          },
+          "public": {
+            "type": "boolean",
+            "description": "Whether it is not a secret.",
+            "default": false
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it holds; absent leaves it to the provider."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ]
+      },
+      "description": "Fields to keep.",
+      "default": []
+    },
+    "drop": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Fields to take away.",
+      "default": []
+    },
+    "expect": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The revision being replaced; another is a conflict."
+    },
+    "create_only": {
+      "type": "boolean",
+      "description": "A conflict when the item is there.",
+      "default": false
+    }
+  },
+  "additionalProperties": false
+}

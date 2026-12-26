@@ -1,0 +1,27 @@
+[package]
+name = "guacara-app"
+description = "What Guácara's desktop app asks of the library: one kind over the configuration, the instances, their locks, the items and one value at a time"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[dependencies]
+# The library, with the configuration file and every provider the app offers linked in.
+guacara = { path = "../guacara", features = ["config-file", "memory", "system", "bitwarden"] }
+guacara-api = { workspace = true }
+# The kind, its models and the provider derive.
+guatiao = { workspace = true }
+# A generated password's randomness, and wiping what held it.
+getrandom = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+guatiao-serde = { workspace = true, features = ["json"] }
+
+[lints]
+workspace = true

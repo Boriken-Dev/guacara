@@ -1,0 +1,64 @@
+name: guacara
+description: "Guácara: the secrets of every vault and store in one window."
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.15.0-173.0.dev <4.0.0"
+  flutter: ">=3.51.0-1.0.pre-291"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Not on pub.dev: a git address and the commit.
+  caney:
+    git:
+      url: https://github.com/Boriken-Dev/caney.git
+      ref: 08107b366b41bd392bfb747f2b2213dfe014e7c5
+  # In place of package:flutter/material.dart, which caney's widgets do not see.
+  material_ui: ^1.11.1
+  path_provider: ^2.1.5
+  # Values, the library's kind and the forms. Their Rust is the revision ../Cargo.toml pins (db837c57), which these
+  # Dart packages (52082f4f) speak to unchanged: the commits between the two change Dart and tests alone.
+  guatiao:
+    git:
+      url: https://github.com/Boriken-Dev/guatiao.git
+      path: bindings/dart/guatiao
+      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+  guatiao_flutter:
+    git:
+      url: https://github.com/Boriken-Dev/guatiao.git
+      path: bindings/dart/guatiao_flutter
+      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+
+# guatiao_flutter names these two as released packages: all three are of one commit.
+dependency_overrides:
+  guatiao:
+    git:
+      url: https://github.com/Boriken-Dev/guatiao.git
+      path: bindings/dart/guatiao
+      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+  guatiao_intake:
+    git:
+      url: https://github.com/Boriken-Dev/guatiao.git
+      path: bindings/dart/guatiao_intake
+      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  config:
+    # Windows of the app's own.
+    enable-windowing: true
+
+# The app ships one native file: the library's kind for the app, with guatiao's surfaces in it.
+hooks:
+  user_defines:
+    guatiao:
+      crate: ../crates/guacara-native

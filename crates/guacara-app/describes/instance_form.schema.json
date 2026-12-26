@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its name."
+    },
+    "provider": {
+      "type": "string",
+      "description": "Its provider's id."
+    },
+    "settings": {
+      "description": "The provider's settings, redacted."
+    },
+    "placeholder": {
+      "type": "string",
+      "description": "What stands where a secret is kept; given back where the person left it alone."
+    },
+    "unlock_with": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The reference of the secret that unlocks it, when another instance holds it."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "provider",
+    "settings",
+    "placeholder"
+  ]
+}

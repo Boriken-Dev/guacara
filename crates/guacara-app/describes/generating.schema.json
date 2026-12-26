@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "length": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many characters, 4 to 128.",
+      "default": 20
+    },
+    "lower": {
+      "type": "boolean",
+      "description": "`a` to `z`.",
+      "default": true
+    },
+    "upper": {
+      "type": "boolean",
+      "description": "`A` to `Z`.",
+      "default": true
+    },
+    "digits": {
+      "type": "boolean",
+      "description": "`0` to `9`.",
+      "default": true
+    },
+    "symbols": {
+      "type": "boolean",
+      "description": "`!@#$%^&*`.",
+      "default": true
+    }
+  },
+  "additionalProperties": false
+}

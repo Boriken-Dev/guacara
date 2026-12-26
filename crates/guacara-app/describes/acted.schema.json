@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "done",
+        "missing",
+        "locked",
+        "unavailable",
+        "unreachable",
+        "waiting",
+        "refused",
+        "conflict",
+        "needs_input",
+        "ambiguous",
+        "unknown"
+      ],
+      "x-enum-labels": {
+        "done": "It was done.",
+        "missing": "No such item.",
+        "locked": "The instance is locked.",
+        "unavailable": "The instance cannot answer here, or could not be built.",
+        "unreachable": "Not just now: try again later.",
+        "waiting": "Somebody else must act first; the system's window may be open.",
+        "refused": "Said no: a wrong secret, or the provider's rules.",
+        "conflict": "The item changed since it was read, or is there already.",
+        "needs_input": "More is needed: the answer holds a form.",
+        "ambiguous": "Several items answer the name.",
+        "unknown": "A word this build does not know. Not done."
+      },
+      "description": "Done, waiting, needs input, refused, ..."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why not."
+    },
+    "needs_person": {
+      "type": "boolean",
+      "description": "Whether only a person can open it now.",
+      "default": false
+    },
+    "item": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "reference": {
+          "type": "string",
+          "description": "`secret:<instance>/<item>`: what `look`, `read_field` and `remove` take, with `#<field>` for one field."
+        },
+        "id": {
+          "type": "string",
+          "description": "Its id within the instance."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its name for people."
+        },
+        "kind": {
+          "type": "string",
+          "description": "`login`, `token`, `key`, `note`, `file`, `session`, or a word of the provider's."
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The hosts it is for.",
+          "default": []
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Its name within the item."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`text`, `password`, `url`, `totp`, `totp_seed`, `key`, `file`, or a word of the provider's."
+              },
+              "public": {
+                "type": "boolean",
+                "description": "Whether its value is not a secret, so the app may show it.",
+                "default": false
+              },
+              "main": {
+                "type": "boolean",
+                "description": "Whether a read that names no field reads it.",
+                "default": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "kind"
+            ]
+          },
+          "description": "Its fields.",
+          "default": []
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Its revision, which a change names to replace it."
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`checked_out`, or a word of the provider's."
+        },
+        "status_ends_in": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Seconds until the status ends."
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "What `act` takes."
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Its name for people."
+              },
+              "form": {
+                "description": "The schema of what it takes; absent when it takes nothing."
+              },
+              "needs_approval": {
+                "type": "boolean",
+                "description": "Whether somebody else must approve it first.",
+                "default": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ]
+          },
+          "description": "What can be done to it now.",
+          "default": []
+        },
+        "leased": {
+          "type": "boolean",
+          "description": "Whether this app holds a lease of it, which reads go under.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "id",
+        "kind"
+      ],
+      "description": "The item as it is after."
+    },
+    "form": {
+      "description": "With `needs_input`: the schema of what to give next."
+    },
+    "leased": {
+      "type": "boolean",
+      "description": "Whether the app now holds a lease of the item.",
+      "default": false
+    },
+    "lease_ends_in": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "Seconds until that lease ends."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "outcome"
+  ]
+}

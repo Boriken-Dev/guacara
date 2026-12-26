@@ -1,0 +1,324 @@
+import 'package:guacara/src/core/core.dart';
+
+/// An item of the fake library, with its values.
+class FakeItem {
+  FakeItem(
+    this.id, {
+    required this.title,
+    this.kind = 'login',
+    this.hosts = const [],
+    required this.values,
+    this.public = const {},
+    this.kinds = const {},
+  });
+
+  final String id;
+  String title;
+  final String kind;
+  final List<String> hosts;
+  final Map<String, String> values;
+
+  /// The names of the fields that are public.
+  final Set<String> public;
+
+  /// A field's kind, where it is not text.
+  final Map<String, String> kinds;
+}
+
+/// A library in memory, for the widget tests: no file, no store, no network.
+class FakeCore implements Core {
+  FakeCore();
+
+  final rows = <String, InstanceRow>{};
+  final passwords = <String, String>{};
+  final items = <String, List<FakeItem>>{};
+
+  /// Instances whose listing fails, with why.
+  final listFails = <String, String>{};
+
+  /// How many `state` calls an instance unlocked by the system takes to become unlocked.
+  var systemAfter = 2;
+  final _asked = <String, int>{};
+
+  /// Every reference read, in order: one value per reveal or copy.
+  final reads = <String>[];
+
+  /// The forms an unlock asks for before it is done, by instance.
+  final forms = <String, Map<String, Object?>>{};
+
+  void add(
+    String name, {
+    String? password,
+    bool system = false,
+    bool unlocked = false,
+    bool canWrite = true,
+    InstanceRowState? state,
+    String? why,
+    List<FakeItem> holds = const [],
+  }) {
+    if (password != null) passwords[name] = password;
+    items[name] = [...holds];
+    rows[name] = _row(
+      name,
+      state ?? (unlocked ? InstanceRowState.unlocked : InstanceRowState.locked),
+      takesSecret: !system,
+      canWrite: canWrite,
+      why: why,
+    );
+  }
+
+  static InstanceRow _row(
+    String name,
+    InstanceRowState state, {
+    bool takesSecret = true,
+    bool canWrite = true,
+    String? why,
+  }) => InstanceRow(
+    name: name,
+    provider: 'guacara_secrets_memory',
+    providerName: 'Memory',
+    title: 'Memory',
+    state: state,
+    why: why,
+    takesSecret: takesSecret,
+    canList: true,
+    canWrite: canWrite,
+    canLock: true,
+    canAct: false,
+    actions: const [],
+    pending: false,
+  );
+
+  InstanceRow _with(String name, InstanceRowState state) {
+    final row = rows[name]!;
+    return rows[name] = _row(
+      name,
+      state,
+      takesSecret: row.takesSecret ?? true,
+      canWrite: row.canWrite ?? true,
+      why: row.why,
+    );
+  }
+
+  Item _item(String instance, FakeItem item) => Item(
+    reference: 'secret:$instance/${item.id}',
+    id: item.id,
+    title: item.title,
+    kind: item.kind,
+    hosts: item.hosts,
+    fields: [
+      for (final (index, name) in item.values.keys.indexed)
+        ItemFieldsItem(
+          name: name,
+          kind: item.kinds[name] ?? (name == 'password' ? 'password' : 'text'),
+          public: item.public.contains(name),
+          main: index == 0 && !item.public.contains(name),
+        ),
+    ],
+    revision: '1',
+    actions: const [],
+    leased: false,
+  );
+
+  bool _open(String name) => rows[name]?.state == InstanceRowState.unlocked;
+
+  (String, String, String?) _parse(String reference) {
+    final rest = reference.substring('secret:'.length);
+    final slash = rest.indexOf('/');
+    final hash = rest.indexOf('#');
+    return (
+      rest.substring(0, slash),
+      rest.substring(slash + 1, hash < 0 ? null : hash),
+      hash < 0 ? null : rest.substring(hash + 1),
+    );
+  }
+
+  @override
+  Future<Config> config() async => const Config(path: 'fake.toml', failed: []);
+
+  @override
+  Future<List<ProviderRow>> providers() async => const [
+    ProviderRow(
+      id: 'guacara_secrets_memory',
+      name: 'Memory',
+      available: true,
+      settings: {
+        'type': 'object',
+        'properties': {
+          'password': {
+            'type': 'string',
+            'title': 'Password',
+            'x-sensitive': true,
+          },
+        },
+      },
+    ),
+  ];
+
+  @override
+  Future<List<InstanceRow>> instances() async => rows.values.toList();
+
+  @override
+  Future<InstanceRow> state(String instance) async {
+    final row = rows[instance]!;
+    if (row.takesSecret == false && (_asked[instance] ?? -1) >= 0) {
+      final asked = _asked[instance] = _asked[instance]! + 1;
+      if (asked >= systemAfter) {
+        _asked.remove(instance);
+        return _with(instance, InstanceRowState.unlocked);
+      }
+    }
+    return row;
+  }
+
+  @override
+  Future<UnlockAnswer> unlock(
+    String instance, {
+    String? secret,
+    Object? input,
+  }) async {
+    final row = rows[instance]!;
+    if (row.takesSecret == false) {
+      _asked[instance] = 0;
+      return UnlockAnswer(Outcome.waiting, row: row);
+    }
+    if (forms.containsKey(instance) && input == null) {
+      if (secret != passwords[instance]) {
+        return UnlockAnswer(Outcome.refused, why: 'wrong password', row: row);
+      }
+      return UnlockAnswer(
+        Outcome.needsInput,
+        why: 'Type the code the server sent.',
+        form: forms[instance],
+        row: row,
+      );
+    }
+    if (input != null || secret == passwords[instance]) {
+      return UnlockAnswer(
+        Outcome.done,
+        row: _with(instance, InstanceRowState.unlocked),
+      );
+    }
+    return UnlockAnswer(Outcome.refused, why: 'wrong password', row: row);
+  }
+
+  @override
+  Future<InstanceRow> lock(String instance) async =>
+      _with(instance, InstanceRowState.locked);
+
+  @override
+  Future<Listed> list(String instance) async {
+    if (listFails[instance] case final why?) {
+      return Listed(Outcome.unreachable, why: why);
+    }
+    if (!_open(instance)) {
+      return const Listed(Outcome.locked, needsPerson: true);
+    }
+    return Listed(
+      Outcome.done,
+      items: [for (final item in items[instance]!) _item(instance, item)],
+    );
+  }
+
+  FakeItem? _find(String instance, String id) =>
+      items[instance]?.where((item) => item.id == id).firstOrNull;
+
+  @override
+  Future<Shown> look(String reference) async {
+    final (instance, id, _) = _parse(reference);
+    if (!_open(instance)) return const Shown(Outcome.locked);
+    final item = _find(instance, id);
+    if (item == null) return const Shown(Outcome.missing);
+    return Shown(
+      Outcome.done,
+      item: _item(instance, item),
+      public: {for (final name in item.public) name: item.values[name]!},
+    );
+  }
+
+  @override
+  Future<Revealed> readField(String reference) async {
+    reads.add(reference);
+    final (instance, id, field) = _parse(reference);
+    if (!_open(instance)) return const Revealed(Outcome.locked);
+    final item = _find(instance, id);
+    final value = item?.values[field ?? item.values.keys.first];
+    if (value == null) return const Revealed(Outcome.missing);
+    final totp = item!.kinds[field] == 'totp';
+    return Revealed(
+      Outcome.done,
+      value: value,
+      kind: totp ? 'totp' : null,
+      expiresIn: totp ? 20 : null,
+    );
+  }
+
+  @override
+  Future<Wrote> write(String instance, Writing request) async {
+    final list = items[instance]!;
+    var item = request.item == null ? null : _find(instance, request.item!);
+    if (item == null) {
+      item = FakeItem(
+        'new${list.length}',
+        title: request.title ?? '',
+        kind: request.kind ?? 'login',
+        hosts: request.hosts ?? const [],
+        values: {},
+        public: {},
+      );
+      list.add(item);
+    }
+    if (request.title case final title?) item.title = title;
+    for (final field in request.fields ?? const <WritingFieldsItem>[]) {
+      item.values[field.name] = field.value;
+      if (field.public == true) item.public.add(field.name);
+    }
+    for (final name in request.drop ?? const <String>[]) {
+      item.values.remove(name);
+    }
+    return Wrote(Outcome.done, item: item.id, revision: '2');
+  }
+
+  @override
+  Future<Wrote> remove(String reference, {String? expect}) async {
+    final (instance, id, _) = _parse(reference);
+    items[instance]!.removeWhere((item) => item.id == id);
+    return const Wrote(Outcome.done);
+  }
+
+  @override
+  Future<Acted> act(String instance, Acting request) async =>
+      const Acted(Outcome.refused, why: 'no actions here');
+
+  @override
+  Future<String> generate(Generating request) async =>
+      'G' * (request.length ?? 20);
+
+  @override
+  Future<InstanceForm> instanceSettings(String name) async => InstanceForm(
+    name: name,
+    provider: 'guacara_secrets_memory',
+    settings: const {'password': '\u0001held\u0001'},
+    placeholder: '\u0001held\u0001',
+  );
+
+  /// What the last save was asked, for the instance form's test.
+  SavingInstance? saved;
+
+  @override
+  Future<InstanceSaved> saveInstance(SavingInstance request) async {
+    saved = request;
+    final name = request.name!;
+    if (!rows.containsKey(name)) add(name, password: 'x');
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<InstanceSaved> removeInstance(String name) async {
+    rows.remove(name);
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<void> close() async {}
+}

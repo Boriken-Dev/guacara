@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Loose text the provider matches against an item's id, title and hosts."
+    }
+  },
+  "additionalProperties": false
+}

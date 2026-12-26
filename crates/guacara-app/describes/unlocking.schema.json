@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "secret": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "description": "The secret that opens it (a master password)."
+    },
+    "input": {
+      "description": "The values of the form a previous answer gave."
+    }
+  },
+  "additionalProperties": false
+}
