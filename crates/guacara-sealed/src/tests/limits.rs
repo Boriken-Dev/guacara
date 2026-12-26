@@ -153,3 +153,67 @@ fn making_a_file_waits_for_the_lock_too_and_makes_nothing_when_it_gives_up() {
     assert!(!path.exists());
     drop(held);
 }
+
+/// Makes `link` a symbolic link to `target`; `false` when this system does not let the test make one.
+fn link(target: &std::path::Path, link: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link);
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(target, link);
+    #[cfg(not(any(unix, windows)))]
+    let made: std::io::Result<()> = Err(std::io::ErrorKind::Unsupported.into());
+    made.is_ok()
+}
+
+#[test]
+fn a_write_through_a_symbolic_link_replaces_its_target_and_the_link_stays() {
+    let scratch = Scratch::new("link");
+    let target = scratch.file("real.sealed");
+    let path = scratch.file("linked.sealed");
+    drop(two_slots(&target, b"before"));
+    if !link(&target, &path) {
+        // Making a link needs a privilege this account may not have (Windows without developer mode).
+        return;
+    }
+    let mut sealed = open_cheap(&path)
+        .expect("opened through the link")
+        .unlock_key(&KEY)
+        .expect("unlocked");
+    sealed.write(b"after").expect("written through the link");
+    sealed
+        .add_password("second", b"another")
+        .expect("slot added");
+
+    assert!(
+        fs::symlink_metadata(&path)
+            .expect("the link is there")
+            .file_type()
+            .is_symlink(),
+        "the link was not replaced by a file"
+    );
+    let mut again = open_cheap(&target)
+        .expect("opened at the target")
+        .unlock_key(&KEY)
+        .expect("unlocked");
+    assert_eq!(again.read().expect("read").as_slice(), b"after");
+    assert_eq!(again.counter(), sealed.counter());
+}
+
+#[test]
+fn a_path_with_nothing_at_it_is_written_as_given() {
+    let scratch = Scratch::new("no-link");
+    let path = scratch.file("new.sealed");
+    let sealed = crate::sealed::create_with(
+        &path,
+        NewSlot::password("passphrase", PASSWORD),
+        super::fast(),
+    )
+    .expect("made");
+    drop(sealed);
+    assert!(
+        !fs::symlink_metadata(&path)
+            .expect("made")
+            .file_type()
+            .is_symlink()
+    );
+}

@@ -1,6 +1,9 @@
 //! The file on disk: read within bounds, written whole through a temporary file and a rename, and one writer at a
 //! time through a lock file beside it.
 //!
+//! A symbolic link at the path is followed: the file it leads to is replaced and the link stays. A link to nothing is
+//! replaced by the file.
+//!
 //! On Unix every file this crate makes is readable by its owner only (0600). On Windows a file takes the default
 //! access list of its directory, which in a user's own profile is that user's.
 
@@ -37,6 +40,12 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
         });
     }
     Ok(bytes)
+}
+
+/// Where writes to `path` land: the file a symbolic link at it leads to, so replacing the file leaves the link in
+/// place; `path` itself when nothing is there yet.
+fn resolve(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// `path` with `suffix` added to its file name.
@@ -84,7 +93,7 @@ impl Lock {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(beside(path, ".lock"))?;
+            .open(beside(&resolve(path), ".lock"))?;
         let end = Instant::now().checked_add(limit);
         loop {
             match file.try_lock() {
@@ -116,6 +125,7 @@ impl Drop for Lock {
 ///
 /// [`Error::Io`] when the temporary file cannot be written or renamed; it is removed then.
 pub fn replace(path: &Path, bytes: &[u8], fill: Fill) -> Result<(), Error> {
+    let path = &resolve(path);
     let tag: [u8; 8] = random(fill)?;
     let mut suffix = String::from(".");
     for byte in tag {
