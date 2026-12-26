@@ -4,7 +4,7 @@
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::{
     Acted, Acting, Answer, Caller, Field, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
-    Placed, Placing, Read, Reading, Reference, Removing, SecretProvider, Stating, Unlocked,
+    Placed, Placing, Read, Reading, Reference, Removing, SecretProvider, Signed, Stating, Unlocked,
     Unlocking, Writing, Written,
 };
 
@@ -48,7 +48,7 @@ macro_rules! reply {
         }
     )+};
 }
-reply!(Read, Listed, Looked, Placed, Written, Acted);
+reply!(Read, Listed, Looked, Placed, Written, Acted, Signed);
 
 type Provider<'a> = &'a dyn SecretProvider;
 
@@ -110,7 +110,7 @@ impl Guacara {
         self.read_in(instance, reading, &mut Vec::new(), true)
     }
 
-    fn read_in(
+    pub(crate) fn read_in(
         &self,
         instance: &str,
         mut reading: Reading,

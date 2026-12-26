@@ -566,6 +566,7 @@ fn field_kind(name: &str) -> String {
         "url" => "url",
         "totp" => "totp",
         "totp_seed" => "totp_seed",
+        "private_key" => "key",
         _ => "text",
     }
     .to_owned()

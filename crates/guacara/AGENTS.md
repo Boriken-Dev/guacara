@@ -14,13 +14,14 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
 | `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `system`, `bitwarden` and `file` | off |
+| `sign` | `Guacara::sign` with the key an item holds, `Guacara::public_keys`, `KeyInfo` (`ssh-key`, `rsa`) | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `sign`, `system`, `bitwarden` and `file` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Settings`, `InstanceSettings`, `CacheSettings`,
-`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `field_of` and the crate
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `field_of`, with `sign` `KeyInfo`, and the crate
 `guacara_api` (which re-exports `guatiao`). With `cli`, the public module `cli`.
 
 ## Guacara
@@ -54,6 +55,8 @@ Guacara::places(&self, instance: &str, Placing) -> Result<Placed, Error>
 Guacara::write(&self, instance: &str, Writing) -> Result<Written, Error>
 Guacara::remove(&self, instance: &str, Removing) -> Result<Written, Error>
 Guacara::act(&self, instance: &str, Acting, &Caller) -> Result<Acted, Error>
+Guacara::sign(&self, instance: &str, Signing) -> Result<Signed, Error>   // see "Signing"
+Guacara::public_keys(&self, instance: &str, item: Option<&str>, &Caller) -> Vec<KeyInfo>     // feature sign
 Guacara::state(&self, instance: &str, &Caller) -> Result<Lock, Error>
 Guacara::unlock(&self, instance: &str, Unlocking) -> Result<Unlocked, Error>
 Guacara::lock(&self, instance: &str, &Caller) -> Result<Lock, Error>
@@ -284,6 +287,23 @@ only through `cache_unlock`. A write that fails closes the file and is logged; t
 An older copy of the file put in its place while it is open drops what the file had given the cache, closes it and
 logs a warning; the cache goes on from memory. A write that cannot take the file's lock within 5 seconds is skipped
 and logged. Two processes on one file: each writes what it holds, so the last writer's entries are what the file keeps.
+
+## Signing (`Guacara::sign`; feature `sign`: `Guacara::public_keys`, `guacara::KeyInfo`)
+
+```rust
+#[non_exhaustive] pub struct KeyInfo { pub instance: String, pub item: String, pub title: Option<String>,
+                                       pub public_key: String /* one OpenSSH line */ }
+```
+
+`sign` asks a provider that signs itself (`can_sign`). For any other, with the feature `sign`, the item is one of kind
+`key` whose field of kind `key` (`private_key` when several are) is an OpenSSH private key: Ed25519, ECDSA over P-256,
+P-384 or P-521, RSA with SHA-256 or SHA-512 (the default). The field is read past the cache for each signature, wiped
+after it and never in an answer. `Refused`: an algorithm the key does not have, one that hashes with SHA-1 (whoever
+signs), a key under a passphrase, an item that is no key. Without the feature: `Fault` with `unsupported`.
+
+`public_keys` answers the items of kind `key` an instance holds (or the one item), each with its public key: the
+item's public field `public_key`, else worked out from the private key, read once for each revision of the item. What
+does not answer gives none, and a warning in the log says why.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 

@@ -23,6 +23,7 @@ pub mod mcp;
 mod report;
 mod resolve;
 mod settings;
+mod sign;
 mod unlock;
 #[cfg(any(feature = "cli", feature = "mcp"))]
 mod view;
@@ -40,5 +41,8 @@ pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
 pub use settings::{CacheFileSettings, CacheSettings, InstanceSettings, Settings};
+#[cfg(feature = "sign")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sign")))]
+pub use sign::KeyInfo;
 
 pub use guacara_api;

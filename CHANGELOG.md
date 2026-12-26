@@ -46,6 +46,14 @@ All notable changes to this project are documented here. The format is based on
   (`error::unreachable`, `timed_out`, `too_large`). A host built before it answers unsupported. The contract test
   pins the generation's hash beside the unchanged floor hash, and `NoisyHost::fetch` answers a server error made of
   `PROGRAM_SECRET`.
+- `guacara-api`: generation 2 of `guacara_secrets` appends `SecretProvider::sign` (`Signing`, `Signed`), for a provider
+  whose private keys cannot be read out; it answers unsupported from a provider built before it.
+  `ProviderInfo::can_sign` says it, `ProviderInfo::relays` says that what a provider answers is another machine's, and
+  the suite holds a signing provider to a public `public_key` field and to refusing SHA-1.
+- `guacara` feature `sign`: `Guacara::sign` signs with the private key an item of kind `key` holds (Ed25519, ECDSA,
+  RSA with SHA-256 or SHA-512; never SHA-1), read past the cache for one signature and wiped, and
+  `Guacara::public_keys` lists the public halves without reading each private key every time. The providers `memory`,
+  `file` and `system` keep a field called `private_key` as kind `key`, so no read that names no field answers it.
 - `guacara-api`: places, where an item sits inside a vault. `Place` is a list of segments from the top (a folder
   path, an organisation and its collection), matched whole and exactly and never joined and split by the kind;
   `Place::parse` and `Display` write one for people (`/` between segments, `\/` inside one). `ItemInfo::places` (none

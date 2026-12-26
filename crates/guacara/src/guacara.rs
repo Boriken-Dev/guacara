@@ -46,6 +46,8 @@ pub struct Guacara {
     pub(crate) cache: Cache,
     pub(crate) cache_settings: CacheSettings,
     pub(crate) clock: Clock,
+    #[cfg(feature = "sign")]
+    pub(crate) known_keys: crate::sign::Known,
     report: Report,
 }
 
@@ -489,6 +491,8 @@ impl Guacara {
             return Err(error);
         }
         self.cache.forget_instance(name, self.now());
+        #[cfg(feature = "sign")]
+        self.known_keys.forget_instance(name);
         Ok(())
     }
 
@@ -506,6 +510,8 @@ impl Guacara {
                 name: name.to_owned(),
             })?;
         self.cache.forget_instance(name, self.now());
+        #[cfg(feature = "sign")]
+        self.known_keys.forget_instance(name);
         Ok(slot.settings)
     }
 }
@@ -592,6 +598,8 @@ impl Builder {
             cache: Cache::default(),
             cache_settings: self.settings.cache,
             clock: self.clock.unwrap_or_else(|| Arc::new(Instant::now)),
+            #[cfg(feature = "sign")]
+            known_keys: crate::sign::Known::default(),
             report,
         };
         guacara.refuse_circles()?;
