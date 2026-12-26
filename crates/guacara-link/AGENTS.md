@@ -1,0 +1,100 @@
+# `guacara-link` — API header
+
+Header-file-style reference: every public item with its contract and gotchas. It ships inside the package and is
+self-contained. No Cargo features. MSRV 1.89, edition 2024, no `unsafe`. Every call blocks.
+
+```rust
+pub const NATIVE_HOST: &str        // "dev.boriken.guacara"
+pub const EXTENSION: &str          // the id in Chrome and Edge: SHA-256 of the manifest's `key`, 16 bytes as a..p
+pub const FIREFOX_EXTENSION: &str  // "guacara@boriken.dev"
+```
+
+## The app's side
+
+```rust
+pub trait Vaults: Send + Sync {
+    fn standing(&self) -> Standing;                       // { open: u32, locked: u32 }
+    fn items(&self) -> Vec<(String, ItemInfo)>;           // open vaults only, each with its vault's name
+    fn look(&self, vault: &str, item: &str) -> Looked;
+    fn read(&self, vault: &str, item: &str, fields: Vec<String>) -> Read;
+}
+Service::new(vaults: Arc<dyn Vaults>, peers: Arc<dyn PeerStore>, identity: Identity) -> Service   // Clone
+Service::serve<C: Channel>(&self, channel: &C) -> Result<(), cabuya::Error>   // one connection, until it ends
+Service::asking(&self) -> &Asking
+Service::stop(&self)
+Service::is_stopped(&self) -> bool
+Host::start(service: Service, name: &PipeName) -> Result<Host, DoorError>     // threads of its own; drop ends it
+Host::service(&self) -> &Service
+```
+
+- **No method of `Vaults` may ask a person or unlock a vault.** Answer `Locked` for one that is not open, before the
+  library is asked: it may otherwise unlock a vault through another one.
+- `identity` is a Noise key (`Method::Noise`), kept by the app in a file of its own.
+- Dropping a `Host` waits for its threads: at most two seconds, for a connection that proved nothing.
+- `DoorError::Taken`: another app of this user serves already.
+
+```rust
+Asking::question(&self) -> Option<Question>      // { id: u32, subject: Subject }
+Asking::answer(&self, id: u32, yes: bool) -> bool   // false when that question no longer waits
+Asking::shows(&self) -> u32                      // grows each time a browser asks for the window
+enum Subject { Pair { browser, code }, Fill { browser, title, vault, site, saved_for, related, exposed } }
+```
+
+One question at a time: another is answered `busy`. A pairing waits 180 seconds, a filling 90; either is withdrawn when
+the browser's side goes. `browser` is what the browser calls itself: show it as a claim.
+
+```rust
+Pairings::new(path) -> Pairings                  // a cabuya PeerStore over one JSON file, read at each question
+Pairings::all(&self) -> io::Result<Vec<Paired>>  // { peer: String, name: String, paired_at: Option<u64> }
+```
+
+`paired.json` holds public ids, names and dates. A file that cannot be read pairs nobody.
+
+## The messages (`message`)
+
+One stream carries one `Request` and one `Answer`, in guatiao's wire format, at most `MAX_MESSAGE` bytes each.
+
+| Protocol | Carries | Open to |
+| --- | --- | --- |
+| `guacara-pair/1` (`PAIR`) | `Pairing { name }` | any key that was proved |
+| `guacara-logins/1` (`LOGINS`) | `Request` | paired browsers |
+
+`Request` (tagged by `op`): `Status {}`, `Logins { url }`, `Fill { url, item, want: Vec<Want> }`, `Show {}`. `Want`:
+`Username`, `Password`, `Code`. `Answer { outcome, why, locked_vaults, logins, filled, app }`; `Outcome`: `done`,
+`unpaired`, `locked`, `missing`, `refused`, `timed_out`, `busy`, `failed`, and from the relay `not_running` and
+`other_app`; a word this build does not know is `Unknown`, which is not done. `why` never holds a value. `Filled` holds
+`Secret`s and only what was asked for.
+
+## The rule (`site`, `login`)
+
+```rust
+Site::parse(address: &str) -> Option<Site>       // http and https only
+judge(site: &Site, hosts: impl IntoIterator<Item = &str>) -> Judged   // { fit: Option<Fit>, exposed: bool }
+Judged::asks(&self) -> bool                      // the person must say yes in the app first
+enum Fit { Here, Elsewhere(String) }
+login::{username, password, code}(&ItemInfo) -> Option<&FieldInfo>    // items of the kind `login`
+```
+
+A saved host with no port matches any port: most vaults keep the name alone. A seed or a key is never taken for a code
+or a password. The README has the table of the rule.
+
+## The relay and its registration
+
+```rust
+relay::native_host() -> io::Result<()>           // over standard input and output, until the browser closes them
+relay::started_by_browser(arguments: &[String]) -> bool
+relay::run(browser: &impl Channel, dial: impl Fn() -> Result<StreamChannel, DoorError> + Send + Sync)
+relay::browser(stream) -> io::Result<StreamChannel>
+door::{name, named, listen, knock}, DoorError    // `GUACARA_LINK` (door::VARIABLE) names another door on both sides
+registration::Places::{of_this_user() -> io::Result<Places>, install, uninstall, status}
+registration::{Browser, Registry, Registered, is_extension_id}
+```
+
+- To the relay the browser sends `{id, open: {key, app}}`, `{id, pair: {key, name}}` or `{id, ask: Request}`, and is
+  sent `{id, code}` while a pairing waits and `{id, answer}`. `key` is 32 bytes in base64. A message it cannot read is
+  answered with id 0; a length over 64 KiB ends the relay.
+- **While `native_host` runs nothing else may write to standard output**, and the caller may hold no lock on it.
+- `Places` writes a manifest for each browser: on Windows in `%LOCALAPPDATA%\guacara\native\<browser>\`, named by
+  `HKCU\Software\<vendor>\NativeMessagingHosts\dev.boriken.guacara`; elsewhere in the browser's own folder under the
+  home, for the browsers that have run unless one is named. **A test never calls `of_this_user`**: it gives
+  `Places::Registry` a `Registry` of its own, or `Folders` and `Profile` a folder of its own.
