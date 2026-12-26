@@ -6,7 +6,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 No Cargo features. MSRV 1.89, edition 2024. Depends on `guacara-api` and `guacara-link`. The crate forbids `unsafe`.
 
 ```rust
-#[derive(Provider)]   // id "remote", name "Another machine", config = RemoteSettings
+#[derive(Provider)]   // id "remote", name "Another Guácara", config = RemoteSettings
 pub struct Remote;                                   // SecretProvider; Debug
 Remote::over(guacara_link::Dialer) -> Remote
 impl TryFrom<RemoteSettings> for Remote { type Error = ProviderError; }   // connects to nothing, opens no file

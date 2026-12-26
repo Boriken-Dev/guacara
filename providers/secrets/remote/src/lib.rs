@@ -34,7 +34,7 @@ pub struct RemoteSettings {
     SecretProvider,
     config = RemoteSettings,
     id = "remote",
-    name = "Another machine",
+    name = "Another Guácara",
     crate = ::guacara_api::guatiao
 )]
 pub struct Remote {
@@ -102,7 +102,7 @@ fn there(outcome: &mut Outcome, why: &mut Option<String>) {
 
 impl SecretProvider for Remote {
     fn describe(&self) -> Result<ProviderInfo, ProviderError> {
-        let mut info = ProviderInfo::new("Another machine");
+        let mut info = ProviderInfo::new("Another Guácara");
         info.description = Some("What a paired machine lets this one read".to_owned());
         info.can_list = true;
         info.can_look = true;
