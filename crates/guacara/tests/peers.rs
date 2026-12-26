@@ -16,7 +16,9 @@ use guacara::peers::{KEPT_FOR, Peers};
 use guacara::{Ask, Asked, Asker, Guacara, PeerSettings, Settings};
 use guacara_api::guatiao::{Map, ToValue, Value};
 use guacara_api::{Caller, Listing, Looking, Outcome, Read, Reading};
-use guacara_link::{Error, Identity, Link, MAX_REQUEST, Protocol, Serving, pipe, serve_link};
+use guacara_link::{
+    Asking, Error, Identity, Link, MAX_REQUEST, Protocol, Serving, pipe, serve_link,
+};
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 use signature::Verifier;
 use ssh_agent_lib::proto::{PublicCredential, Request, Response, SignRequest};
@@ -464,12 +466,42 @@ fn the_words_of_a_machine_stay_short_in_the_question() {
     reading.fields = (0..30)
         .map(|n| format!("{n}\u{2028}{}", "x".repeat(900)))
         .collect();
+    assert_eq!(
+        link.read(reading.clone(), None).unwrap().outcome,
+        Outcome::Refused
+    );
+    assert!(
+        two.asked.lock().unwrap().is_empty(),
+        "no question holds them"
+    );
+    reading.fields.truncate(4);
+    reading.fields.push("password".to_owned());
     assert_eq!(link.read(reading, None).unwrap().outcome, Outcome::Refused);
     let question = two.asked.lock().unwrap().remove(0);
     assert!(question.contains("laptop") && question.contains("title of github"));
-    assert!(question.contains("and 25 more"), "{question:?}");
+    assert!(question.contains("[\"password\", "), "{question:?}");
     assert!(question.chars().count() < 800, "{question:?}");
     assert!(!question.contains(['\u{2028}', '\\']), "{question:?}");
+}
+
+#[test]
+fn a_machine_hides_no_secret_field_behind_names_the_item_does_not_have() {
+    let two = Two::new(&[], &["vault/github"], true, true);
+    let link = two.link();
+    let mut reading = Reading::default();
+    reading.item = "vault/github".to_owned();
+    let named = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    reading.fields = named(&["title", "url", "icon", "language", "site", "password"]);
+    let answer = link.read(reading.clone(), None).unwrap();
+    assert_eq!((answer.outcome, answer.fields.len()), (Outcome::Refused, 0));
+    assert!(two.asked.lock().unwrap().is_empty());
+    reading.fields = named(&[
+        "title", "title", "title", "title", "title", "url", "password",
+    ]);
+    let _ = link.read(reading, None).unwrap();
+    let question = two.asked.lock().unwrap().remove(0);
+    let listed = r#"["password", "title", "url"]"#;
+    assert!(question.contains(listed), "{question:?}");
 }
 
 #[test]
@@ -518,4 +550,52 @@ fn malformed_and_oversized_requests_get_no_answer_and_the_link_goes_on() {
     assert_eq!(link.list(listing, None).unwrap().outcome, Outcome::Refused);
     assert_eq!(read(&link, "vault/github").unwrap().outcome, Outcome::Done);
     assert!(two.sign(&link));
+}
+
+#[test]
+fn only_a_read_of_a_machine_asks_for_the_password_of_a_locked_vault() {
+    struct Remembers(Arc<Mutex<Vec<String>>>);
+    impl Asker for Remembers {
+        fn ask(&self, ask: Ask) -> Asked {
+            self.0.lock().unwrap().push(ask.title);
+            Asked::Declined
+        }
+    }
+    let memory = MemorySettings {
+        password: Some("opens-it".to_owned().into()),
+        items: vec![secret("github", "login")],
+        ..MemorySettings::default()
+    };
+    let mut settings = Settings::default();
+    settings.instances.insert(
+        "vault".to_owned(),
+        instance("guacara_secrets_memory", memory.to_value().unwrap()),
+    );
+    let asked = Arc::<Mutex<Vec<String>>>::default();
+    let guacara = Guacara::builder()
+        .registry(registry())
+        .settings(settings)
+        .asker(Remembers(Arc::clone(&asked)))
+        .build()
+        .unwrap();
+    let laptop = Identity::generate().unwrap().peer_id();
+    let known = PeerSettings {
+        id: laptop.to_string(),
+        secrets: vec!["vault".to_owned()],
+        ..PeerSettings::default()
+    };
+    let known = BTreeMap::from([("laptop".to_owned(), known)]);
+    let mut caller = Caller::new("tests");
+    caller.attended = true;
+    let peers = Peers::new(Arc::new(guacara), caller, move || known.clone());
+    let mut looking = Looking::default();
+    looking.item = "vault/github".to_owned();
+    assert!(peers.secrets(&laptop, Asking::look(looking)).is_some());
+    let listed = peers.secrets(&laptop, Asking::list(Listing::default()));
+    assert!(listed.is_some());
+    assert!(asked.lock().unwrap().is_empty(), "{asked:?}");
+    let mut reading = Reading::default();
+    reading.item = "vault/github".to_owned();
+    assert!(peers.secrets(&laptop, Asking::read(reading)).is_some());
+    assert_eq!(asked.lock().unwrap().len(), 1, "{asked:?}");
 }

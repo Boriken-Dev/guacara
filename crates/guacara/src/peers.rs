@@ -97,6 +97,38 @@ fn shown(instance: &str, mut item: ItemInfo) -> ItemInfo {
 
 const SESSION: &str = "session";
 
+/// The fields a request reads, each once, as a question about it names them: the secret ones `item` holds first, then
+/// those it does not say it has, then the public ones. Whoever asks chooses the names and their order, and a question
+/// shows only the first few.
+#[must_use]
+pub fn fields_in_question(item: &ItemInfo, fields: &[String]) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for field in fields {
+        if !named.contains(field) {
+            named.push(field.clone());
+        }
+    }
+    named.sort_by_key(
+        |name| match item.fields.iter().find(|held| held.name == *name) {
+            Some(held) if !held.public => 0,
+            None => 1,
+            Some(_) => 2,
+        },
+    );
+    named
+}
+
+/// Whether a question that names the first few of `fields` would leave out one that may be secret because of names
+/// `item` does not have.
+fn hides(item: &ItemInfo, fields: &[String]) -> bool {
+    let held = |name: &String| item.fields.iter().find(|held| held.name == *name);
+    let public = fields
+        .iter()
+        .filter(|name| held(name).is_some_and(|field| field.public))
+        .count();
+    fields.iter().any(|name| held(name).is_none()) && fields.len() - public > MAX_LISTED
+}
+
 /// A peer as it is asked about: its name here, its key and what it is granted now.
 struct Asked<'a> {
     name: &'a str,
@@ -195,19 +227,29 @@ impl Peers {
         caller
     }
 
+    /// [`Self::caller`] for what gives no value: nobody is asked for it, a vault's password included.
+    fn asking_nobody(&self, peer: &str) -> Caller {
+        let mut caller = self.caller(peer);
+        caller.attended = false;
+        caller
+    }
+
     /// The item a request names, once the peer may use it.
-    fn item<'n>(&self, asked: &Asked<'_>, name: &'n str) -> Result<(&'n str, ItemInfo), Not> {
+    fn item<'n>(
+        asked: &Asked<'_>,
+        name: &'n str,
+        caller: &Caller,
+    ) -> Result<(&'n str, ItemInfo), Not> {
         let (instance, item) = parts(name).ok_or_else(not_granted)?;
         if !names(&asked.settings.secrets, instance, item) {
             return Err(not_granted());
         }
-        let caller = self.caller(asked.name);
-        if asked.library.is_relay(instance, &caller) {
+        if asked.library.is_relay(instance, caller) {
             return Err(refused("what it holds is another machine's"));
         }
         let looked = asked
             .library
-            .find(instance, item, &caller)
+            .find(instance, item, caller)
             .map_err(|error| stopped(instance, &error))?;
         let Some(found) = looked.item.filter(|_| looked.outcome.is_done()) else {
             return Err(Not {
@@ -226,7 +268,7 @@ impl Peers {
     }
 
     fn look(&self, asked: &Asked<'_>, looking: &Looking) -> Looked {
-        match self.item(asked, &looking.item) {
+        match Self::item(asked, &looking.item, &self.asking_nobody(asked.name)) {
             Ok((instance, item)) => Looked::of(shown(instance, item)),
             Err(not) => {
                 let mut looked = Looked::not(not.outcome, not.why);
@@ -255,12 +297,15 @@ impl Peers {
             return Err(refused("too many fields, or a name too long"));
         }
         let named = core::mem::take(&mut reading.item);
-        let (instance, item) = self.item(asked, &named)?;
         let caller = self.caller(asked.name);
+        let (instance, item) = Self::item(asked, &named, &caller)?;
         if asked.settings.confirm {
-            let what = match reading.fields.as_slice() {
+            let what = match fields_in_question(&item, &reading.fields).as_slice() {
                 [] => "the main field".to_owned(),
                 fields => {
+                    if hides(&item, fields) {
+                        return Err(refused("too many fields the item does not say it has"));
+                    }
                     let (few, more) = first_few(fields, MAX_LISTED, MAX_FIELD);
                     let rest = if more == 0 {
                         String::new()
@@ -324,7 +369,7 @@ impl Peers {
             },
         };
         listing.limit = Some(listing.limit.unwrap_or(PAGE).clamp(1, PAGE));
-        listing.caller = self.caller(asked.name);
+        listing.caller = self.asking_nobody(asked.name);
         let mut shut: Option<Not> = None;
         for _ in 0..WALKED {
             let Some(instance) = instances.iter().nth(at).copied() else {
