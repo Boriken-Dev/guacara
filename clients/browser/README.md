@@ -19,7 +19,7 @@ Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the s
 1. Build the command and tell the browsers where it is. The program must stay where it was when this ran:
 
    ```bash
-   cargo build --release -p guacara --features cli
+   cargo build --release -p guacara-cli
    target/release/guacara native install --browser chrome     # or edge, chromium, firefox
    ```
 

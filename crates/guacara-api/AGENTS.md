@@ -276,6 +276,21 @@ pub trait Answer: ToValue + FromValue + Sized {
 A provider returns `model.to_answer()` from a sensitive slot; a host reads the `Value` with `from_answer`. A request
 needs no helper: it is passed as its model.
 
+## What a provider says of its settings (`guacara_api::SettingUse`)
+
+```rust
+pub enum SettingUse { MachineId, MachineAddress, MachineIdentity, DemonstrationItems }   // non_exhaustive; Copy
+SettingUse::KEY == "x-guacara-use";   SettingUse::{MACHINE_ID, MACHINE_ADDRESS, MACHINE_IDENTITY, DEMONSTRATION_ITEMS}: &str
+SettingUse::word(self) -> &'static str
+SettingUse::find(self, schema: &Value) -> Option<String>   // the name of the top-level setting said to be for this
+```
+
+A host never compares a provider's id. A provider writes `#[schema(annotate("x-guacara-use", SettingUse::MACHINE_ID))]` on
+a setting a host can do more for than draw a field: the id and the address of the paired machine it asks (a host offers
+the machines it is paired with in place of both), the file of this machine's identity (a host fills in its own), the
+items themselves (it keeps nothing: for demonstrations, which a release does not offer). A provider that writes none is
+drawn from its schema like any other.
+
 ## References (`guacara_api::reference`)
 
 ```rust

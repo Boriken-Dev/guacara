@@ -28,8 +28,8 @@ has, where the system's own tools can see it.
 cargo add guacara-secrets-system --git https://github.com/Boriken-Dev/guacara
 ```
 
-With the `guacara` library, turn on its feature `system` (the `cli` feature does); a host that loads providers from
-files loads the plugin crate `guacara-secrets-system-plugin`. Either way the provider's id is `system`.
+The `guacara` command and the desktop app have it built in (`guacara-providers`, feature `system`); a host that loads
+providers from files loads the plugin crate `guacara-secrets-system-plugin`. Either way the provider's id is `system`.
 
 | System | Store | Crate | Lists |
 | --- | --- | --- | --- |

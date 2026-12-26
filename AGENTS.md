@@ -6,7 +6,9 @@ the repository fits together and how to work in it.
 | Header | Covers |
 | --- | --- |
 | `crates/guacara-api/AGENTS.md` | the kinds, the models, `Reference`, `Answer`, the `testing` suite |
-| `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache, the command line |
+| `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache |
+| `crates/guacara-providers/AGENTS.md` | the list of the providers built in |
+| `crates/guacara-cli/AGENTS.md` | the `guacara` command: its subcommands, exit statuses and variables |
 | `crates/guacara-browser/AGENTS.md` | the link a browser's extension asks for a login over: pairing, the site rule, the relay, its registration |
 | `crates/guacara-sealed/AGENTS.md` | the sealed file: one master key under password and key slots, its layout |
 | `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
@@ -32,7 +34,9 @@ the repository fits together and how to work in it.
 | `crates/guacara-api/` | the kinds and models a host and every provider compile against; re-exports `guatiao` |
 | `crates/guacara-api/include/guacara.kinds.json` | the kinds' description, generated |
 | `crates/guacara-api/include/guacara.schemas.json` | each model's schema by name, generated, for script SDKs |
-| `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
+| `crates/guacara/` | the library a host links; it depends on no provider |
+| `crates/guacara-providers/` | the only list of the providers built into the command and the app, one feature each |
+| `crates/guacara-cli/` | the `guacara` command: one module per subcommand; `src/bin/guacara.rs` only parses |
 | `crates/guacara-browser/` | the browser link: the app's service, the relay behind `guacara native-host`; depends on `guacara-api`, never on `guacara` |
 | `crates/guacara-sealed/` | the sealed file, with no dependency on the rest of the workspace so it can move unchanged |
 | `crates/guacara-link/` | the link between two machines; it carries requests and decides nothing: grants are `crates/guacara/src/peers.rs` |
@@ -49,7 +53,7 @@ the repository fits together and how to work in it.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
-cargo build -p guacara --locked   # the default build: no clap, anycfg or rpassword
+cargo build -p guacara --locked   # the default build: no provider, anycfg or HTTP client
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate the kinds' and the models' descriptions
 GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes   # the app kind's documents; then, in app/: dart run tool/generate.dart
@@ -60,6 +64,10 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`, the
 
 ## Rules
 
+- No provider is named outside its own folder and `guacara-providers`: not its id, a setting or a word of its own, in Rust,
+  Dart or JavaScript (`crates/guacara-providers/tests/names.rs`). A provider loaded from a file must work everywhere with
+  nothing written for it (`crates/guacara-app/tests/stranger.rs`); what a host must know, the provider says, in
+  `ProviderInfo` or with `SettingUse` on a setting.
 - Providers name Guatiao only through `guacara_api::guatiao`, and pass `crate = ::guacara_api::guatiao` to its
   derives and attributes.
 - The slots and models of generation 0 are frozen: a kind grows only by appending slots with a default body and
@@ -71,8 +79,8 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`, the
 - The library keeps no process-global state, installs no logger, and neither prints nor exits. `unsafe` is
   forbidden. `guacara-api` is `no_std` with `alloc`.
 - `guacara` keeps no process-global state, installs no logger, prints nothing and never prompts: a person is asked only
-  through the host's `Asker`, for an attended caller. Only `src/cli/` prints and only `src/bin/guacara.rs` installs a
-  log subscriber. A default build pulls no optional dependency (`cargo tree -p guacara -e normal` shows no `clap`).
+  through the host's `Asker`, for an attended caller. Only `guacara-cli` prints and only its `src/bin/guacara.rs`
+  installs a log subscriber. A default build pulls no optional dependency.
 - A secret is a `Secret` or a wiped allocation, and appears in no error, log line, `Debug` or argument; a test of a
   command asserts the marker secret never reaches standard error.
 - The plugin crate is a `cdylib` and nothing else; nothing depends on it except a provider's own tests, as a

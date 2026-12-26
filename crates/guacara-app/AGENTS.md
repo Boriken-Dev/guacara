@@ -4,8 +4,8 @@ Header-file-style reference for the `guacara-app` crate: the kind the desktop ap
 that serves it. It ships inside the package and is self-contained. Development documentation lives with the source at
 <https://github.com/Boriken-Dev/guacara>.
 
-MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `memory`, `system`, `bitwarden`, `file`,
-`peers`, `remote`), `guacara-api`, `guacara-browser`, `guacara-link`, `cabuya`, `guatiao`, `getrandom` and `zeroize`. No features. The crate forbids `unsafe`.
+MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `http`, `cache-file`, `peers`),
+`guacara-providers` (every provider the app has built in; one the configuration's `libraries` hold works the same), `guacara-api`, `guacara-browser`, `guacara-link`, `cabuya`, `guatiao`, `getrandom` and `zeroize`. No features. The crate forbids `unsafe`.
 
 Imports: the root re-exports `App`, `KINDS`, `AppProvider`, `CALLER`, `KEYS_CALLER`, `MACHINES_CALLER`, `BROWSER_CALLER`, `PLACEHOLDER` and every model; `generate`
 (the password generator) is public.
@@ -78,13 +78,16 @@ pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Ref
 pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
 pub struct Config { pub path: String, pub problem: Option<String>, pub failed: Vec<String> }
 pub struct Providers { pub providers: Vec<ProviderRow> }
-pub struct ProviderRow { pub id, pub name: String, pub available: bool, pub why: Option<String>, pub settings: Option<Value> /* schema, $refs inlined */ }
+pub struct ProviderRow { pub id, pub name: String, pub available: bool, pub why: Option<String>, pub settings: Option<Value> /* schema, $refs inlined */,
+    pub machine: Option<MachineSettings>, pub demonstration: bool }                    // as its settings say (SettingUse)
+pub struct MachineSettings { pub id: String, pub address: String }                     // the names of those settings
 pub struct Action { pub name: String, pub title: Option<String>, pub form: Option<Value>, pub needs_approval: bool }
 pub struct Instances { pub instances: Vec<InstanceRow> }
 pub struct InstanceRow { pub name, pub provider, pub provider_name: String, pub title: Option<String>, pub state: State,
     pub why: Option<String>, pub takes_secret, pub can_list, pub can_write, pub can_lock, pub can_act, pub can_place,
     pub can_write_places: bool,
-    pub locks_in: Option<u32>, pub actions: Vec<Action>, pub pending: bool /* a second unlock step is held */ }
+    pub locks_in: Option<u32>, pub actions: Vec<Action>, pub pending: bool /* a second unlock step is held */,
+    pub relays: bool /* its items are another machine's */ }
 pub struct Unlocking { pub secret: Option<Secret<String>>, pub input: Option<Value> }
 pub struct Unlocked { pub outcome: Outcome, pub why: Option<String>, pub form: Option<Value>, pub instance: Option<InstanceRow> }
 pub struct Listing { pub query: Option<String>, pub under: Option<String> /* a place's text; "/" the top */, pub deep: bool }
@@ -159,8 +162,8 @@ served from the moment the provider is made until it is dropped, on threads of i
   a PIN on the listener, which must be on, and answers no paired machine meanwhile. Pairing grants nothing. `Machines::id`
   is absent until this machine's key was made; looking makes none.
 - A vault that is renamed keeps what is granted of it; one removed, or given another provider, loses it.
-- `save_machine` with another address changes the vaults of the provider `remote` that name the machine too, and
-  `save_instance` gives such a vault `serve.identity` when the settings name one.
+- `save_machine` with another address changes the vaults that name the machine too (by the settings their provider marks,
+  `SettingUse`), and `save_instance` gives such a vault `serve.identity` when the settings name one.
 - `SshKeys::ask` false on a whole vault does not stop asking for an item of it that the file names in `confirm`.
 - `Agents::arguments` starts `guacara` with these settings: `mcp`, after `--config <file>` when the file is not the default.
 

@@ -98,6 +98,10 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   (`secret:<vault>/<item>#<field>`) and is answered as it is: the vault form draws it with `ReferenceField` (plain
   text, a picker that reads no value) through `IntakeFormView(fieldBuilder:)`, never as dots. An item's secret fields start empty and are written
   only when a new value is typed.
+- **No provider is named in the app**, in Rust or Dart. A type of vault, its form, its second step, its actions, its places
+  and its words are drawn from what the provider answers; what the app must know beyond that, the provider says
+  (`ProviderRow.machine`, `ProviderRow.demonstration`, `InstanceRow.relays`). The test provider `cupboard`, loaded as a
+  library, is the proof (`crates/guacara-app/tests/stranger.rs`, `test/instance_dialog_test.dart`).
 - **A form obscures a secret field by the schema's mark**, on the field or on the object, list or map that holds it
   (guatiao_flutter at the pinned commit pushes a container's mark down to what it draws).
   `test/secret_fields_test.dart` walks every served form (`crates/guacara-app/describes/forms/`, kept current by

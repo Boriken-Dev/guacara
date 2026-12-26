@@ -32,8 +32,8 @@ network, and decrypts the vault on this host: no Bitwarden program is needed. Ke
 cargo add guacara-secrets-bitwarden --git https://github.com/Boriken-Dev/guacara
 ```
 
-With the `guacara` library, turn on its feature `bitwarden` (the `cli` feature does); it turns on the default host's
-network (`http`). A host that loads providers from files loads the plugin crate `guacara-secrets-bitwarden-plugin`.
+The `guacara` command and the desktop app have it built in (`guacara-providers`, feature `bitwarden`). A host of your
+own turns on `guacara`'s `http` for the network. A host that loads providers from files loads the plugin crate `guacara-secrets-bitwarden-plugin`.
 Either way the provider's id is `bitwarden`, and the host must offer `fetch`: one that does not makes every call
 `unavailable`, saying the host offers no network.
 

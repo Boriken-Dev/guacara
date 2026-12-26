@@ -64,15 +64,10 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | Feature | Adds | Needed for |
 | --- | --- | --- |
 | `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
-| `guacara/memory` | the memory provider linked in | tests of a host |
-| `guacara/system` | the system provider linked in, as `system` | keeping secrets in the system's store |
-| `guacara/bitwarden` | the Bitwarden provider linked in, as `bitwarden` | reading secrets from a vault |
-| `guacara/file` | the sealed-file provider linked in, as `file` | keeping secrets in an encrypted file |
+| `guacara-providers/<name>` | a provider built in: `file`, `system`, `bitwarden`, `remote`, `memory` | a host that does not load it from a file |
 | `guacara/ssh-agent` | an SSH agent over the keys the instances hold | serving SSH keys |
 | `guacara/peers` | the agent and reads of secrets for paired machines | serving other machines |
-| `guacara/remote` | the remote provider linked in, as `remote` | reading another machine's secrets |
 | `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
-| `guacara/cli` | the `guacara` command (and the system, Bitwarden, file and remote providers) | the command line |
 
 ## Quick start
 
@@ -89,7 +84,9 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | Crate | Purpose |
 | --- | --- |
 | `guacara-api` | kinds, models, references, the contract suite |
-| `guacara` | instances, the resolver, unlocking, the cache, the command line |
+| `guacara` | instances, the resolver, unlocking, the cache; it names no provider |
+| `guacara-providers` | the providers built into the command and the app |
+| `guacara-cli` | the `guacara` command |
 | `guacara-secrets-memory` | the provider that keeps items in memory |
 | `guacara-secrets-memory-plugin` | that provider as a library a host loads |
 | `guacara-secrets-system` | the provider over the system's own store |

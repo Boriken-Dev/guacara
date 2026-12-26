@@ -22,12 +22,13 @@ link each time. A reference names one as `secret:<instance>/<their instance>%2F<
 cargo add guacara-secrets-remote --git https://github.com/Boriken-Dev/guacara
 ```
 
-It has no Cargo features. `guacara` links it in with the feature `remote`.
+It has no Cargo features. The `guacara` command and the desktop app have it built in (`guacara-providers`, feature
+`remote`).
 
 ## Quick start
 
 Pair the two machines (`guacara peers pair`, in
-[`guacara`'s README](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara#between-two-machines)), then name the
+[the command's README](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-cli#between-two-machines)), then name the
 other as an instance:
 
 ```toml

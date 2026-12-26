@@ -150,8 +150,7 @@ All notable changes to this project are documented here. The format is based on
   sooner of the provider's end and the configured ceiling, asked again at `ask_again_in` (an unreachable provider is
   answered from the entry only when the settings allow it), replaced by a new revision, emptied by `lock`, and never
   holding a read made under a lease.
-- `guacara` features: `memory` (the memory provider linked in), `config-file` (TOML or JSON through anycfg) and
-  `cli`.
+- `guacara` feature `config-file` (TOML or JSON through anycfg).
 - `guacara` command: `providers`, `instances`, `state`, `list`, `look`, `get`, `set`, `remove`, `act`, `unlock` and
   `lock`; `--config` (`GUACARA_CONFIG`), `--format text|json`, `--who`, `--no-prompt`; a secret comes from standard
   input or a prompt that does not echo, never an argument, and a value is printed only by `get --show`. Exit
@@ -171,7 +170,6 @@ All notable changes to this project are documented here. The format is based on
   its lock that cannot prompt, so its prompt appears when the store is next used; a locked keychain that has no window
   to ask in answers `locked`. Run on Windows, on Linux (GNOME Keyring: no service, no keyring, unlocked, locked) and on
   macOS 15 (a throwaway keychain, and a locked login keychain over a remote shell).
-- `guacara` feature `system` links the system provider in; `cli` turns it on.
 - `guacara-sealed`: an encrypted file like LUKS, with nothing of Guácara in it. One random master key encrypts the
   payload (XChaCha20-Poly1305, a fresh HKDF-SHA256 payload key and a fresh 192-bit nonce on every write) and each key
   slot wraps it under a password (Argon2id, 64 MiB, 3 passes, 1 lane) or a 32-byte key (HKDF-SHA256). A header code
@@ -197,8 +195,7 @@ All notable changes to this project are documented here. The format is based on
   Settings: `path`, `create`, `locks_after_secs`, `key`. A write waits for another writer's lock for the caller's
   `deadline_ms`, else 5 seconds, and then is a fault; an older copy of the file put in its place while it is open is
   a fault that says so, until the instance is locked and unlocked again.
-- `guacara` feature `file` links the sealed-file provider in; `cli` turns it on.
-- `guacara`'s cache keeps an offline copy in a sealed file (`cache.file = { path, key }`, feature `file`): while
+- `guacara`'s cache keeps an offline copy in a sealed file (`cache.file = { path, key }`, feature `cache-file`): while
   it is open every change to the entries is written to it, and opening it loads them, so they outlive the
   process. It opens by `Guacara::cache_unlock` with a password, or by the key `cache.file.key` names (also by
   itself on first use); `cache_state` says off, locked or open, `cache_lock` wipes memory and closes it, and
@@ -228,7 +225,6 @@ All notable changes to this project are documented here. The format is based on
   and Linux: password and API-key logins, PBKDF2 and Argon2id, every field, organisations' items, items with their own
   key, one-time codes, renewal by refresh token, the second step of two-step login, and a new device (Vaultwarden asks
   no confirmation). Bitwarden's own server has not been run against.
-- `guacara` feature `bitwarden` links the Bitwarden provider in and turns on `http`; `cli` turns both on.
 - `guacara`: the feature `inject` and the command `guacara run`: a program is run with secrets handed to it (`--env
   NAME=<reference>`, `--stdin <reference>`, `--file NAME=<reference>`) and its output passes through with every value
   replaced by `****`, also when a value is split across reads. Every reference is resolved first and one that is not
@@ -305,3 +301,11 @@ All notable changes to this project are documented here. The format is based on
   through their provider's settings schema, and items with a password generator. The library runs in an isolate of
   its own. Light and dark; Ctrl+K, Ctrl+F, Ctrl+L, Ctrl+N and Enter. A form drawn from a provider's schema obscures
   every field under a mark of secret, also one set on a whole object, list or map.
+- `guacara-providers`: the providers built into the command and the desktop app, one feature each (`file`, `system`,
+  `bitwarden`, `remote`, `memory`). `guacara` depends on no provider and names none: `Builder::library` and
+  `Builder::libraries` take the ones a host links, in the order they are offered, and the cache's offline copy has its own
+  feature, `cache-file`.
+- `guacara-cli`: the `guacara` command, a crate of its own; `guacara` has no feature `cli` and no program.
+- `guacara-api`: `SettingUse`, what a provider says one of its settings is for (`x-guacara-use`): a paired machine's id and
+  address, this machine's identity, items for a demonstration. The app kind answers it (`ProviderRow::machine`,
+  `demonstration`) with `InstanceRow::relays`, and neither the kind nor the app compares a provider's id.
