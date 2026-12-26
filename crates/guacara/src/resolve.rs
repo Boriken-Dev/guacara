@@ -335,17 +335,28 @@ impl Guacara {
     }
 
     /// Unlocks an instance with what the caller holds, as the provider takes it. For the secret an instance's
-    /// `unlock_with` names, or a person's, a locked answer does this by itself.
+    /// `unlock_with` names, or a person's, a locked answer does this by itself. With nothing given, a window the system
+    /// shows is waited for where the host said so ([`Builder::waits_for_window`](crate::Builder::waits_for_window)).
     ///
     /// # Errors
     ///
     /// The errors of building the instance, and a provider's fault.
     pub fn unlock(&self, instance: &str, unlocking: Unlocking) -> Result<Unlocked, Error> {
-        let provider = self.provider(instance, &unlocking.caller, &mut Vec::new())?;
+        let caller = unlocking.caller.clone();
+        let gave_nothing = unlocking.secret.is_none() && unlocking.input.is_none();
+        let provider = self.provider(instance, &caller, &mut Vec::new())?;
         let answer = provider
             .unlock(unlocking, &*self.host)
             .map_err(|error| Error::fault(instance, &error))?;
-        Unlocked::from_answer(&answer).map_err(|error| Error::fault(instance, &error))
+        let unlocked =
+            Unlocked::from_answer(&answer).map_err(|error| Error::fault(instance, &error))?;
+        if gave_nothing
+            && unlocked.outcome == Outcome::Waiting
+            && let Some(lock) = self.window_opened(instance, &*provider, &caller)?
+        {
+            return Ok(Unlocked::done(lock));
+        }
+        Ok(unlocked)
     }
 
     /// Locks an instance, forgetting what unlocked it, and drops everything the cache holds of it.

@@ -48,7 +48,8 @@ guacara run --env TOKEN=secret:vault/github#password -- ./deploy.sh   # use a se
 
 Global flags: `--config <path>` (or `GUACARA_CONFIG`), `--format text|json`, `--who <name>`, `--no-prompt`. A secret
 is read from standard input when it is not a terminal, else from a prompt that does not echo; it is never an
-argument. `--format json` never holds a secret unless `get --show` is given. Diagnostics are on standard error;
+argument. Where the system unlocks a store in a window of its own, a command on a terminal says so and waits up to two
+minutes for you to answer it. `--format json` never holds a secret unless `get --show` is given. Diagnostics are on standard error;
 `GUACARA_LOG` is their filter (default `warn`, and one line for each request that is served).
 
 | Status | Meaning |

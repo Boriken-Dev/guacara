@@ -3,6 +3,7 @@
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
@@ -21,6 +22,7 @@ use crate::error::Error;
 use crate::host::ProcessHost;
 use crate::report::{InstanceInfo, ProviderEntry, Report};
 use crate::settings::{CacheSettings, InstanceSettings, Settings};
+use crate::unlock::Window;
 
 /// What stands for a hidden secret while looking for the places a schema marks sensitive.
 const HIDDEN: &str = "\u{1}guacara-hidden";
@@ -68,6 +70,8 @@ pub struct Guacara {
     pub(crate) instances: BTreeMap<String, Arc<Slot>>,
     pub(crate) host: Arc<dyn Host>,
     pub(crate) asker: Option<Arc<dyn Asker>>,
+    /// How long a window of the system's is waited for, and who is told.
+    pub(crate) window: Option<Arc<Window>>,
     /// Whether a locked instance may be opened for a call.
     pub(crate) unlocks: bool,
     pub(crate) cache: Arc<Cache>,
@@ -98,6 +102,7 @@ pub struct Builder {
     settings: Settings,
     host: Option<Arc<dyn Host>>,
     asker: Option<Arc<dyn Asker>>,
+    window: Option<Arc<Window>>,
     clock: Option<Clock>,
 }
 
@@ -116,6 +121,7 @@ impl Guacara {
             settings: Settings::default(),
             host: None,
             asker: None,
+            window: None,
             clock: None,
         }
     }
@@ -660,6 +666,21 @@ impl Builder {
         self
     }
 
+    /// Waits at most `most` for a window the system shows to open an instance, for an attended caller, after calling `told`
+    /// with the instance's name; the call then goes on by itself. The calling thread waits meanwhile. Without this such a
+    /// call answers `Waiting` at once, and a later one finds the instance open.
+    pub fn waits_for_window(
+        mut self,
+        most: Duration,
+        told: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Self {
+        self.window = Some(Arc::new(Window {
+            most,
+            told: Box::new(told),
+        }));
+        self
+    }
+
     /// The clock the cache counts with. For tests of expiry: the default is [`Instant::now`].
     pub fn clock(mut self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
         self.clock = Some(Arc::new(clock));
@@ -700,6 +721,7 @@ impl Builder {
             instances,
             host: self.host.unwrap_or_else(|| Arc::new(ProcessHost)),
             asker: self.asker,
+            window: self.window,
             unlocks: true,
             cache: Arc::default(),
             cache_settings: self.settings.cache,

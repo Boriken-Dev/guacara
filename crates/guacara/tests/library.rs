@@ -10,6 +10,7 @@ mod common;
 
 use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
+use core::time::Duration;
 use std::sync::Mutex;
 
 use common::{attended, control, item, plugin_library, registry, unattended};
@@ -600,6 +601,54 @@ fn a_system_lock_is_waited_for_once_when_attended_and_never_called_when_not() {
         .resolve(&reference("secret:sys/a"), &attended())
         .unwrap();
     assert_eq!(read.outcome, Outcome::Done);
+}
+
+#[test]
+fn a_window_of_the_system_is_waited_for_where_the_host_says_so() {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let waiting = |tag: &'static str, most: u64| {
+        let mut settings = Settings::default();
+        let sys = probe(tag, true, None);
+        settings.instances.insert("sys".to_owned(), sys);
+        let told = Arc::clone(&told);
+        Guacara::builder()
+            .registry(registry())
+            .settings(settings)
+            .waits_for_window(Duration::from_millis(most), move |instance| {
+                told.lock().unwrap().push(instance.to_owned());
+                if most > 1000 {
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(100));
+                        control(tag).system_open.store(true, Ordering::SeqCst);
+                    });
+                }
+            })
+            .build()
+            .expect("builds")
+    };
+    let wanted = reference("secret:sys/a");
+    let guacara = waiting("window-read", 20_000);
+    // Nobody is there to answer a window.
+    let read = guacara.resolve(&wanted, &unattended()).unwrap();
+    assert_eq!(read.outcome, Outcome::Locked);
+    assert!(told.lock().unwrap().is_empty());
+    let read = guacara.resolve(&wanted, &attended()).unwrap();
+    assert_eq!(read.outcome, Outcome::Done);
+    assert_eq!(*told.lock().unwrap(), ["sys"]);
+    assert_eq!(control("window-read").unlocks.load(Ordering::SeqCst), 1);
+
+    let guacara = waiting("window-unlock", 20_000);
+    let mut unlocking = Unlocking::default();
+    unlocking.caller = attended();
+    let unlocked = guacara.unlock("sys", unlocking).unwrap();
+    assert_eq!(unlocked.outcome, Outcome::Done);
+    assert!(unlocked.lock.is_some_and(|lock| lock.state.is_unlocked()));
+
+    // One that nobody answers in time leaves the answer as it was.
+    let guacara = waiting("window-late", 10);
+    let read = guacara.resolve(&wanted, &attended()).unwrap();
+    assert_eq!(read.outcome, Outcome::Waiting);
+    assert_eq!(control("window-late").unlocks.load(Ordering::SeqCst), 1);
 }
 
 #[test]

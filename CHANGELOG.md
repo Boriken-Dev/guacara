@@ -320,6 +320,8 @@ All notable changes to this project are documented here. The format is based on
 - The desktop app brings the `guacara` command, in `bin/` beside it, on Windows and Linux. Its settings have the browsers
   start it (`browser_setup`, `set_up_browsers`), only when the person chooses so, and give its whole path for an agent
   (`Agents::command`).
+- `guacara`: `Builder::waits_for_window`: a call that has the system show its unlocking window waits for the answer and then
+  goes on. The command does so on a terminal, for at most two minutes, where it ended with `waiting` before.
 - The desktop app clears a copied secret from the clipboard after 30 seconds, as a vault is locked and as the app is closed,
   only while it is what is there; and it locks the vaults while the person is away: as the screen locks, as the computer
   sleeps, and after 15 minutes without a touch or the time chosen in the settings.

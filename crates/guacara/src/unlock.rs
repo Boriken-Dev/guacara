@@ -1,14 +1,26 @@
 //! Opening a locked instance for a call: through the secret of another instance, through the host's asker, or by
 //! letting the system show its own window.
 
+use core::time::Duration;
+use std::time::Instant;
+
 use guacara_api::guatiao::{Alloc, FromValue, Schema, Secret, Value};
 use guacara_api::question::{MAX_TEXT, plain};
-use guacara_api::{Answer, Caller, LockState, Outcome, SecretProvider, Stating, Unlocking};
+use guacara_api::{Answer, Caller, Lock, LockState, Outcome, SecretProvider, Stating, Unlocking};
 
 use crate::ask::{Ask, Asked};
 use crate::error::Error;
 use crate::guacara::Guacara;
 use crate::resolve::field_of;
+
+/// How often an instance is asked whether the person has answered the system's window.
+const LOOKS_EVERY: Duration = Duration::from_millis(500);
+
+/// How long a window the system shows is waited for, and who is told that it is.
+pub(crate) struct Window {
+    pub(crate) most: Duration,
+    pub(crate) told: Box<dyn Fn(&str) + Send + Sync>,
+}
 
 /// How an attempt to open an instance ended.
 pub(crate) enum Opened {
@@ -143,11 +155,40 @@ impl Guacara {
             .map_err(|error| Error::fault(instance, &error))?;
         let unlocked = guacara_api::Unlocked::from_answer(&answer)
             .map_err(|error| Error::fault(instance, &error))?;
-        Ok(if unlocked.outcome.is_done() {
+        let is_open = unlocked.outcome.is_done()
+            || (unlocked.outcome == Outcome::Waiting
+                && self.window_opened(instance, provider, caller)?.is_some());
+        Ok(if is_open {
             Opened::Yes
         } else {
             stays(unlocked.outcome, unlocked.why, unlocked.needs_person)
         })
+    }
+
+    /// Waits for the person to answer the window the system shows for `instance`, where the host asked for that. Its state
+    /// is looked at and `unlock` never called again, which may show a second window. A window that was closed is not told
+    /// by the state: the wait then goes on to its end.
+    pub(crate) fn window_opened(
+        &self,
+        instance: &str,
+        provider: &dyn SecretProvider,
+        caller: &Caller,
+    ) -> Result<Option<Lock>, Error> {
+        let Some(window) = self.window.as_ref().filter(|_| caller.attended) else {
+            return Ok(None);
+        };
+        (window.told)(instance);
+        let began = Instant::now();
+        loop {
+            let lock = provider
+                .state(Stating::new(caller.clone()), &*self.host)
+                .map_err(|error| Error::fault(instance, &error))?;
+            let left = window.most.saturating_sub(began.elapsed());
+            if lock.state != LockState::Locked || left.is_zero() {
+                return Ok(Some(lock).filter(|lock| lock.state.is_unlocked()));
+            }
+            std::thread::sleep(left.min(LOOKS_EVERY));
+        }
     }
 
     fn unlock_with_answer(

@@ -35,6 +35,7 @@ pub type Library = fn(guatiao::library::Host) -> Option<LibraryParts>;   // what
 Builder::settings(self, Settings) -> Self
 Builder::host(self, impl Host + 'static) -> Self // default: ProcessHost
 Builder::asker(self, impl Asker + 'static) -> Self   // optional
+Builder::waits_for_window(self, Duration, impl Fn(&str) + Send + Sync + 'static) -> Self  // see 3. of a locked answer; without it nothing waits
 Builder::clock(self, impl Fn() -> Instant + Send + Sync + 'static) -> Self  // what the cache counts with; for tests
 Builder::build(self) -> Result<Guacara, Error>   // Error::Loop only
 ```
@@ -93,7 +94,10 @@ field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
      schema: a sensitive string); text answers the secret, an object answers `Unlocking::input`.
      Declined, cancelled, timed out and nobody answer `Locked` with `needs_person`.
   3. not `takes_secret` and an attended caller: `unlock` is called once with no secret (the system shows its own
-     window) and its `Waiting` is returned at once with no `needs_person`; `Done` repeats the call.
+     window) and its `Waiting` is returned at once with no `needs_person`; `Done` repeats the call. With
+     `waits_for_window` the closure is told the instance and the calling thread waits, at most that long, looking at
+     `state` twice a second and never calling `unlock` again; once it is open the call is repeated. `Guacara::unlock` with
+     nothing given waits the same way.
   4. otherwise, and for every unattended caller (`Caller.attended == false`): `Locked` with `needs_person`, and no
      provider call beyond `state`.
   `needs_person` on a returned answer is the library's word whatever the provider set.

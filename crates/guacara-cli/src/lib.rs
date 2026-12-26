@@ -63,6 +63,9 @@ pub const UNAVAILABLE: u8 = 7;
 /// Exit status: interrupted.
 pub const INTERRUPTED: u8 = 130;
 
+/// How long a command on a terminal waits for the person to answer a window of the system's.
+const WINDOW: core::time::Duration = core::time::Duration::from_secs(120);
+
 const AFTER_HELP: &str = "\
 Environment variables:
   GUACARA_CONFIG  the configuration file (the --config flag)
@@ -305,6 +308,15 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         .settings(settings);
     if prompting {
         builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
+        // One that serves would hold up whoever asks it.
+        if !matches!(cli.command, Command::Serve(_) | Command::SshAgent(_)) {
+            builder = builder.waits_for_window(WINDOW, |instance| {
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "guacara: answer the system's window to unlock {instance:?} (Ctrl+C to stop waiting)"
+                );
+            });
+        }
     }
     let guacara = match builder.build() {
         Ok(guacara) => guacara,
