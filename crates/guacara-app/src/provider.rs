@@ -1077,7 +1077,10 @@ impl App for AppProvider {
     }
 
     fn ssh_keys(&self) -> Result<SshKeys, ProviderError> {
-        Ok(grants::offered(&self.read().settings.ssh_agent))
+        let settings = &self.read().settings;
+        Ok(grants::offered(&settings.ssh_agent, |vault| {
+            settings.instances.contains_key(vault)
+        }))
     }
 
     fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError> {

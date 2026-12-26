@@ -53,9 +53,20 @@ pub(crate) fn entries(grants: &[Grant]) -> Result<Vec<String>, String> {
     Ok(entries)
 }
 
-/// The keys the agent offers. One is asked about when its own line or its vault's is in `confirm`.
-pub(crate) fn offered(settings: &SshAgentSettings) -> SshKeys {
-    let asked = |line: &str| settings.confirm.iter().any(|entry| entry == line);
+/// The keys the agent offers. One is asked about when its own line or its vault's is in `confirm`, and wherever the agent
+/// may ask because of a line there that names something else: what the page shows is what a save keeps, and a slip in
+/// the file must not end the asking.
+pub(crate) fn offered(settings: &SshAgentSettings, is_vault: impl Fn(&str) -> bool) -> SshKeys {
+    let offers = |line: &str| settings.keys.iter().any(|key| key == line);
+    let asked = |line: &str, vault: &str| {
+        settings.confirm.iter().any(|entry| {
+            let (of, item) = split(entry);
+            entry == line
+                || entry == vault
+                || !is_vault(of)
+                || (of == vault && item.is_some() && !offers(entry) && !offers(vault))
+        })
+    };
     SshKeys {
         keys: settings
             .keys
@@ -65,7 +76,7 @@ pub(crate) fn offered(settings: &SshAgentSettings) -> SshKeys {
                 OfferedKey {
                     vault: vault.to_owned(),
                     item: item.map(str::to_owned),
-                    ask: asked(line) || asked(vault),
+                    ask: asked(line, vault),
                 }
             })
             .collect(),
@@ -209,7 +220,7 @@ mod tests {
             confirm: lines(&["home/prod", "work"]),
             ..SshAgentSettings::default()
         };
-        let mut page = offered(&settings);
+        let mut page = offered(&settings, |_| true);
         let asked: Vec<bool> = page.keys.iter().map(|key| key.ask).collect();
         assert_eq!(asked, [false, true]);
         offer(&mut settings, &page).unwrap();
@@ -219,6 +230,37 @@ mod tests {
         offer(&mut settings, &page).unwrap();
         assert_eq!(settings.keys, ["work/one"]);
         assert!(settings.confirm.is_empty());
+    }
+
+    #[test]
+    fn a_slip_in_what_is_asked_about_is_shown_as_asking_and_a_save_keeps_it() {
+        for (key, slip) in [
+            ("home/prod", "home/Prod"),
+            ("home", "hme"),
+            ("home", "hme/prod"),
+        ] {
+            let mut settings = SshAgentSettings {
+                keys: lines(&[key]),
+                confirm: lines(&[slip]),
+                ..SshAgentSettings::default()
+            };
+            let page = offered(&settings, |vault| vault == "home");
+            assert!(page.keys[0].ask, "{key} {slip}");
+            offer(&mut settings, &page).unwrap();
+            assert_eq!(settings.confirm, [key], "{slip}");
+        }
+        let named = SshAgentSettings {
+            keys: lines(&["home/a", "home/b"]),
+            confirm: lines(&["home/b"]),
+            ..SshAgentSettings::default()
+        };
+        let page = offered(&named, |vault| vault == "home");
+        let asked: Vec<bool> = page.keys.iter().map(|key| key.ask).collect();
+        assert_eq!(
+            asked,
+            [false, true],
+            "a line that names one key is for that one"
+        );
     }
 
     #[test]

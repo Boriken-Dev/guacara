@@ -16,7 +16,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use guacara::peers::Peers;
+use guacara::peers::{Peers, fields_in_question};
 use guacara::ssh_agent::{self, SshAgent};
 use guacara::{
     Ask, Asked, Asker, Guacara, InstanceSettings, PeerSettings, ServeSettings, Settings,
@@ -119,6 +119,10 @@ impl Asker for Person {
                         && read(&field.name, field.main)
                 }),
             };
+        let fields = match &item {
+            Some(item) => fields_in_question(item, &self.asks.fields),
+            None => self.asks.fields.clone(),
+        };
         let request = Request {
             id: 0,
             wants: self.asks.wants,
@@ -128,7 +132,7 @@ impl Asker for Person {
             private_key,
             title: item.as_ref().and_then(|item| item.title.clone()),
             kind: item.map(|item| item.kind),
-            fields: self.asks.fields.clone(),
+            fields,
             vault: ask.instance,
             item: id,
         };
@@ -303,6 +307,7 @@ fn pairing(step: PairingStep) -> Pairing {
         ends_in: None,
         name: None,
         why: None,
+        wrong: 0,
     }
 }
 
@@ -374,6 +379,7 @@ impl Shared {
                         paired.ends = Some(Instant::now() + Duration::from_secs(shown.seconds));
                         paired.now = Pairing {
                             pin: Some(Secret::new(shown.pin.to_owned())),
+                            wrong: shown.wrong,
                             ..pairing(PairingStep::Shown)
                         };
                     }

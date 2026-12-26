@@ -173,10 +173,21 @@ void main() {
     expect(find.text('402917'), findsOneWidget);
     expect(find.textContaining('the port 7722'), findsOneWidget);
     expect(find.textContaining('90 seconds'), findsOneWidget);
+    expect(find.textContaining('A wrong PIN came'), findsNothing);
+    core.pairs = const Pairing(
+      step: PairingStep.shown,
+      pin: '550183',
+      endsIn: 60,
+      wrong: 1,
+    );
+    await tester.pump(PairingDialog.every);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('550183'), findsOneWidget);
+    expect(find.textContaining('A wrong PIN came'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(core.pairingsStopped, 1);
-    expect(find.text('402917'), findsNothing);
+    expect(find.text('550183'), findsNothing);
   });
 
   testWidgets('a PIN typed here pairs, and leads to what it may use', (

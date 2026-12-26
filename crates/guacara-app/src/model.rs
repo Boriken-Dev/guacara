@@ -761,6 +761,9 @@ pub struct Pairing {
     pub name: Option<String>,
     /// Why it failed.
     pub why: Option<String>,
+    /// How many PINs of this pairing a wrong guess has spent, each followed by a new one.
+    #[map(default)]
+    pub wrong: u32,
 }
 
 /// Which programs an agent may run with a secret.

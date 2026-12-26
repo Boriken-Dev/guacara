@@ -124,7 +124,8 @@ pub struct Machines { pub name, pub id, pub listen: Option<String>, pub machines
 pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub keys, pub secrets: Vec<Grant>, pub ask: bool }
 pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>> }
 pub enum PairingStep { None, Working, Shown, Done, Failed }
-pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String> }
+pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String>,
+    pub wrong: u32 /* PINs a wrong guess has spent */ }
 pub enum Running { Never, Allowlist, Any }
 pub struct Agents { pub reveal: Vec<Grant>, pub run: Running, pub programs: Vec<String>, pub accept_values: bool,
     pub variables: Vec<String>, pub write: Vec<Grant>, pub hosts: bool, pub arguments: Vec<String> }

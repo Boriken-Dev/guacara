@@ -400,7 +400,7 @@ _Words _request(SharingQuestion question) {
       Fact('Vault', [oneLine(question.vault)]),
       if (!signs && fields.isNotEmpty)
         Fact('Fields', [
-          oneLine(fields.take(5).join(', ')),
+          for (final field in fields.take(5)) oneLine(field, most: 40),
         ], note: fields.length > 5 ? 'and ${fields.length - 5} more' : null),
       if (machine != null)
         Fact('Machine', [oneLine(machine)])

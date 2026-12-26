@@ -13,6 +13,7 @@ final class Pairing {
     this.endsIn,
     this.name,
     this.why,
+    this.wrong,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -29,6 +30,7 @@ final class Pairing {
       endsIn: g.optional<int?>(map, 'ends_in', path, g.nullable(g.readInt)),
       name: g.optional<String?>(map, 'name', path, g.nullable(g.readString)),
       why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+      wrong: g.optional(map, 'wrong', path, g.readInt),
     );
   }
 
@@ -47,6 +49,9 @@ final class Pairing {
   /// Why it failed.
   final String? why;
 
+  /// How many PINs of this pairing a wrong guess has spent, each followed by a new one.
+  final int? wrong;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'step': step.wire,
@@ -54,6 +59,7 @@ final class Pairing {
     'ends_in': ?endsIn,
     'name': ?name,
     'why': ?why,
+    'wrong': ?wrong,
   };
 
   /// This as a value.
@@ -67,7 +73,8 @@ final class Pairing {
           g.equal(pin, other.pin) &&
           g.equal(endsIn, other.endsIn) &&
           g.equal(name, other.name) &&
-          g.equal(why, other.why);
+          g.equal(why, other.why) &&
+          g.equal(wrong, other.wrong);
 
   @override
   int get hashCode => g.hashAll([
@@ -77,6 +84,7 @@ final class Pairing {
     endsIn,
     name,
     why,
+    wrong,
   ]);
 
   @override
@@ -85,7 +93,8 @@ final class Pairing {
       'pin: [sensitive], '
       'endsIn: $endsIn, '
       'name: $name, '
-      'why: $why)';
+      'why: $why, '
+      'wrong: $wrong)';
 }
 
 /// How far it is.

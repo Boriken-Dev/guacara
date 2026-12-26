@@ -4,6 +4,7 @@ import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
+import 'plain_text.dart';
 import 'sharing.dart';
 
 /// Pairs this machine with another: one of the two shows a PIN, which is typed on the other. Answers the name of the
@@ -221,6 +222,10 @@ class _PairingDialogState extends State<PairingDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
+          if ((now.wrong ?? 0) > 0)
+            const Warnings([
+              'A wrong PIN came and spent the one shown before: this is another. If you did not type it, someone else reaches this machine.',
+            ]),
           Center(
             child: Text(
               now.pin ?? '',

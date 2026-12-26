@@ -51,6 +51,13 @@
         "null"
       ],
       "description": "Why it failed."
+    },
+    "wrong": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many PINs of this pairing a wrong guess has spent, each followed by a new one.",
+      "default": 0
     }
   },
   "additionalProperties": false,
