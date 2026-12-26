@@ -109,7 +109,7 @@ fn retrying<T>(
             Err(error)
                 if tried < RETRIES
                     && matches!(error, KeyError::PlatformFailure(_))
-                    && !needs_a_person(&error) =>
+                    && matches!(fault_of(&error), Fault::Unreachable) =>
             {
                 tried += 1;
                 std::thread::sleep(PAUSE);
@@ -158,28 +158,43 @@ fn open() -> Result<Arc<CredentialStore>, Fault> {
     }
 }
 
-/// Whether the system refused because the store is locked and nobody is there to open it: the Keychain answers
-/// `errSecInteractionNotAllowed` (-25308) for a locked login keychain in a session with no window to show, which the
-/// store crate passes on as a failure of the platform, not as a refused access.
-fn needs_a_person(error: &KeyError) -> bool {
-    #[cfg(target_os = "macos")]
-    if let KeyError::PlatformFailure(inner) = error {
-        return inner
-            .downcast_ref::<security_framework::base::Error>()
-            .is_some_and(|inner| inner.code() == INTERACTION_NOT_ALLOWED);
+/// What a failure of the Keychain says of the person at the screen, passed on by the store crate as a failure of the
+/// platform. Of a locked keychain it is `errSecInteractionNotAllowed` where the session has no window to show, and where the
+/// system did ask, `errSecUserCanceled` for a window closed and `errSecAuthFailed` for another password.
+#[cfg(target_os = "macos")]
+fn of_the_person(error: &KeyError) -> Option<Fault> {
+    let KeyError::PlatformFailure(inner) = error else {
+        return None;
+    };
+    match inner
+        .downcast_ref::<security_framework::base::Error>()?
+        .code()
+    {
+        INTERACTION_NOT_ALLOWED => Some(Fault::Locked),
+        USER_CANCELED | AUTH_FAILED => Some(Fault::Dismissed),
+        _ => None,
     }
-    let _ = error;
-    false
 }
 
-/// `errSecInteractionNotAllowed`.
+/// Only the Keychain asks the person inside a call.
+#[cfg(not(target_os = "macos"))]
+fn of_the_person(_: &KeyError) -> Option<Fault> {
+    None
+}
+
 #[cfg(target_os = "macos")]
 const INTERACTION_NOT_ALLOWED: i32 = -25308;
+#[cfg(target_os = "macos")]
+const USER_CANCELED: i32 = -128;
+#[cfg(target_os = "macos")]
+const AUTH_FAILED: i32 = -25293;
 
 fn fault_of(error: &KeyError) -> Fault {
+    if let Some(fault) = of_the_person(error) {
+        return fault;
+    }
     match error {
         KeyError::NoStorageAccess(_) => Fault::Locked,
-        _ if needs_a_person(error) => Fault::Locked,
         KeyError::TooLong(..) | KeyError::Invalid(..) => Fault::Refused,
         KeyError::NotSupportedByStore(_) => {
             Fault::Unavailable("the system's store does not do that".to_owned())
@@ -260,7 +275,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_keychain_that_cannot_ask_a_person_is_locked_and_not_tried_again() {
+    fn a_keychain_that_asked_the_person_or_could_not_is_not_tried_again() {
         let refused = KeyError::PlatformFailure(Box::new(
             security_framework::base::Error::from_code(INTERACTION_NOT_ALLOWED),
         ));
@@ -268,5 +283,11 @@ mod tests {
         let other =
             KeyError::PlatformFailure(Box::new(security_framework::base::Error::from_code(-34018)));
         assert_eq!(fault_of(&other), Fault::Unreachable);
+        for code in [USER_CANCELED, AUTH_FAILED] {
+            let told = KeyError::PlatformFailure(Box::new(
+                security_framework::base::Error::from_code(code),
+            ));
+            assert_eq!(fault_of(&told), Fault::Dismissed);
+        }
     }
 }

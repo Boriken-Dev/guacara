@@ -67,20 +67,18 @@ holds under this service that is not one this provider wrote. A `why` never quot
   is `Refused` once). A slot that needs the store answers `Locked` with `needs_person` without making the call that
   would wait for a person.
   - Windows (run): never locked for a person who is logged on; `state` unlocked, `unlock` done.
-  - macOS (run on x86-64, macOS 15, over a remote shell): no read of the Keychain's lock exists that cannot prompt, so
-    `state` calls nothing and answers unlocked, and `unlock` answers `Locked` with `needs_person` and a why saying the
-    system's prompt appears when the store is next used; that call waits for the person, so call from a thread of
-    your own. Where nobody sits at the screen (a remote shell) a locked login keychain fails every call at once with
-    `errSecInteractionNotAllowed` (-25308), which answers `Locked` with `needs_person` with no retry; a call takes
-    about half a second, and nothing blocked. A read of an item that is not there, and a list, still answer
-    (`Missing`, empty): the search needs no unlock. With an unlocked throwaway keychain made the default, the real
-    store test passed in under a second; locked again, `read`, `list` of a kept item, `write` and `remove` answered
-    `Locked`. `security show-keychain-info <keychain>` exits 36 with "User interaction is not allowed" for a locked
-    keychain in such a shell and 0 for an unlocked one; it is not used, because what it does in a session with a
-    screen was not seen. `unlock` on an unlocked keychain, and a session with a screen, were not run. Run again on
-    macOS 15 (x86-64) over a remote shell with a throwaway keychain made the default: the real store test passed in
-    under a second, the command's `set`, `get`, `list` and `remove` worked, and with the keychain locked `get` answered
-    status 3. Restoring: `security default-keychain -s` the login keychain and `security list-keychains -d user -s`
+  - macOS (run on x86-64, macOS 15, with a throwaway keychain made the default): `state` calls nothing and answers
+    unlocked, also while the keychain is locked, and `unlock` answers `Locked` with `needs_person` and a why saying the
+    system's prompt appears when the store is next used. That call waits for the person, so call from a thread of your
+    own. At the screen `guacara get` on a locked keychain brought up the system's window and gave the value once the
+    password was typed. A window closed, or another password given, answers `Refused` and is not asked again. Where
+    nobody sits at the screen (a remote shell) a locked keychain fails every call at once with
+    `errSecInteractionNotAllowed` (-25308), which answers `Locked` with `needs_person` with no retry. A read of an item
+    that is not there, and a list, still answer (`Missing`, empty): the search needs no unlock.
+    Why `state` does not say more: `SecKeychainSetUserInteractionAllowed(false)` keeps the window away over a remote shell
+    but not at the screen, where both a read and `SecKeychainUnlock` showed it all the same. `SecKeychainGetStatus` does
+    answer with no window in both, and no crate wraps it safely; this one has no `unsafe` of its own.
+    Restoring the default: `security default-keychain -s` the login keychain and `security list-keychains -d user -s`
     the login keychain alone; passing the System keychain too, as `security list-keychains` prints it, lists it twice.
   - Linux Secret Service (run: GNOME Keyring 50 on Fedora 44, aarch64, under `dbus-run-session`): the default
     collection's `Locked` property is read on the session bus before each call (kept 2 s); a locked collection, or a

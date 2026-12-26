@@ -324,6 +324,8 @@ All notable changes to this project are documented here. The format is based on
   goes on. The command does so on a terminal, for at most two minutes, where it ended with `waiting` before.
 - `guacara`: two programs on one cache file keep each other's entries: a write takes over what the other added, changed and
   forgot, where the last writer's entries were all the file kept.
+- `guacara-secrets-system`: on macOS a window of the Keychain that the person closes, or gives another password, answers
+  `refused` at once; it came up four times before the call ended with `unreachable`.
 - The desktop app clears a copied secret from the clipboard after 30 seconds, as a vault is locked and as the app is closed,
   only while it is what is there; and it locks the vaults while the person is away: as the screen locks, as the computer
   sleeps, and after 15 minutes without a touch or the time chosen in the settings.

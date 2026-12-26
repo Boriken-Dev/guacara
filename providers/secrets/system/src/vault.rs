@@ -11,6 +11,9 @@ pub(crate) enum Fault {
     Locked,
     /// There is no store here, or it was not opened; says why.
     Unavailable(String),
+    /// The system asked the person, who closed its window or gave another password.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Dismissed,
     /// The store did not answer just now.
     Unreachable,
     /// The store refused an entry (too long, not allowed).

@@ -54,6 +54,9 @@ const MOST: usize = 1000;
 
 /// What a caller is told when the store is locked: only a person at the system can open it.
 const LOCKED: &str = "the system's store is locked: open it in the system";
+/// What a caller is told when the system asked the person and got no way in.
+const DISMISSED: &str =
+    "the system's window was closed, or the password given there was not the store's";
 /// What a caller is told when there is no keyring to open: the first password a person gives makes one.
 const NO_KEYRING: &str = "the system has no keyring yet: its own window asks for a password when the store is first written";
 /// What an attended caller is told when the store cannot be asked to open: the system shows its own prompt when the
@@ -133,6 +136,8 @@ fn trouble(fault: Fault) -> Result<(Outcome, String, bool), ProviderError> {
             "the system's store refused an entry".to_owned(),
             false,
         ),
+        // Not `Locked`, which a host may answer by asking again: the person has just said no.
+        Fault::Dismissed => (Outcome::Refused, DISMISSED.to_owned(), false),
         Fault::Damaged(why) => return Err(internal(why)),
     })
 }
@@ -154,7 +159,7 @@ fn refused_by(fault: Fault) -> Result<Unlocked, ProviderError> {
 /// How a fault of the store reads as the lock it is in.
 fn unfit(fault: Fault) -> Result<Lock, ProviderError> {
     Ok(match fault {
-        Fault::Locked => Lock::locked(LOCKED, false),
+        Fault::Locked | Fault::Dismissed => Lock::locked(LOCKED, false),
         Fault::Damaged(why) => return Err(internal(why)),
         Fault::Unavailable(why) => Lock::unavailable(why),
         Fault::Unreachable | Fault::Refused => {
