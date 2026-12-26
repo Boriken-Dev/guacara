@@ -309,3 +309,10 @@ fn no_prompt_with_nothing_on_standard_input_is_a_wrong_invocation_or_a_locked_an
     check(&["--no-prompt", "unlock", "locked"], None, 6);
     check(&["--no-prompt", "get", "secret:locked/x"], None, 3);
 }
+
+#[test]
+fn unlocking_an_instance_that_is_already_unlocked_asks_nothing_and_is_done() {
+    // A secret on standard input that would be refused is never read.
+    let done = check(&["unlock", "vault"], Some("wrong\n"), 0);
+    assert!(out(&done).contains("already unlocked"));
+}
