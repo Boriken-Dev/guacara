@@ -6,7 +6,8 @@
 //! any field's) and the host's ceiling; `ask_again_in` says when the provider is asked again, and until then the
 //! entry answers. Nothing read under a lease is ever kept.
 //!
-//! While the offline copy is open every change to the entries is written to it, and opening it loads what it holds.
+//! While the offline copy is open every change to the entries is written to it, and opening it loads what it holds. When
+//! another process wrote it in between, what that one added, changed and forgot is taken over with the next write.
 //! An entry loaded from it is asked about again at once unless the settings let it answer while fresh; until its
 //! provider answers, it answers only when the provider is unreachable and the settings allow that.
 
@@ -47,6 +48,23 @@ pub(crate) struct Key {
     pub(crate) field: Option<String>,
 }
 
+/// What was forgotten at once.
+enum Forgotten {
+    Key(Key),
+    Item { instance: String, item: String },
+    Instance(String),
+}
+
+impl Forgotten {
+    fn covers(&self, key: &Key) -> bool {
+        match self {
+            Self::Key(gone) => gone == key,
+            Self::Item { instance, item } => key.instance == *instance && key.item == *item,
+            Self::Instance(instance) => key.instance == *instance,
+        }
+    }
+}
+
 struct Entry {
     fields: Vec<Field>,
     revision: Option<String>,
@@ -57,6 +75,9 @@ struct Entry {
     ask_again_in: Option<u64>,
     // Loaded from the offline copy and not answered by its provider since.
     from_file: bool,
+    // As the offline copy last had it, not changed since: another process's change to it is then taken.
+    #[cfg(feature = "cache-file")]
+    written: bool,
 }
 
 /// What the cache knows about a read.
@@ -124,12 +145,13 @@ impl Cache {
                 seconds = seconds.min(n);
             }
         }
-        {
+        let forgotten = {
             let mut held = self.held();
             if seconds == 0 || read.fields.is_empty() {
                 if held.remove(&key).is_none() {
                     return;
                 }
+                Some(Forgotten::Key(key))
             } else {
                 if !held.contains_key(&key) {
                     held.retain(|_, entry| now < entry.ends);
@@ -151,11 +173,14 @@ impl Cache {
                         expires_in: read.expires_in,
                         ask_again_in: read.ask_again_in,
                         from_file: false,
+                        #[cfg(feature = "cache-file")]
+                        written: false,
                     },
                 );
+                None
             }
-        }
-        self.changed(now);
+        };
+        self.changed(forgotten, now);
     }
 
     /// The provider said `unchanged`: the entry lives on, its times counted from now again.
@@ -184,36 +209,38 @@ impl Cache {
             entry.expires_in = expires;
             entry.ask_again_in = again;
             entry.from_file = false;
+            #[cfg(feature = "cache-file")]
+            {
+                entry.written = false;
+            }
             entry.answer(now)
         };
-        self.changed(now);
+        self.changed(None, now);
         Some(answer)
     }
 
     pub(crate) fn forget(&self, key: &Key, now: Instant) {
-        let removed = self.held().remove(key).is_some();
-        if removed {
-            self.changed(now);
-        }
+        self.forget_all_of(Forgotten::Key(key.clone()), now);
     }
 
     pub(crate) fn forget_item(&self, instance: &str, item: &str, now: Instant) {
-        self.forget_where(now, |key| key.instance == instance && key.item == item);
+        let (instance, item) = (instance.to_owned(), item.to_owned());
+        self.forget_all_of(Forgotten::Item { instance, item }, now);
     }
 
     pub(crate) fn forget_instance(&self, instance: &str, now: Instant) {
-        self.forget_where(now, |key| key.instance == instance);
+        self.forget_all_of(Forgotten::Instance(instance.to_owned()), now);
     }
 
-    fn forget_where(&self, now: Instant, gone: impl Fn(&Key) -> bool) {
+    fn forget_all_of(&self, forgotten: Forgotten, now: Instant) {
         let removed = {
             let mut held = self.held();
             let before = held.len();
-            held.retain(|key, _| !gone(key));
+            held.retain(|key, _| !forgotten.covers(key));
             held.len() != before
         };
         if removed {
-            self.changed(now);
+            self.changed(Some(forgotten), now);
         }
     }
 
@@ -224,11 +251,11 @@ impl Cache {
 
     /// The entries changed: the offline copy, when it is open, is written again.
     #[cfg_attr(not(feature = "cache-file"), allow(clippy::unused_self))]
-    fn changed(&self, now: Instant) {
+    fn changed(&self, forgotten: Option<Forgotten>, now: Instant) {
         #[cfg(feature = "cache-file")]
-        self.file.write(self, now);
+        self.file.write(self, forgotten, now);
         #[cfg(not(feature = "cache-file"))]
-        let _ = now;
+        let _ = (forgotten, now);
     }
 }
 

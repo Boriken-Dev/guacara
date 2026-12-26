@@ -320,7 +320,9 @@ answers, it is an ordinary entry. `cache_lock` wipes every entry and closes the 
 only through `cache_unlock`. A write that fails closes the file and is logged; the cache answers all the same.
 An older copy of the file put in its place while it is open drops what the file had given the cache, closes it and
 logs a warning; the cache goes on from memory. A write that cannot take the file's lock within 5 seconds is skipped
-and logged. Two processes on one file: each writes what it holds, so the last writer's entries are what the file keeps.
+and logged. Two processes on one file: a write over what the other wrote first takes over what that one added, changed and
+forgot, except an entry this process changed itself since its last write. What the other added counts as loaded from the
+file. Until its next write a process does not see the other's changes.
 
 ## Signing (`Guacara::sign`; feature `sign`: `Guacara::public_keys`, `guacara::KeyInfo`)
 

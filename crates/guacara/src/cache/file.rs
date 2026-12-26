@@ -2,6 +2,7 @@
 //! ends in seconds since the Unix epoch so they mean the same after a restart.
 
 use core::time::Duration;
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -13,7 +14,7 @@ use guacara_api::{Caller, Field, Outcome, Reference};
 use guacara_sealed::{DEFAULT_LOCK_TIMEOUT, Error as SealedError, NewSlot, Sealed, create_within};
 use zeroize::Zeroizing;
 
-use super::{Cache, Entry, Key};
+use super::{Cache, Entry, Forgotten, Key};
 use crate::error::Error;
 use crate::guacara::Guacara;
 
@@ -35,6 +36,16 @@ struct State {
     sealed: Option<Sealed>,
     /// The key was tried, or the cache was locked by hand: the key opens it again only through `cache_unlock`.
     key_done: bool,
+    /// What was forgotten here and has not reached the file yet.
+    forgotten: Vec<Forgotten>,
+    limits: Limits,
+}
+
+/// What the settings let the cache take from the file.
+#[derive(Clone, Copy, Default)]
+struct Limits {
+    ceiling: u64,
+    max_entries: usize,
 }
 
 /// Everything the file holds.
@@ -99,6 +110,7 @@ impl Shelf {
         let mut state = self.state();
         state.sealed = None;
         state.key_done = true;
+        state.forgotten.clear();
     }
 
     /// Writes an empty copy.
@@ -109,39 +121,40 @@ impl Shelf {
         };
         let bytes = encode(&Stored::default())?;
         let put = put(sealed, &bytes);
-        if matches!(put, Err(SealedError::RolledBack)) {
-            Self::rolled_back(cache, &mut state);
+        match put {
+            Ok(()) => state.forgotten.clear(),
+            Err(SealedError::RolledBack) => Self::rolled_back(cache, &mut state),
+            Err(_) => {}
         }
         put.map_err(|error| fault(&error))
     }
 
-    /// Writes what `cache` holds now, when the file is open. A failure is logged: the cache answers all the same.
-    pub(super) fn write(&self, cache: &Cache, now: Instant) {
-        let mut state = self.state();
+    /// Writes what `cache` holds now, when the file is open, `forgotten` being what was just taken from it. A failure is
+    /// logged: the cache answers all the same.
+    pub(super) fn write(&self, cache: &Cache, forgotten: Option<Forgotten>, now: Instant) {
+        let mut guard = self.state();
+        let state = &mut *guard;
         let Some(sealed) = state.sealed.as_mut() else {
             return;
         };
-        let bytes = match encode(&snapshot(cache, now)) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                tracing::warn!(%error, "the cache file was not written; it is closed");
-                state.sealed = None;
+        state.forgotten.extend(forgotten);
+        let error = match put_held(sealed, cache, &state.forgotten, state.limits, now) {
+            Ok(Ok(())) => {
+                state.forgotten.clear();
                 return;
             }
-        };
-        match put(sealed, &bytes) {
-            Ok(()) => {}
-            Err(SealedError::RolledBack) => Self::rolled_back(cache, &mut state),
+            Ok(Err(SealedError::RolledBack)) => return Self::rolled_back(cache, state),
             // Another process holds the lock: this write is skipped, and the next change writes everything again.
-            Err(SealedError::Busy) => {
+            Ok(Err(SealedError::Busy)) => {
                 tracing::warn!("the cache file is locked by another writer; it was not written");
+                return;
             }
-            Err(error) => {
-                let error = fault(&error);
-                tracing::warn!(%error, "the cache file was not written; it is closed");
-                state.sealed = None;
-            }
-        }
+            Ok(Err(error)) => fault(&error),
+            Err(error) => error,
+        };
+        tracing::warn!(%error, "the cache file was not written; it is closed");
+        state.sealed = None;
+        state.forgotten.clear();
     }
 
     /// An older copy of the file was put in its place: what it held is dropped from memory, the file is closed, and
@@ -149,6 +162,7 @@ impl Shelf {
     fn rolled_back(cache: &Cache, state: &mut State) {
         cache.held().retain(|_, entry| !entry.from_file);
         state.sealed = None;
+        state.forgotten.clear();
         tracing::warn!(
             "an older copy of the cache file was put in its place; its entries are dropped and it is closed"
         );
@@ -168,51 +182,126 @@ fn put(sealed: &mut Sealed, bytes: &[u8]) -> Result<(), SealedError> {
     Err(SealedError::Changed)
 }
 
-/// What the cache holds that has not ended, its times turned into seconds since the Unix epoch.
-fn snapshot(cache: &Cache, now: Instant) -> Stored {
+/// Writes what `cache` holds over the file. When another process wrote it in between, that one's changes are taken into
+/// the cache first and the two are written together. The outer error is of what the file holds, not of the file.
+fn put_held(
+    sealed: &mut Sealed,
+    cache: &Cache,
+    forgotten: &[Forgotten],
+    limits: Limits,
+    now: Instant,
+) -> Result<Result<(), SealedError>, Error> {
+    for _ in 0..RETRIES {
+        let (stored, new) = snapshot(cache, now);
+        let put = sealed.write(&encode(&stored)?);
+        if put.is_ok() {
+            return Ok(put);
+        }
+        let mut held = cache.held();
+        for key in &new {
+            if let Some(entry) = held.get_mut(key) {
+                entry.written = false;
+            }
+        }
+        if !matches!(put, Err(SealedError::Changed)) {
+            return Ok(put);
+        }
+        match sealed.read() {
+            Ok(theirs) => merge(&mut held, decode(&theirs)?, forgotten, limits, now),
+            Err(error) => return Ok(Err(error)),
+        }
+    }
+    Ok(Err(SealedError::Changed))
+}
+
+/// Takes what another process wrote into `held`: an entry changed here since the last write stays, any other becomes
+/// what the file has or goes with it, and nothing `forgotten` here comes back.
+fn merge(
+    held: &mut HashMap<Key, Entry>,
+    theirs: Stored,
+    forgotten: &[Forgotten],
+    limits: Limits,
+    now: Instant,
+) {
+    let mut theirs: HashMap<Key, StoredEntry> = theirs
+        .entries
+        .into_iter()
+        .map(StoredEntry::keyed)
+        .filter(|(key, _)| !forgotten.iter().any(|gone| gone.covers(key)))
+        .collect();
+    held.retain(|key, entry| {
+        !entry.written
+            || theirs.get(key).is_some_and(|other| {
+                other.revision == entry.revision && same(&other.fields, &entry.fields)
+            })
+    });
+    theirs.retain(|key, _| !held.contains_key(key));
+    take(held, theirs, limits, now);
+}
+
+fn same(a: &[Field], b: &[Field]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|(a, b)| a.name == b.name && a.value.expose() == b.value.expose())
+}
+
+/// What the cache holds that has not ended, its times turned into seconds since the Unix epoch, and the keys of what is
+/// new since the last write. All of it counts as written: a write that fails says otherwise again.
+fn snapshot(cache: &Cache, now: Instant) -> (Stored, Vec<Key>) {
     let unix = unix_now();
     let at =
         |instant: Instant| unix.saturating_add(instant.saturating_duration_since(now).as_secs());
-    let held = cache.held();
+    let mut held = cache.held();
+    let mut new = Vec::new();
     let entries = held
-        .iter()
+        .iter_mut()
         .filter(|(_, entry)| now < entry.ends)
-        .map(|(key, entry)| StoredEntry {
-            instance: key.instance.clone(),
-            item: key.item.clone(),
-            field: key.field.clone(),
-            fields: entry.fields.iter().map(Clone::clone).collect(),
-            revision: entry.revision.clone(),
-            ends: at(entry.ends),
-            ask_again: entry.ask_again.map(at),
-            expires_in: entry.expires_in,
-            ask_again_in: entry.ask_again_in,
+        .map(|(key, entry)| {
+            if !core::mem::replace(&mut entry.written, true) {
+                new.push(key.clone());
+            }
+            StoredEntry {
+                instance: key.instance.clone(),
+                item: key.item.clone(),
+                field: key.field.clone(),
+                fields: entry.fields.iter().map(Clone::clone).collect(),
+                revision: entry.revision.clone(),
+                ends: at(entry.ends),
+                ask_again: entry.ask_again.map(at),
+                expires_in: entry.expires_in,
+                ask_again_in: entry.ask_again_in,
+            }
         })
         .collect();
-    Stored { entries }
+    (Stored { entries }, new)
 }
 
-/// Puts what the file holds into `cache` beside what it holds already, which wins; nothing that has ended, nothing
-/// past the ceiling, and no more than the cache takes.
-fn load(guacara: &Guacara, stored: Stored) {
-    let settings = &guacara.cache_settings;
-    let now = guacara.now();
-    let unix = unix_now();
-    let most = usize::try_from(settings.max_entries).unwrap_or(usize::MAX);
-    let mut held = guacara.cache.held();
-    for entry in stored.entries {
-        if entry.ends <= unix {
-            continue;
-        }
+impl StoredEntry {
+    fn keyed(self) -> (Key, Self) {
         let key = Key {
-            instance: entry.instance,
-            item: entry.item,
-            field: entry.field,
+            instance: self.instance.clone(),
+            item: self.item.clone(),
+            field: self.field.clone(),
         };
-        if held.contains_key(&key) || held.len() >= most {
+        (key, self)
+    }
+}
+
+/// Puts what the file held into `held` beside what is there already, which wins; nothing that has ended, nothing past
+/// the ceiling, and no more than the cache takes.
+fn take(
+    held: &mut HashMap<Key, Entry>,
+    entries: impl IntoIterator<Item = (Key, StoredEntry)>,
+    limits: Limits,
+    now: Instant,
+) {
+    let unix = unix_now();
+    for (key, entry) in entries {
+        if entry.ends <= unix || held.contains_key(&key) || held.len() >= limits.max_entries {
             continue;
         }
-        let ends = now + Duration::from_secs((entry.ends - unix).min(settings.ceiling));
+        let ends = now + Duration::from_secs((entry.ends - unix).min(limits.ceiling));
         let ask_again = entry
             .ask_again
             .map(|at| (now + Duration::from_secs(at.saturating_sub(unix))).min(ends));
@@ -226,6 +315,7 @@ fn load(guacara: &Guacara, stored: Stored) {
                 expires_in: entry.expires_in,
                 ask_again_in: entry.ask_again_in,
                 from_file: true,
+                written: true,
             },
         );
     }
@@ -330,13 +420,20 @@ fn open_file(
 
 /// Keeps `sealed` open, loads what it held and writes what the cache holds back.
 fn keep(guacara: &Guacara, sealed: Sealed, stored: Stored) {
+    let limits = Limits {
+        ceiling: guacara.cache_settings.ceiling,
+        max_entries: usize::try_from(guacara.cache_settings.max_entries).unwrap_or(usize::MAX),
+    };
+    let now = guacara.now();
     {
         let mut state = guacara.cache.file.state();
+        let entries = stored.entries.into_iter().map(StoredEntry::keyed);
+        take(&mut guacara.cache.held(), entries, limits, now);
         state.sealed = Some(sealed);
         state.key_done = true;
+        state.limits = limits;
     }
-    load(guacara, stored);
-    guacara.cache.file.write(&guacara.cache, guacara.now());
+    guacara.cache.file.write(&guacara.cache, None, now);
 }
 
 pub(super) fn unlock(

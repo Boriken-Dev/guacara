@@ -67,7 +67,11 @@ impl Rig {
     }
 
     fn resolve(&self) -> guacara_api::Read {
-        let reference: Reference = "secret:svc/site#password".parse().unwrap();
+        self.resolve_item("site")
+    }
+
+    fn resolve_item(&self, id: &str) -> guacara_api::Read {
+        let reference: Reference = format!("secret:svc/{id}#password").parse().unwrap();
         self.guacara.resolve(&reference, &unattended()).unwrap()
     }
 
@@ -103,7 +107,11 @@ fn without_key(path: &Path) -> CacheSettings {
 fn rig(tag: &str, cache: CacheSettings, lendable: bool) -> Rig {
     let mut probe = ProbeSettings::default();
     probe.tag = tag.to_owned();
-    probe.memory.items = vec![item("site", "password", VALUE)];
+    probe.memory.items = vec![
+        item("site", "password", VALUE),
+        item("second", "password", "marker-of-the-second"),
+        item("third", "password", "marker-of-the-third"),
+    ];
     probe.memory.items[0].lendable = lendable;
     let mut svc = InstanceSettings::default();
     svc.provider = "probe".into();
@@ -399,6 +407,39 @@ fn a_host_that_does_not_allow_the_file_refuses_to_turn_it_on() {
     rig.resolve();
     assert!(!scratch.file().exists(), "nothing is written");
     assert_eq!(rig.guacara.cache_state(), CacheState::Off);
+}
+
+#[test]
+fn two_libraries_on_one_file_keep_what_either_added_and_drop_what_either_forgot() {
+    let scratch = Scratch::new("two");
+    let one = rig("file-two", with_key(&scratch.file()), false);
+    one.control.ask_again_in.store(60, Ordering::SeqCst);
+    one.control.expires_in.store(600, Ordering::SeqCst);
+    assert!(one.resolve().outcome.is_done());
+    let two = rig("file-two", with_key(&scratch.file()), false);
+    assert!(two.resolve_item("second").outcome.is_done());
+    // `one` has not seen the second item, and writes over a file that holds it.
+    assert!(one.resolve_item("third").outcome.is_done());
+    let kept = plaintext(&scratch.file());
+    for marker in [VALUE, "marker-of-the-second", "marker-of-the-third"] {
+        assert!(holds(&kept, marker), "{marker} is in the file");
+    }
+
+    // What `two` forgets goes from the file, also what only `one` had put there.
+    let _ = two.guacara.lock("svc", &unattended());
+    let kept = plaintext(&scratch.file());
+    for marker in [VALUE, "marker-of-the-second", "marker-of-the-third"] {
+        assert!(!holds(&kept, marker), "{marker} is gone from the file");
+    }
+
+    // `one` still held them: only what its provider gives it again comes back.
+    one.advance(61);
+    assert!(one.resolve().outcome.is_done());
+    let kept = plaintext(&scratch.file());
+    assert!(holds(&kept, VALUE));
+    assert!(!holds(&kept, "marker-of-the-second"));
+    assert!(!holds(&kept, "marker-of-the-third"));
+    assert_eq!(one.guacara.cache_state(), CacheState::Open);
 }
 
 #[test]
