@@ -18,6 +18,7 @@ use crate::ask::{Ask, Asked as Said, Asker};
 use crate::confirm::Confirmed;
 use crate::settings::{PeerSettings, SshAgentSettings};
 use crate::ssh_agent::{SERVED, SshAgent, failure};
+use crate::view::without_username;
 use crate::{Error, Guacara};
 
 /// The most seconds a value may be kept by the peer it was given to. One a person was asked about may not be kept.
@@ -88,10 +89,12 @@ fn parts(name: &str) -> Option<(&str, &str)> {
         .filter(|(instance, item)| !instance.is_empty() && !item.is_empty())
 }
 
-/// An item as a peer sees it: named with its instance, and with no action, since none is served.
+/// An item as a peer sees it: named with its instance, with no action, since none is served, and no value: a read is what
+/// a person is asked about.
 fn shown(instance: &str, mut item: ItemInfo) -> ItemInfo {
     item.id = format!("{instance}/{}", item.id);
     item.actions.clear();
+    item.username = None;
     item
 }
 
@@ -406,6 +409,7 @@ impl Peers {
                             .filter(|item| {
                                 item.kind != SESSION && names(secrets, instance, &item.id)
                             })
+                            .filter_map(|item| without_username(&listing, item))
                             .map(|item| shown(instance, item)),
                     );
                     after = listed.next;

@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "Loose text the provider matches against an item's id, title and hosts."
+      "description": "Loose text the provider matches against an item's id, title, public user name and hosts."
     },
     "under": {
       "type": [

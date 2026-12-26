@@ -833,6 +833,13 @@
         },
         "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
         "default": []
+      },
+      "username": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The user name it signs in as, for telling items apart: the value of a public field of it, and absent when the provider holds the user name as a secret or not at all."
       }
     },
     "additionalProperties": false
@@ -846,7 +853,7 @@
           "string",
           "null"
         ],
-        "description": "Text an item's id, title or host should hold, loosely matched; absent for every item."
+        "description": "Text an item's id, title, host or public user name should hold, loosely matched; absent for every item."
       },
       "host": {
         "type": [
@@ -1134,6 +1141,13 @@
               },
               "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
               "default": []
+            },
+            "username": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The user name it signs in as, for telling items apart: the value of a public field of it, and absent when the provider holds the user name as a secret or not at all."
             }
           },
           "additionalProperties": false
@@ -1409,6 +1423,13 @@
             },
             "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
             "default": []
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user name it signs in as, for telling items apart: the value of a public field of it, and absent when the provider holds the user name as a secret or not at all."
           }
         },
         "additionalProperties": false,
@@ -2270,6 +2291,13 @@
             },
             "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
             "default": []
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The user name it signs in as, for telling items apart: the value of a public field of it, and absent when the provider holds the user name as a secret or not at all."
           }
         },
         "additionalProperties": false,

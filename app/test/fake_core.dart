@@ -174,6 +174,7 @@ class FakeCore implements Core {
     reference: 'secret:$instance/${item.id}',
     id: item.id,
     title: item.title,
+    username: item.public.contains('username') ? item.values['username'] : null,
     kind: item.kind,
     hosts: item.hosts,
     places: [

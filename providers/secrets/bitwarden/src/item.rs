@@ -3,7 +3,7 @@
 //! Only what a call needs is decrypted: a listing decrypts the title, the addresses and the names of custom fields; a
 //! value is decrypted only when a read names it. A field is there when the vault holds a value for it, empty or not.
 
-use guacara_api::model::{PRIVATE_KEY, PUBLIC_KEY};
+use guacara_api::model::{PRIVATE_KEY, PUBLIC_KEY, USERNAME};
 use guacara_api::{Field, FieldInfo, ItemInfo};
 use zeroize::Zeroizing;
 
@@ -11,7 +11,6 @@ use crate::api::Cipher;
 use crate::crypto::{CryptoError, EncString, SymmetricKey};
 
 /// What a reference may name in an item, in the order a listing shows it.
-pub(crate) const USERNAME: &str = "username";
 pub(crate) const PASSWORD: &str = "password";
 pub(crate) const TOTP: &str = "totp";
 pub(crate) const TOTP_SEED: &str = "totp_seed";
@@ -177,6 +176,10 @@ impl<'a> Item<'a> {
     pub(crate) fn info(&self) -> Result<ItemInfo, CryptoError> {
         let mut info = ItemInfo::new(self.id(), self.kind())
             .with_title(self.title()?)
+            .with_username(
+                self.field(USERNAME)?
+                    .map(|field| field.value.expose().clone()),
+            )
             .with_fields(self.field_infos()?, self.hosts()?);
         if let Some(revision) = self.revision() {
             info = info.with_revision(revision);
@@ -258,24 +261,6 @@ impl<'a> Item<'a> {
             field.public = public;
             field
         }))
-    }
-
-    /// Whether the item's id, title or a host holds `query`, without regard to case.
-    pub(crate) fn holds(&self, query: &str) -> Result<bool, CryptoError> {
-        let query = query.to_lowercase();
-        Ok(self.id().to_lowercase().contains(&query)
-            || self
-                .title()?
-                .is_some_and(|title| title.to_lowercase().contains(&query))
-            || self.hosts()?.iter().any(|host| host.contains(&query)))
-    }
-
-    /// Whether one of the item's hosts is `host`, compared as names without regard to case.
-    pub(crate) fn is_for(&self, host: &str) -> Result<bool, CryptoError> {
-        Ok(self
-            .hosts()?
-            .iter()
-            .any(|name| name.eq_ignore_ascii_case(host)))
     }
 }
 

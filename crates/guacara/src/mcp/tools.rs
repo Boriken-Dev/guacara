@@ -14,7 +14,7 @@ use crate::agents::names_whole;
 use crate::inject::{
     Binding, Ended, FieldSpec, ResolveError, Source, Stream, Target, build_fields, launch, resolve,
 };
-use crate::view::{ItemOut, PlaceOut};
+use crate::view::{ItemOut, PlaceOut, without_username};
 use crate::{Error, RunPolicy, field_of};
 
 /// What a tool answered: the document, and whether it is a failure the agent should notice.
@@ -411,14 +411,18 @@ fn list_items(server: &Server<'_>, caller: &Caller, args: ListArgs) -> Reply {
         listing.deep = args.deep;
         listing.after = after.take();
         listing.caller = caller.clone();
-        let listed = match server.guacara.list(&args.instance, listing) {
+        let listed = match server.guacara.list(&args.instance, listing.clone()) {
             Ok(listed) => listed,
             Err(error) => return from_error(&error),
         };
         if !listed.outcome.is_done() {
             return not_done(&listed.outcome, listed.why.as_deref(), listed.needs_person);
         }
-        items.extend(listed.items.iter().map(ItemOut::from));
+        let shown = listed
+            .items
+            .into_iter()
+            .filter_map(|item| without_username(&listing, item));
+        items.extend(shown.map(|item| ItemOut::from(&item)));
         if items.len() >= ITEM_LIMIT {
             items.truncate(ITEM_LIMIT);
             truncated = listed.next.is_some() || items.len() == ITEM_LIMIT;
@@ -464,8 +468,9 @@ fn look_item(server: &Server<'_>, caller: &Caller, args: &ReferenceArgs) -> Repl
     match server.guacara.look(reference.instance(), looking) {
         Ok(looked) if looked.outcome.is_done() => {
             let mut body = reply("done");
-            if let Some(item) = &looked.item {
-                set_view(&mut body, "item", &ItemOut::from(item));
+            if let Some(mut item) = looked.item {
+                item.username = None;
+                set_view(&mut body, "item", &ItemOut::from(&item));
             }
             Reply { body, error: false }
         }
@@ -519,10 +524,8 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
                 Ok(reference) => reference,
                 Err(reply) => return reply,
             };
-            if let Err(denied) = server
-                .agents
-                .check_copy(reference.instance(), reference.item())
-            {
+            let allowed = &server.agents;
+            if let Err(denied) = allowed.check_copy(reference.instance(), reference.item()) {
                 return refused(&denied);
             }
             copied.push(reference.clone());

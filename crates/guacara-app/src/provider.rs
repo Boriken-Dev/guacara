@@ -236,6 +236,7 @@ fn item(instance: &str, info: &ItemInfo, leased: bool) -> Item {
         reference: reference_of(instance, &info.id),
         id: info.id.clone(),
         title: info.title.clone(),
+        username: info.username.clone(),
         kind: info.kind.clone(),
         hosts: info.hosts.clone(),
         places: info.places.iter().map(spot).collect(),

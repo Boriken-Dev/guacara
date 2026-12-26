@@ -264,22 +264,25 @@ void main() {
     expect(find.text('no keyring on this computer'), findsOneWidget);
   });
 
-  testWidgets('the search narrows by title and host, never by a value', (
-    tester,
-  ) async {
-    core.add('vault', unlocked: true, holds: [_mail(), _bank()]);
-    await start(tester);
-    await tester.enterText(find.byType(TextField).first, 'bank.example');
-    await tester.pumpAndSettle();
-    expect(find.text('Bank'), findsOneWidget);
-    expect(find.text('Mail'), findsNothing);
-    await tester.enterText(find.byType(TextField).first, _mailPassword);
-    await tester.pumpAndSettle();
-    expect(find.text('Nothing matches'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'ana');
-    await tester.pumpAndSettle();
-    expect(find.text('Nothing matches'), findsOneWidget);
-  });
+  testWidgets(
+    'the search narrows by title, user name and host, never by a secret',
+    (tester) async {
+      core.add('vault', unlocked: true, holds: [_mail(), _bank()]);
+      await start(tester);
+      await tester.enterText(find.byType(TextField).first, 'bank.example');
+      await tester.pumpAndSettle();
+      expect(find.text('Bank'), findsOneWidget);
+      expect(find.text('Mail'), findsNothing);
+      await tester.enterText(find.byType(TextField).first, _mailPassword);
+      await tester.pumpAndSettle();
+      expect(find.text('Nothing matches'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'ANA');
+      await tester.pumpAndSettle();
+      expect(find.text('Mail'), findsOneWidget, reason: 'its public user name');
+      expect(find.text('ana'), findsOneWidget, reason: 'said in its row');
+      expect(find.text('Bank'), findsNothing);
+    },
+  );
 
   testWidgets(
     'a secret is read when revealed, hidden after 30 seconds and forgotten on leaving',
@@ -289,7 +292,7 @@ void main() {
       await tester.tap(find.text('Mail'));
       await tester.pumpAndSettle();
       // The public field is shown; the secret is dots and nothing was read.
-      expect(find.text('ana'), findsOneWidget);
+      expect(find.text('ana'), findsNWidgets(2), reason: 'row and item');
       expect(find.text('••••••••••'), findsOneWidget);
       expect(core.reads, isEmpty);
       expect(find.text(_mailPassword), findsNothing);

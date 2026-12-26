@@ -249,7 +249,7 @@ pub mod suite {
     use crate::model::{
         Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, Lock, LockState, Locking, Looked,
         Looking, Outcome, PUBLIC_KEY, Place, Placed, Placing, ProviderInfo, Read, Reading,
-        Removing, Signed, Signing, Stating, Unlocked, Unlocking, Writing, Written,
+        Removing, Signed, Signing, Stating, USERNAME, Unlocked, Unlocking, Writing, Written,
     };
 
     /// The provider under test, lent the setup's host in place of whatever host a call passes: every helper of the
@@ -1587,6 +1587,24 @@ pub mod suite {
             !format!("{whole:?}").contains(marker) && !format!("{everything:?}").contains(marker),
             "a listing holds no value"
         );
+        for item in &whole.items {
+            let Some(username) = &item.username else {
+                continue;
+            };
+            let public: Vec<&str> = item
+                .fields
+                .iter()
+                .filter(|field| field.public)
+                .map(|field| field.name.as_str())
+                .collect();
+            let read = read(provider, &item.id, &public);
+            assert!(
+                read.fields
+                    .iter()
+                    .any(|field| field.public && field.value.expose() == username),
+                "a listing's user name is the value of a public field"
+            );
+        }
         let one_page = listed_all(provider, &Listing::default(), 1_000);
         assert_eq!(
             one_page.len(),
@@ -1597,6 +1615,18 @@ pub mod suite {
             for id in made {
                 assert!(ids.contains(&id), "a written item is listed");
             }
+            let named = "guacara-suite/list/a";
+            let mut request = writing(named, &[]);
+            let mut username = Field::new(USERNAME, "suite-public-user");
+            username.public = true;
+            request.fields = vec![username];
+            assert_eq!(write_as(provider, request).outcome, Outcome::Done);
+            let found = listed_all(provider, &query("SUITE-PUBLIC"), 10);
+            assert!(
+                found.iter().any(|item| item.id == named
+                    && item.username.as_deref() == Some("suite-public-user")),
+                "a listing says a public user name, and a query finds it"
+            );
             let wanted = "guacara-suite/list/b";
             let found = listed_all(provider, &query(wanted), 10);
             assert!(

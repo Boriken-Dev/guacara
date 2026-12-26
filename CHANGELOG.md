@@ -314,3 +314,6 @@ All notable changes to this project are documented here. The format is based on
 - `guacara`: `Guacara::load_libraries` loads provider libraries into a running library. The desktop app's settings list the
   types of vault, say which library did not load, and add or remove one (`add_library`, `remove_library`,
   `Config::libraries`): its type can be chosen at once.
+- `guacara-api`: `ItemInfo::username`, the user name an item signs in as when a public field holds it. Every provider says
+  it, a `query` finds it, and `guacara list` and the app's list show it, so two logins of one site can be told apart. An
+  agent and a paired machine are still given no value: their listings leave it out, and no query of theirs finds it. `Listing::admits` is the whole test of a listing (`query`, `host`, `under`), one for every provider.

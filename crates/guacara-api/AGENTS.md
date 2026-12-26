@@ -136,8 +136,10 @@ pub struct ActionInfo { pub name: String, pub title: Option<String>, pub form: O
 pub struct ItemInfo { pub id: String, pub title: Option<String>, pub kind: String, pub fields: Vec<FieldInfo>,
                       pub hosts: Vec<String>, pub revision: Option<String>, pub status: Option<String>,
                       pub status_ends_in: Option<u64>, pub actions: Vec<ActionInfo>, pub foreign: bool,
-                      pub places: Vec<Place> /* none: the top; the first is the main one */ }
-ItemInfo::new(id, kind);  .with_title(Option<String>);  .with_fields(Vec<FieldInfo>, hosts: Vec<String>);
+                      pub places: Vec<Place> /* none: the top; the first is the main one */,
+                      pub username: Option<String> /* the value of a public field, never of a secret one */ }
+ItemInfo::new(id, kind);  .with_title(Option<String>);  .with_username(Option<String>);
+.with_fields(Vec<FieldInfo>, hosts: Vec<String>);
 .has_id(&self, asked: &str) -> bool                   // letter for letter; a provider may find an item by its title
 .with_revision(impl Into<String>);  .with_status(Option<String>, ends_in: Option<u64>, Vec<ActionInfo>);
 .with_places(Vec<Place>);  .is_in(&self, under: &Place, deep: bool) -> bool   // no places sits at the top
@@ -160,7 +162,7 @@ Placed::gathered(&Placing, items: impl IntoIterator<Item = &[Place]>, known: imp
 
 pub struct Listing { pub query: Option<String>, pub host: Option<String>, pub after: Option<String>,
                      pub limit: Option<u32>, pub caller: Caller, pub under: Option<Place>, pub deep: bool }
-Listing::admits(&self, &ItemInfo) -> bool             // by place; any item when `under` is absent
+Listing::admits(&self, &ItemInfo) -> bool             // `query`, `host`, `under` and `deep`, all of them: a provider's one test
 pub struct Listed  { pub outcome: Outcome, pub why: Option<String>, pub items: Vec<ItemInfo>,
                      pub next: Option<String>, pub needs_person: bool }
 pub struct Looking { pub item: String, pub caller: Caller }
@@ -193,6 +195,7 @@ Acted::done(item: Option<ItemInfo>);  Acted::not(outcome, why, item: Option<Item
 Acted::with_lease(self, Option<Secret<String>>, ends_in: Option<u64>)
 
 pub const PRIVATE_KEY: &str = "private_key"; pub const PUBLIC_KEY: &str = "public_key";   // guacara_api::model: a `key` item's fields
+pub const USERNAME: &str = "username";                 // a `login` item's; public, it is the item's `username` in a listing
 pub struct Signing { pub item: String, pub data: Buffer, pub algorithm: Option<String> /* SSH name; absent: the key's own */,
                      pub lease: Option<Secret<String>>, pub caller: Caller }           // Default
 Signing::new(item, data: &[u8], caller);  .with_algorithm(name)
@@ -384,7 +387,7 @@ also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &S
 | `a_revision_is_never_a_digest_of_the_value` | two items with one value have two revisions; one value twice changes it |
 | `unchanged_answers_when_the_item_is_at_the_revision` | `unchanged` with no fields, then the fields after a write |
 | `removing_what_is_not_there_answers_missing` | `Missing`, also the second time |
-| `a_listing_never_holds_a_value_and_pages` | pages through `next` hold each item once; a query keeps what holds it |
+| `a_listing_never_holds_a_value_and_pages` | pages through `next` hold each item once; a query keeps what holds it; a user name it says is the value of a public field |
 | `a_listing_by_host_matches_the_whole_name_only` | case-insensitive equality; a longer or a sub host and a near miss do not match |
 | `look_answers_one_item_without_a_value` | the item by its id, `Missing` for one not there |
 | `items_are_listed_by_their_place` | an item written into a place is listed under it, not under a sibling or a sibling named with the same start (`Work`, `Workshop`); `deep` reaches beneath |

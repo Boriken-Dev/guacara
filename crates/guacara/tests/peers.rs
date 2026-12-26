@@ -76,11 +76,19 @@ fn secret(id: &str, kind: &str) -> SeedItem {
         id: id.to_owned(),
         title: Some(format!("title of {id}")),
         kind: kind.to_owned(),
-        fields: vec![SeedField {
-            name: "password".to_owned(),
-            value: format!("{SECRET}-{id}").into(),
-            ..SeedField::default()
-        }],
+        fields: vec![
+            SeedField {
+                name: "password".to_owned(),
+                value: format!("{SECRET}-{id}").into(),
+                ..SeedField::default()
+            },
+            SeedField {
+                name: "username".to_owned(),
+                value: "octo-user".to_owned().into(),
+                public: true,
+                ..SeedField::default()
+            },
+        ],
         ..SeedItem::default()
     }
 }
@@ -266,6 +274,25 @@ fn a_grant_opens_its_item_and_no_neighbour() {
         assert!(answer.fields.is_empty());
         assert_eq!(look(&link, other), Outcome::Refused, "{other:?}");
     }
+}
+
+#[test]
+fn a_listing_gives_no_user_name_and_no_query_finds_it() {
+    let two = Two::new(&[], &["vault"], false, false);
+    let link = two.link();
+    let query = |text: &str| {
+        let mut listing = Listing::default();
+        listing.query = Some(text.to_owned());
+        link.list(listing, None).expect("answered").items
+    };
+    let found = query("github");
+    assert_eq!(found.len(), 2);
+    assert!(found.iter().all(|item| item.username.is_none()));
+    assert!(query("octo").is_empty(), "it would tell it piece by piece");
+    let mut looking = Looking::default();
+    looking.item = "vault/github".to_owned();
+    let item = link.look(looking, None).expect("answered").item;
+    assert!(item.expect("found").username.is_none());
 }
 
 #[test]

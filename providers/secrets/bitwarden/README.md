@@ -13,7 +13,7 @@ network, and decrypts the vault on this host: no Bitwarden program is needed. Ke
 - Lists, looks at and reads items. An item's id is Bitwarden's own id. Fields: `username`, `password` (the main
   field), `totp` (the current code, with the seconds it lasts), `totp_seed`, `uri`, `notes` and every custom field by
   its name. A note with no password reads its `notes` as the main field.
-- `list` takes a `query` (loose over id, title and hosts) and a `host` (equal to one host of the item's addresses,
+- `list` takes a `query` (loose over id, title, user name and hosts) and a `host` (equal to one host of the item's addresses,
   without regard to case); the hosts come from the item's URIs.
 - Logs in with the master password (two-step login by authenticator app, YubiKey OTP or e-mail code, and the
   server's new-device check, answered through `unlock`) or with a personal API key. Either way the master password

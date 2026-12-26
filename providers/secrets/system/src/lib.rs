@@ -275,22 +275,15 @@ impl System {
                 Ok(None) | Err(Fault::Damaged(_)) => continue,
                 Err(fault) => return not_listed(fault),
             };
-            if !request
-                .query
-                .as_deref()
-                .is_none_or(|query| items::holds(id, &record, query))
-                || !request
-                    .host
-                    .as_deref()
-                    .is_none_or(|host| items::is_for(&record, host))
-            {
+            let info = items::info(id, &record, head.revision);
+            if !request.admits(&info) {
                 continue;
             }
             if listed.len() == limit {
                 next = listed.last().map(|last| last.id.clone());
                 break;
             }
-            listed.push(items::info(id, &record, head.revision));
+            listed.push(info);
         }
         Ok(Listed::of(listed, next))
     }

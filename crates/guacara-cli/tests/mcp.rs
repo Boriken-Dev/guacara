@@ -313,8 +313,12 @@ fn the_reading_tools_never_hold_a_value() {
         at(user, &["public"]).map(|v| bool::from_value(v).unwrap()),
         Some(true)
     );
-    let (none, _) = client.call("list_items", r#"{"instance":"vault","query":"zzz"}"#);
-    assert!(list(at(&none, &["items"]).unwrap()).is_empty());
+    // Nor does a query tell the user name piece by piece.
+    for query in ["zzz", "octo-u"] {
+        let arguments = format!(r#"{{"instance":"vault","query":"{query}"}}"#);
+        let (none, _) = client.call("list_items", &arguments);
+        assert!(list(at(&none, &["items"]).unwrap()).is_empty(), "{query}");
+    }
 
     let (look, _) = client.call("look_item", r#"{"reference":"secret:vault/github"}"#);
     assert_eq!(outcome(&look), "done");

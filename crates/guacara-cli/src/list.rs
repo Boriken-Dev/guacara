@@ -12,7 +12,7 @@ use super::{Context, DONE, Run, place, status_of};
 pub struct Args {
     /// The instance.
     instance: String,
-    /// Only items whose id, title or host holds this text.
+    /// Only items whose id, title, public user name or host holds this text.
     #[arg(long)]
     query: Option<String>,
     /// Only items for exactly this host name.

@@ -410,6 +410,9 @@ impl Shared {
 
     /// The user name, when the item keeps it as public.
     fn public_username(&self, vault: &str, item: &ItemInfo) -> Option<String> {
+        if let Some(username) = &item.username {
+            return Some(plain(username, MAX_TEXT));
+        }
         let field = login::username(item).filter(|field| field.public)?;
         let read = self.vaults.read(vault, &item.id, vec![field.name.clone()]);
         let value = read.fields.into_iter().find(|f| f.name == field.name)?;

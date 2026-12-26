@@ -782,9 +782,9 @@ fn list_and_look_in_json_hold_no_secret_field_value_and_mark_public_ones() {
         let output = check(&args, None, 0);
         let text = out(&output);
         assert!(!text.contains(MARKER), "{args:?}: {text}");
-        // The public user name is a value: it is described (name, kind, public) and never given.
+        // The one value given is the public user name, which tells two logins of a site apart.
         assert!(text.contains("\"public\": true") && text.contains("\"username\""));
-        assert!(!text.contains("octo\""), "{args:?}: {text}");
+        assert!(text.contains("\"username\": \"octo\""), "{args:?}: {text}");
         let document =
             guatiao_serde::text::json::from_str(&text, Alloc::rust(), Presentation::new())
                 .expect("one JSON document");

@@ -37,7 +37,7 @@ class Vault extends ChangeNotifier {
   /// The item chosen, by its reference.
   String? item;
 
-  /// What the search box holds: matched against titles and hosts.
+  /// What the search box holds: matched against titles, user names and hosts.
   String query = '';
 
   /// Fires when what a person sees must not keep a revealed value on screen: a dialog opens.
@@ -234,9 +234,10 @@ class Vault extends ChangeNotifier {
     });
   }
 
-  /// Matches the title and the hosts, never a field.
+  /// Matches the title, the user name and the hosts, never a secret.
   static bool matches(Item item, String word) =>
       (item.title ?? item.id).toLowerCase().contains(word) ||
+      (item.username ?? '').toLowerCase().contains(word) ||
       (item.hosts ?? const []).any((h) => h.toLowerCase().contains(word));
 
   /// The kinds of item [name] holds, with how many of each.
@@ -327,7 +328,7 @@ class InstancesPane extends StatelessWidget {
               decoration: const InputDecoration(
                 isDense: true,
                 prefixIcon: Icon(Icons.search, size: 18),
-                hintText: 'Search titles and hosts',
+                hintText: 'Search titles, users and hosts',
                 border: OutlineInputBorder(),
               ),
             ),
@@ -545,7 +546,9 @@ class ItemsPage extends StatelessWidget {
           icon: Icons.inventory_2_outlined,
           symbol: vault.problem == null ? const GuacaraMark(size: 96) : null,
           title: vault.problem == null ? 'No vaults yet' : 'No vaults',
-          body: vault.problem ?? 'Add a vault: choose what keeps it, and its items show here.',
+          body:
+              vault.problem ??
+              'Add a vault: choose what keeps it, and its items show here.',
           problem: vault.problem != null,
           actions: [
             FilledButton(
@@ -632,7 +635,7 @@ class ItemsPage extends StatelessWidget {
               icon: Icons.search_off,
               title: 'Nothing matches',
               body: vault.query.isNotEmpty
-                  ? 'No title or host has "${vault.query}".'
+                  ? 'No title, user name or host has "${vault.query}".'
                   : vault.place != null
                   ? vault.deep
                         ? 'Nothing in this folder or beneath it.'
@@ -665,17 +668,19 @@ class ItemsPage extends StatelessWidget {
                 ),
               ),
               ItemColumn(
+                id: 'user',
+                label: 'User name',
+                flex: 2,
+                leaves: 1,
+                cell: (context, item) => _cell(context, item.username),
+              ),
+              ItemColumn(
                 id: 'host',
                 label: 'Host',
                 flex: 2,
-                leaves: 1,
-                cell: (context, item) => Text(
-                  item.hosts?.firstOrNull ?? 'none',
-                  overflow: TextOverflow.ellipsis,
-                  style: item.hosts?.firstOrNull == null
-                      ? TextStyle(color: Theme.of(context).hintColor)
-                      : null,
-                ),
+                leaves: 2,
+                cell: (context, item) =>
+                    _cell(context, item.hosts?.firstOrNull),
               ),
             ],
             // Rows at every width: a list of cards shows four items where rows show twenty.
@@ -685,6 +690,13 @@ class ItemsPage extends StatelessWidget {
       ],
     );
   }
+
+  /// What an item says in one column, or that it says nothing.
+  static Widget _cell(BuildContext context, String? text) => Text(
+    text ?? 'none',
+    overflow: TextOverflow.ellipsis,
+    style: text == null ? TextStyle(color: Theme.of(context).hintColor) : null,
+  );
 
   Widget _problem(
     BuildContext context,

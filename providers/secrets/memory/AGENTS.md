@@ -46,7 +46,7 @@ defaults to false: a field is secret unless it says so. A seed item's `places` a
 - **The instance's own action.** While open, an instance with a password lists `set_password` in `state().actions`,
   with the schema of its input (`{ password }`); `act` with no item runs it. An empty password or other input is a
   bad value; an instance with no password answers `Refused`.
-- **Items.** Ordered by id. `list` takes `query` (case-insensitive text in the id, title or a host), `host` (equal
+- **Items.** Ordered by id. `list` takes `query` (case-insensitive text in the id, title, public user name or a host), `host` (equal
   to one of an item's hosts without regard to case), `after` and `limit` (default 100, at most 1000, at least 1);
   `next` is the last id of a full page that has more after it. `look` answers one item or `Missing`.
 - **Places.** Kept with the item (`Place::tidy`d): `places` on a write absent leaves them, a list replaces them, an

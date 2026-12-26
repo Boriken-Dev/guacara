@@ -8,6 +8,7 @@ use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::value::wire;
 use guacara_api::guatiao::{Alloc, FromValue, Secret, ToValue};
+use guacara_api::model::USERNAME;
 use guacara_api::{
     Field, FieldInfo, ItemInfo, Listed, Listing, Looked, Outcome, Place, Placed, Placing, Read,
     Reading, Removing, Writing, Written,
@@ -134,20 +135,6 @@ impl Book {
         let mut items: Vec<ItemInfo> = Vec::new();
         let mut next = None;
         for (id, item) in self.items.range::<str, _>((start, Bound::Unbounded)) {
-            if !request
-                .query
-                .as_deref()
-                .is_none_or(|query| holds(id, item, query))
-            {
-                continue;
-            }
-            if !request
-                .host
-                .as_deref()
-                .is_none_or(|host| is_for(item, host))
-            {
-                continue;
-            }
             let info = info(id, item);
             if !request.admits(&info) {
                 continue;
@@ -335,27 +322,12 @@ fn field_of(stored: &StoredField) -> Field {
     field
 }
 
-fn holds(id: &str, item: &Item, query: &str) -> bool {
-    let query = query.to_lowercase();
-    id.to_lowercase().contains(&query)
-        || item
-            .title
-            .as_ref()
-            .is_some_and(|title| title.to_lowercase().contains(&query))
-        || item
-            .hosts
-            .iter()
-            .any(|host| host.to_lowercase().contains(&query))
-}
-
-/// Whether one of the item's hosts is `host`, compared as names without regard to case.
-fn is_for(item: &Item, host: &str) -> bool {
-    item.hosts
-        .iter()
-        .any(|name| name.eq_ignore_ascii_case(host))
-}
-
 fn info(id: &str, item: &Item) -> ItemInfo {
+    let username = item
+        .fields
+        .iter()
+        .find(|field| field.public && field.name == USERNAME)
+        .map(|field| field.value.expose().clone());
     let main = main_field(item).map(|field| field.name.as_str());
     let fields = item
         .fields
@@ -370,6 +342,7 @@ fn info(id: &str, item: &Item) -> ItemInfo {
         .collect();
     ItemInfo::new(id, item.kind.as_str())
         .with_title(item.title.clone())
+        .with_username(username)
         .with_fields(fields, item.hosts.clone())
         .with_revision(item.revision.to_string())
         .with_places(item.places.clone())

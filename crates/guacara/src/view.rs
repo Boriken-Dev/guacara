@@ -1,7 +1,16 @@
-//! How an item is described to a caller that is not shown a value: its fields' names and kinds, never their values.
+//! How an item is described: its fields' names and kinds, never their values.
 
 use guacara_api::guatiao::ToValue;
-use guacara_api::{ItemInfo, PlaceInfo};
+use guacara_api::{ItemInfo, Listing, PlaceInfo};
+
+/// `item`, one of what `listing` found, for whoever is given no value unasked (an agent, a paired machine): without its
+/// user name. None when only the user name answered the query, which would tell it piece by piece.
+#[must_use]
+pub fn without_username(listing: &Listing, mut item: ItemInfo) -> Option<ItemInfo> {
+    let found = listing.admits(&item);
+    let named = item.username.take().is_some();
+    (!named || !found || listing.admits(&item)).then_some(item)
+}
 
 /// A field's description: its name and kind, never its value.
 #[derive(ToValue, Debug)]
@@ -37,6 +46,8 @@ pub struct ItemOut {
     pub id: String,
     /// Its name for people.
     pub title: Option<String>,
+    /// The user name it signs in as, when a public field holds it: the one value here, taken out by [`without_username`].
+    pub username: Option<String>,
     /// What it is, as an open word.
     pub kind: String,
     /// Its fields.
@@ -102,6 +113,7 @@ impl From<&ItemInfo> for ItemOut {
                     main: f.main,
                 })
                 .collect(),
+            username: item.username.clone(),
             hosts: item.hosts.clone(),
             places: item.places.iter().map(ToString::to_string).collect(),
             revision: item.revision.clone(),

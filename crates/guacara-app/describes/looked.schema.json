@@ -65,6 +65,13 @@
           ],
           "description": "Its name for people."
         },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The user name it signs in as, when a public field holds it."
+        },
         "kind": {
           "type": "string",
           "description": "`login`, `token`, `key`, `note`, `file`, `session`, or a word of the provider's."

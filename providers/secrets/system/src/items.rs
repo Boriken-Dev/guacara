@@ -1,6 +1,7 @@
 //! What an item says of itself: its fields' kinds, its main field, what a listing shows, and which items a search keeps.
 
 use guacara_api::guatiao::Secret;
+use guacara_api::model::USERNAME;
 use guacara_api::{Field, FieldInfo, ItemInfo};
 
 use crate::record::{Record, StoredField};
@@ -66,30 +67,13 @@ pub(crate) fn stored_of(field: Field) -> StoredField {
     }
 }
 
-/// Whether the id, the title or a host holds `query`, without regard to case.
-pub(crate) fn holds(id: &str, record: &Record, query: &str) -> bool {
-    let query = query.to_lowercase();
-    id.to_lowercase().contains(&query)
-        || record
-            .title
-            .as_ref()
-            .is_some_and(|title| title.to_lowercase().contains(&query))
-        || record
-            .hosts
-            .iter()
-            .any(|host| host.to_lowercase().contains(&query))
-}
-
-/// Whether one of the item's hosts is `host`, compared as names without regard to case.
-pub(crate) fn is_for(record: &Record, host: &str) -> bool {
-    record
-        .hosts
-        .iter()
-        .any(|name| name.eq_ignore_ascii_case(host))
-}
-
 /// A listing's line for an item: names, kinds and its revision, never a value.
 pub(crate) fn info(id: &str, record: &Record, revision: u64) -> ItemInfo {
+    let username = record
+        .fields
+        .iter()
+        .find(|field| field.public && field.name == USERNAME)
+        .map(|field| field.value.expose().clone());
     let main = main_field(record);
     let fields = record
         .fields
@@ -104,6 +88,7 @@ pub(crate) fn info(id: &str, record: &Record, revision: u64) -> ItemInfo {
         .collect();
     ItemInfo::new(id, record.kind.as_str())
         .with_title(record.title.clone())
+        .with_username(username)
         .with_fields(fields, record.hosts.clone())
         .with_revision(revision.to_string())
 }

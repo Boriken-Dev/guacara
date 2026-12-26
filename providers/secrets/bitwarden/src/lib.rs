@@ -898,14 +898,6 @@ impl Bitwarden {
                     continue;
                 };
                 let item = Item::new(cipher, key);
-                let wanted = match (&request.query, &request.host) {
-                    (Some(query), _) if !item.holds(query).map_err(item_fault)? => false,
-                    (_, Some(host)) if !item.is_for(host).map_err(item_fault)? => false,
-                    _ => true,
-                };
-                if !wanted {
-                    continue;
-                }
                 let info = item
                     .info()
                     .map_err(item_fault)?

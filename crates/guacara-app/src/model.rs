@@ -281,7 +281,7 @@ pub struct Unlocked {
 #[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default)]
 pub struct Listing {
-    /// Loose text the provider matches against an item's id, title and hosts.
+    /// Loose text the provider matches against an item's id, title, public user name and hosts.
     pub query: Option<String>,
     /// Only the items in this place, as a [`PlaceRow`] or an item's [`Spot`] writes it; `/` is the top.
     pub under: Option<String>,
@@ -356,6 +356,8 @@ pub struct Item {
     pub id: String,
     /// Its name for people.
     pub title: Option<String>,
+    /// The user name it signs in as, when a public field holds it.
+    pub username: Option<String>,
     /// `login`, `token`, `key`, `note`, `file`, `session`, or a word of the provider's.
     pub kind: String,
     /// The hosts it is for.

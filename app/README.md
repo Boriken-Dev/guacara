@@ -45,7 +45,7 @@ guacara.exe --config demo.toml
 ## What is where
 
 - **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
-  of item where it has none; a search over titles and hosts; and a button that adds a vault of any type
+  of item where it has none; a search over titles, public user names and hosts; and a button that adds a vault of any type
   on offer (one that keeps nothing, for demonstrations, only in a debug build or beside such a vault), its settings drawn
   from the provider's schema, what few people change folded under Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
   or chosen from the open vaults.

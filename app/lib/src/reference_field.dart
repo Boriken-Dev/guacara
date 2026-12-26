@@ -275,9 +275,13 @@ class _PickerState extends State<_Picker> {
                         dense: true,
                         leading: Icon(kindIcon(each.kind), size: 18),
                         title: Text(each.title ?? each.id),
-                        subtitle: each.hosts?.firstOrNull == null
-                            ? null
-                            : Text(each.hosts!.first),
+                        subtitle: switch ([
+                          ?each.username,
+                          ?each.hosts?.firstOrNull,
+                        ]) {
+                          [] => null,
+                          final said => Text(said.join(', ')),
+                        },
                         selected: item?.reference == each.reference,
                         onTap: () => _chooseItem(each),
                       ),

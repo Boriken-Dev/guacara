@@ -114,7 +114,7 @@ fields = [{ name = "password", value = "forge-secret" }]
 
       await tester.tap(find.text('Mail'));
       await settle();
-      expect(find.text('ana'), findsOneWidget);
+      expect(find.text('ana'), findsNWidgets(2), reason: 'row and item');
       expect(find.text(_secret), findsNothing);
       await tester.tap(find.byTooltip('Reveal password'));
       await until(find.text(_secret));

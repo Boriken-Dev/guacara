@@ -592,6 +592,9 @@ pub struct ItemInfo {
     /// Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item
     /// shared with several collections does).
     pub places: Vec<Place>,
+    /// The user name it signs in as, for telling items apart: the value of a public field of it, and absent when the
+    /// provider holds the user name as a secret or not at all.
+    pub username: Option<String>,
 }
 
 impl ItemInfo {
@@ -616,6 +619,13 @@ impl ItemInfo {
     #[must_use]
     pub fn with_title(mut self, title: Option<String>) -> Self {
         self.title = title;
+        self
+    }
+
+    /// This, signing in as `username`, which a public field of it holds.
+    #[must_use]
+    pub fn with_username(mut self, username: Option<String>) -> Self {
+        self.username = username;
         self
     }
 
@@ -671,7 +681,7 @@ impl ItemInfo {
 #[map(default)]
 #[non_exhaustive]
 pub struct Listing {
-    /// Text an item's id, title or host should hold, loosely matched; absent for every item.
+    /// Text an item's id, title, host or public user name should hold, loosely matched; absent for every item.
     pub query: Option<String>,
     /// A host name: only items one of whose `hosts` equals it, compared as host names without regard to case. Never
     /// a substring match; apart from `query`.
@@ -689,10 +699,23 @@ pub struct Listing {
 }
 
 impl Listing {
-    /// Whether `item` is one this asks for by place: any item when `under` is absent.
+    /// Whether `item` is one this asks for: its id, title, user name or a host holds `query` and a host of it is `host`,
+    /// both without regard to case, and it sits in `under`; what is absent asks for nothing.
     #[must_use]
     pub fn admits(&self, item: &ItemInfo) -> bool {
-        self.under
+        self.query.as_deref().is_none_or(|query| {
+            let query = query.to_lowercase();
+            [Some(&item.id), item.title.as_ref(), item.username.as_ref()]
+                .into_iter()
+                .flatten()
+                .chain(&item.hosts)
+                .any(|text| text.to_lowercase().contains(&query))
+        }) && self.host.as_deref().is_none_or(|host| {
+            item.hosts
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(host))
+        }) && self
+            .under
             .as_ref()
             .is_none_or(|under| item.is_in(under, self.deep))
     }
@@ -1214,6 +1237,9 @@ pub const PRIVATE_KEY: &str = "private_key";
 /// The field of a `key` item that holds its public key, public, as OpenSSH writes one on a line
 /// (`ssh-ed25519 AAAA... comment`).
 pub const PUBLIC_KEY: &str = "public_key";
+
+/// The field of a `login` item that holds its user name; one that is public is the item's `username` in a listing.
+pub const USERNAME: &str = "username";
 
 /// What `sign` is asked.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]

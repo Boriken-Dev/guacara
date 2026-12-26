@@ -52,7 +52,7 @@ final class Items {
     'outcome': outcome.wire,
     'why': ?why,
     'needs_person': ?needsPerson,
-    if (items case final v?) 'items': [for (final x11 in v) x11.toDart()],
+    if (items case final v?) 'items': [for (final x12 in v) x12.toDart()],
     'more': ?more,
   };
 
@@ -136,6 +136,7 @@ final class ItemsItemsItem {
     required this.reference,
     required this.id,
     this.title,
+    this.username,
     required this.kind,
     this.hosts,
     this.places,
@@ -159,6 +160,12 @@ final class ItemsItemsItem {
       reference: g.required(map, 'reference', path, g.readString),
       id: g.required(map, 'id', path, g.readString),
       title: g.optional<String?>(map, 'title', path, g.nullable(g.readString)),
+      username: g.optional<String?>(
+        map,
+        'username',
+        path,
+        g.nullable(g.readString),
+      ),
       kind: g.required(map, 'kind', path, g.readString),
       hosts: g.optional(map, 'hosts', path, g.listOf(g.readString)),
       places: g.optional(
@@ -210,6 +217,9 @@ final class ItemsItemsItem {
   /// Its name for people.
   final String? title;
 
+  /// The user name it signs in as, when a public field holds it.
+  final String? username;
+
   /// `login`, `token`, `key`, `note`, `file`, `session`, or a word of the provider's.
   final String kind;
 
@@ -242,14 +252,15 @@ final class ItemsItemsItem {
     'reference': reference,
     'id': id,
     'title': ?title,
+    'username': ?username,
     'kind': kind,
     'hosts': ?hosts,
-    if (places case final v?) 'places': [for (final x4 in v) x4.toDart()],
-    if (fields case final v?) 'fields': [for (final x5 in v) x5.toDart()],
+    if (places case final v?) 'places': [for (final x5 in v) x5.toDart()],
+    if (fields case final v?) 'fields': [for (final x6 in v) x6.toDart()],
     'revision': ?revision,
     'status': ?status,
     'status_ends_in': ?statusEndsIn,
-    if (actions case final v?) 'actions': [for (final x10 in v) x10.toDart()],
+    if (actions case final v?) 'actions': [for (final x11 in v) x11.toDart()],
     'leased': ?leased,
   };
 
@@ -263,6 +274,7 @@ final class ItemsItemsItem {
           g.equal(reference, other.reference) &&
           g.equal(id, other.id) &&
           g.equal(title, other.title) &&
+          g.equal(username, other.username) &&
           g.equal(kind, other.kind) &&
           g.equal(hosts, other.hosts) &&
           g.equal(places, other.places) &&
@@ -279,6 +291,7 @@ final class ItemsItemsItem {
     reference,
     id,
     title,
+    username,
     kind,
     hosts,
     places,
@@ -295,6 +308,7 @@ final class ItemsItemsItem {
       'ItemsItemsItem(reference: $reference, '
       'id: $id, '
       'title: $title, '
+      'username: $username, '
       'kind: $kind, '
       'hosts: $hosts, '
       'places: $places, '

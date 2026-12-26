@@ -54,6 +54,9 @@ pub(crate) fn item_lines(item: &ItemOut, out: &mut dyn Write, indent: &str) -> s
         }
     }
     writeln!(out)?;
+    if let Some(username) = &item.username {
+        writeln!(out, "{indent}  user: {username}")?;
+    }
     if !item.hosts.is_empty() {
         writeln!(out, "{indent}  hosts: {}", item.hosts.join(", "))?;
     }

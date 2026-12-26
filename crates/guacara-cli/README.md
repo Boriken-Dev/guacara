@@ -48,7 +48,7 @@ guacara run --env TOKEN=secret:vault/github#password -- ./deploy.sh   # use a se
 
 Global flags: `--config <path>` (or `GUACARA_CONFIG`), `--format text|json`, `--who <name>`, `--no-prompt`. A secret
 is read from standard input when it is not a terminal, else from a prompt that does not echo; it is never an
-argument. `--format json` never holds a value unless `get --show` is given. Diagnostics are on standard error;
+argument. `--format json` never holds a secret unless `get --show` is given. Diagnostics are on standard error;
 `GUACARA_LOG` is their filter (default `warn`, and one line for each request that is served).
 
 | Status | Meaning |
@@ -113,7 +113,8 @@ the system's random source (`--charset alnum|alpha|lower|upper|digits|hex|symbol
 prints it only with `--show`, `--public NAME=VALUE` keeps text that is not a secret, and `--title`, `--kind`,
 `--host` (repeat), `--drop` (repeat), `--create-only` and `--expect <revision>` say what else changes. With none of
 these, the value is read from standard input or a prompt that does not echo, as before; `--field NAME` names the
-field it goes to. `list` and `look` never hold a value (public fields are described, not given).
+field it goes to. `list` and `look` never hold a secret; of the public fields they give the user name
+and describe the rest.
 
 ### An SSH agent: `guacara ssh-agent`
 

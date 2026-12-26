@@ -47,7 +47,7 @@ base64. It touches no file.
   is called; a password `unlock` after that opens it again, and the key opens it again after a timed lock. A key
   that opens no slot leaves it locked. `unlock` never uses the key.
 - **Items.** Every call reads the file again. Lists are ordered by id, paged by `after` and `limit` (default 100,
-  at most 1000), filtered by `query` (id, title or host, without regard to case) and by exact `host`. A read with
+  at most 1000), filtered by `query` (id, title, public user name or host, without regard to case) and by exact `host`. A read with
   no field names answers the main field: `password`, else the first non-public field that is not a seed or key.
   A read with a lease is `Refused`. Writes honour `create_only`, `expect` and `drop`, take a missing `kind` as
   `login` and a field's missing kind from its name; an item with no id is named `item-<n>`. Options are a bad value.

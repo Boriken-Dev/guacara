@@ -495,6 +495,32 @@ fn a_place_is_written_for_people_and_read_back_whole() {
 }
 
 #[test]
+fn a_listing_asks_for_an_item_by_what_people_see_of_it() {
+    let item = ItemInfo::new("7f3a", "login")
+        .with_title(Some("Forge".to_owned()))
+        .with_username(Some("Ana@example.test".to_owned()))
+        .with_fields(Vec::new(), vec!["git.example.test".to_owned()])
+        .with_places(vec![Place::new(["Work"])]);
+    let asks = |query: Option<&str>, host: Option<&str>, under: Option<Place>| {
+        let mut listing = Listing::default();
+        listing.query = query.map(str::to_owned);
+        listing.host = host.map(str::to_owned);
+        listing.under = under;
+        listing.admits(&item)
+    };
+    assert!(asks(None, None, None));
+    for held in ["7F3", "forge", "ana@", "GIT."] {
+        assert!(asks(Some(held), None, None), "{held}");
+    }
+    assert!(!asks(Some("bob"), None, None));
+    assert!(asks(None, Some("GIT.example.test"), None));
+    assert!(!asks(None, Some("example.test"), None), "a whole name");
+    assert!(asks(Some("forge"), None, Some(Place::new(["Work"]))));
+    assert!(!asks(Some("forge"), None, Some(Place::new(["Home"]))));
+    assert!(!asks(Some("forge"), Some("other.test"), None), "all of it");
+}
+
+#[test]
 fn a_place_matches_by_whole_segments_only() {
     let work = Place::parse("Work");
     let workshop = Place::parse("Workshop");

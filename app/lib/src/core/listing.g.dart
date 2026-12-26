@@ -28,7 +28,7 @@ final class Listing {
     );
   }
 
-  /// Loose text the provider matches against an item's id, title and hosts.
+  /// Loose text the provider matches against an item's id, title, public user name and hosts.
   final String? query;
 
   /// Only the items in this place, as a [`PlaceRow`] or an item's [`Spot`] writes it; `/` is the top.

@@ -97,7 +97,7 @@ pub struct Spot { pub text: String /* Work/Servers, \/ inside a name */, pub seg
 pub struct PlaceRow { pub text: String, pub segments: Vec<String>, pub title, pub kind: Option<String>, pub writable: bool, pub items: Option<u32> }
 pub struct Places { pub outcome: Outcome, pub why: Option<String>, pub needs_person: bool, pub places: Vec<PlaceRow> }
 pub struct FieldRow { pub name, pub kind: String, pub public, pub main: bool }
-pub struct Item { pub reference, pub id: String, pub title: Option<String>, pub kind: String, pub hosts: Vec<String>,
+pub struct Item { pub reference, pub id: String, pub title, pub username: Option<String>, pub kind: String, pub hosts: Vec<String>,
     pub places: Vec<Spot>, pub fields: Vec<FieldRow>, pub revision, pub status: Option<String>, pub status_ends_in: Option<u32>,
     pub actions: Vec<Action>, pub leased: bool }
 pub struct Items { pub outcome: Outcome, pub why: Option<String>, pub needs_person: bool, pub items: Vec<Item>, pub more: bool }

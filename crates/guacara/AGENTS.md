@@ -21,7 +21,8 @@ forbids `unsafe`.
 Imports: the root re-exports `Guacara`, `Builder`, `Library`, `Settings`, `InstanceSettings`, `CacheSettings`,
 `CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
 `guacara_api` (which re-exports `guatiao`). With `config-file`, `replace_file`. The module `view` describes an item
-without its values. The library reads no environment variable of its own.
+without its values but a public user name; an agent (`mcp`) and a paired machine (`peers`) are not given that either
+(`view::without_username`). The library reads no environment variable of its own.
 
 ## Guacara
 
