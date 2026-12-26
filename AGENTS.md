@@ -93,6 +93,8 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`, the
   a test sets `SSH_AUTH_SOCK` on its own children only.
 - No test writes the user's registry or a browser's own folder, or opens the user's own door: the registration is given a
   folder or a stand-in registry, the link a pipe or socket of the test's own.
+- A test listens on `127.0.0.1` or `[::1]` alone: on Windows a program that listens wider has the firewall ask the person at the
+  screen, for each new build of it. One that must listen wider is skipped there, with the reason.
 - Every text file is LF. No binary is committed: tests make their fixtures.
 
 ## CI and release
