@@ -7,6 +7,7 @@ the repository fits together and how to work in it.
 | --- | --- |
 | `crates/guacara-api/AGENTS.md` | the kinds, the models, `Reference`, `Answer`, the `testing` suite |
 | `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache, the command line |
+| `crates/guacara-link/AGENTS.md` | the link a browser's extension asks for a login over: pairing, the site rule, the relay, its registration |
 | `crates/guacara-sealed/AGENTS.md` | the sealed file: one master key under password and key slots, its layout |
 | `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
@@ -28,6 +29,7 @@ the repository fits together and how to work in it.
 | `crates/guacara-api/include/guacara.kinds.json` | the kinds' description, generated |
 | `crates/guacara-api/include/guacara.schemas.json` | each model's schema by name, generated, for script SDKs |
 | `crates/guacara/` | the library a host links, and the `guacara` command behind the feature `cli` (`src/cli/`, one module per subcommand; `src/bin/guacara.rs` only parses) |
+| `crates/guacara-link/` | the browser link: the app's service, the relay behind `guacara native-host`; depends on `guacara-api`, never on `guacara` |
 | `crates/guacara-sealed/` | the sealed file, with no dependency on the rest of the workspace so it can move unchanged |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
@@ -71,6 +73,8 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`.
 - Every provider passes `guacara_api::testing::suite::run_all`.
 - A provider over a person's own store never opens it in a test: it refuses in its own test process and whenever
   `GUACARA_NO_REAL_STORE=1` is set, and its test of the real store is ignored unless `GUACARA_TEST_REAL_STORE=1`.
+- No test writes the user's registry or a browser's own folder, or opens the user's own door: the registration is given a
+  folder or a stand-in registry, the link a pipe or socket of the test's own.
 - Every text file is LF. No binary is committed: tests make their fixtures.
 
 ## CI and release

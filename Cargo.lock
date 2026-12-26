@@ -919,11 +919,13 @@ version = "0.0.0"
 dependencies = [
  "anycfg",
  "base64 0.22.1",
+ "cabuya",
  "clap",
  "coqui-syshttp",
  "ctrlc",
  "getrandom 0.4.4",
  "guacara-api",
+ "guacara-link",
  "guacara-sealed",
  "guacara-secrets-bitwarden",
  "guacara-secrets-file",

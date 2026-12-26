@@ -5,7 +5,7 @@ use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use clap::Parser;
-use guacara::cli::{Cli, USAGE, run};
+use guacara::cli::{Cli, Command, USAGE, native_host, run, started_by_browser};
 use tracing_subscriber::EnvFilter;
 
 fn main() -> ExitCode {
@@ -15,6 +15,13 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none())
         .init();
+    let arguments: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
+    if started_by_browser(&arguments) {
+        return ExitCode::from(native_host());
+    }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
@@ -23,6 +30,9 @@ fn main() -> ExitCode {
             return ExitCode::from(status);
         }
     };
+    if matches!(cli.command, Command::NativeHost) {
+        return ExitCode::from(native_host());
+    }
     let stdout = std::io::stdout();
     let stderr = std::io::stderr();
     ExitCode::from(run(cli, &mut stdout.lock(), &mut stderr.lock()))

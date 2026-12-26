@@ -28,6 +28,8 @@ nobody at the screen can go on instead of waiting.
   it.
 - **[`guacara-secrets-file`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/file)**: a provider
   that keeps items in an encrypted file opened by a password or a key, with a plugin library beside it.
+- **[`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)**: the link a browser's
+  extension asks the running desktop app for a login over: paired once in the app, every request decided there.
 - **[`guacara-sealed`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-sealed)**: the encrypted file
   itself, one master key under password and key slots, with nothing of Guácara in it.
 - **[`guacara-app`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-app)** and
@@ -80,6 +82,7 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
 | `guacara-secrets-file` | the provider that keeps items in a sealed file |
 | `guacara-secrets-file-plugin` | that provider as a library a host loads |
+| `guacara-link` | the browser link: pairing, which logins match a site, the relay a browser starts |
 | `guacara-sealed` | the sealed file: one master key under password and key slots |
 
 ## Development

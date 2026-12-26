@@ -14,6 +14,7 @@ mod list;
 mod lock;
 mod look;
 mod mcp;
+mod native;
 mod output;
 mod places;
 mod prompt;
@@ -34,6 +35,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 use crate::{Error, Guacara, Settings};
 use guacara_api::{Caller, Outcome};
+pub use guacara_link::relay::started_by_browser;
 
 /// Exit status: done.
 pub const DONE: u8 = 0;
@@ -131,6 +133,10 @@ pub enum Command {
     Cache(cache::Args),
     /// Serve tools to an agent over standard input and output (the Model Context Protocol).
     Mcp(mcp::Args),
+    /// Register this program with the browsers of this user, for the extension that fills logins from the desktop app.
+    Native(native::Args),
+    /// Relay between the browser's extension and the desktop app over standard input and output; a browser starts it.
+    NativeHost,
 }
 
 /// A failure: what to say on standard error and the status to end with.
@@ -243,6 +249,13 @@ impl Context<'_> {
 
 /// Runs a parsed command line, writing results to `out` and diagnostics to `err`, and answers the exit status.
 pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match cli.command {
+        Command::Native(args) => {
+            return native::run(args, cli.format, out).unwrap_or_else(|fail| finish(err, &fail));
+        }
+        Command::NativeHost => return native_host(),
+        _ => {}
+    }
     let interrupted = Arc::new(AtomicBool::new(false));
     // The tool server never prompts: its standard input is the protocol.
     let prompting = !cli.no_prompt
@@ -294,12 +307,28 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Lock(args) => lock::run(&mut context, args),
         Command::Cache(args) => cache::run(&mut context, args),
         Command::Mcp(args) => mcp::run(&mut context, args),
+        Command::Native(_) | Command::NativeHost => {
+            unreachable!("answered before a vault is opened")
+        }
     };
     let interrupted = context.interrupted.load(Ordering::SeqCst);
     match result {
         _ if interrupted => INTERRUPTED,
         Ok(status) => status,
         Err(fail) => finish(context.err, &fail),
+    }
+}
+
+/// Relays between the browser that started this process and the desktop app, until the browser is done with it. It owns
+/// standard input and output, so the caller may not hold a lock on either.
+#[must_use]
+pub fn native_host() -> u8 {
+    match guacara_link::relay::native_host() {
+        Ok(()) => DONE,
+        Err(error) => {
+            tracing::error!("the browser could not be served: {error}");
+            FAILED
+        }
     }
 }
 
