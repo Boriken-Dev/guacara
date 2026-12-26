@@ -45,8 +45,8 @@ guacara.exe --config demo.toml
 ## What is where
 
 - **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
-  of item where it has none; a search over titles and hosts; and a button that adds a vault: Memory, Bitwarden, the
-  system's store or a file, its settings drawn from the provider's schema, what few people change folded under
+  of item where it has none; a search over titles and hosts; and a button that adds a vault: a file, Bitwarden
+  or the system's store (and Memory, which keeps nothing, in a debug build or beside a memory vault), its settings drawn from the provider's schema, what few people change folded under
   Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
   or chosen from the open vaults.
 - **Middle:** the items, those directly in the folder chosen (or everything beneath it), or the unlock form in their
@@ -55,6 +55,10 @@ guacara.exe --config demo.toml
 - **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
   with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
   and Remove.
+- **Settings:** the theme, the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
+  paired and Remove for each. The extension and how to set it up are in
+  [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,
+  or for a login of another site, opens a dialog here; with the window out of sight a system notice says so.
 - **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the vault shown, Ctrl+N adds an item, Enter opens
   the item chosen.
 

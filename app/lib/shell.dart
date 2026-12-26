@@ -2,6 +2,7 @@ import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings.dart';
+import 'src/browsers.dart';
 import 'src/core/core.dart';
 import 'src/instance_dialog.dart';
 import 'src/item_dialog.dart';
@@ -15,12 +16,14 @@ class Shell extends StatefulWidget {
     required this.layout,
     required this.routes,
     required this.vault,
+    required this.link,
   });
 
   final Settings settings;
   final ShellLayout layout;
   final ShellRoutes routes;
   final Vault vault;
+  final BrowserLink link;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -46,7 +49,7 @@ class _ShellState extends State<Shell> {
       label: 'Settings',
       icon: Icons.settings_outlined,
       atFoot: true,
-      main: (_) => SettingsPage(widget.settings),
+      main: (_) => SettingsPage(widget.settings, link: widget.link),
     ),
   ];
 
@@ -169,31 +172,38 @@ class _ShellState extends State<Shell> {
           'add': _add,
           'settings': () => _go('settings'),
         }),
-        child: ShellFrame(
-          controller: _frame,
-          layout: widget.layout,
-          // Two sections: the narrow rail at every width leaves the room to the vaults.
-          breakpoints: const ShellBreakpoints(
-            compact: 600,
-            wide: double.infinity,
-          ),
-          sections: _sections,
-          section: _section,
-          onSection: _go,
-          topBar: Material(
-            color: ShellLook.of(context).bar,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: [
-                  const Expanded(child: Text('Guácara')),
-                  ToolButton(
-                    icon: Icons.search,
-                    tooltip: 'Find a command',
-                    keys: shortcuts.keys('find'),
-                    onPressed: _find,
-                  ),
-                ],
+        child: BrowserQuestions(
+          link: widget.link,
+          vault: vault,
+          child: ShellFrame(
+            controller: _frame,
+            layout: widget.layout,
+            // Two sections: the narrow rail at every width leaves the room to the vaults.
+            breakpoints: const ShellBreakpoints(
+              compact: 600,
+              wide: double.infinity,
+            ),
+            sections: _sections,
+            section: _section,
+            onSection: _go,
+            topBar: Material(
+              color: ShellLook.of(context).bar,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Guácara')),
+                    ToolButton(
+                      icon: Icons.search,
+                      tooltip: 'Find a command',
+                      keys: shortcuts.keys('find'),
+                      onPressed: _find,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

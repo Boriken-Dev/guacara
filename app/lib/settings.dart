@@ -4,6 +4,8 @@ import 'package:caney/shell.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/browsers.dart';
+
 /// What the person may choose, as a JSON Schema: a property more here is a setting more on the page, checked and kept.
 const _schema = {
   'type': 'object',
@@ -47,6 +49,13 @@ class Settings extends ChangeNotifier {
       _kept['keys'] as Map<String, String>? ?? const {};
   set keys(Map<String, String> to) {
     _kept['keys'] = to;
+    _keep();
+  }
+
+  /// Whether paired browsers may ask for logins: off until the person turns it on.
+  bool get browsers => _kept['browsers'] == true;
+  set browsers(bool to) {
+    _kept['browsers'] = to;
     _keep();
   }
 
@@ -116,9 +125,12 @@ class Settings extends ChangeNotifier {
 }
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage(this.settings, {super.key});
+  const SettingsPage(this.settings, {super.key, this.link});
 
   final Settings settings;
+
+  /// The browser link; null leaves its part out.
+  final BrowserLink? link;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -134,6 +146,10 @@ class SettingsPage extends StatelessWidget {
           ),
         ],
       ),
+      if (link case final link?) ...[
+        const SizedBox(height: 24),
+        BrowserSettings(settings: settings, link: link),
+      ],
       const SizedBox(height: 24),
       ListenableBuilder(
         listenable: settings,

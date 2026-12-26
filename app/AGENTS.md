@@ -17,6 +17,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/dialogs.dart` | `showVaultDialog`: every dialog opens through it, and a revealed value is hidden as one opens |
 | `lib/src/detail.dart` | the item: where it sits (a link per folder), fields, reveal, copy, one-time codes, actions, edit, remove |
 | `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items; the Create form of a store not made yet (`set_up`) |
+| `lib/src/browsers.dart` | `BrowserLink` (follows the setting, asks the library twice a second what waits), the pairing and confirmation dialogs, the settings page's part |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |
@@ -49,6 +50,14 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   action `set_up` in its state: the locked pane draws that action's form and a Create button in place of "Unlock with
   the system".
 
+- **The browser link** serves on threads of the library's own; the isolate only turns it on and asks how it stands, so
+  neither a browser nor a question waiting for the person holds a call. An answer given while the isolate is busy with
+  a slow server goes out after that call. A question's dialog has its focus on the refusing button, is a refusal when
+  dismissed, and goes away when the question is withdrawn. While no window is looked at a system notice says that
+  something waits, never what (`App(notifier:)`; tests give one of their own or none).
+- **A release build does not offer Memory** for a new vault, which forgets everything when the app closes, unless the
+  configuration already has one (the demonstration in `README.md`): `offeredProviders`. File is what a new vault begins as.
+
 ## Secrets in Dart
 
 - **A value is asked for at the moment it is shown or copied, one at a time** (`Core.readField`), and lives only in
@@ -78,7 +87,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 - Generated classes print `[sensitive]` for a sensitive field (`toString`); `Revealed` here does the same. Never
   log, `debugPrint` or put in a widget's key or semantics label a value read from the library.
 - Tests never touch a real store, the network or the clipboard: the widget tests use `FakeCore`, the integration test a
-  memory vault in a temporary configuration, and both run with caney's `TestDesktopFiles` as the clipboard
+  memory vault in a temporary configuration and a browser link at a place of its own, and both run with caney's `TestDesktopFiles` as the clipboard
   (`test/fake_clipboard.dart`; `test/flutter_test_config.dart` puts it in place for every test, the integration test
   does it itself). What a copy wrote is read from it.
 

@@ -1,0 +1,237 @@
+import 'package:caney/caney.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:guacara/main.dart';
+import 'package:guacara/src/browsers.dart';
+import 'package:guacara/src/core/core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_core.dart';
+import 'memory_store.dart';
+
+/// Keeps what would be shown outside the window.
+class _Notifier implements AppNotifier {
+  final shown = <AppNotice>[];
+  final _leave = ValueNotifier(NotifyLeave.given);
+
+  @override
+  ValueListenable<NotifyLeave> get leave => _leave;
+  @override
+  Future<NotifyLeave> ask() async => _leave.value;
+  @override
+  Future<bool> show(AppNotice notice) async {
+    shown.add(notice);
+    return true;
+  }
+
+  @override
+  void withdraw(String id) {}
+  @override
+  Stream<String> get opened => const Stream.empty();
+  @override
+  String? get lastProblem => null;
+  @override
+  void dispose() {}
+}
+
+const _pair = BrowsersQuestion(
+  id: 1,
+  kind: BrowsersQuestionKind.pair,
+  browser: 'Chrome on Windows',
+  code: '402 917',
+);
+
+BrowsersQuestion _fill({
+  int id = 2,
+  String site = 'https://example.test',
+  bool related = false,
+  bool exposed = false,
+}) => BrowsersQuestion(
+  id: id,
+  kind: BrowsersQuestionKind.fill,
+  browser: 'Chrome on Windows',
+  title: 'Mail',
+  vault: 'personal',
+  site: site,
+  savedFor: const ['mail.example.org'],
+  related: related,
+  exposed: exposed,
+);
+
+void main() {
+  late Map<String, String> kept;
+  late FakeCore core;
+  setUp(() {
+    kept = {'settings': '{"browsers": true}'};
+    core = FakeCore()..add('personal', unlocked: true);
+  });
+
+  Future<void> start(WidgetTester tester, {AppNotifier? notifier}) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      WindowsHost.wrap(
+        App(
+          key: UniqueKey(),
+          open: (name) => MemoryStore(kept, name),
+          start: () async => core,
+          notifier: notifier,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openSettings(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+  }
+
+  Future<void> polled(WidgetTester tester) async {
+    await tester.pump(BrowserLink.every);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('the link is off until it is turned on in the settings', (
+    tester,
+  ) async {
+    kept.clear();
+    await start(tester);
+    expect(core.link.on, isFalse);
+    await openSettings(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('No browser is paired'), findsOneWidget);
+    await tester.tap(find.text('Fill logins in a browser'));
+    await tester.pumpAndSettle();
+    expect(core.link.on, isTrue);
+    expect(kept['settings'], contains('"browsers":true'));
+    await tester.tap(find.text('Fill logins in a browser'));
+    await tester.pumpAndSettle();
+    expect(core.link.on, isFalse);
+  });
+
+  testWidgets('a pairing shows the code and is accepted or refused', (
+    tester,
+  ) async {
+    await start(tester);
+    expect(core.link.on, isTrue);
+    core.linkWith(question: _pair);
+    await polled(tester);
+    expect(find.text('402 917'), findsOneWidget);
+    expect(find.textContaining('Chrome on Windows'), findsOneWidget);
+    await tester.tap(find.text('Pair'));
+    await tester.pumpAndSettle();
+    expect(core.answered, [(1, true)]);
+    expect(find.text('402 917'), findsNothing);
+  });
+
+  testWidgets('Enter, which was pressed for something else, refuses', (
+    tester,
+  ) async {
+    await start(tester);
+    core.linkWith(question: _pair);
+    await polled(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(core.answered, [(1, false)]);
+  });
+
+  testWidgets('a dialog dismissed is a refusal', (tester) async {
+    await start(tester);
+    core.linkWith(question: _fill());
+    await polled(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(core.answered, [(2, false)]);
+  });
+
+  testWidgets('a question that no longer waits takes its dialog with it', (
+    tester,
+  ) async {
+    await start(tester);
+    core.linkWith(question: _pair);
+    await polled(tester);
+    expect(find.text('Pair this browser?'), findsOneWidget);
+    core.linkWith();
+    await polled(tester);
+    expect(find.text('Pair this browser?'), findsNothing);
+    expect(core.answered, isEmpty);
+    // The next one is asked as if nothing had been.
+    core.linkWith(question: _fill(id: 3));
+    await polled(tester);
+    expect(find.text('Fill this login?'), findsOneWidget);
+  });
+
+  testWidgets('a filling says what is wrong with the page', (tester) async {
+    await start(tester);
+    core.linkWith(question: _fill(site: 'https://mail.example.org.evil.test'));
+    await polled(tester);
+    expect(find.text('https://mail.example.org.evil.test'), findsOneWidget);
+    expect(find.text('mail.example.org'), findsOneWidget);
+    expect(find.text('Mail (personal)'), findsOneWidget);
+    expect(find.textContaining('not saved for this page'), findsOneWidget);
+    expect(find.textContaining('not encrypted'), findsNothing);
+    await tester.tap(find.text('Do not fill'));
+    await tester.pumpAndSettle();
+
+    core.linkWith(
+      question: _fill(
+        id: 4,
+        site: 'http://www.example.org',
+        related: true,
+        exposed: true,
+      ),
+    );
+    await polled(tester);
+    expect(find.textContaining('not encrypted'), findsOneWidget);
+    expect(find.textContaining('not saved for this page'), findsNothing);
+    await tester.tap(find.text('Fill it'));
+    await tester.pumpAndSettle();
+    expect(core.answered, [(2, false), (4, true)]);
+  });
+
+  testWidgets('a paired browser is listed and removed', (tester) async {
+    core.linkWith(
+      paired: [
+        BrowsersPairedItem(
+          peer: 'noise:abc',
+          name: 'Chrome on Windows',
+          pairedAt: BigInt.from(1766750400),
+        ),
+      ],
+    );
+    await start(tester);
+    await openSettings(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Chrome on Windows'), findsOneWidget);
+    expect(find.textContaining('Paired 2025-12-2'), findsOneWidget);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(core.link.paired, isEmpty);
+    expect(find.text('No browser is paired'), findsOneWidget);
+  });
+
+  testWidgets('what waits is told outside a window nobody looks at', (
+    tester,
+  ) async {
+    final notifier = _Notifier();
+    await start(tester, notifier: notifier);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    core.linkWith(shows: 1);
+    await polled(tester);
+    expect(notifier.shown.map((each) => each.title), ['Open Guácara']);
+    core.linkWith(question: _pair);
+    await polled(tester);
+    // The code is for the dialog alone.
+    expect(notifier.shown, hasLength(2));
+    expect('${notifier.shown.last.body}', isNot(contains('402')));
+  });
+}
