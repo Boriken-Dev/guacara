@@ -15,6 +15,7 @@ mod output;
 mod prompt;
 mod providers;
 mod remove;
+mod run;
 mod set;
 mod state;
 mod unlock;
@@ -109,6 +110,8 @@ pub enum Command {
     Set(set::Args),
     /// Remove an item.
     Remove(remove::Args),
+    /// Run a program with secrets in its environment, on its input or in a file, without reading them.
+    Run(run::Args),
     /// Do an action of an item, or of an instance.
     Act(act::Args),
     /// Unlock an instance with a secret from standard input or a prompt that does not echo.
@@ -259,6 +262,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Get(args) => get::run(&mut context, args),
         Command::Set(args) => set::run(&mut context, args),
         Command::Remove(args) => remove::run(&mut context, args),
+        Command::Run(args) => run::run(&mut context, args),
         Command::Act(args) => act::run(&mut context, args),
         Command::Unlock(args) => unlock::run(&mut context, args),
         Command::Lock(args) => lock::run(&mut context, args),

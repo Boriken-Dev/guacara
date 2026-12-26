@@ -14,6 +14,8 @@ mod error;
 mod fetch;
 mod guacara;
 mod host;
+#[cfg(feature = "inject")]
+pub mod inject;
 mod report;
 mod resolve;
 mod settings;
