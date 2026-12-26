@@ -111,6 +111,12 @@ pub struct ProviderInfo {
     pub can_place: bool,
     /// Whether a write may say where an item sits ([`Writing::places`]).
     pub can_write_places: bool,
+    /// Whether `sign` answers: its key items sign where they are kept. Such an item says its public key in a public
+    /// field called [`PUBLIC_KEY`].
+    pub can_sign: bool,
+    /// Whether what it answers is another machine's, asked for in the name of this one. A host that serves other
+    /// machines never passes such a provider's items on.
+    pub relays: bool,
 }
 
 impl ProviderInfo {
@@ -1191,6 +1197,97 @@ impl Acted {
         self.lease = lease;
         self.lease_ends_in = ends_in;
         self
+    }
+}
+
+/// The field of a `key` item that holds its private key, as OpenSSH writes one (`BEGIN OPENSSH PRIVATE KEY`): its
+/// kind is `key`.
+pub const PRIVATE_KEY: &str = "private_key";
+
+/// The field of a `key` item that holds its public key, public, as OpenSSH writes one on a line
+/// (`ssh-ed25519 AAAA... comment`).
+pub const PUBLIC_KEY: &str = "public_key";
+
+/// What `sign` is asked.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Signing {
+    /// The item that holds the key, by its id.
+    pub item: String,
+    /// What to sign, whole: the signer hashes it.
+    pub data: Buffer,
+    /// The signature algorithm, by its SSH name (`ssh-ed25519`, `ecdsa-sha2-nistp256`, `rsa-sha2-256`,
+    /// `rsa-sha2-512`). Absent is the key's own, which for RSA is `rsa-sha2-512`.
+    pub algorithm: Option<String>,
+    /// The lease an earlier check out answered, to sign under it.
+    pub lease: Option<Secret<String>>,
+    /// Who asks.
+    pub caller: Caller,
+}
+
+impl Signing {
+    /// `data` signed with the key of `item`, in the key's own algorithm, asked by `caller`.
+    #[must_use]
+    pub fn new(item: impl Into<String>, data: &[u8], caller: Caller) -> Self {
+        Self {
+            item: item.into(),
+            data: Buffer::new(data),
+            caller,
+            ..Self::default()
+        }
+    }
+
+    /// This, in the signature algorithm `algorithm`.
+    #[must_use]
+    pub fn with_algorithm(mut self, algorithm: impl Into<String>) -> Self {
+        self.algorithm = Some(algorithm.into());
+        self
+    }
+}
+
+/// What a signing left. A signature is not a secret; the key is never in the answer.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Signed {
+    /// How the call ended: refused for an algorithm the key does not have or one that uses SHA-1.
+    pub outcome: Outcome,
+    /// Why it was not done, in words that hold no value.
+    pub why: Option<String>,
+    /// When done: the algorithm it was signed with, by its SSH name.
+    pub algorithm: Option<String>,
+    /// When done: the signature, as SSH encodes that algorithm's (the second part of an SSH signature, after the
+    /// algorithm's name).
+    pub signature: Option<Buffer>,
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Signed {
+    /// Done: `signature`, made with `algorithm`.
+    #[must_use]
+    pub fn of(algorithm: impl Into<String>, signature: &[u8]) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            algorithm: Some(algorithm.into()),
+            signature: Some(Buffer::new(signature)),
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            algorithm: None,
+            signature: None,
+            needs_person: false,
+        }
     }
 }
 

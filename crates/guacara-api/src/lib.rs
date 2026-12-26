@@ -24,8 +24,8 @@ pub use kinds::{Host, SecretProvider};
 pub use model::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, ItemInfo,
     Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place, PlaceInfo, Placed,
-    Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, Stating, Unlocked, Unlocking,
-    Writing, Written,
+    Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, Signed, Signing, Stating, Unlocked,
+    Unlocking, Writing, Written,
 };
 pub use reference::{Reference, ReferenceError};
 

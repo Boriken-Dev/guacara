@@ -10,7 +10,7 @@ use guatiao::library::ProviderError;
 use crate::error::unsupported;
 use crate::model::{
     Acting, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing, ProviderInfo,
-    Reading, Removing, Run, Stating, Unlocking, Writing, Written,
+    Reading, Removing, Run, Signed, Signing, Stating, Unlocking, Writing, Written,
 };
 
 /// What a host lends a provider for the length of one call.
@@ -129,5 +129,15 @@ pub trait SecretProvider: Send + Sync {
     fn places(&self, request: Placing, host: &dyn Host) -> Result<Placed, ProviderError> {
         let _ = (request, host);
         Err(unsupported("this provider keeps no places"))
+    }
+
+    /// Signs data with the private key of one item, which stays where the provider keeps it: for a provider whose
+    /// keys cannot be read out (a token, a remote signer). An algorithm the key does not have, and one whose hash
+    /// is SHA-1, is answered `refused`. The default: unsupported, for a provider whose keys are read; its host
+    /// signs with the key's field instead.
+    #[guatiao(since = 2)]
+    fn sign(&self, request: Signing, host: &dyn Host) -> Result<Signed, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider does not sign"))
     }
 }

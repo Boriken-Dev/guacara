@@ -31,7 +31,7 @@ pub const KINDS: &[guatiao::library::kind::Describe];  // both kinds, for kind_d
 and a model only by adding fields that default; any other change to a signature or a slot's place changes the floor
 hash and every built provider is refused at load. A later generation has a hash of its own (`Kind::GENERATIONS`),
 pinned by `tests/contract.rs`: `guacara_host` generation 1 (`fetch`) is 1691643206; `guacara_secrets` generation 1
-(`places`) is 599644807. A
+(`places`) is 599644807 and generation 2 (`sign`) 2914243595. A
 host or provider built before a generation runs that slot's default body. The hash covers the spelling of signatures, not the fields of the models; the
 models' required keys are pinned by `tests/contract.rs` too.
 
@@ -66,6 +66,8 @@ pub trait SecretProvider: Send + Sync {
     #[sensitive] fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError>;     // an Acted; default: unsupported
     #[guatiao(since = 1)]
     fn places(&self, request: Placing, host: &dyn Host) -> Result<Placed, ProviderError>; // default: unsupported
+    #[guatiao(since = 2)]
+    fn sign(&self, request: Signing, host: &dyn Host) -> Result<Signed, ProviderError>; // default: unsupported; for a provider whose keys cannot be read
 }
 ```
 
@@ -111,7 +113,8 @@ Caller::new(who: impl Into<String>) -> Caller          // all of it is the host'
 
 pub struct ProviderInfo { pub title: String, pub description: Option<String>, pub can_list: bool, pub can_look: bool,
                           pub can_write: bool, pub can_lock: bool, pub can_act: bool, pub write_options: Option<Value>,
-                          pub can_place: bool /* places answers */, pub can_write_places: bool /* Writing::places taken */ }
+                          pub can_place: bool /* places answers */, pub can_write_places: bool /* Writing::places taken */,
+                          pub can_sign: bool /* sign answers */, pub relays: bool /* its answers are another machine's: never served on */ }
 ProviderInfo::new(title: impl Into<String>) -> ProviderInfo      // reads only; write_options is the schema of Writing::options
 
 pub struct Lock { pub state: LockState /* required */, pub why: Option<String>, pub takes_secret: bool,
@@ -188,6 +191,14 @@ pub struct Acted  { pub outcome: Outcome, pub why: Option<String>, pub item: Opt
 Acted::done(item: Option<ItemInfo>);  Acted::not(outcome, why, item: Option<ItemInfo>);
 Acted::with_lease(self, Option<Secret<String>>, ends_in: Option<u64>)
 
+pub const PRIVATE_KEY: &str = "private_key"; pub const PUBLIC_KEY: &str = "public_key";   // guacara_api::model: a `key` item's fields
+pub struct Signing { pub item: String, pub data: Buffer, pub algorithm: Option<String> /* SSH name; absent: the key's own */,
+                     pub lease: Option<Secret<String>>, pub caller: Caller }           // Default
+Signing::new(item, data: &[u8], caller);  .with_algorithm(name)
+pub struct Signed { pub outcome: Outcome, pub why: Option<String>, pub algorithm: Option<String>,
+                    pub signature: Option<Buffer> /* as SSH encodes that algorithm's */, pub needs_person: bool }
+Signed::of(algorithm, signature: &[u8]);  Signed::not(outcome, why)
+
 pub struct EnvVar { pub name: String, pub value: Secret<String> }   // both required keys
 EnvVar::new(name, value) -> EnvVar
 pub struct Run { pub program: String, pub args: Vec<String>, pub env: Vec<EnvVar>, pub remove_env: Vec<String>,
@@ -235,6 +246,10 @@ read only when asked for by name), `key`, `file`. `encoding` is `base64` for byt
   must act first, `NeedsInput` with `form` and `token` when the caller must give more. A check out answers
   `Acted::lease` and `lease_ends_in`; checking in with that lease is done, and done again once it is gone. A provider
   may let many leases of one item stand at once; the suite's `Setup::exclusive_leases` says which.
+- `sign`: only for a provider whose keys cannot be read (`can_sign`); its key items say their public key in the public
+  field `public_key`. For any other provider the host signs with the item's private key field. A `key` item holds
+  `private_key` (kind `key`, an OpenSSH private key) and, public, `public_key` (one line as OpenSSH writes it). An
+  algorithm the key does not have, or one that hashes with SHA-1 (`ssh-rsa`, `ssh-dss`), is `Refused`.
 - `Caller::seconds` is how long the caller means to use what it gets; `expires_in`, `status_ends_in` and `locks_in`
   are seconds from now.
 - `Run`: the host chooses the base environment (a person's for a person's program, a minimal one for a service); a
@@ -351,6 +366,7 @@ also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &S
 | `every_place_of_a_listed_item_is_a_place` | for any provider that keeps places: each place of a listed item and its parents are named by `places`, and the item is listed under it |
 | `an_action_in_a_listing_runs_and_changes_the_status` | the first action runs and answers a lease, a read under it works; exclusive: the status changes and checking in is done twice; not exclusive: two leases stand, the status stays, and one checked in leaves the other reading |
 | `a_provider_level_action_runs` | the action is named in `state().actions` and runs with no item |
+| `a_key_that_signs_says_its_public_key` | with `can_sign`: `Missing` for an unknown item; each listed `key` item says `public_key`, signs, and refuses `ssh-rsa` and `ssh-dss` |
 | `a_slot_the_provider_does_not_offer_answers_unsupported` | every slot a `can_*` flag denies answers unsupported |
 | `why_never_quotes_a_programs_output(p, host, setup)` | with `NoisyHost`, no answer or error message holds `PROGRAM_SECRET` |
 | `open(p, setup)` | unlocks a locked provider; the helper each function starts with |

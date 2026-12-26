@@ -11,7 +11,7 @@ use guacara_api::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
     ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place,
     PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider,
-    Stating, Unlocked, Unlocking, Writing, Written,
+    Signed, Signing, Stating, Unlocked, Unlocking, Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -43,12 +43,17 @@ fn generations<K: ?Sized + Kind>() -> Vec<u32> {
     K::GENERATIONS.iter().map(|(_, hash)| *hash).collect()
 }
 
-/// Generation 1 of `guacara_secrets` added `places`; generation 1 of `guacara_host` added `fetch`.
+/// Generation 1 of `guacara_secrets` added `places` and generation 2 `sign`; generation 1 of `guacara_host` added
+/// `fetch`.
 const PINNED_GENERATIONS: [(&str, &[u32]); 2] = [
-    ("guacara_secrets", &[GENERATION_1_OF_SECRETS]),
+    (
+        "guacara_secrets",
+        &[GENERATION_1_OF_SECRETS, GENERATION_2_OF_SECRETS],
+    ),
     ("guacara_host", &[GENERATION_1_OF_HOST]),
 ];
 const GENERATION_1_OF_SECRETS: u32 = 599_644_807;
+const GENERATION_2_OF_SECRETS: u32 = 2_914_243_595;
 const GENERATION_1_OF_HOST: u32 = 1_691_643_206;
 
 #[test]
@@ -118,6 +123,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("PlaceInfo", required::<PlaceInfo>()),
         ("Placing", required::<Placing>()),
         ("Placed", required::<Placed>()),
+        ("Signing", required::<Signing>()),
+        ("Signed", required::<Signed>()),
     ];
     let keys = |list: &[&str]| {
         list.iter()
@@ -157,6 +164,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("PlaceInfo", keys(&[])),
         ("Placing", keys(&[])),
         ("Placed", keys(&["outcome"])),
+        ("Signing", keys(&[])),
+        ("Signed", keys(&["outcome"])),
     ];
     assert_eq!(
         found, pinned,
@@ -234,6 +243,8 @@ fn schemas() -> String {
     schema::<PlaceInfo>(&mut map, "PlaceInfo");
     schema::<Placing>(&mut map, "Placing");
     schema::<Placed>(&mut map, "Placed");
+    schema::<Signing>(&mut map, "Signing");
+    schema::<Signed>(&mut map, "Signed");
     let mut text = json::to_string_pretty(&Value::from(map), Presentation::new()).expect("written");
     text.push('\n');
     text

@@ -204,8 +204,8 @@ pub mod suite {
     use crate::kinds::{Host, SecretProvider};
     use crate::model::{
         Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, Lock, LockState, Locking, Looked,
-        Looking, Outcome, Place, Placed, Placing, ProviderInfo, Read, Reading, Removing, Stating,
-        Unlocked, Unlocking, Writing, Written,
+        Looking, Outcome, PUBLIC_KEY, Place, Placed, Placing, ProviderInfo, Read, Reading,
+        Removing, Signed, Signing, Stating, Unlocked, Unlocking, Writing, Written,
     };
 
     /// The provider under test, lent the setup's host in place of whatever host a call passes: every helper of the
@@ -258,6 +258,9 @@ pub mod suite {
         }
         fn places(&self, request: Placing, _: &dyn Host) -> Result<Placed, ProviderError> {
             self.inner.places(request, &*self.host)
+        }
+        fn sign(&self, request: Signing, _: &dyn Host) -> Result<Signed, ProviderError> {
+            self.inner.sign(request, &*self.host)
         }
     }
 
@@ -318,6 +321,7 @@ pub mod suite {
         every_place_of_a_listed_item_is_a_place(provider, setup);
         an_action_in_a_listing_runs_and_changes_the_status(provider, setup);
         a_provider_level_action_runs(provider, setup);
+        a_key_that_signs_says_its_public_key(provider, setup);
         a_slot_the_provider_does_not_offer_answers_unsupported(provider, setup);
         why_never_quotes_a_programs_output(provider, &NoisyHost, setup);
     }
@@ -638,6 +642,8 @@ pub mod suite {
         agrees(info.can_act, "act", acted.as_ref().err());
         let placed = provider.places(Placing::new(caller()), &NoHost);
         agrees(info.can_place, "places", placed.as_ref().err());
+        let signed = provider.sign(Signing::new(NOBODY, b"x", caller()), &NoHost);
+        agrees(info.can_sign, "sign", signed.as_ref().err());
         assert_eq!(
             info.can_place, setup.places,
             "describe says whether items sit in places as the setup does"
@@ -751,6 +757,11 @@ pub mod suite {
             let placed = places_of(provider, None, true);
             assert_eq!(placed.outcome, Outcome::Locked);
             assert!(placed.places.is_empty(), "a locked provider names no place");
+        }
+        if info.can_sign {
+            let signed = sign(provider, NOBODY, None);
+            assert_eq!(signed.outcome, Outcome::Locked);
+            assert!(signed.signature.is_none());
         }
 
         let wrong = unlock(provider, Some(&format!("{password}-wrong")));
@@ -2222,6 +2233,58 @@ pub mod suite {
                 .expect_err("it keeps no places");
             assert!(is_unsupported(&error), "places is unsupported");
         }
+        if !info.can_sign {
+            let error = provider
+                .sign(Signing::new(NOBODY, b"x", caller()), &NoHost)
+                .expect_err("it does not sign");
+            assert!(is_unsupported(&error), "sign is unsupported");
+        }
+    }
+
+    /// A provider that signs answers missing for an item it does not hold and refuses SHA-1; each key item it lists
+    /// says its public key in a public field and signs, with the algorithm and the signature both there. A provider
+    /// that does not sign is not asked.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_key_that_signs_says_its_public_key(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
+        let info = provider.describe().expect("describe answers");
+        if !info.can_sign {
+            return;
+        }
+        open(provider, setup);
+        assert_eq!(sign(provider, NOBODY, None).outcome, Outcome::Missing);
+        if !info.can_list {
+            return;
+        }
+        for item in list_as(provider, Listing::default())
+            .items
+            .iter()
+            .filter(|item| item.kind == "key")
+        {
+            let public = item.fields.iter().find(|field| field.name == PUBLIC_KEY);
+            assert!(
+                public.is_some_and(|field| field.public),
+                "a key that signs says its public key in a public field"
+            );
+            let signed = sign(provider, &item.id, None);
+            assert_eq!(signed.outcome, Outcome::Done);
+            assert!(signed.algorithm.is_some_and(|name| !name.is_empty()));
+            assert!(signed.signature.is_some_and(|bytes| !bytes.is_empty()));
+            for sha1 in ["ssh-rsa", "ssh-dss"] {
+                let refused = sign(provider, &item.id, Some(sha1));
+                assert_eq!(refused.outcome, Outcome::Refused, "{sha1} uses SHA-1");
+                assert!(refused.signature.is_none());
+            }
+        }
+    }
+
+    fn sign(provider: &dyn SecretProvider, item: &str, algorithm: Option<&str>) -> Signed {
+        let mut signing = Signing::new(item, b"what the suite signs", caller());
+        signing.algorithm = algorithm.map(str::to_string);
+        provider.sign(signing, &NoHost).expect("sign answers")
     }
 
     /// What `host` runs is never quoted: given a host whose program fails and writes [`PROGRAM_SECRET`] on its
