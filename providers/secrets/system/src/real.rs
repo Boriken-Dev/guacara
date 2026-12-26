@@ -105,11 +105,15 @@ fn retrying<T>(
     let mut tried = 0;
     loop {
         match call(store) {
-            Err(KeyError::PlatformFailure(_)) if tried < RETRIES => {
+            Ok(done) => return Ok(done),
+            Err(error)
+                if tried < RETRIES
+                    && matches!(error, KeyError::PlatformFailure(_))
+                    && !needs_a_person(&error) =>
+            {
                 tried += 1;
                 std::thread::sleep(PAUSE);
             }
-            Ok(done) => return Ok(done),
             Err(error) => return Err(fault_of(&error)),
         }
     }
@@ -154,9 +158,28 @@ fn open() -> Result<Arc<CredentialStore>, Fault> {
     }
 }
 
+/// Whether the system refused because the store is locked and nobody is there to open it: the Keychain answers
+/// `errSecInteractionNotAllowed` (-25308) for a locked login keychain in a session with no window to show, which the
+/// store crate passes on as a failure of the platform, not as a refused access.
+fn needs_a_person(error: &KeyError) -> bool {
+    #[cfg(target_os = "macos")]
+    if let KeyError::PlatformFailure(inner) = error {
+        return inner
+            .downcast_ref::<security_framework::base::Error>()
+            .is_some_and(|inner| inner.code() == INTERACTION_NOT_ALLOWED);
+    }
+    let _ = error;
+    false
+}
+
+/// `errSecInteractionNotAllowed`.
+#[cfg(target_os = "macos")]
+const INTERACTION_NOT_ALLOWED: i32 = -25308;
+
 fn fault_of(error: &KeyError) -> Fault {
     match error {
         KeyError::NoStorageAccess(_) => Fault::Locked,
+        _ if needs_a_person(error) => Fault::Locked,
         KeyError::TooLong(..) | KeyError::Invalid(..) => Fault::Refused,
         KeyError::NotSupportedByStore(_) => {
             Fault::Unavailable("the system's store does not do that".to_owned())
@@ -229,5 +252,21 @@ impl Vault for Real {
     fn request_unlock(&self) -> Result<Requested, Fault> {
         self.allowed()?;
         self.native.request_unlock()
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keychain_that_cannot_ask_a_person_is_locked_and_not_tried_again() {
+        let refused = KeyError::PlatformFailure(Box::new(
+            security_framework::base::Error::from_code(INTERACTION_NOT_ALLOWED),
+        ));
+        assert_eq!(fault_of(&refused), Fault::Locked);
+        let other =
+            KeyError::PlatformFailure(Box::new(security_framework::base::Error::from_code(-34018)));
+        assert_eq!(fault_of(&other), Fault::Unreachable);
     }
 }

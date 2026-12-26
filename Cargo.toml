@@ -52,6 +52,8 @@ keyring-core = "1.1"
 windows-native-keyring-store = { version = "1.1", default-features = false, features = ["search"] }
 # The macOS Keychain behind keyring-core.
 apple-native-keyring-store = { version = "1", default-features = false, features = ["keychain"] }
+# The Keychain store crate's own error type, to tell a locked keychain from another failure. MIT OR Apache-2.0.
+security-framework = { version = "3", default-features = false }
 # The Secret Service (GNOME Keyring, KWallet) behind keyring-core, in pure Rust: its own runtime and its own cipher.
 zbus-secret-service-keyring-store = { version = "2", default-features = false, features = ["rt-default", "crypto-rust"] }
 

@@ -446,6 +446,7 @@ dependencies = [
  "keyring-core",
  "percent-encoding",
  "secret-service",
+ "security-framework",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
  "zeroize",
