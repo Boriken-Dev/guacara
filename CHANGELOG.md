@@ -107,3 +107,9 @@ All notable changes to this project are documented here. The format is based on
   replaced by `****`, also when a value is split across reads. Every reference is resolved first and one that is not
   done ends the command with its status before the program starts. A file is private to its owner and removed when the
   program ends or is interrupted; `--timeout` ends the program and everything it started. No value is an argument.
+- `guacara set` keeps more than one value: `--from-env NAME=VAR` (the command's own environment), `--from-file
+  NAME=PATH`, `--generate NAME[=LENGTH]` with `--charset` (the system's random source, printed only with `--show`),
+  `--public NAME=VALUE`, `--field NAME` for the value on standard input, and `--title`, `--kind`, `--host`, `--drop`
+  beside the existing `--create-only` and `--expect`. `guacara copy <from> <to>` reads one secret and writes the
+  other inside the process and prints no value. In the library (feature `inject`), `build_fields` makes the fields of
+  a write from references, generated values, public text or values in hand, and `generate` makes a value.

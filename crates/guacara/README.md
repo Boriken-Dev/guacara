@@ -97,6 +97,7 @@ guacara remove --yes secret:vault/github           # --dry-run says what would g
 guacara act secret:vault/github check_out
 echo "$PASSWORD" | guacara unlock vault
 guacara lock vault
+guacara copy secret:vault/a#password secret:vault/b#password
 guacara run --env TOKEN=secret:vault/github#password -- ./deploy.sh   # use a secret without reading it
 ```
 
@@ -147,6 +148,24 @@ guacara run --file KUBECONFIG=secret:vault/cluster#config --timeout 60 -- kubect
   hard, in which case it stays readable by its owner only.
 
 There is no `guacara env` that prints `export` lines: that would show the values. `run` is the way.
+
+### Adding and updating without a value on screen
+
+```bash
+guacara set secret:vault/db --generate password=32 --charset symbols --public username=app --title "App database"
+guacara set secret:vault/db --from-env password=NEW_PASSWORD        # from this command's own environment
+guacara set secret:vault/tls --from-file key=./key.pem --host db.example.org
+guacara set secret:vault/db --drop old_password --expect 7 --create-only
+guacara copy secret:vault/db#password secret:backup/db#password     # read one, write the other, print nothing
+```
+
+`set` keeps the item named: `--from-env NAME=VAR` and `--from-file NAME=PATH` read the value of the field `NAME`
+from this command's environment or a file (one trailing newline dropped), `--generate NAME[=LENGTH]` makes one from
+the system's random source (`--charset alnum|alpha|lower|upper|digits|hex|symbols` or the characters themselves) and
+prints it only with `--show`, `--public NAME=VALUE` keeps text that is not a secret, and `--title`, `--kind`,
+`--host` (repeat), `--drop` (repeat), `--create-only` and `--expect <revision>` say what else changes. With none of
+these, the value is read from standard input or a prompt that does not echo, as before; `--field NAME` names the
+field it goes to. `list` and `look` never hold a value (public fields are described, not given).
 
 ## API overview
 

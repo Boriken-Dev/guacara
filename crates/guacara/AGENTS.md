@@ -130,6 +130,19 @@ pub const DEFAULT_LENGTH: usize = 24; pub const MAX_LENGTH: usize = 4096;
 - `generate` draws evenly (no modulo bias) from the operating system's random source; a charset of fewer than two
   different characters, or a length of 0 or over 4096, is refused.
 
+```rust
+pub enum Source { Reference(Reference), Generate { length: Option<usize>, charset: Option<String> }, Public(String),
+                  Value(Secret<String>) }                       // #[non_exhaustive]
+pub struct FieldSpec { pub name: String, pub source: Source }
+pub fn build_fields(&Guacara, &[FieldSpec], &Caller) -> Result<Built, ResolveError>
+pub struct Built { pub fields: Vec<Field>, pub generated: Vec<(String, Secret<String>)> }
+```
+
+- `build_fields` makes the fields of a `Writing`: a `Reference` is read inside the process with the unlocking rules
+  of `resolve` (its kind and encoding come along; one that is not done is `NotDone`, naming it), a generated value is
+  also given back in `generated` for a caller that may show it, `Public` marks the field public. A name empty or
+  used twice, or a value that cannot be generated, is `Invalid`.
+
 ## Settings (`guacara::Settings`)
 
 ```rust
@@ -233,15 +246,29 @@ pub const DONE: u8 = 0; FAILED = 1; USAGE = 2; LOCKED = 3; MISSING = 4; WAITING 
 `run` is everything the binary does after parsing: it reads the configuration (`--config`, `GUACARA_CONFIG`, else
 the default path; a missing default file is no instances), prompts only when standard input and error are
 terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, `instances`, `state [instance]`,
-`list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set [--expect <revision>]
-[--create-only] <reference>`, `remove (--yes | --dry-run) [--expect <revision>] <reference>`, `act <reference or
-instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`, `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`.
+`list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set <reference> [--expect
+<revision>] [--create-only] [--title T] [--kind K] [--host H]... [--drop F]... [--field NAME] [--from-env NAME=VAR]...
+[--from-file NAME=PATH]... [--generate NAME[=LENGTH]]... [--charset SET] [--public NAME=VALUE]... [--show]`,
+`copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
+<reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
+`run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`.
 
 - A secret (`set`, `unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
   trailing newline dropped), else from a prompt that does not echo; never from an argument.
 - `get` prints state, field names, kinds and revision; with `--show` the value alone and one newline on standard
   output (with `--format json` it is in the document). Nothing else prints a value. `act` never prints a lease or a
   token. `set` with no field in the reference writes the field `password`.
+- `set` builds a `Writing` from its flags. The value on standard input (or a prompt) is kept in the field `--field`
+  names, else the reference's field, else `password`, and is read only when `--field` is given or no other flag gives
+  the item something to change (`--title`, `--kind`, `--host`, `--drop`, a `--from-*`, `--generate` or `--public`
+  alone never read it). `--from-env` reads the command's own environment, `--from-file` a file (one trailing newline
+  dropped), `--generate` the system's random source (`--charset`; `alnum` by default, length 24); a field named twice
+  is a wrong invocation. Generated values are printed only with `--show`, once the write is done: alone on a line
+  for one, `name=value` lines for several, in the JSON document as `generated`. `--host` replaces the item's hosts.
+  A public field (`--public`) is kept marked public. Nothing else prints a value.
+- `copy` reads `<from>` (the unlocking rules of `get`) and writes it to `<to>` inside the process: the field is
+  `<to>`'s, else `<from>`'s, else `password`; its kind and encoding come along. It prints only the outcome, the item
+  and the revision. A source that is not done ends it with that status before anything is written.
 - `--format json` is one pretty-printed document on standard output; an answer that is not done still prints it,
   with its `outcome` word (`done`, `missing`, `locked`, `unavailable`, `unreachable`, `waiting`, `refused`,
   `conflict`, `needs_input`, `ambiguous`) and says why on standard error.
