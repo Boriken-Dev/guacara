@@ -220,7 +220,8 @@ impl<'a> SshAgent<'a> {
     }
 
     /// Marks the keys `confirm` names. An entry that is no stored id may be meant for any key of its instance, and one
-    /// that names no instance for any key: all of those are asked about.
+    /// that names no instance for any key: all of those are asked about. So is every key while an entry's instance does
+    /// not answer: which key it names is not known, and another instance may offer the same one.
     fn mark_confirmed(&self, held: &mut [Offered]) {
         for entry in self.settings.confirm.iter().filter(|e| !e.is_empty()) {
             let (instance, item) = match entry.split_once('/') {
@@ -240,12 +241,28 @@ impl<'a> SshAgent<'a> {
                 within(&|_| true);
                 continue;
             }
-            let stored = item.is_none_or(|item| {
+            let found = item.map(|item| {
                 self.guacara
                     .find(instance, item, &self.caller)
-                    .is_ok_and(|looked| looked.outcome.is_done())
+                    .map(|looked| looked.outcome)
             });
-            if stored {
+            let answers = match &found {
+                Some(found) => matches!(
+                    found,
+                    Ok(Outcome::Done | Outcome::Missing | Outcome::Ambiguous)
+                ),
+                None => self
+                    .guacara
+                    .state(instance, &self.caller)
+                    .is_ok_and(|lock| lock.state.is_unlocked()),
+            };
+            if !answers {
+                tracing::warn!(
+                    entry,
+                    "ssh_agent.confirm names what does not answer now: every key is asked about"
+                );
+                within(&|_| true);
+            } else if found.is_none_or(|found| found.is_ok_and(|outcome| outcome.is_done())) {
                 within(&|key| names(core::slice::from_ref(entry), &key.instance, &key.item));
             } else {
                 tracing::warn!(

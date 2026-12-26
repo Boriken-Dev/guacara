@@ -376,3 +376,54 @@ fn the_endpoint_serves_many_and_drops_a_message_that_is_too_long() {
     });
     assert_eq!(calls.load(Ordering::SeqCst), 5);
 }
+
+#[test]
+fn a_key_is_asked_about_while_the_vault_that_says_so_is_locked() {
+    const PASSWORD: &str = "opens-it";
+    let key = made(Algorithm::Ed25519);
+    let mut settings = Settings::default();
+    for (name, password, id) in [("vault", Some(PASSWORD), "k"), ("lab", None, "copy")] {
+        let memory = MemorySettings {
+            password: password.map(|text| text.to_owned().into()),
+            items: vec![item(id, &key, true)],
+            ..MemorySettings::default()
+        };
+        settings.instances.insert(
+            name.to_owned(),
+            instance("guacara_secrets_memory", memory.to_value().unwrap()),
+        );
+    }
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let library = Guacara::builder()
+        .registry(registry())
+        .settings(settings)
+        .asker(Person {
+            says: || Asked::Answered(Value::from(true)),
+            asked: Arc::clone(&asked),
+        })
+        .build()
+        .unwrap();
+    // As the desktop app serves it: nothing that is served opens a vault.
+    let served = library.clone().without_unlocking();
+    let request = sign_request(key.public_key(), 0);
+    for confirm in ["vault/k", "vault"] {
+        for keys in [&["vault", "lab"][..], &["lab"]] {
+            let mut unlocking = guacara_api::Unlocking::default();
+            unlocking.secret = Some(PASSWORD.to_owned().into());
+            unlocking.caller = attended();
+            library.unlock("vault", unlocking).unwrap();
+            for locked in [false, true] {
+                if locked {
+                    library.lock("vault", &attended()).unwrap();
+                }
+                asked.lock().unwrap().clear();
+                let agent = SshAgent::new(&served, offering(keys, &[confirm]), attended());
+                assert_ne!(agent.answer("a test", &request), FAILURE);
+                // Open, the entry is known to name the key of `vault` alone.
+                let wanted = usize::from(locked || keys.contains(&"vault"));
+                let said = asked.lock().unwrap().len();
+                assert_eq!(said, wanted, "{confirm} {keys:?} locked: {locked}");
+            }
+        }
+    }
+}
