@@ -12,7 +12,7 @@ mod sealed;
 mod tests;
 
 pub use error::Error;
-pub use format::{Cost, MAX_LABEL, MAX_PAYLOAD, MAX_SLOTS};
+pub use format::{Cost, MAX_LABEL, MAX_PAYLOAD, MAX_SLOTS, MAX_UNLOCK_WORK};
 pub use sealed::{
     CEILING, DEFAULT_COST, FLOOR, Locked, NewSlot, Plaintext, Sealed, SlotInfo, SlotKind, create,
     open,

@@ -373,14 +373,32 @@ impl Locked {
         &self.path
     }
 
-    /// Opens the file with `password`, trying every password slot in order.
+    /// Opens the file with `password`, trying every password slot in order. A file's password slots together cost at
+    /// most [`crate::MAX_UNLOCK_WORK`] to try; a file over it is refused by [`crate::open`].
     ///
     /// # Errors
     ///
     /// [`Error::Refused`] when no password slot opens (a wrong password and a damaged slot alike);
     /// [`Error::Damaged`] when one opens but the header or payload does not verify.
     pub fn unlock_password(&self, password: &[u8]) -> Result<Sealed, Error> {
-        self.unlock(Secret::Password(password))
+        self.unlock(Secret::Password(password), None)
+    }
+
+    /// Opens the file with `password` through the password slot `id` only, paying for that one derivation.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NoSlot`] when `id` is not a password slot of the file; otherwise as [`Locked::unlock_password`].
+    pub fn unlock_password_slot(&self, id: u16, password: &[u8]) -> Result<Sealed, Error> {
+        let is_password = self
+            .header
+            .slots
+            .iter()
+            .any(|slot| slot.id == id && matches!(slot.body, Body::Password { .. }));
+        if !is_password {
+            return Err(Error::NoSlot);
+        }
+        self.unlock(Secret::Password(password), Some(id))
     }
 
     /// Opens the file with `key`, trying every key slot in order.
@@ -389,12 +407,16 @@ impl Locked {
     ///
     /// As [`Locked::unlock_password`].
     pub fn unlock_key(&self, key: &[u8; 32]) -> Result<Sealed, Error> {
-        self.unlock(Secret::Key(key))
+        self.unlock(Secret::Key(key), None)
     }
 
-    fn unlock(&self, secret: Secret<'_>) -> Result<Sealed, Error> {
+    /// Tries the slots, in order, or only the one `only` names.
+    fn unlock(&self, secret: Secret<'_>, only: Option<u16>) -> Result<Sealed, Error> {
         let mut opened = None;
         for slot in &self.header.slots {
+            if only.is_some_and(|id| slot.id != id) {
+                continue;
+            }
             if let Some(master) = open_slot(&self.header.file_id, slot, secret)? {
                 opened = Some((slot.id, master));
                 break;

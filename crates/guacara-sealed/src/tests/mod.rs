@@ -10,6 +10,7 @@ use crate::format::Cost;
 use crate::sealed::{CEILING, Env, Locked, NewSlot, Sealed, create_with, open_with};
 
 mod known;
+mod limits;
 mod slots;
 mod tamper;
 mod writers;

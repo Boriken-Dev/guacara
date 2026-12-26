@@ -33,6 +33,10 @@ pub const MAX_HEADER: usize = 8192;
 pub const MAX_PAYLOAD: usize = 64 * 1024 * 1024;
 /// The largest file.
 pub const MAX_FILE: usize = MAX_HEADER + PREAMBLE_LEN + MAX_PAYLOAD + TAG_LEN;
+/// The most Argon2id work one unlock attempt may ask for across a file's password slots, in KiB of memory times
+/// passes summed over the slots: one slot at the ceiling, or 32 slots at the default cost. A file over it is
+/// refused as malformed before anything is derived.
+pub const MAX_UNLOCK_WORK: u64 = 1024 * 1024 * 32;
 
 const KIND_PASSWORD: u8 = 1;
 const KIND_KEY: u8 = 2;
@@ -49,6 +53,11 @@ pub struct Cost {
 }
 
 impl Cost {
+    /// Memory in KiB times passes: what the derivation costs, apart from the lanes that share it.
+    pub(crate) fn work(self) -> u64 {
+        u64::from(self.memory_kib) * u64::from(self.iterations)
+    }
+
     /// Whether every part is at least `floor`'s and at most `ceiling`'s.
     pub(crate) fn within(self, floor: Self, ceiling: Self) -> bool {
         (floor.memory_kib..=ceiling.memory_kib).contains(&self.memory_kib)
@@ -280,6 +289,16 @@ pub fn parse(bytes: &[u8], floor: Cost, ceiling: Cost) -> Result<(Header, Payloa
     }
     if at.at != slots_end {
         return Err(malformed("header length"));
+    }
+    let work: u64 = slots
+        .iter()
+        .filter_map(|slot| match &slot.body {
+            Body::Password { cost, .. } => Some(cost.work()),
+            _ => None,
+        })
+        .sum();
+    if work > MAX_UNLOCK_WORK {
+        return Err(malformed("password slots' total cost"));
     }
     let mac = at.array::<MAC_LEN>()?;
     let salt = at.array::<32>()?;
