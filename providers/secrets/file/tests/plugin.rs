@@ -12,32 +12,9 @@ use guacara_secrets_file::{FileSettings, SET_UP};
 
 use support::{PASSWORD, SAFE_ACTION, Scratch, map, same_password};
 
-/// The library cargo built for the plugin crate: beside the test binary, or, where cargo keeps each package's output
-/// in its own `build/<package>/<hash>/out` directory, the newest one there.
+/// The library cargo built for the plugin crate, found as `guacara_api::testing::plugin_library` does.
 fn library() -> PathBuf {
-    let file = format!(
-        "{}guacara_secrets_file_plugin{}",
-        std::env::consts::DLL_PREFIX,
-        std::env::consts::DLL_SUFFIX
-    );
-    let exe = std::env::current_exe().expect("the test binary");
-    let mut found: Vec<PathBuf> = Vec::new();
-    for dir in exe.ancestors().skip(1) {
-        found.extend([dir.join(&file), dir.join("deps").join(&file)]);
-        if let Ok(hashes) = std::fs::read_dir(dir.join("build").join("guacara-secrets-file-plugin"))
-        {
-            found.extend(
-                hashes
-                    .flatten()
-                    .map(|hash| hash.path().join("out").join(&file)),
-            );
-        }
-    }
-    found
-        .into_iter()
-        .filter(|path| path.is_file())
-        .max_by_key(|path| path.metadata().and_then(|meta| meta.modified()).ok())
-        .expect("the plugin library is built: build the workspace in this profile")
+    guacara_api::testing::plugin_library("guacara-secrets-file-plugin")
 }
 
 #[test]

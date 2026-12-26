@@ -6,7 +6,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 
 | Feature | Adds | Default |
 | --- | --- | --- |
-| `testing` | `testing::{NoHost, NoisyHost, Setup, suite}` | off |
+| `testing` | `testing::{NoHost, NoisyHost, Setup, suite, plugin_library}` | off |
 
 MSRV 1.89, edition 2024. `no_std` with `alloc`. A default build depends on `guatiao` (feature `provider`) and
 `percent-encoding`. The crate forbids `unsafe`.
@@ -297,6 +297,9 @@ pub struct NoHost;                                  // Host: run and fetch answe
 pub struct NoisyHost;                               // Host: run answers a failed program whose error stream is PROGRAM_SECRET;
                                                     // fetch answers 400 with PROGRAM_SECRET in a header and in every word of a JSON error
 pub const PROGRAM_SECRET: &str;
+pub fn plugin_library(package: &str) -> PathBuf;   // the cdylib cargo built for a plugin crate, as its dev-dependent test finds it
+                                                    // (beside the test binary, in deps/, or build/<package>/<hash>/out/; the newest;
+                                                    // panics when there is none); no separate build step is needed
 pub struct SharedHost(pub Arc<dyn Host>);           // Clone, Debug; equal when the same host
 pub struct Setup { pub host: Option<SharedHost>, pub unlocks_without_secret: bool, pub password: Option<String>,
                    pub lendable: Option<String>, pub exclusive_leases: bool,
