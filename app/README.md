@@ -45,8 +45,8 @@ guacara.exe --config demo.toml
 ## What is where
 
 - **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
-  of item where it has none; a search over titles and hosts; and a button that adds a vault: a file, Bitwarden
-  or the system's store (and Memory, which keeps nothing, in a debug build or beside a memory vault), its settings drawn from the provider's schema, what few people change folded under
+  of item where it has none; a search over titles and hosts; and a button that adds a vault: a file, Bitwarden,
+  the system's store or another Guácara on a machine that was paired (and Memory, which keeps nothing, in a debug build or beside a memory vault), its settings drawn from the provider's schema, what few people change folded under
   Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
   or chosen from the open vaults.
 - **Middle:** the items, those directly in the folder chosen (or everything beneath it), or the unlock form in their
@@ -55,10 +55,18 @@ guacara.exe --config demo.toml
 - **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
   with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
   and Remove.
-- **Settings:** the theme, the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
+- **Settings, General:** the theme, the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
   paired and Remove for each. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,
   or for a login of another site, opens a dialog here; with the window out of sight a system notice says so.
+- **Settings, SSH keys:** off until it is turned on; then the app is an SSH agent while it is open, for the keys named
+  there and no other. Each use is asked about unless that is turned off for the key.
+- **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is
+  paired by a PIN that one shows and the other is given, and may use nothing until its page says which keys it may sign in
+  with and which secrets it may read.
+- **Settings, Agents:** what an agent may do through `guacara mcp`, all off at first, and the command to register.
+- **A question** (a page that is not the login's, a program that signs in, a machine that asks) is a dialog; Enter refuses.
+  Requests that come together wait behind one another, and those of one machine or program can be refused together.
 - **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the vault shown, Ctrl+N adds an item, Enter opens
   the item chosen.
 
@@ -68,7 +76,8 @@ guacara.exe --config demo.toml
 dart run tool/generate.dart                 # lib/src/core/*.g.dart from crates/guacara-app/describes
 flutter analyze
 flutter test                                # widget tests over a library in memory
-flutter test integration_test -d windows    # the real native file and a memory vault; opens a window
+flutter test integration_test/app_test.dart -d windows       # the real native file and a memory vault; opens a window
+flutter test integration_test/sharing_test.dart -d windows   # signs through the app and pairs a second library; needs ssh-keygen
 ```
 
 After a change to the kind or its models in `crates/guacara-app`, write its documents again

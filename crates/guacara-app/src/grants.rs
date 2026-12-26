@@ -1,0 +1,230 @@
+//! What the settings grant, between the lines of the file (`vault`, `vault/item`) and what the app draws.
+
+use alloc::borrow::ToOwned;
+use alloc::collections::BTreeSet;
+use alloc::string::String;
+use alloc::vec::Vec;
+
+use guacara::{AgentSettings, PeerSettings, RunPolicy, Settings, SshAgentSettings};
+
+use crate::model::{Agents, Grant, Machine, OfferedKey, Running, SshKeys};
+
+/// The vault and the item a line names.
+fn split(entry: &str) -> (&str, Option<&str>) {
+    match entry.split_once('/') {
+        Some((vault, item)) => (vault, Some(item)),
+        None => (entry, None),
+    }
+}
+
+fn entry(vault: &str, item: Option<&str>) -> Result<String, String> {
+    if vault.is_empty() || vault.contains('/') || item.is_some_and(str::is_empty) {
+        return Err(format!("{vault:?} is no vault that can be named here"));
+    }
+    Ok(match item {
+        Some(item) => format!("{vault}/{item}"),
+        None => vault.to_owned(),
+    })
+}
+
+fn grants(entries: &[String]) -> Vec<Grant> {
+    entries
+        .iter()
+        .map(|entry| {
+            let (vault, item) = split(entry);
+            Grant {
+                vault: vault.to_owned(),
+                item: item.map(str::to_owned),
+            }
+        })
+        .collect()
+}
+
+/// The lines `grants` are written as, each once.
+pub(crate) fn entries(grants: &[Grant]) -> Result<Vec<String>, String> {
+    let mut seen = BTreeSet::new();
+    let mut entries = Vec::new();
+    for grant in grants {
+        let line = entry(&grant.vault, grant.item.as_deref())?;
+        if seen.insert(line.clone()) {
+            entries.push(line);
+        }
+    }
+    Ok(entries)
+}
+
+/// The keys the agent offers. One is asked about when its own line or its vault's is in `confirm`.
+pub(crate) fn offered(settings: &SshAgentSettings) -> SshKeys {
+    let asked = |line: &str| settings.confirm.iter().any(|entry| entry == line);
+    SshKeys {
+        keys: settings
+            .keys
+            .iter()
+            .map(|line| {
+                let (vault, item) = split(line);
+                OfferedKey {
+                    vault: vault.to_owned(),
+                    item: item.map(str::to_owned),
+                    ask: asked(line) || asked(vault),
+                }
+            })
+            .collect(),
+    }
+}
+
+pub(crate) fn offer(settings: &mut SshAgentSettings, wanted: &SshKeys) -> Result<(), String> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut confirm = Vec::new();
+    for key in &wanted.keys {
+        let line = entry(&key.vault, key.item.as_deref())?;
+        if keys.contains(&line) {
+            continue;
+        }
+        if key.ask {
+            confirm.push(line.clone());
+        }
+        keys.push(line);
+    }
+    // A key that is asked about while the rest of its vault is not has no line of its own on the page: it stays asked.
+    let hidden = settings.confirm.iter().filter(|line| {
+        let (vault, item) = split(line);
+        item.is_some()
+            && !settings.keys.contains(line)
+            && !keys.contains(line)
+            && keys.iter().any(|key| key == vault)
+    });
+    confirm.extend(hidden.cloned());
+    settings.keys = keys;
+    settings.confirm = confirm;
+    Ok(())
+}
+
+pub(crate) fn machine(name: &str, peer: &PeerSettings) -> Machine {
+    Machine {
+        name: name.to_owned(),
+        id: peer.id.clone(),
+        address: peer.address.clone(),
+        keys: grants(&peer.keys),
+        secrets: grants(&peer.secrets),
+        ask: peer.confirm,
+    }
+}
+
+pub(crate) fn agents(settings: &AgentSettings) -> Agents {
+    Agents {
+        reveal: grants(&settings.reveal),
+        run: match settings.run {
+            RunPolicy::Never => Running::Never,
+            RunPolicy::Allowlist => Running::Allowlist,
+            RunPolicy::Any => Running::Any,
+        },
+        programs: settings.programs.clone(),
+        accept_values: settings.accept_values,
+        arguments: Vec::new(),
+    }
+}
+
+pub(crate) fn allow(settings: &mut AgentSettings, wanted: &Agents) -> Result<(), String> {
+    settings.reveal = entries(&wanted.reveal)?;
+    settings.run = match wanted.run {
+        Running::Never => RunPolicy::Never,
+        Running::Allowlist => RunPolicy::Allowlist,
+        Running::Any => RunPolicy::Any,
+    };
+    settings.programs.clear();
+    for program in wanted.programs.iter().map(|program| program.trim()) {
+        if !program.is_empty() && !settings.programs.iter().any(|held| held == program) {
+            settings.programs.push(program.to_owned());
+        }
+    }
+    settings.accept_values = wanted.accept_values;
+    Ok(())
+}
+
+/// Carries what is granted of the vault `from` to its new name, or takes it away: a vault made under that name later is
+/// another one.
+pub(crate) fn moved(settings: &mut Settings, from: &str, to: Option<&str>) {
+    let lists = [
+        &mut settings.ssh_agent.keys,
+        &mut settings.ssh_agent.confirm,
+        &mut settings.agents.reveal,
+    ];
+    let peers = settings
+        .peers
+        .values_mut()
+        .flat_map(|peer| [&mut peer.keys, &mut peer.secrets]);
+    for list in lists.into_iter().chain(peers) {
+        list.retain_mut(|line| {
+            let (vault, item) = split(line);
+            if vault != from {
+                return true;
+            }
+            let Some(to) = to else { return false };
+            let renamed = match item {
+                Some(item) => format!("{to}/{item}"),
+                None => to.to_owned(),
+            };
+            *line = renamed;
+            true
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(lines: &[&str]) -> Vec<String> {
+        lines.iter().map(|line| (*line).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_line_survives_the_page() {
+        let written = lines(&["home", "home/a", "work/folder/deep"]);
+        assert_eq!(entries(&grants(&written)).unwrap(), written);
+        let odd = Grant {
+            vault: "a/b".to_owned(),
+            item: None,
+        };
+        assert!(entries(&[odd]).is_err(), "it would name an item of `a`");
+    }
+
+    #[test]
+    fn saving_the_keys_never_stops_asking_for_one_the_page_did_not_show() {
+        let mut settings = SshAgentSettings {
+            keys: lines(&["home", "work/one"]),
+            confirm: lines(&["home/prod", "work"]),
+            ..SshAgentSettings::default()
+        };
+        let mut page = offered(&settings);
+        let asked: Vec<bool> = page.keys.iter().map(|key| key.ask).collect();
+        assert_eq!(asked, [false, true]);
+        offer(&mut settings, &page).unwrap();
+        assert_eq!(settings.confirm, ["work/one", "home/prod"]);
+        page.keys.remove(0);
+        page.keys[0].ask = false;
+        offer(&mut settings, &page).unwrap();
+        assert_eq!(settings.keys, ["work/one"]);
+        assert!(settings.confirm.is_empty());
+    }
+
+    #[test]
+    fn what_is_granted_of_a_vault_goes_where_it_goes() {
+        let mut settings = Settings::default();
+        settings.ssh_agent.keys = lines(&["home", "homes/x"]);
+        settings.ssh_agent.confirm = lines(&["home/a"]);
+        settings.agents.reveal = lines(&["home/a"]);
+        let peer = PeerSettings {
+            secrets: lines(&["home/a", "work"]),
+            ..PeerSettings::default()
+        };
+        settings.peers.insert("laptop".to_owned(), peer);
+        moved(&mut settings, "home", Some("house"));
+        assert_eq!(settings.ssh_agent.keys, ["house", "homes/x"]);
+        assert_eq!(settings.agents.reveal, ["house/a"]);
+        moved(&mut settings, "house", None);
+        assert_eq!(settings.ssh_agent.keys, ["homes/x"]);
+        assert!(settings.ssh_agent.confirm.is_empty() && settings.agents.reveal.is_empty());
+        assert_eq!(settings.peers["laptop"].secrets, ["work"]);
+    }
+}

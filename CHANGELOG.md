@@ -62,6 +62,15 @@ All notable changes to this project are documented here. The format is based on
   own (`Guacara::with_asker`) or opening nothing (`Guacara::without_unlocking`), so a request served on another thread
   can wait for a person while the first handle is used. `ssh_agent.in_app` and `serve.in_app` say whether the desktop
   app serves them.
+- Desktop app, Settings: **SSH keys** (the app as an SSH agent, for the keys chosen), **Other machines** (pairing by a PIN, and
+  for each machine the keys it may sign in with and the secrets it may read) and **Agents** (what an agent may do, and
+  the command to register). "Add a vault" offers another Guácara on a paired machine.
+- Desktop app: a question that comes by itself takes no key or press in its first moments, shows its warnings above
+  everything an item holds, and where there is a warning refusing is the prominent button. Titles, hosts and names in it
+  are one line each.
+- `guacara-app`: the app runs the SSH agent and lets paired machines in while it is open, each off until it is turned on.
+  Requests that need the person wait in a queue without holding up the library; machines are paired by a PIN shown here or
+  typed here; what each may use, and what agents may do, is read and written as grants of a vault or an item.
 - `guacara-link`: a proven, sealed link between two machines paired by a PIN, carrying `ssh-agent/1` and
   `guacara-secrets/1`.
 - `guacara` features `peers` and `remote`, and the commands `guacara serve`, `guacara peers list|pair|remove` and
@@ -153,8 +162,8 @@ All notable changes to this project are documented here. The format is based on
   store and counts again from 1), and a check and its write hold a lock file shared between processes. A locked store answers `locked` with `needs_person`. It never
   opens the real store in a test process or when `GUACARA_NO_REAL_STORE=1` is set (every call answers `unavailable`).
   `unlock` asks the system to open its store: unattended it answers `locked` with `needs_person`, attended it asks for
-  the system's own window and answers `waiting` at once (`lock` is unsupported, `can_lock` is true). Credential
-  Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
+  the system's own window and answers `waiting` once the system has the request (`lock` is unsupported, `can_lock` is
+  true). Credential Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
   service answers `unavailable` at once (kept for ten seconds) and a call is time-limited; the Keychain has no read of
   its lock that cannot prompt, so its prompt appears when the store is next used; a locked keychain that has no window
   to ask in answers `locked`. Run on Windows, on Linux (GNOME Keyring: no service, no keyring, unlocked, locked) and on

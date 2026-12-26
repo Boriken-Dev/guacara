@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "reveal": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every item, now and later."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ]
+      },
+      "description": "What they may read."
+    },
+    "run": {
+      "type": "string",
+      "enum": [
+        "never",
+        "allowlist",
+        "any"
+      ],
+      "x-enum-labels": {
+        "never": "None.",
+        "allowlist": "The ones the settings name.",
+        "any": "Any."
+      },
+      "description": "Which programs they may run with a secret."
+    },
+    "programs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "With `allowlist`: the programs, each as the agent names it."
+    },
+    "accept_values": {
+      "type": "boolean",
+      "description": "Whether they may hand over a plain value to keep."
+    },
+    "arguments": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The arguments an agent host starts `guacara` with to be served by these settings.",
+      "default": []
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "reveal",
+    "run",
+    "programs",
+    "accept_values"
+  ]
+}

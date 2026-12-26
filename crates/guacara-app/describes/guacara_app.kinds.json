@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 3770644010,
+      "floor_hash": 3337296095,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -337,6 +337,216 @@
             "type": "value"
           },
           "doc": "Forgets a paired browser. The link it has ends, and it must be paired again."
+        },
+        {
+          "name": "sharing",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "What this app serves to programs and machines, and the request that waits for the person. Waits for nothing: an\napp asks again and again while anything is served."
+        },
+        {
+          "name": "answer_request",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "u32"
+            },
+            {
+              "name": "yes",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Gives the person's answer to the request `request`; nothing for one that is not the one shown."
+        },
+        {
+          "name": "refuse_requests",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "u32"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Refuses the request `request` and every other that waits of the same program or machine."
+        },
+        {
+          "name": "serve_keys",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "on",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Turns the SSH agent on or off, now and when the app next starts. Why it does not run although it is on is in\n[`App::sharing`]; turning it on again tries again."
+        },
+        {
+          "name": "ssh_keys",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "The keys the SSH agent offers."
+        },
+        {
+          "name": "save_ssh_keys",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Keeps which keys the SSH agent offers. It counts for the next request."
+        },
+        {
+          "name": "serve_machines",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "on",
+              "type": "bool"
+            },
+            {
+              "name": "listen",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now\nand when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`]."
+        },
+        {
+          "name": "machines",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "This machine as others know it, and the paired machines with what each may use."
+        },
+        {
+          "name": "save_machine",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Keeps what a paired machine may use, whether the person is asked, and its address. Its name and id stay. What is\ntaken away counts at once, for a request that waits too."
+        },
+        {
+          "name": "remove_machine",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "name",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Forgets a paired machine: it cannot connect any more, and a link it holds ends."
+        },
+        {
+          "name": "pair_machine",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Begins to pair with a machine and answers a [`Pairing`](crate::Pairing), at once: [`App::pairing`] says how it\ngoes on. A pairing that runs already ends. The machine is kept with nothing granted. While a PIN is shown here no\npaired machine is answered."
+        },
+        {
+          "name": "pairing",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "The pairing that runs, a [`Pairing`](crate::Pairing). Waits for nothing."
+        },
+        {
+          "name": "stop_pairing",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Gives up the pairing that runs, and its PIN with it. Answers a [`Pairing`](crate::Pairing)."
+        },
+        {
+          "name": "agents",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "What agents may do through `guacara mcp`, and how to start it over these settings."
+        },
+        {
+          "name": "save_agents",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with."
         }
       ]
     }

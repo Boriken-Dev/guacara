@@ -33,7 +33,8 @@ pub(crate) trait Vault: Send + Sync + fmt::Debug {
     fn users(&self) -> Result<Vec<String>, Fault>;
     /// Whether the store is locked, asked without a call that could prompt or wait for a person.
     fn is_locked(&self) -> Result<Standing, Fault>;
-    /// Asks the system to show its window that opens the store, and returns at once without waiting for the person.
+    /// Asks the system to show its window that opens the store, and returns once the system has the request, without
+    /// waiting for the person.
     /// A window already up is not made again.
     fn request_unlock(&self) -> Result<Requested, Fault>;
 }

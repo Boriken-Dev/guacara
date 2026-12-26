@@ -7,16 +7,18 @@
 //! What it learns is kept for a short time so a run of calls does not connect each time.
 
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::sync::Mutex;
 use std::sync::mpsc;
 use std::time::Instant;
 
+use futures_util::StreamExt as _;
 use secret_service::blocking::SecretService;
 use secret_service::{EncryptionType, Error as SsError};
+use zbus::{Connection, OwnedObjectPath, OwnedVariant, Proxy};
 
 use crate::vault::{Fault, Requested, Standing};
+use crate::window::{Asking, Window};
 
 /// How long reading the collection's lock may take before the service counts as not there.
 const PROBE_LIMIT: Duration = Duration::from_secs(3);
@@ -24,6 +26,9 @@ const PROBE_LIMIT: Duration = Duration::from_secs(3);
 const ABSENT_FOR: Duration = Duration::from_secs(10);
 /// How long an open collection is believed to stay open.
 const OPEN_FOR: Duration = Duration::from_secs(2);
+
+const SERVICE: &str = "org.freedesktop.secrets";
+const SERVICE_PATH: &str = "/org/freedesktop/secrets";
 
 const NO_SERVICE: &str = "there is no Secret Service on the session bus";
 
@@ -38,14 +43,6 @@ pub(crate) struct Native {
 struct Seen {
     absent_until: Option<Instant>,
     open_until: Option<Instant>,
-}
-
-/// The window the system shows to open the collection: whether it is up, and whether the last one was closed
-/// without opening it.
-#[derive(Debug, Default)]
-struct Window {
-    up: AtomicBool,
-    dismissed: AtomicBool,
 }
 
 /// Reads the default collection's lock on a connection of its own.
@@ -63,15 +60,33 @@ fn read_standing() -> Result<Standing, Fault> {
     }
 }
 
-/// Asks the system to unlock the default collection, which waits for the person: run on a thread of its own.
-fn unlock_collection() -> bool {
-    let Ok(service) = SecretService::connect(EncryptionType::Plain) else {
-        return false;
+/// Asks the system to unlock the default collection and waits for the person: whether it was opened. Says when the
+/// system has the request for its window, which the store crate has no way to tell.
+async fn unlock_collection(asking: &Asking) -> zbus::Result<bool> {
+    let bus = Connection::session().await?;
+    let service = Proxy::new(
+        &bus,
+        SERVICE,
+        SERVICE_PATH,
+        "org.freedesktop.Secret.Service",
+    )
+    .await?;
+    let collection: OwnedObjectPath = service.call("ReadAlias", &"default").await?;
+    let (opened, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
+        service.call("Unlock", &(vec![&collection],)).await?;
+    if opened.contains(&collection) {
+        return Ok(true);
+    }
+    let prompt = Proxy::new(&bus, SERVICE, prompt, "org.freedesktop.Secret.Prompt").await?;
+    let mut completed = prompt.receive_signal("Completed").await?;
+    // No window of ours for the system's to stand before.
+    prompt.call::<_, _, ()>("Prompt", &"").await?;
+    asking.made();
+    let Some(message) = completed.next().await else {
+        return Ok(false);
     };
-    service
-        .get_collection_by_alias("default")
-        .and_then(|collection| collection.unlock())
-        .is_ok()
+    let (dismissed, _result): (bool, OwnedVariant) = message.body().deserialize()?;
+    Ok(!dismissed)
 }
 
 impl Native {
@@ -146,29 +161,9 @@ impl Native {
             Standing::Open => Ok(Requested::Open),
             // No keyring: the first password a person gives makes one, when the store is next written.
             Standing::NoKeyring | Standing::Unknown => Ok(Requested::ByUse),
-            Standing::Locked => {
-                if self.window.dismissed.swap(false, Ordering::SeqCst) {
-                    return Ok(Requested::Dismissed);
-                }
-                if self.window.up.swap(true, Ordering::SeqCst) {
-                    return Ok(Requested::Asked);
-                }
-                let window = Arc::clone(&self.window);
-                let started = std::thread::Builder::new()
-                    .name("guacara-secret-service-window".to_owned())
-                    .spawn(move || {
-                        let opened = unlock_collection();
-                        window.dismissed.store(!opened, Ordering::SeqCst);
-                        window.up.store(false, Ordering::SeqCst);
-                    });
-                if started.is_err() {
-                    self.window.up.store(false, Ordering::SeqCst);
-                    return Err(Fault::Damaged(
-                        "a thread for the system's window could not be started",
-                    ));
-                }
-                Ok(Requested::Asked)
-            }
+            Standing::Locked => self
+                .window
+                .request(|asking| zruntime::block_on(unlock_collection(asking)).unwrap_or(false)),
         }
     }
 }

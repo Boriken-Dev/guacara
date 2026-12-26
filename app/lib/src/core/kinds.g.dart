@@ -78,6 +78,42 @@ abstract interface class GuacaraApp {
   Object? answerBrowser(int question, bool yes);
   /// Forgets a paired browser. The link it has ends, and it must be paired again.
   Object? forgetBrowser(String peer);
+  /// What this app serves to programs and machines, and the request that waits for the person. Waits for nothing: an
+  /// app asks again and again while anything is served.
+  Object? sharing();
+  /// Gives the person's answer to the request `request`; nothing for one that is not the one shown.
+  Object? answerRequest(int request, bool yes);
+  /// Refuses the request `request` and every other that waits of the same program or machine.
+  Object? refuseRequests(int request);
+  /// Turns the SSH agent on or off, now and when the app next starts. Why it does not run although it is on is in
+  /// [`App::sharing`]; turning it on again tries again.
+  Object? serveKeys(bool on_);
+  /// The keys the SSH agent offers.
+  Object? sshKeys();
+  /// Keeps which keys the SSH agent offers. It counts for the next request.
+  Object? saveSshKeys(Ref request);
+  /// Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now
+  /// and when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`].
+  Object? serveMachines(bool on_, String listen);
+  /// This machine as others know it, and the paired machines with what each may use.
+  Object? machines();
+  /// Keeps what a paired machine may use, whether the person is asked, and its address. Its name and id stay. What is
+  /// taken away counts at once, for a request that waits too.
+  Object? saveMachine(Ref request);
+  /// Forgets a paired machine: it cannot connect any more, and a link it holds ends.
+  Object? removeMachine(String name);
+  /// Begins to pair with a machine and answers a [`Pairing`](crate::Pairing), at once: [`App::pairing`] says how it
+  /// goes on. A pairing that runs already ends. The machine is kept with nothing granted. While a PIN is shown here no
+  /// paired machine is answered.
+  Object? pairMachine(Ref request);
+  /// The pairing that runs, a [`Pairing`](crate::Pairing). Waits for nothing.
+  Object? pairing();
+  /// Gives up the pairing that runs, and its PIN with it. Answers a [`Pairing`](crate::Pairing).
+  Object? stopPairing();
+  /// What agents may do through `guacara mcp`, and how to start it over these settings.
+  Object? agents();
+  /// Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with.
+  Object? saveAgents(Ref request);
 }
 
 /// A caller's handle on a `guacara_app` table: a method per slot.
@@ -586,6 +622,353 @@ final class GuacaraAppRemote extends KindRemote
     }
   }
 
+  /// What this app serves to programs and machines, and the request that waits for the person. Waits for nothing: an
+  /// app asks again and again while anything is served.
+  @override
+  Value sharing() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(21)
+          .cast<NativeFunction<_GuacaraAppSharingC>>()
+          .asFunction<_GuacaraAppSharingD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'sharing');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Gives the person's answer to the request `request`; nothing for one that is not the one shown.
+  @override
+  Value answerRequest(int request, bool yes) {
+    final c = CallScope();
+    try {
+      final request$ = request;
+      final yes$ = yes;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(22)
+          .cast<NativeFunction<_GuacaraAppAnswerRequestC>>()
+          .asFunction<_GuacaraAppAnswerRequestD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, yes$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'answer_request');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Refuses the request `request` and every other that waits of the same program or machine.
+  @override
+  Value refuseRequests(int request) {
+    final c = CallScope();
+    try {
+      final request$ = request;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(23)
+          .cast<NativeFunction<_GuacaraAppRefuseRequestsC>>()
+          .asFunction<_GuacaraAppRefuseRequestsD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'refuse_requests');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Turns the SSH agent on or off, now and when the app next starts. Why it does not run although it is on is in
+  /// [`App::sharing`]; turning it on again tries again.
+  @override
+  Value serveKeys(bool on_) {
+    final c = CallScope();
+    try {
+      final on_$ = on_;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(24)
+          .cast<NativeFunction<_GuacaraAppServeKeysC>>()
+          .asFunction<_GuacaraAppServeKeysD>();
+      gateEnter();
+      final status = fn(
+        ctx, on_$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'serve_keys');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// The keys the SSH agent offers.
+  @override
+  Value sshKeys() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(25)
+          .cast<NativeFunction<_GuacaraAppSshKeysC>>()
+          .asFunction<_GuacaraAppSshKeysD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'ssh_keys');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Keeps which keys the SSH agent offers. It counts for the next request.
+  @override
+  Value saveSshKeys(Object? request) {
+    final c = CallScope();
+    try {
+      final request$ = c.borrowValue(request);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(26)
+          .cast<NativeFunction<_GuacaraAppSaveSshKeysC>>()
+          .asFunction<_GuacaraAppSaveSshKeysD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'save_ssh_keys');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now
+  /// and when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`].
+  @override
+  Value serveMachines(bool on_, String listen) {
+    final c = CallScope();
+    try {
+      final on_$ = on_;
+      final listen$ = c.str(listen);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(27)
+          .cast<NativeFunction<_GuacaraAppServeMachinesC>>()
+          .asFunction<_GuacaraAppServeMachinesD>();
+      gateEnter();
+      final status = fn(
+        ctx, on_$, listen$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'serve_machines');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// This machine as others know it, and the paired machines with what each may use.
+  @override
+  Value machines() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(28)
+          .cast<NativeFunction<_GuacaraAppMachinesC>>()
+          .asFunction<_GuacaraAppMachinesD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'machines');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Keeps what a paired machine may use, whether the person is asked, and its address. Its name and id stay. What is
+  /// taken away counts at once, for a request that waits too.
+  @override
+  Value saveMachine(Object? request) {
+    final c = CallScope();
+    try {
+      final request$ = c.borrowValue(request);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(29)
+          .cast<NativeFunction<_GuacaraAppSaveMachineC>>()
+          .asFunction<_GuacaraAppSaveMachineD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'save_machine');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Forgets a paired machine: it cannot connect any more, and a link it holds ends.
+  @override
+  Value removeMachine(String name) {
+    final c = CallScope();
+    try {
+      final name$ = c.str(name);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(30)
+          .cast<NativeFunction<_GuacaraAppRemoveMachineC>>()
+          .asFunction<_GuacaraAppRemoveMachineD>();
+      gateEnter();
+      final status = fn(
+        ctx, name$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'remove_machine');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Begins to pair with a machine and answers a [`Pairing`](crate::Pairing), at once: [`App::pairing`] says how it
+  /// goes on. A pairing that runs already ends. The machine is kept with nothing granted. While a PIN is shown here no
+  /// paired machine is answered.
+  @override
+  Value pairMachine(Object? request) {
+    final c = CallScope(sensitive: true);
+    try {
+      final request$ = c.borrowValue(request);
+      final out = c.valueOut(sensitive: true);
+      final err = c.errorOut();
+      final fn = slot(31)
+          .cast<NativeFunction<_GuacaraAppPairMachineC>>()
+          .asFunction<_GuacaraAppPairMachineD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'pair_machine');
+      return c.valueAnswer(out, sensitive: true);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// The pairing that runs, a [`Pairing`](crate::Pairing). Waits for nothing.
+  @override
+  Value pairing() {
+    final c = CallScope(sensitive: true);
+    try {
+      final out = c.valueOut(sensitive: true);
+      final err = c.errorOut();
+      final fn = slot(32)
+          .cast<NativeFunction<_GuacaraAppPairingC>>()
+          .asFunction<_GuacaraAppPairingD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'pairing');
+      return c.valueAnswer(out, sensitive: true);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Gives up the pairing that runs, and its PIN with it. Answers a [`Pairing`](crate::Pairing).
+  @override
+  Value stopPairing() {
+    final c = CallScope(sensitive: true);
+    try {
+      final out = c.valueOut(sensitive: true);
+      final err = c.errorOut();
+      final fn = slot(33)
+          .cast<NativeFunction<_GuacaraAppStopPairingC>>()
+          .asFunction<_GuacaraAppStopPairingD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'stop_pairing');
+      return c.valueAnswer(out, sensitive: true);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// What agents may do through `guacara mcp`, and how to start it over these settings.
+  @override
+  Value agents() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(34)
+          .cast<NativeFunction<_GuacaraAppAgentsC>>()
+          .asFunction<_GuacaraAppAgentsD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'agents');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with.
+  @override
+  Value saveAgents(Object? request) {
+    final c = CallScope();
+    try {
+      final request$ = c.borrowValue(request);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(35)
+          .cast<NativeFunction<_GuacaraAppSaveAgentsC>>()
+          .asFunction<_GuacaraAppSaveAgentsD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'save_agents');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -593,7 +976,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 3770644010,
+        floorHash: 3337296095,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -617,6 +1000,21 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('serve_browsers', required: true, fallible: true),
           KindSlot('answer_browser', required: true, fallible: true),
           KindSlot('forget_browser', required: true, fallible: true),
+          KindSlot('sharing', required: true, fallible: true),
+          KindSlot('answer_request', required: true, fallible: true),
+          KindSlot('refuse_requests', required: true, fallible: true),
+          KindSlot('serve_keys', required: true, fallible: true),
+          KindSlot('ssh_keys', required: true, fallible: true),
+          KindSlot('save_ssh_keys', required: true, fallible: true),
+          KindSlot('serve_machines', required: true, fallible: true),
+          KindSlot('machines', required: true, fallible: true),
+          KindSlot('save_machine', required: true, fallible: true),
+          KindSlot('remove_machine', required: true, fallible: true),
+          KindSlot('pair_machine', required: true, fallible: true, sensitive: true),
+          KindSlot('pairing', required: true, fallible: true, sensitive: true),
+          KindSlot('stop_pairing', required: true, fallible: true, sensitive: true),
+          KindSlot('agents', required: true, fallible: true),
+          KindSlot('save_agents', required: true, fallible: true),
         ],
       );
 
@@ -652,6 +1050,21 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     18 => target is GuacaraApp,
     19 => target is GuacaraApp,
     20 => target is GuacaraApp,
+    21 => target is GuacaraApp,
+    22 => target is GuacaraApp,
+    23 => target is GuacaraApp,
+    24 => target is GuacaraApp,
+    25 => target is GuacaraApp,
+    26 => target is GuacaraApp,
+    27 => target is GuacaraApp,
+    28 => target is GuacaraApp,
+    29 => target is GuacaraApp,
+    30 => target is GuacaraApp,
+    31 => target is GuacaraApp,
+    32 => target is GuacaraApp,
+    33 => target is GuacaraApp,
+    34 => target is GuacaraApp,
+    35 => target is GuacaraApp,
     _ => false,
   };
 
@@ -678,6 +1091,21 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     18 => <T>[] is List<GuacaraApp>,
     19 => <T>[] is List<GuacaraApp>,
     20 => <T>[] is List<GuacaraApp>,
+    21 => <T>[] is List<GuacaraApp>,
+    22 => <T>[] is List<GuacaraApp>,
+    23 => <T>[] is List<GuacaraApp>,
+    24 => <T>[] is List<GuacaraApp>,
+    25 => <T>[] is List<GuacaraApp>,
+    26 => <T>[] is List<GuacaraApp>,
+    27 => <T>[] is List<GuacaraApp>,
+    28 => <T>[] is List<GuacaraApp>,
+    29 => <T>[] is List<GuacaraApp>,
+    30 => <T>[] is List<GuacaraApp>,
+    31 => <T>[] is List<GuacaraApp>,
+    32 => <T>[] is List<GuacaraApp>,
+    33 => <T>[] is List<GuacaraApp>,
+    34 => <T>[] is List<GuacaraApp>,
+    35 => <T>[] is List<GuacaraApp>,
     _ => false,
   };
 
@@ -704,6 +1132,21 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     18 => _serve_GuacaraAppServeBrowsers.cast(),
     19 => _serve_GuacaraAppAnswerBrowser.cast(),
     20 => _serve_GuacaraAppForgetBrowser.cast(),
+    21 => _serve_GuacaraAppSharing.cast(),
+    22 => _serve_GuacaraAppAnswerRequest.cast(),
+    23 => _serve_GuacaraAppRefuseRequests.cast(),
+    24 => _serve_GuacaraAppServeKeys.cast(),
+    25 => _serve_GuacaraAppSshKeys.cast(),
+    26 => _serve_GuacaraAppSaveSshKeys.cast(),
+    27 => _serve_GuacaraAppServeMachines.cast(),
+    28 => _serve_GuacaraAppMachines.cast(),
+    29 => _serve_GuacaraAppSaveMachine.cast(),
+    30 => _serve_GuacaraAppRemoveMachine.cast(),
+    31 => _serve_GuacaraAppPairMachine.cast(),
+    32 => _serve_GuacaraAppPairing.cast(),
+    33 => _serve_GuacaraAppStopPairing.cast(),
+    34 => _serve_GuacaraAppAgents.cast(),
+    35 => _serve_GuacaraAppSaveAgents.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -730,6 +1173,21 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     18 => 'u(papp)',
     19 => 'u(peapp)',
     20 => 'u(p{pz}pp)',
+    21 => 'u(ppp)',
+    22 => 'u(peapp)',
+    23 => 'u(pepp)',
+    24 => 'u(papp)',
+    25 => 'u(ppp)',
+    26 => 'u(pppp)',
+    27 => 'u(pa{pz}pp)',
+    28 => 'u(ppp)',
+    29 => 'u(pppp)',
+    30 => 'u(p{pz}pp)',
+    31 => 'u(pppp)',
+    32 => 'u(ppp)',
+    33 => 'u(ppp)',
+    34 => 'u(ppp)',
+    35 => 'u(pppp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -776,6 +1234,36 @@ typedef _GuacaraAppAnswerBrowserC = Uint32 Function(Pointer<Void>, Uint32, Bool,
 typedef _GuacaraAppAnswerBrowserD = int Function(Pointer<Void>, int, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppForgetBrowserC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppForgetBrowserD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSharingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSharingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAnswerRequestC = Uint32 Function(Pointer<Void>, Uint32, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAnswerRequestD = int Function(Pointer<Void>, int, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRefuseRequestsC = Uint32 Function(Pointer<Void>, Uint32, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRefuseRequestsD = int Function(Pointer<Void>, int, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeKeysC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeKeysD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSshKeysC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSshKeysD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveSshKeysC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveSshKeysD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeMachinesC = Uint32 Function(Pointer<Void>, Bool, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeMachinesD = int Function(Pointer<Void>, bool, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppMachinesC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppMachinesD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveMachineC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveMachineD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRemoveMachineC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRemoveMachineD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppPairMachineC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppPairMachineD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppPairingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppPairingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppStopPairingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppStopPairingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 
 final Pointer<NativeFunction<_GuacaraAppConfigC>> _serve_GuacaraAppConfig = Pointer.fromFunction<_GuacaraAppConfigC>(
   _serve_GuacaraAppConfigBody,
@@ -1171,6 +1659,287 @@ int _serve_GuacaraAppForgetBrowserBody(Pointer<Void> ctx, guatiao_str peer, Poin
     final peer$ = s.str(peer);
     s.running();
     final result = target.forgetBrowser(peer$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSharingC>> _serve_GuacaraAppSharing = Pointer.fromFunction<_GuacaraAppSharingC>(
+  _serve_GuacaraAppSharingBody,
+  100,
+);
+
+int _serve_GuacaraAppSharingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.sharing', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.sharing();
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppAnswerRequestC>> _serve_GuacaraAppAnswerRequest = Pointer.fromFunction<_GuacaraAppAnswerRequestC>(
+  _serve_GuacaraAppAnswerRequestBody,
+  100,
+);
+
+int _serve_GuacaraAppAnswerRequestBody(Pointer<Void> ctx, int request, bool yes, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.answer_request', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = request;
+    final yes$ = yes;
+    s.running();
+    final result = target.answerRequest(request$, yes$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppRefuseRequestsC>> _serve_GuacaraAppRefuseRequests = Pointer.fromFunction<_GuacaraAppRefuseRequestsC>(
+  _serve_GuacaraAppRefuseRequestsBody,
+  100,
+);
+
+int _serve_GuacaraAppRefuseRequestsBody(Pointer<Void> ctx, int request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.refuse_requests', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = request;
+    s.running();
+    final result = target.refuseRequests(request$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppServeKeysC>> _serve_GuacaraAppServeKeys = Pointer.fromFunction<_GuacaraAppServeKeysC>(
+  _serve_GuacaraAppServeKeysBody,
+  100,
+);
+
+int _serve_GuacaraAppServeKeysBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.serve_keys', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final on_$ = on_;
+    s.running();
+    final result = target.serveKeys(on_$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSshKeysC>> _serve_GuacaraAppSshKeys = Pointer.fromFunction<_GuacaraAppSshKeysC>(
+  _serve_GuacaraAppSshKeysBody,
+  100,
+);
+
+int _serve_GuacaraAppSshKeysBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.ssh_keys', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.sshKeys();
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSaveSshKeysC>> _serve_GuacaraAppSaveSshKeys = Pointer.fromFunction<_GuacaraAppSaveSshKeysC>(
+  _serve_GuacaraAppSaveSshKeysBody,
+  100,
+);
+
+int _serve_GuacaraAppSaveSshKeysBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.save_ssh_keys', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = s.borrowedValue(request)!;
+    s.running();
+    final result = target.saveSshKeys(request$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppServeMachinesC>> _serve_GuacaraAppServeMachines = Pointer.fromFunction<_GuacaraAppServeMachinesC>(
+  _serve_GuacaraAppServeMachinesBody,
+  100,
+);
+
+int _serve_GuacaraAppServeMachinesBody(Pointer<Void> ctx, bool on_, guatiao_str listen, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.serve_machines', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final on_$ = on_;
+    final listen$ = s.str(listen);
+    s.running();
+    final result = target.serveMachines(on_$, listen$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppMachinesC>> _serve_GuacaraAppMachines = Pointer.fromFunction<_GuacaraAppMachinesC>(
+  _serve_GuacaraAppMachinesBody,
+  100,
+);
+
+int _serve_GuacaraAppMachinesBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.machines', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.machines();
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSaveMachineC>> _serve_GuacaraAppSaveMachine = Pointer.fromFunction<_GuacaraAppSaveMachineC>(
+  _serve_GuacaraAppSaveMachineBody,
+  100,
+);
+
+int _serve_GuacaraAppSaveMachineBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.save_machine', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = s.borrowedValue(request)!;
+    s.running();
+    final result = target.saveMachine(request$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppRemoveMachineC>> _serve_GuacaraAppRemoveMachine = Pointer.fromFunction<_GuacaraAppRemoveMachineC>(
+  _serve_GuacaraAppRemoveMachineBody,
+  100,
+);
+
+int _serve_GuacaraAppRemoveMachineBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.remove_machine', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final name$ = s.str(name);
+    s.running();
+    final result = target.removeMachine(name$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppPairMachineC>> _serve_GuacaraAppPairMachine = Pointer.fromFunction<_GuacaraAppPairMachineC>(
+  _serve_GuacaraAppPairMachineBody,
+  100,
+);
+
+int _serve_GuacaraAppPairMachineBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.pair_machine', err, sensitive: true);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = s.borrowedValue(request)!;
+    s.running();
+    final result = target.pairMachine(request$);
+    s.valueAnswer(out, result, sensitive: true);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppPairingC>> _serve_GuacaraAppPairing = Pointer.fromFunction<_GuacaraAppPairingC>(
+  _serve_GuacaraAppPairingBody,
+  100,
+);
+
+int _serve_GuacaraAppPairingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.pairing', err, sensitive: true);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.pairing();
+    s.valueAnswer(out, result, sensitive: true);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppStopPairingC>> _serve_GuacaraAppStopPairing = Pointer.fromFunction<_GuacaraAppStopPairingC>(
+  _serve_GuacaraAppStopPairingBody,
+  100,
+);
+
+int _serve_GuacaraAppStopPairingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.stop_pairing', err, sensitive: true);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.stopPairing();
+    s.valueAnswer(out, result, sensitive: true);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppAgentsC>> _serve_GuacaraAppAgents = Pointer.fromFunction<_GuacaraAppAgentsC>(
+  _serve_GuacaraAppAgentsBody,
+  100,
+);
+
+int _serve_GuacaraAppAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.agents', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.agents();
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSaveAgentsC>> _serve_GuacaraAppSaveAgents = Pointer.fromFunction<_GuacaraAppSaveAgentsC>(
+  _serve_GuacaraAppSaveAgentsBody,
+  100,
+);
+
+int _serve_GuacaraAppSaveAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.save_agents', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = s.borrowedValue(request)!;
+    s.running();
+    final result = target.saveAgents(request$);
     s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);

@@ -124,6 +124,47 @@ class Settings extends ChangeNotifier {
   ], overrides: keys);
 }
 
+/// A page of the settings.
+enum SettingsPart {
+  general('General', Icons.tune),
+  sshKeys('SSH keys', Icons.vpn_key_outlined),
+  machines('Other machines', Icons.devices_outlined),
+  agents('Agents', Icons.smart_toy_outlined);
+
+  const SettingsPart(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
+/// The pages of the settings, one chosen.
+class SettingsPane extends StatelessWidget {
+  const SettingsPane(this.chosen, {super.key});
+
+  final ValueNotifier<SettingsPart> chosen;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: chosen,
+    builder: (context, now, _) => SidePane(
+      title: 'Settings',
+      body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        children: [
+          for (final page in SettingsPart.values)
+            SideRow(
+              leading: Icon(page.icon, size: 18),
+              title: page.label,
+              selected: page == now,
+              onTap: () => chosen.value = page,
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The page of the app's own settings.
 class SettingsPage extends StatelessWidget {
   const SettingsPage(this.settings, {super.key, this.link});
 

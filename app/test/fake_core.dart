@@ -253,6 +253,12 @@ class FakeCore implements Core {
       available: true,
       settings: _form('settings.file'),
     ),
+    ProviderRow(
+      id: 'remote',
+      name: 'Another Guácara',
+      available: true,
+      settings: _form('settings.remote'),
+    ),
   ];
 
   @override
@@ -472,6 +478,145 @@ class FakeCore implements Core {
     paired: [...link.paired.where((each) => each.peer != peer)],
     question: link.question,
   );
+
+  /// What the app lets others use: a test changes it as a program or a machine would.
+  var shared = const Sharing(
+    keys: SharingKeys(on: false),
+    machines: SharingMachines(on: false),
+    behind: 0,
+    same: 0,
+  );
+
+  /// Why the SSH agent cannot run, when it is turned on.
+  String? keysFail;
+
+  /// Each answer given to a request, and each request refused with all of its source.
+  final answeredRequests = <(int, bool)>[];
+  final refusedWith = <int>[];
+
+  /// [shared] with what is given changed; the request is kept only where [question] says it.
+  Sharing sharedWith({
+    SharingKeys? keys,
+    SharingMachines? machines,
+    SharingQuestion? question,
+    int behind = 0,
+    int same = 0,
+  }) => shared = Sharing(
+    keys: keys ?? shared.keys,
+    machines: machines ?? shared.machines,
+    question: question,
+    behind: behind,
+    same: same,
+  );
+
+  @override
+  Future<Sharing> sharing() async => shared;
+
+  @override
+  Future<Sharing> answerRequest(int request, bool yes) async {
+    answeredRequests.add((request, yes));
+    return sharedWith();
+  }
+
+  @override
+  Future<Sharing> refuseRequests(int request) async {
+    refusedWith.add(request);
+    return sharedWith();
+  }
+
+  @override
+  Future<InstanceSaved> serveKeys(bool on) async {
+    sharedWith(
+      keys: SharingKeys(
+        on: on,
+        at: on && keysFail == null ? '/run/fake/agent.sock' : null,
+        why: on ? keysFail : null,
+      ),
+    );
+    return const InstanceSaved(Outcome.done);
+  }
+
+  var offered = <SshKeysKeysItem>[];
+
+  @override
+  Future<List<SshKeysKeysItem>> sshKeys() async => offered;
+
+  @override
+  Future<InstanceSaved> saveSshKeys(List<SshKeysKeysItem> keys) async {
+    offered = keys;
+    return const InstanceSaved(Outcome.done);
+  }
+
+  String? listen;
+  final paired = <Machine>[];
+
+  @override
+  Future<InstanceSaved> serveMachines(bool on, [String listen = '']) async {
+    if (listen.isNotEmpty) this.listen = listen;
+    sharedWith(
+      machines: SharingMachines(on: on, at: on ? this.listen : null),
+    );
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<KnownMachines> machines() async => KnownMachines(
+    name: 'desk',
+    id: 'sha256:${'5e' * 32}',
+    listen: listen,
+    machines: [...paired],
+  );
+
+  @override
+  Future<InstanceSaved> saveMachine(Machine machine) async {
+    final at = paired.indexWhere((each) => each.name == machine.name);
+    if (at < 0) return const InstanceSaved(Outcome.missing);
+    paired[at] = machine;
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<InstanceSaved> removeMachine(String name) async {
+    paired.removeWhere((each) => each.name == name);
+    return const InstanceSaved(Outcome.done);
+  }
+
+  /// The pairing that runs, and what was asked to begin it.
+  var pairs = const Pairing(step: PairingStep.none);
+  PairingRequest? pairingAsked;
+  var pairingsStopped = 0;
+
+  @override
+  Future<Pairing> pairMachine(PairingRequest request) async {
+    pairingAsked = request;
+    return pairs = Pairing(step: PairingStep.working, name: request.name);
+  }
+
+  @override
+  Future<Pairing> pairing() async => pairs;
+
+  @override
+  Future<Pairing> stopPairing() async {
+    pairingsStopped++;
+    return pairs = const Pairing(step: PairingStep.none);
+  }
+
+  var policy = const Agents(
+    reveal: [],
+    run: AgentsRun.never,
+    programs: [],
+    acceptValues: false,
+    arguments: ['mcp'],
+  );
+
+  @override
+  Future<Agents> agents() async => policy;
+
+  @override
+  Future<InstanceSaved> saveAgents(Agents agents) async {
+    policy = agents;
+    return const InstanceSaved(Outcome.done);
+  }
 
   /// Every action asked, with its input.
   final acted = <Acting>[];

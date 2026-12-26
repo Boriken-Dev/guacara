@@ -1,3 +1,4 @@
+import 'machine.g.dart';
 import 'instance_row.g.dart';
 import 'item.g.dart';
 import 'places.g.dart';
@@ -197,4 +198,26 @@ class PlacesAnswer extends Answer {
 /// Whether an instance was saved or removed.
 class InstanceSaved extends Answer {
   const InstanceSaved(super.outcome, {super.why});
+}
+
+/// What is granted: one item of a vault, or all of it where [item] is null.
+typedef Grant = ({String vault, String? item});
+
+/// This machine as others know it, and the ones paired with it.
+class KnownMachines {
+  const KnownMachines({
+    this.name,
+    this.id,
+    this.listen,
+    this.machines = const [],
+  });
+
+  final String? name;
+
+  /// Its id; null until its key was made, by pairing or by listening.
+  final String? id;
+
+  /// Where it listens when it lets machines in; null until that was chosen.
+  final String? listen;
+  final List<Machine> machines;
 }

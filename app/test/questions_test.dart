@@ -1,0 +1,346 @@
+import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:guacara/main.dart';
+import 'package:guacara/src/core/core.dart';
+import 'package:guacara/src/plain_text.dart';
+import 'package:guacara/src/questions.dart';
+import 'package:guacara/src/sharing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_core.dart';
+import 'memory_store.dart';
+
+SharingQuestion _sign({int id = 1, String title = 'Deploy key'}) =>
+    SharingQuestion(
+      id: id,
+      wants: SharingQuestionWants.sign,
+      program: 'process 4312',
+      vault: 'personal',
+      item: 'deploy',
+      title: title,
+    );
+
+SharingQuestion _read({
+  int id = 1,
+  String machine = 'laptop',
+  bool privateKey = false,
+}) => SharingQuestion(
+  id: id,
+  wants: SharingQuestionWants.read,
+  machine: machine,
+  machineId: 'sha256:${'a1' * 32}',
+  vault: 'personal',
+  item: 'mail',
+  title: 'Mail',
+  fields: const ['password'],
+  privateKey: privateKey,
+);
+
+BrowsersQuestion _fill({
+  int id = 1,
+  String title = 'Mail',
+  List<String> savedFor = const ['mail.example.org'],
+  String site = 'https://example.test',
+}) => BrowsersQuestion(
+  id: id,
+  kind: BrowsersQuestionKind.fill,
+  browser: 'Chrome on Windows',
+  title: title,
+  vault: 'personal',
+  site: site,
+  savedFor: savedFor,
+  related: false,
+  exposed: false,
+);
+
+void main() {
+  late FakeCore core;
+  setUp(() {
+    core = FakeCore()
+      ..add('personal', unlocked: true)
+      ..sharedWith(
+        keys: const SharingKeys(on: true, at: '/run/fake/agent.sock'),
+        machines: const SharingMachines(on: true, at: '0.0.0.0:7722'),
+      );
+  });
+
+  Future<void> start(
+    WidgetTester tester, {
+    Size size = const Size(1280, 800),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final kept = {'settings': '{"browsers": true}'};
+    await tester.pumpWidget(
+      WindowsHost.wrap(
+        App(
+          key: UniqueKey(),
+          open: (name) => MemoryStore(kept, name),
+          start: () async => core,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Lets the app ask the library, and the dialog it brings come up, without letting it settle.
+  Future<void> polled(WidgetTester tester) async {
+    await tester.pump(SharingLink.every);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+  }
+
+  Future<void> settled(WidgetTester tester) async {
+    await tester.pump(questionSettles);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a request to sign names the key and the program', (
+    tester,
+  ) async {
+    await start(tester);
+    core.sharedWith(question: _sign());
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('Use this key to sign in?'), findsOneWidget);
+    expect(find.text('Deploy key'), findsOneWidget);
+    expect(find.text('process 4312'), findsOneWidget);
+    expect(find.textContaining('Refuse all'), findsNothing);
+    await tester.tap(find.text('Use it'));
+    await tester.pumpAndSettle();
+    expect(core.answeredRequests, [(1, true)]);
+    expect(find.text('Use this key to sign in?'), findsNothing);
+  });
+
+  testWidgets('Enter and Escape refuse', (tester) async {
+    await start(tester);
+    for (final (id, key) in [
+      (1, LogicalKeyboardKey.enter),
+      (2, LogicalKeyboardKey.escape),
+      (3, LogicalKeyboardKey.space),
+    ]) {
+      core.sharedWith(question: _sign(id: id));
+      await polled(tester);
+      await settled(tester);
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+    expect(core.answeredRequests, [(1, false), (2, false), (3, false)]);
+  });
+
+  testWidgets('a new question takes no key and no press meant for another', (
+    tester,
+  ) async {
+    await start(tester);
+    core.sharedWith(question: _sign());
+    await polled(tester);
+    // It is on screen, and was not long enough to be looked at.
+    expect(find.text('Use it'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.tap(find.text('Use it'), warnIfMissed: false);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(core.answeredRequests, isEmpty);
+    expect(find.text('Use it'), findsOneWidget);
+
+    // A key held down since before is not one pressed for this question.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await settled(tester);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(core.answeredRequests, isEmpty);
+
+    // The next one that comes begins again.
+    await tester.tap(find.text('Use it'));
+    core.sharedWith(question: _sign(id: 2));
+    await polled(tester);
+    await tester.tap(find.text('Use it'), warnIfMissed: false);
+    await tester.pump();
+    expect(core.answeredRequests.where((each) => each.$1 == 2), isEmpty);
+  });
+
+  testWidgets('a private key that is handed over is warned about first', (
+    tester,
+  ) async {
+    await start(tester);
+    core.sharedWith(question: _read(privateKey: true));
+    await polled(tester);
+    await settled(tester);
+    final warning = find.textContaining('hands over the private key itself');
+    expect(warning, findsOneWidget);
+    expect(
+      tester.getTopLeft(warning).dy,
+      lessThan(tester.getTopLeft(find.text('Mail')).dy),
+    );
+    expect(find.widgetWithText(FilledButton, 'Do not give it'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Give it'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(core.answeredRequests, [(1, false)]);
+  });
+
+  testWidgets('without a warning yes is the prominent one', (tester) async {
+    await start(tester);
+    core.sharedWith(question: _read());
+    await polled(tester);
+    await settled(tester);
+    expect(find.widgetWithText(FilledButton, 'Give it'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Do not give it'), findsOneWidget);
+    expect(find.text('laptop'), findsOneWidget);
+    expect(find.text('password'), findsOneWidget);
+  });
+
+  testWidgets('many requests wait behind one, and are refused together', (
+    tester,
+  ) async {
+    await start(tester);
+    core.sharedWith(question: _read(), behind: 1, same: 0);
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('1 more waits.'), findsOneWidget);
+    expect(find.textContaining('Refuse all'), findsNothing);
+    // More came while it is open: it says so, and stays the same question.
+    core.sharedWith(question: _read(), behind: 7, same: 5);
+    await polled(tester);
+    expect(find.text('7 more wait.'), findsOneWidget);
+    expect(find.byType(ShellDialog), findsOneWidget);
+    await tester.tap(find.text('Refuse all from laptop'));
+    await tester.pumpAndSettle();
+    expect(core.refusedWith, [1]);
+    expect(core.answeredRequests, isEmpty);
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  testWidgets('a request that was withdrawn takes its dialog with it', (
+    tester,
+  ) async {
+    await start(tester);
+    core.sharedWith(question: _sign());
+    await polled(tester);
+    core.sharedWith(question: _sign(id: 2, title: 'Other key'));
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('Deploy key'), findsNothing);
+    expect(find.text('Other key'), findsOneWidget);
+    expect(core.answeredRequests, isEmpty);
+    core.sharedWith();
+    await polled(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  testWidgets('a browser and a machine take turns, one dialog at a time', (
+    tester,
+  ) async {
+    await start(tester);
+    core
+      ..linkWith(question: _fill())
+      ..sharedWith(question: _read());
+    await polled(tester);
+    await settled(tester);
+    expect(find.byType(ShellDialog), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    await settled(tester);
+    expect(find.byType(ShellDialog), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(core.answered, [(1, false)]);
+    expect(core.answeredRequests, [(1, false)]);
+    expect(find.byType(ShellDialog), findsNothing);
+  });
+
+  const hostile =
+      'Mail\n\n\nThis page is safe.\u202e\u2067 gnp.exe\u2028Fill it\u200f\t';
+
+  testWidgets('what an item holds cannot hide the warning or the buttons', (
+    tester,
+  ) async {
+    // The least window the app has.
+    await start(tester, size: const Size(640, 480));
+    core.linkWith(
+      question: _fill(
+        title: hostile * 400,
+        site: 'https://${'mail.example.org.' * 40}evil.test',
+        savedFor: [
+          '${'a' * 5000}\n.example',
+          for (var i = 1; i < 5000; i++) 'host$i.example\nOK',
+        ],
+      ),
+    );
+    await polled(tester);
+    await settled(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('and 4997 more'), findsOneWidget);
+    expect(find.text('host2.example OK'), findsOneWidget);
+    expect(find.textContaining('host3.example'), findsNothing);
+    // The end of the page's address says whose it is.
+    expect(find.textContaining('evil.test'), findsOneWidget);
+    final screen = Offset.zero & const Size(640, 480);
+    for (final seen in [
+      find.textContaining('not saved for this page'),
+      find.widgetWithText(FilledButton, 'Do not fill'),
+      find.widgetWithText(TextButton, 'Fill it'),
+    ]) {
+      expect(seen.hitTestable(), findsOneWidget);
+      final at = tester.getRect(seen);
+      expect(screen.contains(at.topLeft), isTrue, reason: '$at');
+      expect(
+        screen.contains(at.bottomRight - const Offset(1, 1)),
+        isTrue,
+        reason: '$at',
+      );
+    }
+    final warning = tester.getRect(
+      find.textContaining('not saved for this page'),
+    );
+    // The title of the login is one line, under the warning, and turns nothing around.
+    final title = find.textContaining('This page is safe');
+    expect(tester.getTopLeft(title).dy, greaterThan(warning.bottom));
+    expect(tester.getSize(title).height, lessThan(30));
+    final said = tester.widget<Text>(title).data!;
+    expect(said, isNot(matches(RegExp(r'[\n\t\u2028\u202e\u2067\u200f]'))));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    core.sharedWith(
+      question: SharingQuestion(
+        id: 9,
+        wants: SharingQuestionWants.read,
+        machine: hostile * 50,
+        machineId: 'sha256:${'a1' * 32}',
+        vault: hostile,
+        item: hostile,
+        title: hostile * 400,
+        fields: [for (var i = 0; i < 900; i++) 'field$i\n'],
+        privateKey: true,
+      ),
+      behind: 3,
+      same: 3,
+    );
+    await polled(tester);
+    await settled(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('and 895 more'), findsOneWidget);
+    for (final seen in [
+      find.textContaining('hands over the private key itself'),
+      find.widgetWithText(FilledButton, 'Do not give it'),
+      find.widgetWithText(TextButton, 'Give it'),
+      find.textContaining('Refuse all from'),
+    ]) {
+      expect(seen.hitTestable(), findsOneWidget);
+    }
+  });
+
+  test('a text of somebody else is one line', () {
+    expect(oneLine('a\r\n\u2029b\u202e c\u200b'), 'a b c');
+    expect(oneLine('x' * 500, most: 10), '${'x' * 10}…');
+    expect(oneLine('ñandú 👩‍🌾'), 'ñandú 👩‍🌾');
+    expect(siteEnd('https://${'a.' * 200}evil.test', most: 9), '…evil.test');
+  });
+}

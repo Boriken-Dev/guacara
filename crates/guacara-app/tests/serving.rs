@@ -1,0 +1,487 @@
+//! What the app serves: the SSH agent over an endpoint of the test's own, and two machines paired over localhost. Keys,
+//! identities and PINs are made by the tests.
+#![allow(clippy::std_instead_of_core, clippy::std_instead_of_alloc)]
+
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use coqui_transport_pipe::{PipeName, Stream};
+use guacara_app::*;
+use guatiao::{FromValue, Map, Secret, Value};
+use signature::Verifier as _;
+use ssh_agent_lib::proto::{PublicCredential, Request as Message, Response, SignRequest};
+use ssh_encoding::{Decode as _, Decoder, Encode as _};
+use ssh_key::getrandom::SysRng;
+use ssh_key::rand_core::UnwrapErr;
+use ssh_key::{Algorithm, LineEnding, PrivateKey};
+
+const WAIT: Duration = Duration::from_secs(20);
+const PASSWORD: &str = "right-horse-7c1";
+const SEEDED: &str = "seeded-secret-41d9";
+
+/// One computer with the app on it: a folder with its configuration and identity, and an endpoint of its own.
+struct Computer {
+    app: AppProvider,
+    config: PathBuf,
+    endpoint: PathBuf,
+    key: PrivateKey,
+}
+
+fn folder(name: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("guacara-app-serving")
+        .join(name);
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    folder
+}
+
+fn endpoint(name: &str) -> PathBuf {
+    let own = format!("guacara-app-test-{name}-{}", std::process::id());
+    #[cfg(windows)]
+    return PathBuf::from(format!(r"\\.\pipe\{own}"));
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::DirBuilderExt as _;
+        // A socket's path is short: the target directory's may be too long for one.
+        let dir = std::env::temp_dir().join(own);
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir)
+            .expect("a directory");
+        dir.join("s")
+    }
+}
+
+fn open(config: &Path) -> AppProvider {
+    AppProvider::try_from(AppSettings {
+        config: Some(config.display().to_string()),
+        ..AppSettings::default()
+    })
+    .expect("opens")
+}
+
+impl Computer {
+    fn new(name: &str) -> Self {
+        let folder = folder(name);
+        let endpoint = endpoint(name);
+        let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).expect("a key");
+        let (private, public) = (
+            key.to_openssh(LineEnding::LF).expect("text"),
+            key.public_key().to_openssh().expect("text"),
+        );
+        let config = folder.join("guacara.toml");
+        let text = format!(
+            r#"
+[ssh_agent]
+endpoint = '{endpoint}'
+
+[serve]
+identity = "identity.pem"
+
+[instances.home]
+provider = "guacara_secrets_memory"
+[instances.home.settings]
+password = "{PASSWORD}"
+[[instances.home.settings.items]]
+id = "deploy"
+title = "Deploy key"
+kind = "key"
+fields = [{{ name = "private_key", kind = "key", value = """{private}""" }}, {{ name = "public_key", value = "{public}", public = true }}]
+[[instances.home.settings.items]]
+id = "mail"
+title = "Mail"
+kind = "login"
+fields = [{{ name = "password", value = "{SEEDED}", kind = "password" }}]
+"#,
+            endpoint = endpoint.display(),
+            private = private.as_str(),
+        );
+        std::fs::write(&config, text).expect("written");
+        Self {
+            app: open(&config),
+            config,
+            endpoint,
+            key,
+        }
+    }
+
+    fn unlocked(name: &str) -> Self {
+        let computer = Self::new(name);
+        computer.unlock();
+        computer
+    }
+
+    fn unlock(&self) {
+        let request = Unlocking {
+            secret: Some(Secret::new(PASSWORD.to_owned())),
+            input: None,
+        };
+        let answer = self.app.unlock("home", request).expect("answers");
+        let answer = Unlocked::from_value(&answer).expect("an Unlocked");
+        assert_eq!(answer.outcome, Outcome::Done);
+    }
+
+    fn sharing(&self) -> Sharing {
+        self.app.sharing().expect("answers")
+    }
+
+    /// Waits for a request to be put to the person.
+    fn question(&self) -> Request {
+        until("a request", || self.sharing().question)
+    }
+
+    fn answer(&self, yes: bool) -> Request {
+        let question = self.question();
+        self.app.answer_request(question.id, yes).expect("answers");
+        question
+    }
+
+    /// Asks the agent's endpoint for a signature, on a thread: whether it came, once it was verified.
+    fn sign(&self) -> Receiver<bool> {
+        let (tell, told) = channel();
+        let (endpoint, key) = (self.endpoint.clone(), self.key.public_key().clone());
+        thread::spawn(move || {
+            let request = Message::SignRequest(SignRequest {
+                credential: PublicCredential::Key(key.key_data().clone()),
+                data: b"data".to_vec(),
+                flags: 0,
+            });
+            let signed = match asked(&endpoint, &request) {
+                Some(Response::SignResponse(signature)) => {
+                    key.key_data()
+                        .verify(b"data", &signature)
+                        .expect("it verifies");
+                    true
+                }
+                _ => false,
+            };
+            let _ = tell.send(signed);
+        });
+        told
+    }
+
+    fn listed(&self) -> usize {
+        match asked(&self.endpoint, &Message::RequestIdentities) {
+            Some(Response::IdentitiesAnswer(keys)) => keys.len(),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+impl Drop for Computer {
+    fn drop(&mut self) {
+        #[cfg(not(windows))]
+        if let Some(dir) = self.endpoint.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let started = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(started.elapsed() < WAIT, "{what} never came");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// One message of the SSH agent protocol and its answer.
+fn asked(endpoint: &Path, message: &Message) -> Option<Response> {
+    let stream = Stream::connect(&PipeName::at(endpoint).expect("a name")).ok()?;
+    let mut request = Vec::new();
+    message.encode(&mut request).expect("encoded");
+    let mut stream = &stream;
+    let length = u32::try_from(request.len()).expect("short");
+    stream.write_all(&length.to_be_bytes()).ok()?;
+    stream.write_all(&request).ok()?;
+    let mut length = [0; 4];
+    stream.read_exact(&mut length).ok()?;
+    let mut body = vec![0; usize::try_from(u32::from_be_bytes(length)).expect("short")];
+    stream.read_exact(&mut body).ok()?;
+    Response::decode(&mut Decoder::from_bytes(&body).ok()?).ok()
+}
+
+fn done(saved: Result<Saved, guatiao::library::ProviderError>) {
+    let saved = saved.expect("answers");
+    assert_eq!(saved.outcome, Outcome::Done, "{:?}", saved.why);
+}
+
+fn grant(item: &str) -> Grant {
+    Grant {
+        vault: "home".to_owned(),
+        item: Some(item.to_owned()),
+    }
+}
+
+fn offer(ask: bool) -> SshKeys {
+    SshKeys {
+        keys: vec![OfferedKey {
+            vault: "home".to_owned(),
+            item: Some("deploy".to_owned()),
+            ask,
+        }],
+    }
+}
+
+#[test]
+fn the_agent_is_off_until_it_is_turned_on_and_asks_before_each_signature() {
+    let desk = Computer::new("agent");
+    let before = desk.sharing();
+    assert!(!before.keys.on && !before.machines.on && before.keys.at.is_none());
+    assert!(desk.app.ssh_keys().unwrap().keys.is_empty());
+    assert!(asked(&desk.endpoint, &Message::RequestIdentities).is_none());
+
+    done(desk.app.serve_keys(true));
+    let on = desk.sharing().keys;
+    assert_eq!(on.at.as_deref(), desk.endpoint.to_str(), "{:?}", on.why);
+    done(desk.app.save_ssh_keys(offer(true)));
+    assert_eq!(desk.listed(), 0, "the vault is locked, and is not opened");
+    assert!(!desk.sign().recv_timeout(WAIT).unwrap());
+    assert!(desk.sharing().question.is_none());
+
+    desk.unlock();
+    assert_eq!(desk.listed(), 1);
+    let signed = desk.sign();
+    let question = desk.answer(true);
+    assert_eq!(question.wants, Wants::Sign);
+    assert_eq!(
+        (question.vault.as_str(), question.item.as_str()),
+        ("home", "deploy")
+    );
+    assert_eq!(question.title.as_deref(), Some("Deploy key"));
+    let program = question.program.expect("who asks");
+    assert!(
+        program.contains(&std::process::id().to_string()),
+        "{program}"
+    );
+    assert!(question.machine.is_none() && !question.private_key);
+    assert!(signed.recv_timeout(WAIT).unwrap());
+
+    let refused = desk.sign();
+    desk.answer(false);
+    assert!(!refused.recv_timeout(WAIT).unwrap());
+
+    done(desk.app.save_ssh_keys(offer(false)));
+    assert!(
+        desk.sign().recv_timeout(WAIT).unwrap(),
+        "it is not asked about"
+    );
+
+    // The settings are the file's: the next start serves them.
+    done(desk.app.serve_keys(false));
+    assert!(asked(&desk.endpoint, &Message::RequestIdentities).is_none());
+    assert!(!open(&desk.config).sharing().unwrap().keys.on);
+    done(desk.app.serve_keys(true));
+}
+
+#[test]
+fn a_request_that_waits_is_withdrawn_with_what_allowed_it_and_holds_nothing_up() {
+    let desk = Computer::unlocked("withdrawn");
+    done(desk.app.save_ssh_keys(offer(true)));
+    done(desk.app.serve_keys(true));
+    let first = desk.sign();
+    desk.question();
+    // The library answers everything meanwhile, and changes.
+    let items = desk.app.list("home", Listing::default()).unwrap();
+    assert_eq!(items.items.len(), 2);
+    done(desk.app.save_ssh_keys(SshKeys::default()));
+    assert!(!first.recv_timeout(WAIT).unwrap());
+    assert!(desk.sharing().question.is_none());
+
+    done(desk.app.save_ssh_keys(offer(true)));
+    let second = desk.sign();
+    desk.question();
+    done(desk.app.serve_keys(false));
+    assert!(!second.recv_timeout(WAIT).unwrap(), "it was turned off");
+    assert!(desk.sharing().question.is_none());
+}
+
+#[test]
+fn an_endpoint_another_agent_holds_is_said_in_words() {
+    let first = Computer::unlocked("taken");
+    done(first.app.serve_keys(true));
+    let second = open(&first.config);
+    let keys = second.sharing().unwrap().keys;
+    assert!(keys.on && keys.at.is_none(), "it was left on in the file");
+    let why = keys.why.expect("why not");
+    assert!(why.contains("another program already answers at"), "{why}");
+}
+
+fn pairing(app: &AppProvider) -> Pairing {
+    Pairing::from_value(&app.pairing().expect("answers")).expect("a Pairing")
+}
+
+fn begin(app: &AppProvider, name: &str, to: Option<&str>, pin: Option<&str>) {
+    let request = PairingRequest {
+        name: name.to_owned(),
+        to: to.map(str::to_owned),
+        pin: pin.map(|pin| Secret::new(pin.to_owned())),
+    };
+    app.pair_machine(request).expect("answers");
+}
+
+fn ended(app: &AppProvider) -> Pairing {
+    until("the end of a pairing", || {
+        let now = pairing(app);
+        matches!(now.step, PairingStep::Done | PairingStep::Failed).then_some(now)
+    })
+}
+
+/// Pairs `laptop` with `desk`, which shows the PIN, and gives the laptop a vault `far` on the desk.
+fn paired(desk: &Computer, laptop: &Computer) {
+    done(desk.app.serve_machines(true, "127.0.0.1:0"));
+    let served = desk.sharing().machines;
+    let at = served.at.expect("an address");
+    begin(&desk.app, "laptop", None, None);
+    let pin = until("a PIN", || pairing(&desk.app).pin);
+    assert!(pairing(&desk.app).ends_in.is_some_and(|left| left > 0));
+    begin(&laptop.app, "desk", Some(&at), Some(pin.expose()));
+    let end = ended(&laptop.app);
+    assert_eq!(end.step, PairingStep::Done, "{:?}", end.why);
+    let end = ended(&desk.app);
+    assert_eq!(end.name.as_deref(), Some("laptop"), "{:?}", end.why);
+    assert!(end.pin.is_none());
+    let machine = laptop.app.machines().unwrap().machines.remove(0);
+    let mut settings = Map::new();
+    settings.set("address", machine.address.as_deref().expect("where it is"));
+    settings.set("peer", machine.id.as_str());
+    let saving = SavingInstance {
+        name: "far".to_owned(),
+        provider: "remote".to_owned(),
+        settings: Some(Value::from(settings)),
+        ..SavingInstance::default()
+    };
+    let saved = laptop.app.save_instance(saving).expect("answers");
+    done(Ok(Saved::from_value(&saved).expect("a Saved")));
+}
+
+fn read(laptop: &Computer, reference: &'static str) -> Receiver<Revealed> {
+    // The laptop's window waits for its answer, so it is asked from a thread over a second opening of its settings.
+    let (tell, told) = channel();
+    let config = laptop.config.clone();
+    thread::spawn(move || {
+        let answer = open(&config).read_field(reference).expect("answers");
+        let _ = tell.send(Revealed::from_value(&answer).expect("a Revealed"));
+    });
+    told
+}
+
+#[test]
+fn two_machines_pair_and_one_reads_what_the_other_grants() {
+    let (desk, laptop) = (Computer::unlocked("desk"), Computer::new("laptop"));
+    assert!(
+        desk.app.machines().unwrap().id.is_none(),
+        "looking makes no key"
+    );
+    paired(&desk, &laptop);
+    let known = desk.app.machines().unwrap();
+    assert!(known.id.is_some_and(|id| id.starts_with("sha256:")));
+    let mut machine = known.machines[0].clone();
+    assert!(machine.keys.is_empty() && machine.secrets.is_empty() && machine.ask);
+    let refused = read(&laptop, "secret:far/home/mail").recv_timeout(WAIT);
+    assert_eq!(
+        refused.unwrap().outcome,
+        Outcome::Refused,
+        "nothing is granted"
+    );
+    assert!(desk.sharing().question.is_none(), "and nobody was asked");
+
+    machine.secrets = vec![grant("mail"), grant("deploy")];
+    done(desk.app.save_machine(machine.clone()));
+    let answer = read(&laptop, "secret:far/home/mail#password");
+    let question = desk.answer(true);
+    assert_eq!(question.wants, Wants::Read);
+    assert_eq!(question.machine.as_deref(), Some("laptop"));
+    assert_eq!(question.machine_id.as_deref(), Some(machine.id.as_str()));
+    assert_eq!(question.fields, ["password"]);
+    assert_eq!(question.title.as_deref(), Some("Mail"));
+    assert!(question.program.is_none() && !question.private_key);
+    let answer = answer.recv_timeout(WAIT).unwrap();
+    assert_eq!(answer.value.expect("a value").expose(), SEEDED);
+
+    // A private key is named as what it is, and several requests are refused at once.
+    let first = read(&laptop, "secret:far/home/deploy#private_key");
+    assert!(desk.question().private_key);
+    let second = read(&laptop, "secret:far/home/mail");
+    let shown = until("the second", || {
+        let now = desk.sharing();
+        (now.same == 1).then_some(now)
+    });
+    assert_eq!(shown.behind, 1);
+    let shown = shown.question.expect("the first");
+    desk.app.refuse_requests(shown.id).unwrap();
+    for answer in [first, second] {
+        let answer = answer.recv_timeout(WAIT).unwrap();
+        assert_eq!(answer.outcome, Outcome::Refused);
+        assert!(answer.value.is_none());
+    }
+
+    done(desk.app.remove_machine("laptop"));
+    let gone = read(&laptop, "secret:far/home/mail");
+    assert_ne!(gone.recv_timeout(WAIT).unwrap().outcome, Outcome::Done);
+    assert!(desk.sharing().question.is_none());
+}
+
+#[test]
+fn a_pairing_that_cannot_be_says_why_and_one_given_up_leaves_nothing() {
+    let (desk, laptop) = (Computer::new("pair-desk"), Computer::new("pair-laptop"));
+    begin(&desk.app, "laptop", None, None);
+    let why = ended(&desk.app).why.expect("why");
+    assert!(why.contains("not listening"), "{why}");
+    done(desk.app.serve_machines(true, "127.0.0.1:0"));
+    begin(&desk.app, "not a name", None, None);
+    assert_eq!(pairing(&desk.app).step, PairingStep::Failed);
+
+    let at = desk.sharing().machines.at.expect("an address");
+    begin(&desk.app, "laptop", None, None);
+    let pin = until("a PIN", || pairing(&desk.app).pin);
+    let wrong = if pin.expose().starts_with('1') {
+        "2"
+    } else {
+        "1"
+    };
+    let wrong = format!("{wrong}{}", &pin.expose()[1..]);
+    begin(&laptop.app, "desk", Some(&at), Some(&wrong));
+    assert_eq!(ended(&laptop.app).step, PairingStep::Failed);
+    assert!(laptop.app.machines().unwrap().machines.is_empty());
+
+    desk.app.stop_pairing().unwrap();
+    begin(&laptop.app, "desk", Some(&at), Some(pin.expose()));
+    assert_eq!(
+        ended(&laptop.app).step,
+        PairingStep::Failed,
+        "it was given up"
+    );
+    assert!(desk.app.machines().unwrap().machines.is_empty());
+
+    let taken = open(&desk.config);
+    done(taken.serve_machines(true, &at));
+    let why = taken.sharing().unwrap().machines.why.expect("why");
+    assert!(why.contains("another program already listens"), "{why}");
+}
+
+#[test]
+fn what_agents_may_do_is_kept_and_nothing_is_allowed_at_first() {
+    let desk = Computer::new("agents");
+    let mut agents = desk.app.agents().unwrap();
+    assert!(agents.reveal.is_empty() && agents.programs.is_empty() && !agents.accept_values);
+    assert_eq!(agents.run, Running::Never);
+    let config = desk.config.display().to_string();
+    assert_eq!(agents.arguments, ["--config", config.as_str(), "mcp"]);
+    agents.reveal = vec![grant("mail")];
+    agents.run = Running::Allowlist;
+    agents.programs = vec![" git ".to_owned(), String::new(), "git".to_owned()];
+    done(desk.app.save_agents(agents));
+    let kept = open(&desk.config).agents().unwrap();
+    assert_eq!(kept.programs, ["git"]);
+    assert_eq!(kept.reveal, [grant("mail")]);
+    assert_eq!(kept.run, Running::Allowlist);
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "address": {
+      "type": "string",
+      "description": "Where it listens: `HOST:PORT`.",
+      "default": ""
+    },
+    "peer": {
+      "type": "string",
+      "description": "Its id, `sha256:...`, as pairing with it gave. Another machine at that address is not asked.",
+      "default": ""
+    },
+    "identity": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The file that holds this machine's own identity, made when it is not there. Absent, `guacara/identity.pem` in the user's configuration directory, which pairing uses too."
+    }
+  },
+  "additionalProperties": false
+}

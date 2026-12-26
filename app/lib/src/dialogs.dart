@@ -11,6 +11,7 @@ Future<T?> showVaultDialog<T>(
   required WidgetBuilder builder,
   double maxWidth = 560,
   String? label,
+  bool Function(ShellDismissal cause)? dismissible,
 }) {
   vault.conceal();
   return showShellDialog<T>(
@@ -18,6 +19,7 @@ Future<T?> showVaultDialog<T>(
     builder: builder,
     maxWidth: maxWidth,
     label: label,
+    dismissible: dismissible,
   );
 }
 

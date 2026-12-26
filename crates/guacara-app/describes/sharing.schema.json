@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "keys": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "description": "Whether the person turned it on."
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not."
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it does not, when it was turned on."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on"
+      ],
+      "description": "The SSH agent."
+    },
+    "machines": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "description": "Whether the person turned it on."
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not."
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it does not, when it was turned on."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on"
+      ],
+      "description": "The listener for paired machines."
+    },
+    "question": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "What [`App::answer_request`](crate::App::answer_request) names it by."
+        },
+        "wants": {
+          "type": "string",
+          "enum": [
+            "sign",
+            "read"
+          ],
+          "x-enum-labels": {
+            "sign": "One signature by an SSH key.",
+            "read": "The value of a secret."
+          },
+          "description": "What it asks for."
+        },
+        "machine": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The paired machine that asks, by its name here."
+        },
+        "machine_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "That machine's id."
+        },
+        "program": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The program of this computer that asks, as far as it is known."
+        },
+        "vault": {
+          "type": "string",
+          "description": "The vault."
+        },
+        "item": {
+          "type": "string",
+          "description": "The item's id."
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The item's title."
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "What the item is (`key`, `login`, ...), when it could be looked up."
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Of a read: the fields it names; none is the main one.",
+          "default": []
+        },
+        "private_key": {
+          "type": "boolean",
+          "description": "Of a read: whether it hands over a private key.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "wants",
+        "vault",
+        "item"
+      ],
+      "description": "The request to put to the person now. It stays the same one until it is answered or withdrawn."
+    },
+    "behind": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many more wait behind it."
+    },
+    "same": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many of those are of the same program or machine."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "keys",
+    "machines",
+    "behind",
+    "same"
+  ]
+}

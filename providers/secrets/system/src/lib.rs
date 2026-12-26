@@ -25,6 +25,14 @@ mod real;
 mod record;
 mod settings;
 mod vault;
+#[cfg(any(
+    test,
+    all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    )
+))]
+mod window;
 
 #[cfg(test)]
 mod tests;

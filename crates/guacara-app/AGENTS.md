@@ -4,10 +4,10 @@ Header-file-style reference for the `guacara-app` crate: the kind the desktop ap
 that serves it. It ships inside the package and is self-contained. Development documentation lives with the source at
 <https://github.com/Boriken-Dev/guacara>.
 
-MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `memory`, `system`, `bitwarden`, `file`),
-`guacara-api`, `guatiao`, `getrandom` and `zeroize`. No features. The crate forbids `unsafe`.
+MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `memory`, `system`, `bitwarden`, `file`,
+`peers`, `remote`), `guacara-api`, `guacara-browser`, `guacara-link`, `cabuya`, `guatiao`, `getrandom` and `zeroize`. No features. The crate forbids `unsafe`.
 
-Imports: the root re-exports `App`, `KINDS`, `AppProvider`, `CALLER`, `PLACEHOLDER` and every model; `generate`
+Imports: the root re-exports `App`, `KINDS`, `AppProvider`, `CALLER`, `KEYS_CALLER`, `MACHINES_CALLER`, `BROWSER_CALLER`, `PLACEHOLDER` and every model; `generate`
 (the password generator) is public.
 
 ## The kind `guacara_app` (`trait App`, not pinned)
@@ -36,6 +36,21 @@ pub trait App: Send + Sync {
     fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError>;            // off when the library starts
     fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError>;
     fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError>;
+    fn sharing(&self) -> Result<Sharing, ProviderError>;                              // waits for nothing: poll it
+    fn answer_request(&self, request: u32, yes: bool) -> Result<Sharing, ProviderError>;   // only the one shown
+    fn refuse_requests(&self, request: u32) -> Result<Sharing, ProviderError>;        // it and all of its machine or program
+    fn serve_keys(&self, on: bool) -> Result<Saved, ProviderError>;                   // the SSH agent; kept in the file
+    fn ssh_keys(&self) -> Result<SshKeys, ProviderError>;
+    fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError>;
+    fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError>; // "" keeps the address held
+    fn machines(&self) -> Result<Machines, ProviderError>;
+    fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError>;         // by name; missing when not paired
+    fn remove_machine(&self, name: &str) -> Result<Saved, ProviderError>;
+    #[sensitive] fn pair_machine(&self, request: PairingRequest) -> Result<Value, ProviderError>;       // a Pairing, at once
+    #[sensitive] fn pairing(&self) -> Result<Value, ProviderError>;                                     // a Pairing: poll it
+    #[sensitive] fn stop_pairing(&self) -> Result<Value, ProviderError>;                                // a Pairing
+    fn agents(&self) -> Result<Agents, ProviderError>;
+    fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError>;           // `arguments` is not looked at
 }
 pub const KINDS: &[Describe];   // the kind's description, for the committed document
 ```
@@ -97,6 +112,21 @@ pub struct Generated { pub value: Secret<String> }
 pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String> }
 pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String> }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
+pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32 }
+pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
+pub enum Wants { Sign, Read }
+pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program: Option<String>, pub vault, pub item: String,
+    pub title, pub kind: Option<String>, pub fields: Vec<String> /* [] the main one */, pub private_key: bool }
+pub struct Grant { pub vault: String, pub item: Option<String> /* none: every item */ }
+pub struct OfferedKey { pub vault: String, pub item: Option<String>, pub ask: bool }
+pub struct SshKeys { pub keys: Vec<OfferedKey> }
+pub struct Machines { pub name, pub id, pub listen: Option<String>, pub machines: Vec<Machine> }
+pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub keys, pub secrets: Vec<Grant>, pub ask: bool }
+pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>> }
+pub enum PairingStep { None, Working, Shown, Done, Failed }
+pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String> }
+pub enum Running { Never, Allowlist, Any }
+pub struct Agents { pub reveal: Vec<Grant>, pub run: Running, pub programs: Vec<String>, pub accept_values: bool, pub arguments: Vec<String> }
 ```
 
 ## The browser link
@@ -107,6 +137,30 @@ provider is dropped; the four slots answer at once and never wait for a person. 
 browser says. A browser gets logins of vaults that are unlocked at that moment: its request never unlocks one, not
 even one that `unlock_with` would open. Its reads are made as the caller `guacara-browser`. `<configuration without
 its extension>.browsers/` holds `app.key` (the app's own key) and `paired.json` (public ids, names, dates).
+
+## Keys and machines
+
+What is on, and what is granted, is in the configuration file (`ssh_agent`, `serve`, `peers`, `agents`), and what is on is
+served from the moment the provider is made until it is dropped, on threads of its own. Dropping waits for them.
+
+- `serve_keys` runs `guacara::ssh_agent` at `ssh_agent.endpoint` or the library's default; `Served::at` says where. Calls are
+  made as `KEYS_CALLER`. `serve_machines` listens for paired machines at `serve.listen` and answers through
+  `guacara::peers`, as `MACHINES_CALLER`.
+- Nothing served opens a vault: a locked one offers no key, and a read of it answers `locked`.
+- A use that needs the person's yes waits on the thread that serves it, at most 120 s, holding no lock of the library.
+  `Sharing::question` is the one to show and stays the same until it ends; the next is of another machine or program when
+  one waits. At most 16 of one machine or program wait. A request is withdrawn when what it was allowed by changes: the
+  grant, the vault's settings, the machine, the switch.
+- `Request`'s texts are written by whoever filled the vault or by the program that asks: draw them as such. `private_key`
+  says a read hands over a private key.
+- `pair_machine` with `to` asks the machine there with its `pin` and keeps `to` as its address; without, this machine shows
+  a PIN on the listener, which must be on, and answers no paired machine meanwhile. Pairing grants nothing. `Machines::id`
+  is absent until this machine's key was made; looking makes none.
+- A vault that is renamed keeps what is granted of it; one removed, or given another provider, loses it.
+- `save_machine` with another address changes the vaults of the provider `remote` that name the machine too, and
+  `save_instance` gives such a vault `serve.identity` when the settings name one.
+- `SshKeys::ask` false on a whole vault does not stop asking for an item of it that the file names in `confirm`.
+- `Agents::arguments` starts `guacara` with these settings: `mcp`, after `--config <file>` when the file is not the default.
 
 ## `AppProvider`
 
@@ -144,4 +198,5 @@ too; the app's tests walk them for secrets drawn as plain text.
 `describes/` holds `guacara_app.kinds.json` and one `<model>.schema.json` per model, compared with the build by
 `tests/describes.rs`; `GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes` writes them again, and
 then the app's Dart classes are written from them (`dart run tool/generate.dart` in `app/`). `tests/app.rs` walks the
-kind over the memory provider and a configuration file in the test's own folder.
+kind over the memory provider and a configuration file in the test's own folder; `tests/serving.rs` signs over an endpoint
+of its own and pairs two providers over localhost.

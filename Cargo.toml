@@ -87,6 +87,11 @@ getrandom = { version = "0.4", default-features = false }
 # The Secret Service's own client, to read whether its default collection is locked and to ask for its window without
 # waiting; the store crate above uses the same one. MIT OR Apache-2.0.
 secret-service = { version = "6", default-features = false, features = ["rt-default"] }
+# The bus itself, its runtime and the stream of a signal, for the request the client above makes without saying when it
+# was sent; it brings the three in already. MIT; MIT; MIT OR Apache-2.0.
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
+zruntime = { version = "0.2", default-features = false, features = ["helper"] }
+futures-util = { version = "0.3", default-features = false }
 
 # The default host's HTTP exchange (feature `http`): a blocking client with no TLS of its own; coqui-syshttp makes each
 # connection through the system's proxy and with the operating system's certificate verifier. MIT OR Apache-2.0.

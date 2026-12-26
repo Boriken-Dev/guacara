@@ -62,7 +62,8 @@ holds under this service that is not one this provider wrote. A `why` never quot
   A writer waits up to 15 seconds for another, then answers `Unreachable`.
 - **Locked.** Only the system locks its store, so `lock` is unsupported and `unlock` asks the system to open it. It
   takes no secret (`Refused`). Unattended it answers `Locked` with `needs_person` and shows nothing; attended it asks
-  for the system's window and answers `Waiting` at once (one window at a time; one closed without opening the store
+  for the system's window and answers `Waiting` once the system has the request, without waiting for the person
+  (one window at a time; a request that could not be made is `Unreachable`; one closed without opening the store
   is `Refused` once). A slot that needs the store answers `Locked` with `needs_person` without making the call that
   would wait for a person.
   - Windows (run): never locked for a person who is logged on; `state` unlocked, `unlock` done.
@@ -84,7 +85,8 @@ holds under this service that is not one this provider wrote. A `why` never quot
   - Linux Secret Service (run: GNOME Keyring 50 on Fedora 44, aarch64, under `dbus-run-session`): the default
     collection's `Locked` property is read on the session bus before each call (kept 2 s); a locked collection, or a
     bus with no keyring yet, answers `Locked`; `unlock` attended runs the collection's unlock on a thread of its own
-    and answers `Waiting`. A call that goes ahead is limited to 30 s. Seen: no keyring yet, `state` locked in 150 ms
+    and answers `Waiting` when the prompt has answered that it is starting (at most 5 s). Whether the keyring keeps
+    its window up after the program that asked has ended was not seen. A call that goes ahead is limited to 30 s. Seen: no keyring yet, `state` locked in 150 ms
     (the first call starts the daemon); unlocked, every slot answers in 50 to 500 ms and the real store test passes;
     locked, `state` and every slot answer `Locked` with `needs_person` in under 50 ms and the item is still there
     after the daemon is started again with the password. With no desktop, attended `unlock` through the library answers `Waiting`

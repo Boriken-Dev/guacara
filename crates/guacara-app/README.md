@@ -26,6 +26,9 @@ generator, and adding, changing and removing instances in the configuration file
 - **Browsers are let in by the person.** The link the browser extension uses
   ([`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)) is off until the app turns it
   on, and gives nothing from a vault that is not already unlocked.
+- **Programs and machines are let in by the person.** The SSH agent and the listener for paired machines are off until the
+  app turns them on, offer nothing until it is named, and put each use to the person unless they were told not to. Neither
+  opens a vault.
 
 ## Usage
 

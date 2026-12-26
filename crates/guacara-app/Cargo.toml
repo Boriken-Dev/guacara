@@ -12,11 +12,13 @@ exclude = [".*", "*.local.*"]
 
 [dependencies]
 # The library, with the configuration file and every provider the app offers linked in.
-guacara = { path = "../guacara", features = ["config-file", "memory", "system", "bitwarden", "file"] }
+guacara = { path = "../guacara", features = ["config-file", "memory", "system", "bitwarden", "file", "peers", "remote"] }
 guacara-api = { workspace = true }
 # The link a browser's extension asks for a login over, and the app's own key for it.
 guacara-browser = { workspace = true }
 cabuya = { workspace = true }
+# The link paired machines ask this one over.
+guacara-link = { workspace = true }
 # The kind, its models and the provider derive.
 guatiao = { workspace = true }
 # A generated password's randomness, and wiping what held it.
@@ -26,6 +28,12 @@ zeroize = { workspace = true }
 [dev-dependencies]
 base64 = { workspace = true }
 coqui-transport = { workspace = true }
+# The other end of the SSH agent in its test, and the keys it signs with; none is kept in the repository.
+coqui-transport-pipe = { workspace = true }
+ssh-agent-lib = { workspace = true }
+ssh-encoding = { workspace = true }
+ssh-key = { workspace = true, features = ["getrandom"] }
+signature = { workspace = true }
 guatiao-serde = { workspace = true, features = ["json"] }
 
 [lints]
