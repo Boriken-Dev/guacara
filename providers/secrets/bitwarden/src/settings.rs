@@ -48,7 +48,7 @@ pub struct BitwardenSettings {
     /// instance starts locked and a caller unlocks it with the master password.
     #[schema(
         title = "Master password",
-        description = "Fill it in to unlock this vault whenever it is needed. Leave it empty to type it each time you unlock.",
+        description = "Where the master password is kept, in another vault, so that this vault unlocks itself. Leave it empty to type the password each time you unlock.",
         sensitive,
         order = 3
     )]
@@ -63,7 +63,7 @@ pub struct BitwardenSettings {
     /// The personal API key's `client_secret`, a secret. Needs `client_id`.
     #[schema(
         title = "API key: client secret",
-        description = "The secret that goes with the client ID.",
+        description = "Where the secret that goes with the client ID is kept, in another vault.",
         sensitive,
         advanced
     )]
