@@ -27,6 +27,7 @@ pub const PASSPHRASE: &str = "passphrase";
 #[map(crate = ::guacara_api::guatiao)]
 pub(crate) struct SetUp {
     /// The password that opens the file.
+    #[schema(title = "Password")]
     password: Secret<String>,
 }
 
@@ -35,8 +36,10 @@ pub(crate) struct SetUp {
 #[map(crate = ::guacara_api::guatiao)]
 pub(crate) struct AddPassword {
     /// The new password's label, which no other slot has (`recovery`, `laptop`).
+    #[schema(title = "Label")]
     label: String,
     /// The new password.
+    #[schema(title = "Password")]
     password: Secret<String>,
 }
 
@@ -45,8 +48,10 @@ pub(crate) struct AddPassword {
 #[map(crate = ::guacara_api::guatiao)]
 pub(crate) struct ChangePassword {
     /// A password that opens the file now; that one is changed.
+    #[schema(title = "Current password")]
     current: Secret<String>,
     /// The password it becomes.
+    #[schema(title = "New password")]
     password: Secret<String>,
 }
 
@@ -55,6 +60,7 @@ pub(crate) struct ChangePassword {
 #[map(crate = ::guacara_api::guatiao)]
 pub(crate) struct RemovePassword {
     /// The label of the password to remove; the last password is never removed.
+    #[schema(title = "Label")]
     label: String,
 }
 

@@ -36,6 +36,7 @@ const MOST: usize = 1000;
 #[map(crate = ::guacara_api::guatiao)]
 struct NewPassword {
     /// The password that unlocks this vault from now on.
+    #[schema(title = "New password")]
     password: Secret<String>,
 }
 
