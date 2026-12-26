@@ -144,6 +144,14 @@ class _AppState extends State<App> {
     }
   }
 
+  /// The person left. Nothing is unlocked as they come back: that takes the vault's own password.
+  void _away(AwayReason _) {
+    if (!_settings.locksAway) return;
+    if (_opened.value.$1 case final library?) {
+      unawaited(library.vault.lockAll());
+    }
+  }
+
   @override
   void dispose() {
     if (_opened.value case (
@@ -167,12 +175,16 @@ class _AppState extends State<App> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _settings,
-    builder: (context, _) => MaterialApp.router(
-      title: 'Guácara',
-      theme: lookOf(Brightness.light),
-      darkTheme: lookOf(Brightness.dark),
-      themeMode: _settings.theme,
-      routerConfig: _routes.config,
+    builder: (context, _) => WhenAway(
+      after: _settings.awayAfter,
+      onAway: _away,
+      child: MaterialApp.router(
+        title: 'Guácara',
+        theme: lookOf(Brightness.light),
+        darkTheme: lookOf(Brightness.dark),
+        themeMode: _settings.theme,
+        routerConfig: _routes.config,
+      ),
     ),
   );
 }

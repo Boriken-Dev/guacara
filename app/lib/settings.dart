@@ -21,6 +21,22 @@ const _schema = {
       ],
       'default': 'system',
     },
+    'away': {
+      'type': 'string',
+      'title': 'Lock the vaults',
+      'description': 'Locks every vault while you are away. Browsers and paired machines get nothing from a locked one.',
+      'oneOf': [
+        {'const': 'never', 'title': 'Only when I lock them'},
+        {
+          'const': 'locked',
+          'title': 'When the screen locks or the computer sleeps',
+        },
+        {'const': '5', 'title': 'Then, or after 5 minutes without a touch'},
+        {'const': '15', 'title': 'Then, or after 15 minutes without a touch'},
+        {'const': '60', 'title': 'Then, or after an hour without a touch'},
+      ],
+      'default': '15',
+    },
   },
 };
 
@@ -44,6 +60,22 @@ class Settings extends ChangeNotifier {
 
   ThemeMode get theme =>
       ThemeMode.values.asNameMap()[_kept['theme']] ?? ThemeMode.system;
+
+  /// Whether the vaults are locked while the person is away: as the screen locks or the computer sleeps, and after
+  /// [awayAfter] without a touch.
+  bool get locksAway => _kept['away'] != 'never';
+
+  /// How long without a touch counts as away; null when only the screen's lock and a sleep do.
+  Duration? get awayAfter => switch (_kept['away']) {
+    'never' || 'locked' => null,
+    final Object? kept => Duration(
+      minutes: switch (kept) {
+        '5' => 5,
+        '60' => 60,
+        _ => 15,
+      },
+    ),
+  };
 
   /// The person's own keys, by shortcut.
   Map<String, String> get keys =>
@@ -216,8 +248,8 @@ class SettingsPage extends StatelessWidget {
             title: 'Copying',
             description:
                 'A copied secret is marked private, so the clipboard history and the cloud clipboard skip it. '
-                'Guácara does not clear the clipboard afterwards: copy something else when you are done. A copy '
-                'that clears itself is to come.',
+                'It is cleared after 30 seconds, and as a vault locks or Guácara is closed, unless you copied something '
+                'else meanwhile. If Guácara crashes or is ended by force, it stays.',
           ),
         ],
       ),

@@ -85,13 +85,13 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 - **A value is asked for at the moment it is shown or copied, one at a time** (`Core.readField`), and lives only in
   the item detail's `State` while it is revealed: hidden again after 30 seconds, when a dialog opens (`Vault.conceal`),
   when another item is chosen or the vault locks (the detail is left), and on dispose. No model, notifier, route or setting holds one. `list` and `look` carry none.
-- **Copy** writes with caney's `writeClipboard(context, ClipboardOffer(text: ..., isPrivate: true), fetchNow: true)`
-  in the click itself, awaiting nothing before it. The value is read from the library as the button is pressed down;
-  if it has not come by the click (or the key pressed has no press), the offer carries `ClipValue.later` with that
-  read, which Windows and Linux fetch when somebody pastes and macOS fetches at once.
-- **The clipboard is not cleared afterwards.** After any delay it may hold something the person copied since, so
-  the app copies and says so (the notice after a copy, the settings page). A copy that clears itself, with dots and
-  reveal, is to come from caney.
+- **Copy** is caney's `copySecret(context, fetch)`, called in the click itself, awaiting nothing before it: `fetch` reads
+  the value from the library. The copy is marked private and cleared after 30 seconds (`clearedAfter`), as the app is
+  closed, and with `clearSecretCopy` as any vault is locked (`Vault.lock`), only while it is what is on the clipboard. An
+  app that crashes or is ended by force clears nothing; the settings page says so.
+- **The vaults lock while the person is away** (`WhenAway` around the app, `Vault.lockAll`): as the screen locks, as the
+  computer sleeps and after the time chosen in the settings (`Settings.away`), 15 minutes at first. Nothing unlocks as
+  they come back.
 - A password typed into the unlock form is cleared from its field as it is sent. A secret typed into an item's or an
   instance's form is in that form's field until the dialog closes.
 - A stored secret is never sent back into a form: `instance_settings` answers the settings with each secret replaced

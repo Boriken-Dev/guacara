@@ -348,8 +348,85 @@ void main() {
     final text = written.text!;
     expect(text.value ?? await text.fetch!(), _mailPassword);
     expect(find.textContaining('Copied, marked private'), findsOneWidget);
+    expect(find.textContaining('cleared in 30 seconds'), findsOneWidget);
     // Nothing is left on screen.
     expect(find.text(_mailPassword), findsNothing);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(files.written?.text?.value, isNot(_mailPassword));
+  });
+
+  testWidgets('locking a vault takes a copied secret off the clipboard', (
+    tester,
+  ) async {
+    core.add('vault', password: 'p', unlocked: true, holds: [_mail()]);
+    await start(tester);
+    await tester.tap(find.text('Mail'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Copy password'));
+    await tester.pumpAndSettle();
+    expect(clipboard.written!.text!.value, _mailPassword);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pumpAndSettle();
+    expect(find.text('vault is locked'), findsOneWidget);
+    expect(clipboard.written?.text?.value, isNot(_mailPassword));
+  });
+
+  group('while the person is away', () {
+    // Made in the test itself, whose clock it goes by.
+    TestPersonHere sits() {
+      final person = TestPersonHere();
+      addTearDown(person.dispose);
+      return person;
+    }
+
+    Future<bool> isLocked(WidgetTester tester) async {
+      await tester.pumpAndSettle();
+      return find.text('vault is locked').evaluate().isNotEmpty;
+    }
+
+    testWidgets('every vault locks as the screen does and stays locked', (
+      tester,
+    ) async {
+      final person = sits();
+      core.add('other', password: 'p', unlocked: true);
+      core.add('vault', password: 'p', unlocked: true, holds: [_mail()]);
+      await start(tester);
+      await tester.pump(const Duration(seconds: 1));
+      person.tell(PersonEvent.locked);
+      await tester.pumpAndSettle();
+      for (final name in ['other', 'vault']) {
+        expect(core.rows[name]!.state, InstanceRowState.locked, reason: name);
+      }
+      person.tell(PersonEvent.unlocked);
+      await tester.pumpAndSettle();
+      expect(core.rows['vault']!.state, InstanceRowState.locked);
+    });
+
+    testWidgets('they lock after a quarter of an hour without a touch', (
+      tester,
+    ) async {
+      sits();
+      core.add('vault', password: 'p', unlocked: true, holds: [_mail()]);
+      await start(tester);
+      await tester.pump(const Duration(minutes: 14));
+      expect(await isLocked(tester), isFalse);
+      await tester.pump(const Duration(minutes: 2));
+      expect(await isLocked(tester), isTrue);
+    });
+
+    testWidgets('they stay open where the person chose so', (tester) async {
+      final person = sits();
+      kept['settings'] = '{"away":"never"}';
+      core.add('vault', password: 'p', unlocked: true, holds: [_mail()]);
+      await start(tester);
+      await tester.pump(const Duration(seconds: 1));
+      person.tell(PersonEvent.locked);
+      await tester.pump(const Duration(hours: 2));
+      expect(await isLocked(tester), isFalse);
+    });
   });
 
   testWidgets('Ctrl+L locks the instance shown and draws its unlock form', (

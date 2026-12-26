@@ -37,6 +37,12 @@ void main() {
     await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
     expect(open().theme, ThemeMode.dark);
-    expect(find.textContaining('does not clear the clipboard'), findsOneWidget);
+    final copying = find.textContaining('cleared after 30 seconds');
+    await tester.scrollUntilVisible(
+      copying,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(copying, findsOneWidget);
   });
 }

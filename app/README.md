@@ -55,10 +55,11 @@ guacara.exe --config demo.toml
   its own window, or the password that creates a file vault not made yet).
 - **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
   with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
-  and Remove.
+  and Remove. A copy is cleared from the clipboard after 30 seconds, and as a vault locks or the app is closed.
 - **Settings, Providers:** the types of vault on offer, and the provider libraries that add more. A library is added after
   a warning, since its code runs inside the app; its type can be chosen at once, with nothing written for it here.
-- **Settings, General:** the theme, the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
+- **Settings, General:** the theme, when the vaults lock by themselves (as the screen locks, the computer sleeps, or after
+  15 minutes without a touch, unless you choose otherwise), the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
   paired and Remove for each, and Set up, which has your browsers start the `guacara` command beside the app. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,
   or for a login of another site, opens a dialog here; with the window out of sight a system notice says so.

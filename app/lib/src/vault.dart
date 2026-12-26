@@ -198,7 +198,20 @@ class Vault extends ChangeNotifier {
     if (row.state == InstanceRowState.unlocked) await load(row.name);
   }
 
+  /// Locks every vault that is open and can be locked, and takes what is revealed off the screen.
+  Future<void> lockAll() async {
+    conceal();
+    await Future.wait([
+      clearSecretCopy(),
+      for (final row in rows ?? const <InstanceRow>[])
+        if (row.state == InstanceRowState.unlocked && row.canLock == true)
+          lock(row.name),
+    ]);
+  }
+
+  /// Locks the vault [name]. A secret copied here goes from the clipboard with it, whichever vault it came from.
   Future<void> lock(String name) async {
+    unawaited(clearSecretCopy());
     item = instance == name ? null : item;
     try {
       replace(await core.lock(name));

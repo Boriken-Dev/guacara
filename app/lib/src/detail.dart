@@ -15,9 +15,16 @@ const revealFor = Duration(seconds: 30);
 /// What the mark beside the item's main field says: the field read when none is named.
 const filledByDefault = 'Filled in by default';
 
+/// How long a copied secret stays on the clipboard.
+const clearedAfter = Duration(seconds: 30);
+
 /// What a copy of a secret tells the person.
-const copiedWords =
-    'Copied, marked private: the clipboard history skips it. It stays until something else is copied.';
+final copiedWords =
+    'Copied, marked private: the clipboard history skips it. It is cleared in ${clearedAfter.inSeconds} seconds.';
+
+/// The same, where the system does not let the app clear it for certain.
+const copiedToStay =
+    'Copied, marked private. It may stay on the clipboard until something else is copied.';
 
 /// One item: its title, kind, hosts and fields, with its actions. A secret is read from the library when it is
 /// revealed or copied, kept only in this widget while it is shown, and forgotten after [revealFor] or as the item is
@@ -55,10 +62,6 @@ class _ItemDetailState extends State<ItemDetail> {
   final _shown = <String, _Shown>{};
   Timer? _tick;
 
-  /// A copy's value, read as the button is pressed down, for its click.
-  (String, Future<Revealed>)? _fetching;
-  (String, String)? _fetched;
-
   Core get core => widget.vault.core;
 
   @override
@@ -87,8 +90,6 @@ class _ItemDetailState extends State<ItemDetail> {
     _shown.clear();
     _tick?.cancel();
     _tick = null;
-    _fetching = null;
-    _fetched = null;
   }
 
   Future<void> _read() async {
@@ -171,54 +172,28 @@ class _ItemDetailState extends State<ItemDetail> {
     setState(() {});
   }
 
-  /// Begins to read the value a press of Copy will put on the clipboard, so that the click itself writes it.
-  void _prefetch(String name) {
-    final pending = core.readField(_ref(name));
-    _fetching = (name, pending);
-    _fetched = null;
-    pending.then((answer) {
-      if (_fetching?.$2 == pending && answer.done && answer.value != null) {
-        _fetched = (name, answer.value!);
-      }
-    }, onError: (_) {});
-  }
-
-  /// Copies a secret in the click, marked private. When the value read on the press has not come yet, the
-  /// clipboard is offered it for when somebody pastes.
-  void _copySecret(String name) {
-    final ClipValue<String> text;
-    if (_fetched case (final field, final value) when field == name) {
-      text = ClipValue(value);
-    } else {
-      final pending = _fetching?.$1 == name
-          ? _fetching!.$2
-          : core.readField(_ref(name));
-      text = ClipValue.later(() async {
-        final answer = await pending;
-        return answer.done ? answer.value : null;
-      });
-    }
-    _fetching = null;
-    _fetched = null;
-    final written = writeClipboard(
-      context,
-      ClipboardOffer(text: text, isPrivate: true),
-      fetchNow: true,
-    );
-    unawaited(_told(written));
-  }
-
-  Future<void> _told(Future<ClipboardWriteAnswer> written) async {
-    final answer = await written;
+  /// Copies a secret, marked private, and says what becomes of the copy. The value is read inside caney's
+  /// `copySecret`, called in the click itself.
+  Future<void> _copySecret(String name) async {
+    Revealed? read;
+    final answer = await copySecret(context, () async {
+      final given = read = await core.readField(_ref(name));
+      return given.done ? given.value : null;
+    }, clearAfter: clearedAfter);
     if (!mounted) return;
     switch (answer) {
-      case ClipboardWritten():
+      case SecretCopied(clearing: SecretClearing.onTime):
         _tell(copiedWords, kind: NoticeKind.success);
-      case ClipboardWriteRefused():
-        _tell('Not copied: the clipboard was busy.', kind: NoticeKind.warning);
-      case ClipboardWriteUnavailable():
+      case SecretCopied():
+        _tell(copiedToStay, kind: NoticeKind.warning);
+      case SecretNotGiven():
+        if (read case final read? when !read.done) return _notRead(read);
+        _tell('Not copied.', kind: NoticeKind.warning);
+      case SecretFetchFailed():
+        _tell('Not copied: it could not be read.', kind: NoticeKind.error);
+      case SecretCopyRefused():
         _tell(
-          'Not copied: this system has no clipboard for the app.',
+          'Not copied: the clipboard was busy, or something else was copied meanwhile.',
           kind: NoticeKind.warning,
         );
     }
@@ -579,13 +554,10 @@ class _ItemDetailState extends State<ItemDetail> {
               : 'Hide ${field.name}',
           onPressed: () => shown == null ? _reveal(field) : _hide(field.name),
         ),
-        Listener(
-          onPointerDown: (PointerDownEvent _) => _prefetch(field.name),
-          child: ToolButton(
-            icon: Icons.copy,
-            tooltip: 'Copy ${field.name}',
-            onPressed: () => _copySecret(field.name),
-          ),
+        ToolButton(
+          icon: Icons.copy,
+          tooltip: 'Copy ${field.name}',
+          onPressed: () => _copySecret(field.name),
         ),
       ];
     }
