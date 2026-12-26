@@ -1,0 +1,23 @@
+[package]
+name = "guacara-link"
+description = "The paired link between two Guácaras: who may connect, and the SSH agent protocol and questions about secrets over it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[dependencies]
+guacara-api = { workspace = true }
+cabuya = { workspace = true }
+coqui-transport = { workspace = true }
+coqui-peer = { workspace = true }
+anycfg = { workspace = true }
+tracing = { workspace = true }
+zeroize = { workspace = true }
+
+[lints]
+workspace = true

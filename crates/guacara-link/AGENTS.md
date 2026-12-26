@@ -1,0 +1,64 @@
+# `guacara-link` — API header
+
+Header-file-style reference for the `guacara-link` crate: every public item with its signature, contract and gotchas, so
+the crate can be used without reading its source. It ships inside the package and is self-contained. Development
+documentation lives with the source at <https://github.com/Boriken-Dev/guacara>.
+
+No Cargo features. MSRV 1.89, edition 2024. Depends on `guacara-api`, `cabuya` (feature `sealed`), `coqui-transport`,
+`coqui-peer`, `anycfg`, `tracing` and `zeroize`. The crate forbids `unsafe`; there are no public modules. Every call
+blocks its thread.
+
+```rust
+pub struct Identity;                                                  // Clone; Debug prints the id only
+Identity::generate() -> Result<Identity, Error>
+Identity::default_path() -> Result<PathBuf, Error>                    // <user configuration directory>/guacara/identity.pem
+Identity::open_or_create(&Path) -> Result<Identity, Error>            // Unix: 0600, and 0700 for a directory it makes
+Identity::peer_id(&self) -> PeerId
+pub use coqui_peer::PeerId;                                           // Display and FromStr: sha256:<hex>
+
+pub struct Shown<'a> { pub pin: &'a str, pub seconds: u64 }           // non_exhaustive; Debug hides the PIN
+pub fn pair_answer(&TcpListener, &Identity, work: &Path, stop: &Arc<AtomicBool>, show: impl FnOnce(Shown<'_>)) -> Result<PeerId, Error>
+pub fn pair_join(address: &str, &Identity, pin: &str, work: &Path) -> Result<PeerId, Error>
+
+pub enum Protocol { SshAgent /* "ssh-agent/1" */, Secrets /* "guacara-secrets/1" */ }   // non_exhaustive; Display
+Protocol::ALL; Protocol::name(self) -> &'static str
+pub struct Asking { pub list: Option<Listing>, pub look: Option<Looking>, pub read: Option<Reading> }   // non_exhaustive, Default
+Asking::{list(Listing), look(Looking), read(Reading)} -> Asking       // each empties `caller`
+
+pub struct Link;                                                      // Debug; closes on drop
+Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only
+Link::over(Wire, &Identity, peer: PeerId) -> Result<Link, Error>
+Link::is_up(&self) -> bool
+Link::request(&self, Protocol, &[u8], within: Option<Duration>) -> Result<Zeroizing<Vec<u8>>, Error>
+Link::{list(Listing), look(Looking), read(Reading)}(&self, .., within: Option<Duration>) -> Result<Listed | Looked | Read, Error>
+pub struct Dialer;                                                    // Debug; one link, made at the first question and again when it ended
+Dialer::new(dial: impl Fn() -> Result<Link, Error> + Send + Sync + 'static) -> Dialer
+Dialer::to(address: String, peer: PeerId, identity: Option<PathBuf>) -> Dialer
+Dialer::ask(&self, impl Fn(&Link) -> Result<T, Error>) -> Result<T, Error>     // may run the closure twice
+
+pub trait Serving: Send + Sync {
+    fn admits(&self, &PeerId) -> bool;
+    fn grants(&self, &PeerId, Protocol) -> bool;
+    fn ssh_agent(&self, &PeerId, request: &[u8]) -> Vec<u8>;
+    fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked or Read as a value; None: no answer
+}
+pub fn serve(&TcpListener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)
+pub fn serve_link(Wire, source: Option<SocketAddr>, &Identity, &Arc<dyn Serving>, stop: &AtomicBool) -> Result<(), Error>
+pub type Wire = Box<dyn coqui_transport::Channel>;
+pub fn pipe() -> Result<(Wire, Wire), Error>
+
+pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; ANSWER_WITHIN = 150 s;
+#[non_exhaustive] pub enum Error { Identity { why }, Unreachable { why }, NotProven { why }, Refused { why }, TimedOut,
+                                   Message { why }, Pairing { why } }   // Clone, Eq; never a secret, a key or a PIN
+```
+
+- **On the wire**: TCP, messages under a `u32` little-endian length, a Noise handshake that proves both keys, then named
+  streams. Each request is a stream of its own opened under the protocol's name: one message, one answer. An answer of
+  `guacara-secrets/1` is the `Listed`, `Looked` or `Read` asked for, in Guatiao's wire format; an `Asking` with no part
+  this build knows is answered refused by `guacara::peers`. An item there is named `<instance>/<item>`.
+- **Who asks is the proven key.** `peer` in `Serving` is never read from a message. `admits` is asked in the handshake,
+  and `admits` and `grants` at every request and once a second while one runs: a no ends the request or the link.
+- `pair_answer` serves one PIN: it pairs one machine, and a wrong one spends attempts until it is gone. It keeps nothing:
+  the id it answers is the caller's to keep. `work` holds a directory with the other's public key while it runs.
+- A stranger may learn that something listens, and nothing else: its handshake fails, or its link ends unanswered.
+- What a link carries is wiped where this crate holds it. The link's own buffers are not.
