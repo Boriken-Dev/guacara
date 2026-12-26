@@ -405,6 +405,14 @@ PLACE]... [--no-place] [--show]`,
   fit a byte), 128 plus the signal on Unix. When it does not run to its end: 124 past `--timeout`, 130 interrupted
   (the program is ended and its files removed), 127 not found, 126 could not be started. No `env` subcommand prints
   `export` lines: that would show the values.
+- Run by hand on Linux (aarch64 and x86-64) and macOS 15 (x86-64), with throwaway data: `run` with `--env`, `--stdin`
+  and `--file` (the file 0600 in a 0700 directory while the program ran, gone after it ended, after `--timeout` (124)
+  and after SIGINT and SIGTERM (130), no sleeper it started left; output masked, and shown with `--no-mask`); a
+  reference that is missing ends it with status 4 and no program; `mcp` answered `initialize`, `tools/list`,
+  `list_instances` and a refused `read_secret` (it names `agents.reveal`, no value on either stream); the offline
+  cache opened by `cache unlock --key`, 0600, no plaintext in it, and with `serve_fresh_from_file` it answered a read
+  while the instance's file was away. A command that reads a password (`cache clear` without `--key`) waits on a
+  standard input that is not a terminal until it ends.
 
 ## Environment variables
 

@@ -76,7 +76,11 @@ holds under this service that is not one this provider wrote. A `why` never quot
     store test passed in under a second; locked again, `read`, `list` of a kept item, `write` and `remove` answered
     `Locked`. `security show-keychain-info <keychain>` exits 36 with "User interaction is not allowed" for a locked
     keychain in such a shell and 0 for an unlocked one; it is not used, because what it does in a session with a
-    screen was not seen. `unlock` on an unlocked keychain, and a session with a screen, were not run.
+    screen was not seen. `unlock` on an unlocked keychain, and a session with a screen, were not run. Run again on
+    macOS 15 (x86-64) over a remote shell with a throwaway keychain made the default: the real store test passed in
+    under a second, the command's `set`, `get`, `list` and `remove` worked, and with the keychain locked `get` answered
+    status 3. Restoring: `security default-keychain -s` the login keychain and `security list-keychains -d user -s`
+    the login keychain alone; passing the System keychain too, as `security list-keychains` prints it, lists it twice.
   - Linux Secret Service (run: GNOME Keyring 50 on Fedora 44, aarch64, under `dbus-run-session`): the default
     collection's `Locked` property is read on the session bus before each call (kept 2 s); a locked collection, or a
     bus with no keyring yet, answers `Locked`; `unlock` attended runs the collection's unlock on a thread of its own
@@ -85,6 +89,9 @@ holds under this service that is not one this provider wrote. A `why` never quot
     locked, `state` and every slot answer `Locked` with `needs_person` in under 50 ms and the item is still there
     after the daemon is started again with the password. With no desktop, attended `unlock` through the library answers `Waiting`
     (or `Locked`) at once and nothing is shown.
+  - Linux without a keyring daemon (aarch64, run under `dbus-run-session`): the `unavailable` test passed and the
+    command's `state` and `set` answered status 7. The `unlocked`, `locked` and `none` tests, and an attended `unlock`
+    with a desktop's window, need a keyring daemon and a desktop session and were not run there.
   - No Secret Service on the bus, or no session bus (Linux, run): every slot answers `Unavailable` at once (4 to 40 ms
     a call, status 7 from the command) and the answer is kept for 10 s. A name the bus can start but whose server
     never appears is the slow case: the probe ends at 3 s and counts as none, in every process that asks. The library
