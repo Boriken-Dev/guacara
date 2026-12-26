@@ -2,8 +2,8 @@
 //! changing its slots.
 
 use core::fmt;
+use core::time::Duration;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use zeroize::Zeroizing;
 
@@ -274,7 +274,7 @@ fn seal_payload(
     })
 }
 
-/// How many payloads this thread has decrypted: what the tests count to see a payload opened once.
+// How many payloads this thread has decrypted: what the tests count to see a payload opened once.
 #[cfg(test)]
 thread_local! {
     pub(crate) static DECRYPTED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };

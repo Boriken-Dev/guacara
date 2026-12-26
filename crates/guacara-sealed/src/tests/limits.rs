@@ -5,8 +5,9 @@ use crate::error::Error;
 use crate::file::Lock;
 use crate::format::{self, Body, Cost, Header, Payload, Slot};
 use crate::sealed::{CEILING, DEFAULT_COST, NewSlot, SlotKind, create_within};
+use core::time::Duration;
 use std::fs;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// The file at `path` with `count` password slots of `cost`, ids from 1, none of them opening.
 fn planted(path: &std::path::Path, made: &(Header, Payload), count: u16, cost: Cost) {

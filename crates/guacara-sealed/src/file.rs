@@ -7,12 +7,13 @@
 //! On Unix every file this crate makes is readable by its owner only (0600). On Windows a file takes the default
 //! access list of its directory, which in a user's own profile is that user's.
 
+use core::time::Duration;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::crypto::{Fill, random};
 use crate::error::Error;
