@@ -1,0 +1,305 @@
+import 'package:caney/caney.dart';
+import 'package:guatiao_flutter/guatiao_flutter.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'core/core.dart';
+import 'vault.dart';
+import 'secret_marks.dart';
+
+/// Asks for a new instance and keeps it.
+Future<void> addInstance(BuildContext context, Vault vault) =>
+    _open(context, vault, null);
+
+/// Changes the instance [name]. Its secrets stay where they are kept unless the person types new ones.
+Future<void> editInstance(BuildContext context, Vault vault, String name) =>
+    _open(context, vault, name);
+
+Future<void> _open(BuildContext context, Vault vault, String? name) async {
+  final List<ProviderRow> providers;
+  InstanceForm? stored;
+  try {
+    providers = await vault.core.providers();
+    if (name != null) stored = await vault.core.instanceSettings(name);
+  } on CoreFailure catch (failure) {
+    if (context.mounted) {
+      ShellNotices.maybeOf(context)
+          ?.show(failure.message, kind: NoticeKind.error);
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  final saved = await showShellDialog<bool>(
+    context,
+    maxWidth: 620,
+    label: name == null ? 'Add an instance' : 'Edit $name',
+    builder: (context) =>
+        InstanceDialog(vault: vault, providers: providers, stored: stored),
+  );
+  if (saved == true) await vault.refresh();
+}
+
+/// Takes the instance [name] out, after asking.
+Future<void> removeInstance(
+  BuildContext context,
+  Vault vault,
+  String name,
+) async {
+  final sure = await showShellDialog<bool>(
+    context,
+    builder: (context) => ShellDialog(
+      title: 'Remove $name?',
+      body: const Text(
+        'It is taken out of the configuration. Its store and what is kept there stay as they are.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Keep it'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Remove'),
+        ),
+      ],
+    ),
+  );
+  if (sure != true) return;
+  final InstanceSaved answer;
+  try {
+    answer = await vault.core.removeInstance(name);
+  } on CoreFailure catch (failure) {
+    if (context.mounted) {
+      ShellNotices.maybeOf(context)
+          ?.show(failure.message, kind: NoticeKind.error);
+    }
+    return;
+  }
+  if (!answer.done && context.mounted) {
+    ShellNotices.maybeOf(context)?.show(
+      'Not removed: ${answer.why ?? answer.outcome.name}',
+      kind: NoticeKind.warning,
+    );
+  }
+  await vault.refresh();
+}
+
+/// The paths of [value] that hold [placeholder]: the secrets the library keeps and the form may not show.
+List<String> heldPaths(Object? value, String placeholder, [String path = '']) {
+  if (value == placeholder) return [path];
+  return switch (value) {
+    final Map<Object?, Object?> map => [
+      for (final MapEntry(:key, :value) in map.entries)
+        ...heldPaths(value, placeholder, memberPath(path, '$key')),
+    ],
+    final List<Object?> list => [
+      for (var i = 0; i < list.length; i++)
+        ...heldPaths(list[i], placeholder, entryPath(path, i)),
+    ],
+    _ => const [],
+  };
+}
+
+/// A provider chosen, its settings drawn from its schema, and the instance's name.
+class InstanceDialog extends StatefulWidget {
+  const InstanceDialog({
+    super.key,
+    required this.vault,
+    required this.providers,
+    this.stored,
+  });
+
+  final Vault vault;
+  final List<ProviderRow> providers;
+
+  /// The instance changed, with its secrets replaced by a placeholder; null for a new one.
+  final InstanceForm? stored;
+
+  @override
+  State<InstanceDialog> createState() => _InstanceDialogState();
+}
+
+class _InstanceDialogState extends State<InstanceDialog> {
+  late final _name = TextEditingController(text: widget.stored?.name ?? '');
+  late final _unlockWith = TextEditingController(
+    text: widget.stored?.unlockWith ?? '',
+  );
+  late String? _provider =
+      widget.stored?.provider ??
+      widget.providers.where((each) => each.available != false).firstOrNull?.id;
+  FormModel? _form;
+  String? _said;
+  var _busy = false;
+
+  ProviderRow? get _row =>
+      widget.providers.where((each) => each.id == _provider).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    _makeForm();
+  }
+
+  @override
+  void dispose() {
+    _form?.dispose();
+    _name.dispose();
+    _unlockWith.dispose();
+    super.dispose();
+  }
+
+  void _makeForm() {
+    _form?.dispose();
+    _form = null;
+    final schema = _row?.settings;
+    if (schema is! Map) return;
+    final stored = widget.stored;
+    final same = stored != null && stored.provider == _provider;
+    final value = same && stored.settings is Map ? stored.settings : null;
+    _form = FormModel(
+      schema: secretsOnFields(schema),
+      value: value,
+      held: same ? heldPaths(stored.settings, stored.placeholder) : const [],
+    );
+  }
+
+  Future<void> _save() async {
+    final form = _form;
+    final stored = widget.stored;
+    final placeholder = stored?.placeholder;
+    if (_name.text.trim().isEmpty) {
+      setState(() => _said = 'Give the instance a name.');
+      return;
+    }
+    if (form != null && form.check(placeholder: placeholder).isNotEmpty) {
+      setState(() => _said = 'Some settings are not right: see the form.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _said = null;
+    });
+    final InstanceSaved answer;
+    try {
+      answer = await widget.vault.core.saveInstance(
+        SavingInstance(
+          name: _name.text.trim(),
+          previous: stored?.name,
+          provider: _provider,
+          settings: form?.value(placeholder: placeholder),
+          unlockWith: _unlockWith.text.trim(),
+        ),
+      );
+    } on CoreFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _said = failure.message;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (answer.done) {
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _said = 'Not saved: ${answer.why ?? answer.outcome.name}';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final look = LookTokens.of(context);
+    final theme = Theme.of(context);
+    final stored = widget.stored;
+    final form = _form;
+    return ShellDialog(
+      title: stored == null ? 'Add an instance' : 'Edit ${stored.name}',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('instance-name'),
+            controller: _name,
+            autofocus: stored == null,
+            decoration: const InputDecoration(
+              labelText: 'Name',
+              helperText: 'How references name it: secret:<name>/<item>',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('Provider', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          if (stored == null)
+            SegmentedChoice<String>(
+              label: 'Provider',
+              options: [
+                for (final each in widget.providers)
+                  SegmentOption(
+                    value: each.id,
+                    label: each.name,
+                    enabled: each.available != false,
+                    tooltip: each.why,
+                  ),
+              ],
+              selected: _provider,
+              onChanged: (id) => setState(() {
+                _provider = id;
+                _makeForm();
+              }),
+            )
+          else
+            Text(_row?.name ?? stored.provider),
+          if (_row?.why case final why? when _row?.available == false)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(why, style: TextStyle(color: look.danger)),
+            ),
+          const SizedBox(height: 16),
+          Text('Settings', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 4),
+          Text(
+            'A secret setting is never written down: give a reference to where it is kept, '
+            'secret:<instance>/<item>#<field>.',
+            style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
+          ),
+          const SizedBox(height: 8),
+          if (form != null)
+            IntakeFormView(model: form)
+          else
+            Text(
+              'This provider takes no settings.',
+              style: TextStyle(color: look.muted),
+            ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _unlockWith,
+            decoration: const InputDecoration(
+              labelText: 'Unlocked by (optional)',
+              helperText: 'A reference to the password that unlocks it, kept in another instance.',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          if (_said case final said?) ...[
+            const SizedBox(height: 12),
+            Text(said, style: TextStyle(color: look.danger)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy || _provider == null ? null : _save,
+          child: Text(stored == null ? 'Add' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
