@@ -8,7 +8,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use guacara_api::guatiao::value::wire;
-use guacara_api::guatiao::{Alloc, FromValue, List, Map, Number, Secret, ToValue, TryAsRef, Value};
+use guacara_api::guatiao::{Alloc, FromValue, Secret, ToValue};
 use guacara_api::{Caller, Field, Outcome, Reference};
 use guacara_sealed::{DEFAULT_LOCK_TIMEOUT, Error as SealedError, NewSlot, Sealed, create_within};
 use zeroize::Zeroizing;
@@ -244,35 +244,9 @@ fn decode(bytes: &[u8]) -> Result<Stored, Error> {
 fn encode(stored: &Stored) -> Result<Zeroizing<Vec<u8>>, Error> {
     let refused = || cache_error("the cache entries could not be encoded");
     let value = stored.to_value_in(Alloc::wiping()).map_err(|_| refused())?;
-    let mut bytes = Zeroizing::new(Vec::with_capacity(most_bytes(&value)));
-    wire::encode(&value, &mut bytes).map_err(|_| refused())?;
-    Ok(bytes)
-}
-
-/// At least as many bytes as the wire encoding of `value` takes: per node a tag and the longest length, and its text
-/// or bytes; per map entry the longest length and the key.
-fn most_bytes(value: &Value) -> usize {
-    const LENGTH: usize = 10;
-    let mut most = 0usize;
-    let mut stack = vec![value];
-    while let Some(node) = stack.pop() {
-        most += 1 + LENGTH;
-        if let Some(map) = TryAsRef::<Map>::try_as_ref(node) {
-            for entry in map.entries() {
-                most += LENGTH + entry.key().len();
-                stack.push(entry.value());
-            }
-        } else if let Some(list) = TryAsRef::<List>::try_as_ref(node) {
-            stack.extend(list.iter());
-        } else if let Some(text) = TryAsRef::<str>::try_as_ref(node) {
-            most += text.len();
-        } else if let Some(number) = TryAsRef::<Number>::try_as_ref(node) {
-            most += number.len();
-        } else if let Some(bytes) = TryAsRef::<[u8]>::try_as_ref(node) {
-            most += bytes.len();
-        }
-    }
-    most
+    wire::to_bytes_exact(&value)
+        .map(Zeroizing::new)
+        .map_err(|_| refused())
 }
 
 /// The 32 bytes the reference names, read for `caller` and never through the cache.

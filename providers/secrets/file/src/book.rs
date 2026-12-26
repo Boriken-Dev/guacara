@@ -7,7 +7,7 @@ use core::ops::Bound;
 use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::value::wire;
-use guacara_api::guatiao::{Alloc, FromValue, List, Map, Number, Secret, ToValue, TryAsRef, Value};
+use guacara_api::guatiao::{Alloc, FromValue, Secret, ToValue};
 use guacara_api::{
     Field, FieldInfo, ItemInfo, Listed, Listing, Looked, Outcome, Place, Placed, Placing, Read,
     Reading, Removing, Writing, Written,
@@ -89,9 +89,9 @@ impl Book {
         let value = self
             .to_value_in(Alloc::wiping())
             .map_err(|_| internal("the items could not be encoded"))?;
-        let mut bytes = Zeroizing::new(Vec::with_capacity(most_bytes(&value)));
-        wire::encode(&value, &mut bytes).map_err(|_| internal("the items could not be encoded"))?;
-        Ok(bytes)
+        wire::to_bytes_exact(&value)
+            .map(Zeroizing::new)
+            .map_err(|_| internal("the items could not be encoded"))
     }
 
     /// What `request` asks for, or why it cannot be had.
@@ -296,32 +296,6 @@ fn unchanged<T>(answer: T) -> Changed<T> {
         answer,
         changed: false,
     }
-}
-
-/// At least as many bytes as the wire encoding of `value` takes: per node a tag and the longest length, and its text
-/// or bytes; per map entry the longest length and the key.
-fn most_bytes(value: &Value) -> usize {
-    const LENGTH: usize = 10;
-    let mut most = 0usize;
-    let mut stack = vec![value];
-    while let Some(node) = stack.pop() {
-        most += 1 + LENGTH;
-        if let Some(map) = TryAsRef::<Map>::try_as_ref(node) {
-            for entry in map.entries() {
-                most += LENGTH + entry.key().len();
-                stack.push(entry.value());
-            }
-        } else if let Some(list) = TryAsRef::<List>::try_as_ref(node) {
-            stack.extend(list.iter());
-        } else if let Some(text) = TryAsRef::<str>::try_as_ref(node) {
-            most += text.len();
-        } else if let Some(number) = TryAsRef::<Number>::try_as_ref(node) {
-            most += number.len();
-        } else if let Some(bytes) = TryAsRef::<[u8]>::try_as_ref(node) {
-            most += bytes.len();
-        }
-    }
-    most
 }
 
 fn field_kind(name: &str) -> String {
