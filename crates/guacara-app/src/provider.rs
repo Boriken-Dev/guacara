@@ -3,6 +3,7 @@
 use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 use std::path::PathBuf;
@@ -18,19 +19,24 @@ use guatiao::{Alloc, FromValue, List, Map, Provider, Secret, ToValue, TryAsMut, 
 
 use crate::browsers::Link;
 use crate::generate;
+use crate::grants;
 use crate::kinds::App;
 use crate::model::{
-    Acted, Acting, Action, AppSettings, Browsers, Config, FieldRow, Generated, Generating,
-    InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked, Outcome, PlaceRow, Places,
-    ProviderRow, Providers, PublicField, Removing, Revealed, Saved, SavingInstance, Spot, State,
-    Unlocked, Unlocking, Writing, Written,
+    Acted, Acting, Action, Agents, AppSettings, Browsers, Config, FieldRow, Generated, Generating,
+    InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked, Machine, Machines, Outcome,
+    PairingRequest, PlaceRow, Places, ProviderRow, Providers, PublicField, Removing, Revealed,
+    Saved, SavingInstance, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
 };
+use crate::serving::{Sharer, machine_id};
 
 /// Who every call is made for.
 pub const CALLER: &str = "guacara-app";
 
 /// What stands where an instance's settings keep a secret, in [`InstanceForm`].
 pub const PLACEHOLDER: &str = "\u{1}guacara-held\u{1}";
+
+/// The provider of a vault that another machine keeps.
+const REMOTE: &str = "remote";
 
 /// The most pages of a listing taken in one `list`.
 pub(crate) const PAGES: usize = 50;
@@ -47,9 +53,36 @@ fn caller() -> Caller {
 /// What the configuration holds, and the library built from it.
 pub(crate) struct Opened {
     path: PathBuf,
-    settings: Settings,
+    pub(crate) settings: Settings,
     problem: Option<String>,
     pub(crate) guacara: Guacara,
+}
+
+impl Opened {
+    /// Whether the configuration may be written: not over a file that could not be read.
+    pub(crate) fn writable(&self) -> Result<(), String> {
+        match &self.problem {
+            None => Ok(()),
+            Some(problem) => Err(format!(
+                "the configuration could not be read, so it is not written: {problem}"
+            )),
+        }
+    }
+
+    /// Changes the settings in the file and then here. An instance whose settings change is given to the library by the
+    /// caller.
+    pub(crate) fn change(
+        &mut self,
+        change: impl FnOnce(&mut Settings) -> Result<(), String>,
+    ) -> Result<(), (Outcome, String)> {
+        self.writable().map_err(|why| (Outcome::Unavailable, why))?;
+        let mut next = self.settings.clone();
+        change(&mut next).map_err(|why| (Outcome::Refused, why))?;
+        next.write_file(&self.path)
+            .map_err(|error| (Outcome::Unavailable, error.to_string()))?;
+        self.settings = next;
+        Ok(())
+    }
 }
 
 /// What a provider handed back that the app must not hold: a second step's token, a lease. Kept until used, until
@@ -78,6 +111,7 @@ pub struct AppProvider {
     opened: Arc<RwLock<Opened>>,
     held: Mutex<Held>,
     link: Link,
+    sharer: Sharer,
 }
 
 impl fmt::Debug for AppProvider {
@@ -91,8 +125,8 @@ impl fmt::Debug for AppProvider {
 impl TryFrom<AppSettings> for AppProvider {
     type Error = ProviderError;
 
-    /// Reads the file and builds the library. A file that cannot be read opens no instance and is told by
-    /// [`App::config`]; nothing is written to it then.
+    /// Reads the file, builds the library and begins to serve what the file says the app serves. A file that cannot be
+    /// read opens no instance and is told by [`App::config`]; nothing is written to it then.
     fn try_from(settings: AppSettings) -> Result<Self, ProviderError> {
         let path = match settings.config {
             Some(path) => PathBuf::from(path),
@@ -116,15 +150,19 @@ impl TryFrom<AppSettings> for AppProvider {
                     .map_err(|error| refused(&error))?
             }
         };
+        let opened = Arc::new(RwLock::new(Opened {
+            path,
+            settings,
+            problem,
+            guacara,
+        }));
+        let sharer = Sharer::new(&opened);
+        sharer.follow();
         Ok(Self {
-            opened: Arc::new(RwLock::new(Opened {
-                path,
-                settings,
-                problem,
-                guacara,
-            })),
+            opened,
             held: Mutex::default(),
             link,
+            sharer,
         })
     }
 }
@@ -247,6 +285,17 @@ fn show_references(redacted: &mut Value, stored: &Value) {
             show_references(member, other);
         }
     }
+}
+
+fn text_of<'a>(settings: &'a Map, key: &str) -> Option<&'a str> {
+    settings.get(key).and_then(TryAsRef::<str>::try_as_ref)
+}
+
+fn not_paired(name: &str) -> Saved {
+    saved(
+        Outcome::Missing,
+        format!("no machine named {name:?} is paired"),
+    )
 }
 
 fn parse(reference: &str) -> Result<Reference, ProviderError> {
@@ -387,6 +436,16 @@ fn saved(outcome: Outcome, why: impl Into<String>) -> Saved {
     Saved {
         outcome,
         why: Some(why.into()),
+    }
+}
+
+fn ended(changed: Result<(), (Outcome, String)>) -> Saved {
+    match changed {
+        Ok(()) => Saved {
+            outcome: Outcome::Done,
+            why: None,
+        },
+        Err((outcome, why)) => saved(outcome, why),
     }
 }
 
@@ -885,14 +944,14 @@ impl App for AppProvider {
         let name = request.name.trim().to_owned();
         let answer = (|| {
             let mut opened = self.write_opened();
-            if let Some(problem) = &opened.problem {
-                return saved(
-                    Outcome::Unavailable,
-                    format!("the configuration could not be read, so it is not written: {problem}"),
-                );
+            if let Err(why) = opened.writable() {
+                return saved(Outcome::Unavailable, why);
             }
             if name.is_empty() {
                 return saved(Outcome::Refused, "an instance needs a name");
+            }
+            if name.contains('/') {
+                return saved(Outcome::Refused, "a vault's name cannot hold a slash");
             }
             let previous = request.previous.as_deref().filter(|p| !p.is_empty());
             if previous != Some(name.as_str()) && opened.settings.instances.contains_key(&name) {
@@ -901,16 +960,27 @@ impl App for AppProvider {
                     format!("an instance named {name:?} is there already"),
                 );
             }
-            let settings = match self.merged(&opened, &request) {
+            let mut settings = match self.merged(&opened, &request) {
                 Ok(settings) => settings,
                 Err(why) => return saved(Outcome::Refused, why),
             };
+            // Another machine lets in the key it was paired with, which `serve.identity` may keep in a file of its own.
+            if settings.provider == REMOTE
+                && settings.settings.get("identity").is_none()
+                && let Some(identity) = &opened.settings.serve.identity
+            {
+                let identity = identity.display().to_string();
+                settings.settings.set("identity", identity.as_str());
+            }
             if let Err(error) = opened.guacara.check_instance(&name, &settings) {
                 return saved(Outcome::Refused, error.to_string());
             }
             let mut next = opened.settings.clone();
             if let Some(previous) = previous {
-                next.instances.remove(previous);
+                let was = next.instances.remove(previous);
+                // What was granted of the vault goes with it, unless another vault takes its place.
+                let same = was.is_some_and(|was| was.provider == settings.provider);
+                grants::moved(&mut next, previous, same.then_some(name.as_str()));
             }
             next.instances.insert(name.clone(), settings.clone());
             if let Err(error) = next.write_file(&opened.path) {
@@ -935,11 +1005,8 @@ impl App for AppProvider {
 
     fn remove_instance(&self, name: &str) -> Result<Saved, ProviderError> {
         let mut opened = self.write_opened();
-        if let Some(problem) = &opened.problem {
-            return Ok(saved(
-                Outcome::Unavailable,
-                format!("the configuration could not be read, so it is not written: {problem}"),
-            ));
+        if let Err(why) = opened.writable() {
+            return Ok(saved(Outcome::Unavailable, why));
         }
         if !opened.settings.instances.contains_key(name) {
             return Ok(saved(
@@ -949,6 +1016,7 @@ impl App for AppProvider {
         }
         let mut next = opened.settings.clone();
         next.instances.remove(name);
+        grants::moved(&mut next, name, None);
         if let Err(error) = next.write_file(&opened.path) {
             return Ok(saved(Outcome::Unavailable, error.to_string()));
         }
@@ -980,5 +1048,175 @@ impl App for AppProvider {
             .forget(peer)
             .map_err(|error| ProviderError::refused(&error.to_string()))?;
         Ok(self.link.browsers())
+    }
+
+    fn sharing(&self) -> Result<Sharing, ProviderError> {
+        Ok(self.sharer.sharing())
+    }
+
+    fn answer_request(&self, request: u32, yes: bool) -> Result<Sharing, ProviderError> {
+        self.sharer.answer(request, yes);
+        Ok(self.sharer.sharing())
+    }
+
+    fn refuse_requests(&self, request: u32) -> Result<Sharing, ProviderError> {
+        self.sharer.refuse_all(request);
+        Ok(self.sharer.sharing())
+    }
+
+    fn serve_keys(&self, on: bool) -> Result<Saved, ProviderError> {
+        let changed = self.write_opened().change(|settings| {
+            settings.ssh_agent.in_app = on;
+            Ok(())
+        });
+        if changed.is_ok() {
+            let settings = self.read().settings.clone();
+            self.sharer.run_agent(&settings);
+        }
+        Ok(ended(changed))
+    }
+
+    fn ssh_keys(&self) -> Result<SshKeys, ProviderError> {
+        Ok(grants::offered(&self.read().settings.ssh_agent))
+    }
+
+    fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError> {
+        Ok(ended(self.write_opened().change(|settings| {
+            grants::offer(&mut settings.ssh_agent, &request)
+        })))
+    }
+
+    fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError> {
+        let listen = listen.trim();
+        let changed = self.write_opened().change(|settings| {
+            if !listen.is_empty() {
+                settings.serve.listen = Some(listen.to_owned());
+            } else if on && settings.serve.listen.is_none() {
+                return Err("an address to listen on is needed".to_owned());
+            }
+            settings.serve.in_app = on;
+            Ok(())
+        });
+        if changed.is_ok() {
+            let settings = self.read().settings.clone();
+            self.sharer.run_machines(&settings);
+        }
+        Ok(ended(changed))
+    }
+
+    fn machines(&self) -> Result<Machines, ProviderError> {
+        let settings = self.read().settings.clone();
+        Ok(Machines {
+            name: ["COMPUTERNAME", "HOSTNAME"]
+                .iter()
+                .find_map(|name| std::env::var(name).ok())
+                .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+                .map(|name| name.trim().to_owned())
+                .filter(|name| !name.is_empty()),
+            id: machine_id(&settings.serve),
+            listen: settings.serve.listen,
+            machines: settings
+                .peers
+                .iter()
+                .map(|(name, peer)| grants::machine(name, peer))
+                .collect(),
+        })
+    }
+
+    fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError> {
+        let address = request
+            .address
+            .as_deref()
+            .map(str::trim)
+            .filter(|address| !address.is_empty())
+            .map(str::to_owned);
+        let mut opened = self.write_opened();
+        let Some(id) = opened
+            .settings
+            .peers
+            .get(&request.name)
+            .map(|peer| peer.id.clone())
+        else {
+            return Ok(not_paired(&request.name));
+        };
+        // The vaults that machine keeps are asked for where it listens now.
+        let moved: Vec<(String, InstanceSettings)> = opened
+            .settings
+            .instances
+            .iter()
+            .filter(|(_, held)| held.provider == REMOTE)
+            .filter(|(_, held)| text_of(&held.settings, "peer") == Some(id.as_str()))
+            .filter_map(|(name, held)| {
+                let address = address.as_deref()?;
+                (text_of(&held.settings, "address") != Some(address)).then(|| {
+                    let mut held = held.clone();
+                    held.settings.set("address", address);
+                    (name.clone(), held)
+                })
+            })
+            .collect();
+        let changed = opened.change(|settings| {
+            if let Some(peer) = settings.peers.get_mut(&request.name) {
+                peer.keys = grants::entries(&request.keys)?;
+                peer.secrets = grants::entries(&request.secrets)?;
+                peer.confirm = request.ask;
+                peer.address = address;
+            }
+            settings.instances.extend(moved.iter().cloned());
+            Ok(())
+        });
+        if changed.is_ok() {
+            for (name, held) in moved {
+                if let Err(error) = opened.guacara.set_instance(&name, held) {
+                    return Ok(saved(Outcome::Refused, error.to_string()));
+                }
+            }
+        }
+        Ok(ended(changed))
+    }
+
+    fn remove_machine(&self, name: &str) -> Result<Saved, ProviderError> {
+        let mut opened = self.write_opened();
+        if !opened.settings.peers.contains_key(name) {
+            return Ok(not_paired(name));
+        }
+        Ok(ended(opened.change(|settings| {
+            settings.peers.remove(name);
+            Ok(())
+        })))
+    }
+
+    fn pair_machine(&self, request: PairingRequest) -> Result<Value, ProviderError> {
+        let to = request
+            .to
+            .map(|to| to.trim().to_owned())
+            .filter(|to| !to.is_empty());
+        self.sharer.pair(request.name.trim(), to, request.pin);
+        wiped(&self.sharer.pairing())
+    }
+
+    fn pairing(&self) -> Result<Value, ProviderError> {
+        wiped(&self.sharer.pairing())
+    }
+
+    fn stop_pairing(&self) -> Result<Value, ProviderError> {
+        self.sharer.stop_pairing();
+        wiped(&self.sharer.pairing())
+    }
+
+    fn agents(&self) -> Result<Agents, ProviderError> {
+        let opened = self.read();
+        let mut agents = grants::agents(&opened.settings.agents);
+        if Settings::default_path().ok().as_ref() != Some(&opened.path) {
+            agents.arguments = vec!["--config".to_owned(), opened.path.display().to_string()];
+        }
+        agents.arguments.push("mcp".to_owned());
+        Ok(agents)
+    }
+
+    fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError> {
+        Ok(ended(self.write_opened().change(|settings| {
+            grants::allow(&mut settings.agents, &request)
+        })))
     }
 }

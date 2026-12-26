@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every key of the vault."
+          },
+          "ask": {
+            "type": "boolean",
+            "description": "Whether the person is asked at every use."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault",
+          "ask"
+        ]
+      },
+      "description": "The keys, in the order of the settings."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "keys"
+  ]
+}

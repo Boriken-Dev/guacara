@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its name here."
+    },
+    "id": {
+      "type": "string",
+      "description": "Its id, proved by its key."
+    },
+    "address": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where it listens, `HOST:PORT`, when this machine asks it for something."
+    },
+    "keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every item, now and later."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ]
+      },
+      "description": "The SSH keys it may sign with."
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every item, now and later."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ]
+      },
+      "description": "The secrets it may read."
+    },
+    "ask": {
+      "type": "boolean",
+      "description": "Whether the person is asked at every use."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "id",
+    "keys",
+    "secrets",
+    "ask"
+  ]
+}

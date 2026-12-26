@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "step": {
+      "type": "string",
+      "enum": [
+        "none",
+        "working",
+        "shown",
+        "done",
+        "failed"
+      ],
+      "x-enum-labels": {
+        "none": "None was begun, or it was given up.",
+        "working": "It is being set up, or the other machine is being asked.",
+        "shown": "The PIN is to be typed at the other machine.",
+        "done": "The machines are paired.",
+        "failed": "It ended without a pairing."
+      },
+      "description": "How far it is."
+    },
+    "pin": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "description": "The PIN to type at the other machine."
+    },
+    "ends_in": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many seconds it still stands."
+    },
+    "name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Once paired: the machine's name here."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it failed."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "step"
+  ]
+}

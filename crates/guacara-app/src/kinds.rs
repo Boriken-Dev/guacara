@@ -8,10 +8,10 @@ use guatiao::Value;
 use guatiao::library::ProviderError;
 use guatiao::library::kind::{Describe, Kind};
 
-use crate::model::Generating;
 use crate::model::{
-    Acting, Browsers, Config, InstanceForm, InstanceRow, Instances, Items, Listing, Looked, Places,
-    Providers, Removing, Saved, SavingInstance, Unlocking, Writing, Written,
+    Acting, Agents, Browsers, Config, Generating, InstanceForm, InstanceRow, Instances, Items,
+    Listing, Looked, Machine, Machines, PairingRequest, Places, Providers, Removing, Saved,
+    SavingInstance, Sharing, SshKeys, Unlocking, Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -102,4 +102,58 @@ pub trait App: Send + Sync {
 
     /// Forgets a paired browser. The link it has ends, and it must be paired again.
     fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError>;
+
+    /// What this app serves to programs and machines, and the request that waits for the person. Waits for nothing: an
+    /// app asks again and again while anything is served.
+    fn sharing(&self) -> Result<Sharing, ProviderError>;
+
+    /// Gives the person's answer to the request `request`; nothing for one that is not the one shown.
+    fn answer_request(&self, request: u32, yes: bool) -> Result<Sharing, ProviderError>;
+
+    /// Refuses the request `request` and every other that waits of the same program or machine.
+    fn refuse_requests(&self, request: u32) -> Result<Sharing, ProviderError>;
+
+    /// Turns the SSH agent on or off, now and when the app next starts. Why it does not run although it is on is in
+    /// [`App::sharing`]; turning it on again tries again.
+    fn serve_keys(&self, on: bool) -> Result<Saved, ProviderError>;
+
+    /// The keys the SSH agent offers.
+    fn ssh_keys(&self) -> Result<SshKeys, ProviderError>;
+
+    /// Keeps which keys the SSH agent offers. It counts for the next request.
+    fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError>;
+
+    /// Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now
+    /// and when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`].
+    fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError>;
+
+    /// This machine as others know it, and the paired machines with what each may use.
+    fn machines(&self) -> Result<Machines, ProviderError>;
+
+    /// Keeps what a paired machine may use, whether the person is asked, and its address. Its name and id stay. What is
+    /// taken away counts at once, for a request that waits too.
+    fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError>;
+
+    /// Forgets a paired machine: it cannot connect any more, and a link it holds ends.
+    fn remove_machine(&self, name: &str) -> Result<Saved, ProviderError>;
+
+    /// Begins to pair with a machine and answers a [`Pairing`](crate::Pairing), at once: [`App::pairing`] says how it
+    /// goes on. A pairing that runs already ends. The machine is kept with nothing granted. While a PIN is shown here no
+    /// paired machine is answered.
+    #[sensitive]
+    fn pair_machine(&self, request: PairingRequest) -> Result<Value, ProviderError>;
+
+    /// The pairing that runs, a [`Pairing`](crate::Pairing). Waits for nothing.
+    #[sensitive]
+    fn pairing(&self) -> Result<Value, ProviderError>;
+
+    /// Gives up the pairing that runs, and its PIN with it. Answers a [`Pairing`](crate::Pairing).
+    #[sensitive]
+    fn stop_pairing(&self) -> Result<Value, ProviderError>;
+
+    /// What agents may do through `guacara mcp`, and how to start it over these settings.
+    fn agents(&self) -> Result<Agents, ProviderError>;
+
+    /// Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with.
+    fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError>;
 }

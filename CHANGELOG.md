@@ -62,6 +62,9 @@ All notable changes to this project are documented here. The format is based on
   own (`Guacara::with_asker`) or opening nothing (`Guacara::without_unlocking`), so a request served on another thread
   can wait for a person while the first handle is used. `ssh_agent.in_app` and `serve.in_app` say whether the desktop
   app serves them.
+- `guacara-app`: the app runs the SSH agent and lets paired machines in while it is open, each off until it is turned on.
+  Requests that need the person wait in a queue without holding up the library; machines are paired by a PIN shown here or
+  typed here; what each may use, and what agents may do, is read and written as grants of a vault or an item.
 - `guacara-link`: a proven, sealed link between two machines paired by a PIN, carrying `ssh-agent/1` and
   `guacara-secrets/1`.
 - `guacara` features `peers` and `remote`, and the commands `guacara serve`, `guacara peers list|pair|remove` and

@@ -7,10 +7,11 @@ use alloc::vec::Vec;
 use core::fmt;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::PeerStore;
+use guacara::Guacara;
 use guacara_api::{Caller, ItemInfo, LockState, Looked, Looking, Outcome, Read, Reading};
 use guacara_browser::pairings::Pairings;
 use guacara_browser::{Host, Service, Standing, Subject, Vaults, door};
@@ -30,14 +31,14 @@ fn caller() -> Caller {
 struct Shared(Arc<RwLock<Opened>>);
 
 impl Shared {
-    fn read(&self) -> RwLockReadGuard<'_, Opened> {
-        self.0.read().unwrap_or_else(PoisonError::into_inner)
+    /// A handle that opens no vault, used without the lock: a slow vault keeps the window from nothing.
+    fn library(&self) -> Guacara {
+        let opened = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        opened.guacara.clone().without_unlocking()
     }
 
-    /// Asked before every use: the library would otherwise unlock a vault whose password another one keeps.
-    fn is_open(opened: &Opened, vault: &str) -> bool {
-        opened
-            .guacara
+    fn is_open(guacara: &Guacara, vault: &str) -> bool {
+        guacara
             .state(vault, &caller())
             .is_ok_and(|lock| lock.state == LockState::Unlocked)
     }
@@ -46,7 +47,7 @@ impl Shared {
 impl Vaults for Shared {
     fn standing(&self) -> Standing {
         let mut standing = Standing::default();
-        for info in self.read().guacara.instances(&caller()) {
+        for info in self.library().instances(&caller()) {
             match info.state {
                 Some(LockState::Unlocked) => standing.open += 1,
                 Some(LockState::Locked) => standing.locked += 1,
@@ -57,9 +58,9 @@ impl Vaults for Shared {
     }
 
     fn items(&self) -> Vec<(String, ItemInfo)> {
-        let opened = self.read();
+        let guacara = self.library();
         let mut items = Vec::new();
-        for info in opened.guacara.instances(&caller()) {
+        for info in guacara.instances(&caller()) {
             if info.state != Some(LockState::Unlocked) {
                 continue;
             }
@@ -69,7 +70,7 @@ impl Vaults for Shared {
                 listing.after.clone_from(&after);
                 listing.limit = Some(PAGE);
                 listing.caller = caller();
-                let Ok(listed) = opened.guacara.list(&info.name, listing) else {
+                let Ok(listed) = guacara.list(&info.name, listing) else {
                     break;
                 };
                 items.extend(
@@ -88,22 +89,21 @@ impl Vaults for Shared {
     }
 
     fn look(&self, vault: &str, item: &str) -> Looked {
-        let opened = self.read();
-        if !Self::is_open(&opened, vault) {
+        let guacara = self.library();
+        if !Self::is_open(&guacara, vault) {
             return Looked::not(Outcome::Locked, "the vault is not open");
         }
         let mut looking = Looking::default();
         item.clone_into(&mut looking.item);
         looking.caller = caller();
-        opened
-            .guacara
+        guacara
             .look(vault, looking)
             .unwrap_or_else(|error| Looked::not(Outcome::Unavailable, error.to_string()))
     }
 
     fn read(&self, vault: &str, item: &str, fields: Vec<String>) -> Read {
-        let opened = self.read();
-        if !Self::is_open(&opened, vault) {
+        let guacara = self.library();
+        if !Self::is_open(&guacara, vault) {
             return Read::not(Outcome::Locked, "the vault is not open");
         }
         let mut reading = Reading::default();
@@ -111,8 +111,7 @@ impl Vaults for Shared {
         reading.fields = fields;
         reading.caller = caller();
         reading.caller.purpose = Some("fill a login in a web page".to_owned());
-        opened
-            .guacara
+        guacara
             .read(vault, reading)
             .unwrap_or_else(|error| Read::not(Outcome::Unavailable, error.to_string()))
     }

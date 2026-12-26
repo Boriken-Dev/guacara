@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "What to call it here: letters, digits, `-` and `_`, at most 64.",
+      "default": ""
+    },
+    "to": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The machine that shows a PIN, `HOST:PORT`. Absent: this one shows it."
+    },
+    "pin": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "description": "With `to`: the PIN it shows."
+    }
+  },
+  "additionalProperties": false
+}

@@ -31,6 +31,13 @@ const _types = [
   ('saving_instance', 'SavingInstance'),
   ('saved', 'Saved'),
   ('browsers', 'Browsers'),
+  ('sharing', 'Sharing'),
+  ('ssh_keys', 'SshKeys'),
+  ('machines', 'Machines'),
+  ('machine', 'Machine'),
+  ('pairing_request', 'PairingRequest'),
+  ('pairing', 'Pairing'),
+  ('agents', 'Agents'),
 ];
 
 Future<void> main(List<String> arguments) async {

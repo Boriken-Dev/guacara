@@ -1017,12 +1017,18 @@ dependencies = [
  "base64 0.22.1",
  "cabuya",
  "coqui-transport",
+ "coqui-transport-pipe",
  "getrandom 0.4.4",
  "guacara",
  "guacara-api",
  "guacara-browser",
+ "guacara-link",
  "guatiao",
  "guatiao-serde",
+ "signature",
+ "ssh-agent-lib",
+ "ssh-encoding",
+ "ssh-key",
  "zeroize",
 ]
 

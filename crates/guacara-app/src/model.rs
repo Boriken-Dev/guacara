@@ -594,3 +594,197 @@ pub struct Saved {
     /// Why not, naming a setting and never its value.
     pub why: Option<String>,
 }
+
+/// What the app lets others use while it runs: the keys, for this computer's programs, and the machines paired with it.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Sharing {
+    /// The SSH agent.
+    pub keys: Served,
+    /// The listener for paired machines.
+    pub machines: Served,
+    /// The request to put to the person now. It stays the same one until it is answered or withdrawn.
+    pub question: Option<Request>,
+    /// How many more wait behind it.
+    pub behind: u32,
+    /// How many of those are of the same program or machine.
+    pub same: u32,
+}
+
+/// One thing the app serves while it runs.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Served {
+    /// Whether the person turned it on.
+    pub on: bool,
+    /// Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not.
+    pub at: Option<String>,
+    /// Why it does not, when it was turned on.
+    pub why: Option<String>,
+}
+
+/// What a request asks for.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+#[map(rename_all = "snake_case")]
+pub enum Wants {
+    /// One signature by an SSH key.
+    Sign,
+    /// The value of a secret.
+    Read,
+}
+
+/// A request that waits for the person. Its texts are what a vault or another machine wrote: show them as such.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// What [`App::answer_request`](crate::App::answer_request) names it by.
+    pub id: u32,
+    /// What it asks for.
+    pub wants: Wants,
+    /// The paired machine that asks, by its name here.
+    pub machine: Option<String>,
+    /// That machine's id.
+    pub machine_id: Option<String>,
+    /// The program of this computer that asks, as far as it is known.
+    pub program: Option<String>,
+    /// The vault.
+    pub vault: String,
+    /// The item's id.
+    pub item: String,
+    /// The item's title.
+    pub title: Option<String>,
+    /// What the item is (`key`, `login`, ...), when it could be looked up.
+    pub kind: Option<String>,
+    /// Of a read: the fields it names; none is the main one.
+    #[map(default)]
+    pub fields: Vec<String>,
+    /// Of a read: whether it hands over a private key.
+    #[map(default)]
+    pub private_key: bool,
+}
+
+/// What is granted: a vault, or one item of it.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Grant {
+    /// The vault.
+    pub vault: String,
+    /// The item, by its id; absent is every item, now and later.
+    pub item: Option<String>,
+}
+
+/// A key the SSH agent offers.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct OfferedKey {
+    /// The vault.
+    pub vault: String,
+    /// The item, by its id; absent is every key of the vault.
+    pub item: Option<String>,
+    /// Whether the person is asked at every use.
+    pub ask: bool,
+}
+
+/// What the SSH agent offers.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct SshKeys {
+    /// The keys, in the order of the settings.
+    pub keys: Vec<OfferedKey>,
+}
+
+/// This machine as others know it, and the machines paired with it.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Machines {
+    /// What this computer calls itself, when the system says.
+    pub name: Option<String>,
+    /// This machine's id. Absent until pairing or listening first makes its key.
+    pub id: Option<String>,
+    /// The address the settings listen on.
+    pub listen: Option<String>,
+    /// The paired machines, by name.
+    pub machines: Vec<Machine>,
+}
+
+/// A paired machine, and what it may use here.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Machine {
+    /// Its name here.
+    pub name: String,
+    /// Its id, proved by its key.
+    pub id: String,
+    /// Where it listens, `HOST:PORT`, when this machine asks it for something.
+    pub address: Option<String>,
+    /// The SSH keys it may sign with.
+    pub keys: Vec<Grant>,
+    /// The secrets it may read.
+    pub secrets: Vec<Grant>,
+    /// Whether the person is asked at every use.
+    pub ask: bool,
+}
+
+/// A machine to pair with.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct PairingRequest {
+    /// What to call it here: letters, digits, `-` and `_`, at most 64.
+    pub name: String,
+    /// The machine that shows a PIN, `HOST:PORT`. Absent: this one shows it.
+    pub to: Option<String>,
+    /// With `to`: the PIN it shows.
+    pub pin: Option<Secret<String>>,
+}
+
+/// How far a pairing is.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq)]
+#[map(rename_all = "snake_case")]
+pub enum PairingStep {
+    /// None was begun, or it was given up.
+    None,
+    /// It is being set up, or the other machine is being asked.
+    Working,
+    /// The PIN is to be typed at the other machine.
+    Shown,
+    /// The machines are paired.
+    Done,
+    /// It ended without a pairing.
+    Failed,
+}
+
+/// The pairing that runs.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Pairing {
+    /// How far it is.
+    pub step: PairingStep,
+    /// The PIN to type at the other machine.
+    pub pin: Option<Secret<String>>,
+    /// How many seconds it still stands.
+    pub ends_in: Option<u32>,
+    /// Once paired: the machine's name here.
+    pub name: Option<String>,
+    /// Why it failed.
+    pub why: Option<String>,
+}
+
+/// Which programs an agent may run with a secret.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[map(rename_all = "snake_case")]
+pub enum Running {
+    /// None.
+    #[default]
+    Never,
+    /// The ones the settings name.
+    Allowlist,
+    /// Any.
+    Any,
+}
+
+/// What agents may do through `guacara mcp`.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Agents {
+    /// What they may read.
+    pub reveal: Vec<Grant>,
+    /// Which programs they may run with a secret.
+    pub run: Running,
+    /// With `allowlist`: the programs, each as the agent names it.
+    pub programs: Vec<String>,
+    /// Whether they may hand over a plain value to keep.
+    pub accept_values: bool,
+    /// The arguments an agent host starts `guacara` with to be served by these settings.
+    #[map(default)]
+    pub arguments: Vec<String>,
+}

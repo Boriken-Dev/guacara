@@ -60,6 +60,13 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("saving_instance.schema.json", &schema::<SavingInstance>());
     held("saved.schema.json", &schema::<Saved>());
     held("browsers.schema.json", &schema::<Browsers>());
+    held("sharing.schema.json", &schema::<Sharing>());
+    held("ssh_keys.schema.json", &schema::<SshKeys>());
+    held("machines.schema.json", &schema::<Machines>());
+    held("machine.schema.json", &schema::<Machine>());
+    held("pairing_request.schema.json", &schema::<PairingRequest>());
+    held("pairing.schema.json", &schema::<Pairing>());
+    held("agents.schema.json", &schema::<Agents>());
 }
 
 /// The schemas the app draws as forms, as the library serves them: each provider's settings and the form of each
@@ -87,7 +94,13 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
     .expect("opens");
 
     let providers = app.providers().expect("answers").providers;
-    for id in ["guacara_secrets_memory", "system", "bitwarden", "file"] {
+    for id in [
+        "guacara_secrets_memory",
+        "system",
+        "bitwarden",
+        "file",
+        "remote",
+    ] {
         let row = providers
             .iter()
             .find(|row| row.id == id)
