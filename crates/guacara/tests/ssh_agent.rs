@@ -65,7 +65,7 @@ fn offering(keys: &[&str], confirm: &[&str]) -> SshAgentSettings {
     SshAgentSettings {
         keys: keys.iter().map(|key| (*key).to_owned()).collect(),
         confirm: confirm.iter().map(|key| (*key).to_owned()).collect(),
-        endpoint: None,
+        ..SshAgentSettings::default()
     }
 }
 
@@ -250,9 +250,12 @@ fn every_other_request_and_every_malformed_one_is_refused() {
 fn the_endpoint_serves_many_and_drops_a_message_that_is_too_long() {
     let endpoint = common::Endpoint::new("serve");
     let listener = listen(Some(endpoint.path())).expect("listening");
+    let taken = listen(Some(endpoint.path())).expect_err("one agent at an endpoint");
     assert!(
-        listen(Some(endpoint.path())).is_err(),
-        "one agent at an endpoint"
+        taken
+            .to_string()
+            .contains("another program already answers at"),
+        "{taken}"
     );
     let (stop, calls) = (AtomicBool::new(false), AtomicUsize::new(0));
     let answer = |from: &str, request: &[u8]| {

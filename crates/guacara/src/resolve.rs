@@ -161,9 +161,11 @@ impl Guacara {
                 && read.unchanged
                 && let Some(kept) = self.cache.renew(&key, &read, &self.cache_settings, now)
             {
+                self.drop_if_gone(instance);
                 return Ok(kept);
             }
             self.cache.store(key, &read, &self.cache_settings, now);
+            self.drop_if_gone(instance);
         } else if read.outcome == Outcome::Unreachable
             && due
             && self.cache_settings.serve_when_unreachable

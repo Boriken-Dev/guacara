@@ -304,6 +304,7 @@ mod here {
                 key.public_key().clone()
             };
             self.known_keys.keep(instance, item, public.clone());
+            self.drop_if_gone(instance);
             Some(public)
         }
 

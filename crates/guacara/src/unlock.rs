@@ -46,6 +46,9 @@ impl Guacara {
         if lock.state != LockState::Locked {
             return Ok(stays(Outcome::Unavailable, lock.why, false));
         }
+        if !self.unlocks {
+            return Ok(stays(Outcome::Locked, lock.why, true));
+        }
         let settings = &self.instances[instance].settings;
         if let Some(reference) = &settings.unlock_with {
             stack.push(instance.to_owned());

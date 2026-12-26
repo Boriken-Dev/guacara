@@ -93,6 +93,8 @@ pub struct SshAgentSettings {
     /// Where it listens: a socket's path, or `\\.\pipe\NAME` on Windows. Absent,
     /// `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent`.
     pub endpoint: Option<PathBuf>,
+    /// Whether the desktop app runs the agent while it is open. `guacara ssh-agent` runs whatever this says.
+    pub in_app: bool,
 }
 
 /// A paired machine: how it is known, and what it may use here. Unknown keys are refused.
@@ -128,11 +130,13 @@ impl Default for PeerSettings {
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct ServeSettings {
-    /// The address and port `guacara serve` listens on, such as `0.0.0.0:7722`. There is no default.
+    /// The address and port `guacara serve` and the desktop app listen on, such as `0.0.0.0:7722`. There is no default.
     pub listen: Option<String>,
     /// The file that holds this machine's identity, made when it is not there. Absent, `guacara/identity.pem` in the
     /// user's configuration directory. A relative path read from a file is relative to that file's directory.
     pub identity: Option<PathBuf>,
+    /// Whether the desktop app lets paired machines in while it is open. `guacara serve` runs whatever this says.
+    pub in_app: bool,
 }
 
 /// Where the cache's offline copy is kept and what opens it.

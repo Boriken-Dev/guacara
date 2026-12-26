@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
-use coqui_transport_pipe::{Listener, PipeName, Stream};
+use coqui_transport_pipe::{BuildError, Listener, PipeName, Stream};
 use guacara_api::{Caller, Outcome, Signing};
 use ssh_agent_lib::proto::{Identity, PublicCredential, Request, Response, SignRequest};
 use ssh_encoding::{Decode, Decoder, Encode};
@@ -300,12 +300,19 @@ pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error> {
         None => PipeName::named(ENDPOINT),
     }
     .map_err(|error| failed(&error))?;
+    let taken = format!(
+        "another program already answers at {}",
+        name.path().display()
+    );
     Listener::builder()
         .name(name)
         .read_timeout(POLL)
         .write_timeout(MESSAGE_WITHIN)
         .build()
-        .map_err(|error| failed(&error))
+        .map_err(|error| match error {
+            BuildError::Failed(coqui_transport_pipe::Error::NameTaken) => failed(&taken),
+            error => failed(&error),
+        })
 }
 
 /// Serves the agent protocol on `listener` until `stop` is raised: each connection on a thread of its own, one message

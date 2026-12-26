@@ -66,6 +66,9 @@ Guacara::lock(&self, instance: &str, &Caller) -> Result<Lock, Error>
 Guacara::instances(&self, &Caller) -> Vec<InstanceInfo>
 Guacara::providers(&self) -> Vec<ProviderEntry>
 Guacara::report(&self) -> &Report
+Guacara: Clone                                             // another handle on the same library, for another thread or asker
+Guacara::with_asker(self, impl Asker + 'static) -> Self    // this handle asks a person through it
+Guacara::without_unlocking(self) -> Self                   // this handle opens nothing: a locked instance answers Locked
 Guacara::cache_state(&self) -> CacheState                  // Off, Locked or Open; never opens it
 Guacara::cache_unlock(&self, password: Option<&Secret<String>>, &Caller) -> Result<Outcome, Error>
 Guacara::cache_lock(&self)                                  // wipes every entry, closes the file
@@ -240,9 +243,10 @@ pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cac
                       pub serve: ServeSettings, pub libraries: Vec<PathBuf> }
 pub struct PeerSettings { pub id: String, pub address: Option<String>, pub keys: Vec<String> /* [] */,
                           pub secrets: Vec<String> /* [] */, pub confirm: bool /* true */ }
-pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf> }
+pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
+                           pub in_app: bool /* false */ }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
-                              pub endpoint: Option<PathBuf> }
+                              pub endpoint: Option<PathBuf>, pub in_app: bool /* false */ }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
                            pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */,

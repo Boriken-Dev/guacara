@@ -207,6 +207,9 @@ confirm = ["vault/github"]          # asked about on this terminal at every use;
 # endpoint = "/run/user/1000/keys/agent.sock"    # a socket's path, or \\.\pipe\NAME on Windows
 ```
 
+The desktop app runs the same agent, over the same settings, while `in_app = true` stands under `[ssh_agent]`; its
+settings page writes it.
+
 Give the printed `SSH_AUTH_SOCK` to `ssh`, `git` or `ssh-add -l` in their environment, or name it in `ssh_config` as
 `IdentityAgent`. By default it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent` on
 Windows, which the OpenSSH that comes with Windows opens.

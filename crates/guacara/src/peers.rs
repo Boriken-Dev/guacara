@@ -367,7 +367,7 @@ impl Serving for Peers {
                 Vec::new()
             },
             keys: settings.keys.clone(),
-            endpoint: None,
+            ..SshAgentSettings::default()
         };
         let answer = SshAgent::new(&self.guacara, offered, self.caller(&name))
             .without_relaying()

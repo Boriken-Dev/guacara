@@ -58,6 +58,10 @@ All notable changes to this project are documented here. The format is based on
   on a Unix socket or a Windows named pipe only this user opens. It lists keys and signs and refuses every other
   request; the section `ssh_agent` of the settings names the keys it offers (none by default) and the ones a person
   is asked about at every use. The default log filter of the command records each request it serves.
+- `guacara`: `Guacara` is `Clone`: a clone is another handle on the same instances, locks and cache, with an asker of its
+  own (`Guacara::with_asker`) or opening nothing (`Guacara::without_unlocking`), so a request served on another thread
+  can wait for a person while the first handle is used. `ssh_agent.in_app` and `serve.in_app` say whether the desktop
+  app serves them.
 - `guacara-link`: a proven, sealed link between two machines paired by a PIN, carrying `ssh-agent/1` and
   `guacara-secrets/1`.
 - `guacara` features `peers` and `remote`, and the commands `guacara serve`, `guacara peers list|pair|remove` and

@@ -2,6 +2,7 @@
 
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -28,6 +29,19 @@ type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
 pub(crate) struct Slot {
     pub(crate) settings: InstanceSettings,
     built: Mutex<Option<Arc<dyn SecretProvider>>>,
+    /// Raised when the instance was removed or replaced on one handle: another may still be using it, and nothing it
+    /// reads there is kept.
+    gone: AtomicBool,
+}
+
+impl Slot {
+    fn new(settings: InstanceSettings) -> Arc<Self> {
+        Arc::new(Self {
+            settings,
+            built: Mutex::new(None),
+            gone: AtomicBool::new(false),
+        })
+    }
 }
 
 /// One way to obtain secrets from many providers.
@@ -38,17 +52,24 @@ pub(crate) struct Slot {
 /// prompts: a person is asked only through the [`Asker`] the host gave, and only for an attended caller.
 ///
 /// Instances are built the first time they are used, because building one may need a secret from another.
+///
+/// A clone is another handle on the same library: the built instances, their locks and the cache are shared, and each
+/// handle has its own asker ([`Guacara::with_asker`]). An instance added, replaced or removed on one handle is not
+/// seen by the others, which keep the ones they were cloned with.
+#[derive(Clone)]
 pub struct Guacara {
-    pub(crate) registry: Mutex<Registry>,
-    pub(crate) instances: BTreeMap<String, Slot>,
+    pub(crate) registry: Arc<Mutex<Registry>>,
+    pub(crate) instances: BTreeMap<String, Arc<Slot>>,
     pub(crate) host: Arc<dyn Host>,
     pub(crate) asker: Option<Arc<dyn Asker>>,
-    pub(crate) cache: Cache,
+    /// Whether a locked instance may be opened for a call.
+    pub(crate) unlocks: bool,
+    pub(crate) cache: Arc<Cache>,
     pub(crate) cache_settings: CacheSettings,
     pub(crate) clock: Clock,
     #[cfg(feature = "sign")]
-    pub(crate) known_keys: crate::sign::Known,
-    report: Report,
+    pub(crate) known_keys: Arc<crate::sign::Known>,
+    report: Arc<Report>,
 }
 
 impl core::fmt::Debug for Guacara {
@@ -92,6 +113,38 @@ impl Guacara {
     #[must_use]
     pub fn report(&self) -> &Report {
         &self.report
+    }
+
+    /// This handle, asking a person through `asker`.
+    #[must_use]
+    pub fn with_asker(mut self, asker: impl Asker + 'static) -> Self {
+        self.asker = Some(Arc::new(asker));
+        self
+    }
+
+    /// This handle, opening nothing: a locked instance answers `Locked` with `needs_person`, whatever its
+    /// `unlock_with` names, whoever could be asked and whether or not the system would show a window.
+    #[must_use]
+    pub fn without_unlocking(mut self) -> Self {
+        self.unlocks = false;
+        self
+    }
+
+    /// Drops what this handle just kept of `name` when another handle removed or replaced it meanwhile.
+    pub(crate) fn drop_if_gone(&self, name: &str) {
+        if self
+            .instances
+            .get(name)
+            .is_some_and(|slot| slot.gone.load(Ordering::SeqCst))
+        {
+            self.forget_kept(name);
+        }
+    }
+
+    fn forget_kept(&self, name: &str) {
+        self.cache.forget_instance(name, self.now());
+        #[cfg(feature = "sign")]
+        self.known_keys.forget_instance(name);
     }
 
     pub(crate) fn registry(&self) -> MutexGuard<'_, Registry> {
@@ -483,13 +536,7 @@ impl Guacara {
     /// circle; nothing changes then.
     pub fn set_instance(&mut self, name: &str, settings: InstanceSettings) -> Result<(), Error> {
         self.check_instance(name, &settings)?;
-        let old = self.instances.insert(
-            name.to_owned(),
-            Slot {
-                settings,
-                built: Mutex::new(None),
-            },
-        );
+        let old = self.instances.insert(name.to_owned(), Slot::new(settings));
         if let Err(error) = self.refuse_circles() {
             match old {
                 Some(old) => self.instances.insert(name.to_owned(), old),
@@ -497,9 +544,10 @@ impl Guacara {
             };
             return Err(error);
         }
-        self.cache.forget_instance(name, self.now());
-        #[cfg(feature = "sign")]
-        self.known_keys.forget_instance(name);
+        if let Some(old) = old {
+            old.gone.store(true, Ordering::SeqCst);
+        }
+        self.forget_kept(name);
         Ok(())
     }
 
@@ -516,10 +564,9 @@ impl Guacara {
             .ok_or_else(|| Error::UnknownInstance {
                 name: name.to_owned(),
             })?;
-        self.cache.forget_instance(name, self.now());
-        #[cfg(feature = "sign")]
-        self.known_keys.forget_instance(name);
-        Ok(slot.settings)
+        slot.gone.store(true, Ordering::SeqCst);
+        self.forget_kept(name);
+        Ok(slot.settings.clone())
     }
 }
 
@@ -583,31 +630,24 @@ impl Builder {
             .unwrap_or_default();
             report.absorb(scan_path(&mut registry, &path, Order::Ascending, &rules));
         }
-        let instances: BTreeMap<String, Slot> = self
+        let instances = self
             .settings
             .instances
             .into_iter()
-            .map(|(name, settings)| {
-                (
-                    name,
-                    Slot {
-                        settings,
-                        built: Mutex::new(None),
-                    },
-                )
-            })
+            .map(|(name, settings)| (name, Slot::new(settings)))
             .collect();
         let guacara = Guacara {
-            registry: Mutex::new(registry),
+            registry: Arc::new(Mutex::new(registry)),
             instances,
             host: self.host.unwrap_or_else(|| Arc::new(ProcessHost)),
             asker: self.asker,
-            cache: Cache::default(),
+            unlocks: true,
+            cache: Arc::default(),
             cache_settings: self.settings.cache,
             clock: self.clock.unwrap_or_else(|| Arc::new(Instant::now)),
             #[cfg(feature = "sign")]
-            known_keys: crate::sign::Known::default(),
-            report,
+            known_keys: Arc::default(),
+            report: Arc::new(report),
         };
         guacara.refuse_circles()?;
         Ok(guacara)
