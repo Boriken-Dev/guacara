@@ -8,7 +8,7 @@ use core::time::Duration;
 use guacara_api::guatiao::{FromValue, Map, Value};
 use guacara_api::testing::NoHost;
 use guacara_api::{
-    Answer, Field, ItemInfo, Listing, LockState, Looking, Outcome, Read, Reading, Removing,
+    Answer, Field, ItemInfo, Listing, LockState, Looking, Outcome, Place, Read, Reading, Removing,
     SecretProvider, Stating, Unlocked, Unlocking, Writing, Written,
 };
 
@@ -475,6 +475,30 @@ fn a_query_and_an_exact_host_pick_items_from_the_store() {
     let listed = rig.system.list(by_query, &NoHost).expect("answers");
     let ids: Vec<_> = listed.items.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(ids, ["one"]);
+}
+
+#[test]
+fn every_item_sits_at_the_top_and_a_place_beneath_it_holds_none() {
+    let rig = Rig::new(true);
+    let mut request = Writing::default();
+    request.item = Some("one".to_owned());
+    request.places = Some(vec![Place::parse("Work")]);
+    request.fields = vec![Field::new("password", SECRET)];
+    assert_eq!(
+        write(&rig, request).outcome,
+        Outcome::Done,
+        "places are ignored"
+    );
+    assert!(look(&rig, "one").expect("there").places.is_empty());
+    let ids = |under: Place, deep: bool| -> Vec<String> {
+        let mut listing = Listing::default();
+        listing.under = Some(under);
+        listing.deep = deep;
+        let listed = rig.system.list(listing, &NoHost).expect("answers");
+        listed.items.into_iter().map(|item| item.id).collect()
+    };
+    assert!(ids(Place::parse("Work"), true).is_empty());
+    assert_eq!(ids(Place::top(), false), ["one"]);
 }
 
 fn unlock(rig: &Rig, attended: bool, secret: Option<&str>) -> Unlocked {

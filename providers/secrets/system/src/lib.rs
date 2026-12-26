@@ -241,6 +241,10 @@ impl System {
     }
 
     fn list_items(&self, request: &Listing) -> Result<Listed, ProviderError> {
+        // Every item sits at the top, so a place beneath it holds none.
+        if request.under.as_ref().is_some_and(|under| !under.is_top()) {
+            return Ok(Listed::of(Vec::new(), None));
+        }
         let ids = match self.keep.ids() {
             Ok(ids) => ids,
             Err(fault) => return not_listed(fault),
