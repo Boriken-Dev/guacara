@@ -505,7 +505,10 @@ impl Sealed {
     /// # Errors
     ///
     /// [`Error::Replaced`] when the file at the path is another sealed file; [`Error::Damaged`] when it does not
-    /// verify under the master key held; [`Error::Io`] or a shape error when it cannot be read.
+    /// verify under the master key held; [`Error::RolledBack`] when it is a valid file with a lower counter than the
+    /// one verified here (an older copy put back; what is held stays); [`Error::Io`] or a shape error when it cannot
+    /// be read. A file opened for the first time cannot tell an older copy from the newest: only a caller that
+    /// keeps [`Sealed::counter`] elsewhere can.
     pub fn read(&mut self) -> Result<Plaintext, Error> {
         let bytes = file::read(&self.path)?;
         let (header, payload) = format::parse(&bytes, self.env.floor, self.env.ceiling)?;
@@ -514,6 +517,9 @@ impl Sealed {
         }
         if !header_verifies(&self.master, &header, &payload)? {
             return Err(Error::Damaged);
+        }
+        if header.counter < self.header.counter {
+            return Err(Error::RolledBack);
         }
         let plain = open_payload(&self.master, &header.file_id, &payload).ok_or(Error::Damaged)?;
         self.header = header;
@@ -526,7 +532,8 @@ impl Sealed {
     /// # Errors
     ///
     /// [`Error::TooLarge`] past [`crate::MAX_PAYLOAD`]; [`Error::Changed`] when the file on disk is not the one last
-    /// read or written here (another writer wrote it, at whatever counter); [`Error::Replaced`]; [`Error::Io`].
+    /// read or written here (another writer wrote it, at whatever counter); [`Error::RolledBack`] when it is an older
+    /// state of this file; [`Error::Replaced`]; [`Error::Io`].
     pub fn write(&mut self, plain: &[u8]) -> Result<(), Error> {
         if plain.len() > MAX_PAYLOAD {
             return Err(Error::TooLarge);
@@ -664,9 +671,16 @@ impl Sealed {
     ) -> Result<(), Error> {
         let _lock = Lock::acquire(&self.path)?;
         let bytes = file::read(&self.path)?;
-        let (disk, _) = format::parse(&bytes, self.env.floor, self.env.ceiling)?;
+        let (disk, disk_payload) = format::parse(&bytes, self.env.floor, self.env.ceiling)?;
         if disk.file_id != self.header.file_id {
             return Err(Error::Replaced);
+        }
+        if disk.counter < self.header.counter {
+            return Err(if header_verifies(&self.master, &disk, &disk_payload)? {
+                Error::RolledBack
+            } else {
+                Error::Damaged
+            });
         }
         // Two copies that began from one file reach the same counter with different contents; the code covers
         // the counter and the payload's preamble, so it tells them apart.

@@ -31,6 +31,9 @@ pub enum Error {
     Changed,
     /// The file at the path is another sealed file now (it was re-keyed or replaced): open and unlock it again.
     Replaced,
+    /// The file at the path is an older state of this one: its counter is under the one verified here, so an older
+    /// copy was put back. It is not accepted; open the file again to take what is there.
+    RolledBack,
     /// Something is already at the path given to [`crate::create`].
     Exists,
     /// The file has no slot with that id, or none of the kind the operation needs.
@@ -68,6 +71,9 @@ impl fmt::Display for Error {
                 f.write_str("the sealed file was written by another writer since it was read")
             }
             Self::Replaced => f.write_str("the sealed file at the path is another file now"),
+            Self::RolledBack => {
+                f.write_str("the sealed file at the path is older than the one opened here")
+            }
             Self::Exists => f.write_str("something is already at the path"),
             Self::NoSlot => f.write_str("no such slot"),
             Self::LastSlot => f.write_str("the last slot cannot be removed"),

@@ -400,3 +400,31 @@ fn a_host_that_does_not_allow_the_file_refuses_to_turn_it_on() {
     assert!(!scratch.file().exists(), "nothing is written");
     assert_eq!(rig.guacara.cache_state(), CacheState::Off);
 }
+
+#[test]
+fn an_older_copy_put_back_closes_the_file_and_the_cache_goes_on_from_memory() {
+    let scratch = Scratch::new("rolled-back");
+    let first = rig("file-rolled-back", with_key(&scratch.file()), false);
+    first.control.ask_again_in.store(60, Ordering::SeqCst);
+    first.control.expires_in.store(600, Ordering::SeqCst);
+    assert!(first.resolve().outcome.is_done());
+    assert_eq!(first.guacara.cache_state(), CacheState::Open);
+    let older = std::fs::read(scratch.file()).unwrap();
+    first.guacara.cache_clear().unwrap();
+    std::fs::write(scratch.file(), &older).unwrap();
+
+    // The next write finds a file older than the one this process verified.
+    assert!(first.resolve().outcome.is_done());
+    assert_eq!(first.guacara.cache_state(), CacheState::Locked, "closed");
+    assert_eq!(
+        std::fs::read(scratch.file()).unwrap(),
+        older,
+        "and not written over"
+    );
+    first.control.unreachable.store(true, Ordering::SeqCst);
+    assert_eq!(
+        first.resolve().fields[0].value.expose(),
+        VALUE,
+        "memory still answers"
+    );
+}

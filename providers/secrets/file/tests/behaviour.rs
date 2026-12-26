@@ -8,7 +8,7 @@ use std::thread;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use guacara_api::testing::NoHost;
-use guacara_api::{LockState, Locking, Outcome, SecretProvider};
+use guacara_api::{LockState, Locking, Outcome, Reading, SecretProvider};
 use guacara_secrets_file::{
     ADD_PASSWORD, CHANGE_PASSWORD, FileSettings, FileStore, PASSPHRASE, REMOVE_PASSWORD, SET_UP,
 };
@@ -332,4 +332,32 @@ fn a_file_re_keyed_elsewhere_locks_an_instance_that_held_the_old_key() {
         Outcome::Done
     );
     assert_eq!(get(&store, "item").fields[0].value.expose(), "value");
+}
+
+#[test]
+fn an_older_copy_put_back_is_a_fault_that_serves_nothing_until_it_is_unlocked_again() {
+    let scratch = Scratch::new("rolled-back");
+    let path = scratch.file();
+    let store = made(&path);
+    put(&store, "item", "first-marker-value", None);
+    let older = std::fs::read(&path).expect("read");
+    put(&store, "item", "second-marker-value", None);
+    std::fs::write(&path, &older).expect("an older copy put back");
+
+    let mut request = Reading::default();
+    request.item = "item".to_owned();
+    let fault = store
+        .read(request, &NoHost)
+        .expect_err("an older copy is a fault");
+    let words = format!("{fault:?} {fault}");
+    assert!(words.contains("older copy"), "{words}");
+    assert!(!words.contains("marker-value"), "never a value");
+
+    lock(&store);
+    assert_eq!(unlock(&store, Some(PASSWORD)).outcome, Outcome::Done);
+    assert_eq!(
+        get(&store, "item").fields[0].value.expose(),
+        "first-marker-value",
+        "unlocking again takes what is there"
+    );
 }

@@ -136,3 +136,38 @@ fn a_file_at_the_same_counter_with_other_contents_is_changed() {
     assert!(matches!(first.write(b"lost"), Err(Error::Changed)));
     assert_eq!(first.read().expect("read").as_slice(), b"second");
 }
+
+#[test]
+fn an_older_copy_put_back_while_open_is_rolled_back_and_not_accepted() {
+    let scratch = Scratch::new("rolled-back");
+    let path = scratch.file("store.sealed");
+    drop(two_slots(&path, b"start"));
+    let mut sealed = holder(&path);
+    let older = fs::read(&path).expect("read");
+    sealed.write(b"newer").expect("written");
+    let counter = sealed.counter();
+    fs::write(&path, &older).expect("an older copy put back");
+    assert!(matches!(sealed.read(), Err(Error::RolledBack)));
+    assert!(matches!(sealed.write(b"after"), Err(Error::RolledBack)));
+    assert_eq!(sealed.counter(), counter, "what is held did not move back");
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        older,
+        "and nothing was written"
+    );
+}
+
+#[test]
+fn a_lower_counter_that_does_not_verify_is_damaged_not_rolled_back() {
+    let scratch = Scratch::new("lower-damaged");
+    let path = scratch.file("store.sealed");
+    drop(two_slots(&path, b"start"));
+    let mut sealed = holder(&path);
+    let mut older = fs::read(&path).expect("read");
+    sealed.write(b"newer").expect("written");
+    // The counter lowered by hand: it is under the one held, and the header code no longer covers it.
+    older[32..40].fill(0);
+    fs::write(&path, &older).expect("altered copy put back");
+    assert!(matches!(sealed.read(), Err(Error::Damaged)));
+    assert!(matches!(sealed.write(b"after"), Err(Error::Damaged)));
+}

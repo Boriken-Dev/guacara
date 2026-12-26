@@ -72,6 +72,9 @@ fn fault(error: &SealedError) -> Error {
         )),
         SealedError::Damaged => cache_error("cache.file.path does not verify: it was altered"),
         SealedError::Replaced => cache_error("cache.file.path was replaced by another file"),
+        SealedError::RolledBack => {
+            cache_error("cache.file.path is an older copy than the one opened")
+        }
         other => cache_error(format!("cache.file.path: {other}")),
     }
 }
@@ -99,13 +102,17 @@ impl Shelf {
     }
 
     /// Writes an empty copy.
-    pub(super) fn clear(&self) -> Result<(), Error> {
+    pub(super) fn clear(&self, cache: &Cache) -> Result<(), Error> {
         let mut state = self.state();
         let Some(sealed) = state.sealed.as_mut() else {
             return Ok(());
         };
         let bytes = encode(&Stored::default())?;
-        put(sealed, &bytes).map_err(|error| fault(&error))
+        let put = put(sealed, &bytes);
+        if matches!(put, Err(SealedError::RolledBack)) {
+            Self::rolled_back(cache, &mut state);
+        }
+        put.map_err(|error| fault(&error))
     }
 
     /// Writes what `cache` holds now, when the file is open. A failure is logged: the cache answers all the same.
@@ -114,12 +121,33 @@ impl Shelf {
         let Some(sealed) = state.sealed.as_mut() else {
             return;
         };
-        let written = encode(&snapshot(cache, now))
-            .and_then(|bytes| put(sealed, &bytes).map_err(|error| fault(&error)));
-        if let Err(error) = written {
-            tracing::warn!(%error, "the cache file was not written; it is closed");
-            state.sealed = None;
+        let bytes = match encode(&snapshot(cache, now)) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                tracing::warn!(%error, "the cache file was not written; it is closed");
+                state.sealed = None;
+                return;
+            }
+        };
+        match put(sealed, &bytes) {
+            Ok(()) => {}
+            Err(SealedError::RolledBack) => Self::rolled_back(cache, &mut state),
+            Err(error) => {
+                let error = fault(&error);
+                tracing::warn!(%error, "the cache file was not written; it is closed");
+                state.sealed = None;
+            }
         }
+    }
+
+    /// An older copy of the file was put in its place: what it held is dropped from memory, the file is closed, and
+    /// the cache goes on from what memory holds.
+    fn rolled_back(cache: &Cache, state: &mut State) {
+        cache.held().retain(|_, entry| !entry.from_file);
+        state.sealed = None;
+        tracing::warn!(
+            "an older copy of the cache file was put in its place; its entries are dropped and it is closed"
+        );
     }
 }
 

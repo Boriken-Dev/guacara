@@ -156,6 +156,9 @@ fn fault(error: &SealedError) -> ProviderError {
         SealedError::Damaged => {
             internal("the file named by `path` does not verify: it was altered")
         }
+        SealedError::RolledBack => internal(
+            "an older copy of the file named by `path` was put in its place: lock the instance and unlock it again to take what is there",
+        ),
         SealedError::NotSealed
         | SealedError::Unsupported
         | SealedError::Malformed { .. }

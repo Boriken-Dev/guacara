@@ -330,7 +330,7 @@ impl Guacara {
                 why: "it is locked: unlock it to clear it".to_owned(),
             }),
             #[cfg(feature = "file")]
-            CacheState::Open => self.cache.file.clear(),
+            CacheState::Open => self.cache.file.clear(&self.cache),
             _ => Ok(()),
         }
     }
