@@ -84,6 +84,9 @@ An unknown key is refused.
 - **Ids.** A name is not an id: a read of anything but a Bitwarden id (8-4-4-4-12 hexadecimal digits) is `missing`
   and the server is not asked.
 - **Listing.** Ordered by id, a page of 100 by default and 1000 at most. Items in the trash are left out.
+- **Servers.** Run against Vaultwarden 1.38.0. Bitwarden's own server (self-hosted or its clouds) follows the same
+  API and has not been run against yet. A server limits logins from one address (Vaultwarden allows ten, then one a
+  minute); its refusal answers `unreachable`.
 - **Not done.** Writing, attachments, Sends, passkeys, and the fields of cards, identities and SSH keys (they list;
   only login, note and custom fields read). An account whose key predates EncString type 2 is refused: opening it once
   in a Bitwarden client brings it up to date.

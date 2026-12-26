@@ -61,3 +61,8 @@ never quotes the server.
 - With no `ttl_secs` the whole encrypted vault is fetched for every call.
 - An unlock that needs a second step holds it for ten minutes.
 - The plugin library offers one provider; build instances from a configuration.
+- A server limits logins from one address (Vaultwarden: ten, then one a minute; a refresh does not count). Its
+  `429` answers `Unreachable`; a fresh instance per call logs in each time, so keep one instance.
+- Run against: Vaultwarden 1.38.0 (Windows and Linux), every slot and both KDFs, an authenticator code as the second
+  step; it asks no new-device confirmation. Not run: Bitwarden's own server and its clouds (their hosts, client
+  version checks, the new-device code), e-mail and YubiKey codes, RSA-OAEP-SHA-256 organisation keys.

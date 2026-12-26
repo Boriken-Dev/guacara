@@ -138,7 +138,13 @@ All notable changes to this project are documented here. The format is based on
   Keys stay in memory; the encrypted vault is kept for `ttl_secs`. Nothing the server says is quoted. It offers no
   write. Settings: `server`, `identity_url`, `api_url`, `allow_http`, `email`, `password`, `client_id`,
   `client_secret`, `device_id`, `timeout_secs`, `ttl_secs`. Tested against a stand-in server whose vault is encrypted
-  in the test, and against published vectors; a test against a real account is ignored unless asked.
+  in the test, and against published vectors; a test against a real server is ignored unless asked.
+- `guacara-secrets-bitwarden`: the live test (`tests/live.rs`, ignored unless asked) registers its own throwaway
+  accounts on a server that takes sign-ups, makes their items, an organisation and two-step login, runs every slot
+  against them through the library's default host and deletes them. It passed against Vaultwarden 1.38.0 on Windows
+  and Linux: password and API-key logins, PBKDF2 and Argon2id, every field, organisations' items, items with their own
+  key, one-time codes, renewal by refresh token, the second step of two-step login, and a new device (Vaultwarden asks
+  no confirmation). Bitwarden's own server has not been run against.
 - `guacara` feature `bitwarden` links the Bitwarden provider in and turns on `http`; `cli` turns both on.
 - `guacara`: the feature `inject` and the command `guacara run`: a program is run with secrets handed to it (`--env
   NAME=<reference>`, `--stdin <reference>`, `--file NAME=<reference>`) and its output passes through with every value
