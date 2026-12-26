@@ -10,6 +10,8 @@ mod cache;
 #[cfg(feature = "config-file")]
 mod config;
 mod error;
+#[cfg(feature = "http")]
+mod fetch;
 mod guacara;
 mod host;
 mod report;

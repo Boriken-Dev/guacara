@@ -9,8 +9,9 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `memory` | the memory provider linked in, offered as `guacara_secrets_memory` | off |
 | `system` | the system provider linked in, offered as `system` | off |
 | `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden` | off |
+| `http` | `ProcessHost::fetch` (`ureq` through `coqui-syshttp`: system proxy, OS certificate verifier) | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `system` and `bitwarden` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `http`, `system` and `bitwarden` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -138,6 +139,14 @@ message quotes nothing); a program that cannot start is a fault. A program that 
 not done until that process ends. On Windows it has no console window. It does not end a process that left the job or
 the group on its own (a daemon in its own session), search anywhere but the calling process's `PATH`, or limit what
 the program may touch. The Unix behaviour ran on Linux and macOS: both limits end the program and a sleeper it started, and no process is left.
+
+With the feature `http`, `fetch` makes one exchange with `ureq` through `coqui-syshttp`: the system's proxy and the
+operating system's certificate verifier. It refuses an `http` URL unless `Fetch::allow_http` is set, follows at most
+five redirects and only within the URL's origin (scheme, host and port; another origin's redirect comes back as the
+answer), and applies `timeout_ms` (default 60 s) to the whole exchange and `max_response_bytes` (default 64 MiB) to
+the body. A name that does not resolve, a refused connection, a proxy or certificate failure is `error::unreachable`;
+the time limit is `timed_out`; the size limit is `too_large`; no message quotes the server. Any status is an answer.
+It starts no async runtime. Without the feature, `fetch` is the kind's default: unsupported.
 
 ## Reports (`guacara::{Report, Line, ProviderEntry, InstanceInfo}`)
 

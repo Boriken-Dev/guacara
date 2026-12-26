@@ -8,9 +8,10 @@ use guacara_api::guatiao::library::Kind;
 use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
-    Acted, Acting, ActionInfo, Caller, EnvVar, Field, FieldInfo, Host, ItemInfo, KINDS, Listed,
-    Listing, Lock, LockState, Locking, Looked, Looking, Outcome, ProviderInfo, Ran, Read, Reading,
-    Removing, Run, SecretProvider, Stating, Unlocked, Unlocking, Writing, Written,
+    Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
+    ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome,
+    ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider, Stating, Unlocked, Unlocking,
+    Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -35,6 +36,34 @@ fn every_kind_has_the_table_built_providers_were_built_against() {
         tables, PINNED,
         "a slot of a kind was added, removed or changed: every provider built before this change is now refused at load"
     );
+}
+
+/// Each generation after the first, by kind: the hash its word holds. Generation 0 is the floor hash above.
+fn generations<K: ?Sized + Kind>() -> Vec<u32> {
+    K::GENERATIONS.iter().map(|(_, hash)| *hash).collect()
+}
+
+/// Generation 1 of `guacara_host` added `fetch`.
+const PINNED_GENERATIONS: [(&str, &[u32]); 2] = [
+    ("guacara_secrets", &[]),
+    ("guacara_host", &[GENERATION_1_OF_HOST]),
+];
+const GENERATION_1_OF_HOST: u32 = 1_691_643_206;
+
+#[test]
+fn every_later_generation_has_the_hash_built_providers_and_hosts_were_built_against() {
+    let found = [
+        ("guacara_secrets", generations::<dyn SecretProvider>()),
+        ("guacara_host", generations::<dyn Host>()),
+    ];
+    for ((name, hashes), (pinned_name, pinned)) in found.iter().zip(PINNED_GENERATIONS) {
+        assert_eq!(*name, pinned_name);
+        assert_eq!(
+            hashes.as_slice(),
+            pinned,
+            "a slot of a later generation of {name} was added, removed or changed: what was built against it is refused"
+        );
+    }
 }
 
 fn required<T: Schema>() -> Vec<String> {
@@ -81,6 +110,9 @@ fn every_model_requires_the_keys_providers_send() {
         ("EnvVar", required::<EnvVar>()),
         ("Run", required::<Run>()),
         ("Ran", required::<Ran>()),
+        ("Header", required::<Header>()),
+        ("Fetch", required::<Fetch>()),
+        ("Fetched", required::<Fetched>()),
     ];
     let keys = |list: &[&str]| {
         list.iter()
@@ -113,6 +145,9 @@ fn every_model_requires_the_keys_providers_send() {
         ("EnvVar", keys(&["name", "value"])),
         ("Run", keys(&[])),
         ("Ran", keys(&[])),
+        ("Header", keys(&["name", "value"])),
+        ("Fetch", keys(&[])),
+        ("Fetched", keys(&["status"])),
     ];
     assert_eq!(
         found, pinned,
@@ -183,6 +218,9 @@ fn schemas() -> String {
     schema::<EnvVar>(&mut map, "EnvVar");
     schema::<Run>(&mut map, "Run");
     schema::<Ran>(&mut map, "Ran");
+    schema::<Header>(&mut map, "Header");
+    schema::<Fetch>(&mut map, "Fetch");
+    schema::<Fetched>(&mut map, "Fetched");
     let mut text = json::to_string_pretty(&Value::from(map), Presentation::new()).expect("written");
     text.push('\n');
     text
@@ -338,6 +376,12 @@ fn no_model_that_holds_a_secret_prints_it() {
     let mut ran = Ran::default();
     ran.output = MARKER.to_owned().into();
     ran.error = MARKER.to_owned().into();
+    let mut fetch = Fetch::new("POST", "https://vault.example/identity/connect/token");
+    fetch.headers = vec![Header::new("Authorization", MARKER)];
+    fetch.body = Some(guacara_api::guatiao::Buffer::new(MARKER.as_bytes()).into());
+    let mut fetched = Fetched::new(200, MARKER.as_bytes());
+    fetched.headers = vec![Header::new("Set-Cookie", MARKER)];
+    shown(&[&fetch, &fetch.headers[0], &fetched]);
     shown(&[
         &read,
         &read.fields[0],

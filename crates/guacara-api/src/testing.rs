@@ -16,9 +16,9 @@ use guatiao::{Secret, Value};
 use crate::answer::Answer;
 use crate::error::unsupported;
 use crate::kinds::Host;
-use crate::model::{Ran, Run};
+use crate::model::{Fetch, Fetched, Header, Ran, Run};
 
-/// A [`Host`] that runs no program: every `run` answers unsupported.
+/// A [`Host`] that runs no program and offers no network: every `run` and `fetch` answers unsupported.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoHost;
 
@@ -29,10 +29,12 @@ impl Host for NoHost {
     }
 }
 
-/// What [`NoisyHost`]'s program writes on its error stream: a secret no answer may quote.
+/// What [`NoisyHost`]'s program writes on its error stream, and what its server answers: a secret no answer may quote.
 pub const PROGRAM_SECRET: &str = "guacara-suite-program-secret-7c2e41";
 
-/// A [`Host`] whose every program fails and writes [`PROGRAM_SECRET`] on its error stream.
+/// A [`Host`] whose every program fails and writes [`PROGRAM_SECRET`] on its error stream, and whose every server
+/// answers `400` with [`PROGRAM_SECRET`] in a header and in each word of a JSON error a server might explain itself
+/// with.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoisyHost;
 
@@ -45,6 +47,20 @@ impl Host for NoisyHost {
             error: Secret::new(PROGRAM_SECRET.to_string()),
         }
         .to_answer()
+    }
+
+    fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
+        let _ = fetch;
+        let body = alloc::format!(
+            "{{\"error\":\"{PROGRAM_SECRET}\",\"error_description\":\"{PROGRAM_SECRET}\",\
+             \"message\":\"{PROGRAM_SECRET}\",\"ErrorModel\":{{\"Message\":\"{PROGRAM_SECRET}\"}}}}"
+        );
+        let mut fetched = Fetched::new(400, body.as_bytes());
+        fetched.headers = alloc::vec![
+            Header::new("Content-Type", "application/json"),
+            Header::new("X-Detail", PROGRAM_SECRET),
+        ];
+        fetched.to_answer()
     }
 }
 
@@ -69,7 +85,7 @@ impl PartialEq for SharedHost {
 #[non_exhaustive]
 pub struct Setup {
     /// The host the suite lends the provider on every call but the one that checks no answer quotes a program: absent
-    /// is [`NoHost`]. A provider driven through programs (a command line) names the stand-in it runs them through.
+    /// is [`NoHost`]. A provider driven through programs or a server names the stand-in it reaches them through.
     pub host: Option<SharedHost>,
     /// Whether the system opens it, with its own window, and no secret does: `unlock` with no secret asks the system,
     /// and `lock` may be unsupported. Replaces `password` for what the suite asks of a locked provider.
@@ -179,7 +195,7 @@ pub mod suite {
     };
 
     /// The provider under test, lent the setup's host in place of whatever host a call passes: every helper of the
-    /// suite passes [`NoHost`], and a provider that runs programs needs its own stand-in.
+    /// suite passes [`NoHost`], and a provider that runs programs or talks to a server needs its own stand-in.
     struct Hosted<'a> {
         inner: &'a dyn SecretProvider,
         host: Arc<dyn Host>,

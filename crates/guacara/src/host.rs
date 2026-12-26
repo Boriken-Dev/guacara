@@ -125,6 +125,13 @@ impl Host for ProcessHost {
         ran.error = text(&mut error).into();
         ran.to_answer()
     }
+
+    /// With the feature `http`: one exchange through the system's proxy and certificate verifier. Without it, the
+    /// kind's default: unsupported.
+    #[cfg(feature = "http")]
+    fn fetch(&self, fetch: guacara_api::Fetch) -> Result<Value, ProviderError> {
+        crate::fetch::fetch(fetch)
+    }
 }
 
 fn pump<R: Read + Send + 'static>(

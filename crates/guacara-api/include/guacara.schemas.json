@@ -2306,5 +2306,148 @@
       }
     },
     "additionalProperties": false
+  },
+  "Header": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "Its name, as sent; compared without regard to case."
+      },
+      "value": {
+        "type": "string",
+        "writeOnly": true,
+        "x-sensitive": true,
+        "description": "Its value."
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "name",
+      "value"
+    ]
+  },
+  "Fetch": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "method": {
+        "type": "string",
+        "description": "The method, such as `GET` or `POST`.",
+        "default": ""
+      },
+      "url": {
+        "type": "string",
+        "description": "The address, with its query.",
+        "default": ""
+      },
+      "headers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Its name, as sent; compared without regard to case."
+            },
+            "value": {
+              "type": "string",
+              "writeOnly": true,
+              "x-sensitive": true,
+              "description": "Its value."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "value"
+          ]
+        },
+        "description": "The request's headers.",
+        "default": []
+      },
+      "body": {
+        "type": [
+          "bytes",
+          "null"
+        ],
+        "writeOnly": true,
+        "x-sensitive": true,
+        "description": "The request's body; absent sends none."
+      },
+      "timeout_ms": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 18446744073709551615,
+        "description": "The longest the whole exchange may take, in milliseconds; absent leaves it to the host."
+      },
+      "max_response_bytes": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 18446744073709551615,
+        "description": "The most bytes the answer's body may hold; absent leaves it to the host."
+      },
+      "allow_http": {
+        "type": "boolean",
+        "description": "Whether the provider's settings allow `http` for this server. The host may still refuse it.",
+        "default": false
+      }
+    },
+    "additionalProperties": false
+  },
+  "Fetched": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 65535,
+        "description": "The status code."
+      },
+      "headers": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Its name, as sent; compared without regard to case."
+            },
+            "value": {
+              "type": "string",
+              "writeOnly": true,
+              "x-sensitive": true,
+              "description": "Its value."
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "value"
+          ]
+        },
+        "description": "The answer's headers.",
+        "default": []
+      },
+      "body": {
+        "type": "bytes",
+        "writeOnly": true,
+        "x-sensitive": true,
+        "description": "The answer's body, which may hold secrets. No `why` of any answer quotes it.",
+        "default": "data:;base64,"
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "status"
+    ]
   }
 }
