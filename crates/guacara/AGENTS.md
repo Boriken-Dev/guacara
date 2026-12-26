@@ -137,7 +137,7 @@ answers a `Ran` with no status; output past `output_limit` ends them too and is 
 message quotes nothing); a program that cannot start is a fault. A program that exits but leaves a process behind is
 not done until that process ends. On Windows it has no console window. It does not end a process that left the job or
 the group on its own (a daemon in its own session), search anywhere but the calling process's `PATH`, or limit what
-the program may touch. The Unix behaviour is written and cross-checked, not run.
+the program may touch. The Unix behaviour ran on Linux and macOS: both limits end the program and a sleeper it started, and no process is left.
 
 ## Reports (`guacara::{Report, Line, ProviderEntry, InstanceInfo}`)
 

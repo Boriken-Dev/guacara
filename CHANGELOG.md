@@ -76,8 +76,9 @@ All notable changes to this project are documented here. The format is based on
   the system's own window and answers `waiting` at once (`lock` is unsupported, `can_lock` is true). Credential
   Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
   service answers `unavailable` at once (kept for ten seconds) and a call is time-limited; the Keychain has no read of
-  its lock that cannot prompt, so its prompt appears when the store is next used. Run on Windows; the macOS and Linux
-  stores are type-checked, not run.
+  its lock that cannot prompt, so its prompt appears when the store is next used; a locked keychain that has no window
+  to ask in answers `locked`. Run on Windows, on Linux (GNOME Keyring: no service, no keyring, unlocked, locked) and on
+  macOS 15 (a throwaway keychain, and a locked login keychain over a remote shell).
 - `guacara` feature `system` links the system provider in; `cli` turns it on.
 - `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault through the `bw`
   command line, with the id `bitwarden`. It lists, looks at and reads items (`username`, `password`, the current `totp`
