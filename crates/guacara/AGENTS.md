@@ -12,7 +12,8 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `http` | `ProcessHost::fetch` (`ureq` through `coqui-syshttp`: system proxy, OS certificate verifier) | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
 | `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `system` and `bitwarden` | off |
+| `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `system` and `bitwarden` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -143,15 +144,71 @@ pub struct Built { pub fields: Vec<Field>, pub generated: Vec<(String, Secret<St
   also given back in `generated` for a caller that may show it, `Public` marks the field public. A name empty or
   used twice, or a value that cannot be generated, is `Invalid`.
 
+## Tools for agents (feature `mcp`: `guacara::mcp`; `guacara mcp`)
+
+```rust
+pub fn serve(&Guacara, &AgentSettings, interrupt: &AtomicBool, input: impl BufRead, output: impl Write)
+    -> std::io::Result<()>          // until `input` ends
+pub const REVISIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+```
+
+The Model Context Protocol, `tools` only, as newline-delimited JSON-RPC 2.0 (what an agent host starts as a
+subprocess), one request at a time, JSON read and written with `guatiao-serde`. `initialize` is answered with the
+client's revision when it is in `REVISIONS`, else the first; `ping`, `tools/list` and `tools/call` are served;
+notifications get no answer; a bad line is a `-32700` answer and the server goes on; an unknown method is `-32601`
+and an unknown tool `-32602`. Nothing but protocol messages is written to `output`. Every tool call is made as the
+caller `who = "mcp"`, `on_behalf` = the client's `clientInfo` (`name version`), `attended = false`, `purpose` = the
+call's `purpose` argument; the server never prompts, so a locked instance answers `locked` with `needs_person`.
+
+A result is `content` (the document as text) and `structuredContent` (the same document), with `isError` true for
+any outcome that is not done. The document always has an `outcome` word (`done`, `missing`, `locked`, `refused`,
+`conflict`, `unavailable`, ..., or `invalid` for arguments that do not fit) and, when it is not done, a `why`; no
+error carries a value.
+
+| Tool | Arguments (all take `purpose`) | Result |
+| --- | --- | --- |
+| `list_instances` | none | `instances`: name, provider, title, state |
+| `state` | `instance` | `state`; `needs_person` when locked |
+| `list_items` | `instance`, `query?`, `host?` | `items` (at most 500, `truncated`): fields by name, kind and `public`, never a value |
+| `look_item` | `reference` | `item` as above |
+| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there |
+| `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when the item is not there |
+| `use_secret` | `program`, `args[]`, `env{NAME: ref}`, `stdin: ref`, `files{NAME: ref}`, `timeout_seconds` (1 to 600, default 60) | `exit_status` (or `timed_out`/`stopped`), `stdout`, `stderr` masked and at most 64 KiB each (`output_limit_reached`) |
+| `read_secret` | `reference` | `field` and `value`, only where `agents.reveal` names it |
+
+A field of `add_item` and `update_item` is `{name}` plus exactly one of `reference` (another secret, read inside the
+server), `generate` (`{length?, charset?}`, a new random value never returned), `public` (text, kept public) or
+`value` (a plain secret, accepted only with `agents.accept_values`).
+
+The `agents` settings (all refuse by default; unknown keys are refused):
+
+| Setting | Default | Allows |
+| --- | --- | --- |
+| `agents.accept_values` | `false` | a plain secret value in an `add_item`/`update_item` call; refused, the answer says to use a reference or `generate` |
+| `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
+| `agents.programs` | `[]` | with `run = "allowlist"`, the programs |
+| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries; refused, the answer names the setting and suggests `use_secret` |
+
+The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
+interrupt or termination ends a running program, removes its files and ends the server one second later. A program
+`use_secret` runs has the server's environment plus the named variables, and its output is masked as `run` masks it.
+
 ## Settings (`guacara::Settings`)
 
 ```rust
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]   // unknown keys refused
-pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings,
+pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings, pub agents: AgentSettings,
                       pub libraries: Vec<PathBuf> }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
                            pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */ }
+pub struct AgentSettings { pub accept_values: bool /* false */, pub run: RunPolicy /* never */,
+                           pub programs: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */ }
+pub enum RunPolicy { Never, Allowlist, Any }          // "never" | "allowlist" | "any" in a file
+AgentSettings::check_value(&self) -> Result<(), Denied>
+AgentSettings::check_run(&self, program: &str) -> Result<(), Denied>
+AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied>
+pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/
 Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries` are made
@@ -251,7 +308,7 @@ terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, 
 [--from-file NAME=PATH]... [--generate NAME[=LENGTH]]... [--charset SET] [--public NAME=VALUE]... [--show]`,
 `copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
 <reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
-`run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`.
+`run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`.
 
 - A secret (`set`, `unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
   trailing newline dropped), else from a prompt that does not echo; never from an argument.

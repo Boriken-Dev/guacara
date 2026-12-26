@@ -113,3 +113,12 @@ All notable changes to this project are documented here. The format is based on
   beside the existing `--create-only` and `--expect`. `guacara copy <from> <to>` reads one secret and writes the
   other inside the process and prints no value. In the library (feature `inject`), `build_fields` makes the fields of
   a write from references, generated values, public text or values in hand, and `generate` makes a value.
+- `guacara mcp` (feature `mcp`, on in `cli`): the tools of an agent host over the Model Context Protocol on standard
+  input and output: `list_instances`, `state`, `list_items`, `look_item` (never a value), `add_item` and `update_item`
+  (fields from references, generated values or public text), `use_secret` (a program run with secrets handed to it,
+  masked bounded output) and `read_secret`. Every call is made as the caller `mcp` for the client the host named,
+  unattended, with the call's `purpose`; a locked instance answers locked and needs a person. The settings `agents`
+  (`accept_values`, `run`, `programs`, `reveal`) decide what an agent may do and refuse everything by default; the
+  checks are `AgentSettings::{check_value, check_run, check_reveal}` in the library, and `guacara::mcp::serve` serves
+  any reader and writer, so a service can offer the same tools. The server is written here over Guatiao's JSON, as
+  it is synchronous and needs no runtime.

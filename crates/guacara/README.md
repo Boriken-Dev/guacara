@@ -26,6 +26,8 @@ own prompt, keeps an optional cache in memory, and ships the `guacara` command.
 - **Providers loaded or linked.** Libraries are loaded from directories the settings name, and the registry is the
   caller's to share; a library that fails to load is in the report and takes nothing else down.
 - **A host that runs programs** with `std::process` by default, for providers that drive a command.
+- **Tools for agents.** `guacara mcp` serves list, look, add, update, use and (only where the settings allow it) read over the
+  Model Context Protocol; `agents` in the settings says what an agent may do, and it is nothing until it says so.
 - **Use without reading.** `inject` runs a program with secrets in its environment, on its input or in a file, and
   masks them in its output; `guacara run` is that on the command line.
 - **The `guacara` command**, behind the feature `cli`.
@@ -166,6 +168,42 @@ prints it only with `--show`, `--public NAME=VALUE` keeps text that is not a sec
 `--host` (repeat), `--drop` (repeat), `--create-only` and `--expect <revision>` say what else changes. With none of
 these, the value is read from standard input or a prompt that does not echo, as before; `--field NAME` names the
 field it goes to. `list` and `look` never hold a value (public fields are described, not given).
+
+### For agents: `guacara mcp`
+
+`guacara mcp` serves the tools of an agent host over the Model Context Protocol on standard input and output. Register
+it with the host as a subprocess; the generic form is:
+
+```json
+{ "mcpServers": { "guacara": { "command": "guacara", "args": ["mcp"] } } }
+```
+
+(add `"--config", "<path>"` to `args` when the configuration is not in the default place). The tools are
+`list_instances`, `state`, `list_items` and `look_item`, which never give a value; `add_item` and `update_item`, whose
+fields come from references to other secrets, generated values or public text; `use_secret`, which runs a program with
+secrets in its environment, on its input or in a file, as `guacara run` does, and answers its exit status and its
+masked output; and `read_secret`, which gives a value only where the host allows it. Every call is made as the caller
+`mcp`, on behalf of the client the host named, unattended, with the call's `purpose`: the server never prompts, so a
+locked instance answers `locked` and says a person has to unlock it. Every answer is a JSON document with an `outcome`
+word, and a refusal says which setting would allow it.
+
+What an agent may do is the `agents` section of the configuration, and everything is off until it says otherwise:
+
+```toml
+[agents]
+accept_values = false      # a plain secret value in an add_item/update_item call (it would already be in the agent's context)
+run = "never"              # use_secret may run: "never", "allowlist" (the programs below) or "any"
+programs = ["git", "psql"] # with run = "allowlist": each program exactly as the agent will name it
+reveal = ["lab", "vault/github"]   # read_secret may give a value of these instances or items; empty: none
+```
+
+- `accept_values` allows `{"name": "password", "value": "..."}` in a field; with it off, a field is `{"reference":
+  "secret:..."}`, `{"generate": {"length": 24}}` or `{"public": "..."}`.
+- `run` and `programs` decide which programs `use_secret` may start. An allowlist entry matches the program as named,
+  exactly: `git` does not allow `./git` or `/usr/bin/git`. A program that is allowed can still print what it was
+  given in a form masking does not know (base64, hex): `run = "any"` is for a host that trusts the agent that far.
+- `reveal` is the only way a value reaches an agent: an entry is an instance (`lab`) or one item of it
+  (`vault/github`). Otherwise `read_secret` is refused and the answer points to `use_secret`.
 
 ## API overview
 
