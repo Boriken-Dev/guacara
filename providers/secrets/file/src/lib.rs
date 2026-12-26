@@ -16,8 +16,8 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
     Acted, Acting, Answer, Caller, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
-    ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing,
-    Written,
+    Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked,
+    Unlocking, Writing, Written,
 };
 use guacara_sealed::{DEFAULT_LOCK_TIMEOUT, Error as SealedError, Sealed};
 use zeroize::Zeroizing;
@@ -320,6 +320,8 @@ impl SecretProvider for FileStore {
         info.can_write = true;
         info.can_lock = true;
         info.can_act = true;
+        info.can_place = true;
+        info.can_write_places = true;
         Ok(info)
     }
 
@@ -379,6 +381,14 @@ impl SecretProvider for FileStore {
         Ok(match self.load(&mut state)? {
             Ok(book) => book.look(&request.item),
             Err(closed) => Looked::not(closed.outcome(), closed.why()),
+        })
+    }
+
+    fn places(&self, request: Placing, _host: &dyn Host) -> Result<Placed, ProviderError> {
+        let mut state = self.state();
+        Ok(match self.load(&mut state)? {
+            Ok(book) => book.places(&request),
+            Err(closed) => Placed::not(closed.outcome(), closed.why()),
         })
     }
 

@@ -9,7 +9,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use guacara_api::testing::NoHost;
 use guacara_api::{
-    Answer, Field, LockState, Locking, Outcome, Reading, SecretProvider, Writing, Written,
+    Answer, Caller, Field, LockState, Locking, Looking, Outcome, Place, Placing, Reading,
+    SecretProvider, Writing, Written,
 };
 use guacara_secrets_file::{
     ADD_PASSWORD, CHANGE_PASSWORD, FileSettings, FileStore, PASSPHRASE, REMOVE_PASSWORD, SET_UP,
@@ -398,4 +399,87 @@ fn a_write_waits_for_another_writers_lock_only_as_long_as_its_caller_allows() {
             .outcome,
         Outcome::Done
     );
+}
+
+/// The payload of a file written before items had places: one item, `old`, with no `places` key.
+fn payload_without_places() -> Vec<u8> {
+    use guacara_api::guatiao::value::wire;
+    use guacara_api::guatiao::{List, Map, Value};
+    let mut field = Map::new();
+    field.set("name", "password");
+    field.set("value", "old-secret");
+    field.set("kind", "password");
+    field.set("public", false);
+    let mut fields = List::new();
+    fields.push(Value::from(field));
+    let mut item = Map::new();
+    item.set("title", "Old");
+    item.set("kind", "login");
+    item.set("hosts", Value::from(List::new()));
+    item.set("fields", Value::from(fields));
+    item.set("revision", 1_u64);
+    let mut items = Map::new();
+    items.set("old", Value::from(item));
+    let mut book = Map::new();
+    book.set("revisions", 1_u64);
+    book.set("made", 0_u64);
+    book.set("items", Value::from(items));
+    let mut bytes = Vec::new();
+    wire::encode(&Value::from(book), &mut bytes).expect("encoded");
+    bytes
+}
+
+#[test]
+fn a_file_written_before_items_had_places_opens_with_its_items_at_the_top() {
+    let scratch = Scratch::new("no-places");
+    let path = scratch.file();
+    drop(made(&path));
+    let mut sealed = guacara_sealed::open(&path)
+        .expect("opened")
+        .unlock_password(PASSWORD.as_bytes())
+        .expect("unlocked");
+    sealed.write(&payload_without_places()).expect("written");
+    drop(sealed);
+
+    let store = instance(&path);
+    assert_eq!(unlock(&store, Some(PASSWORD)).outcome, Outcome::Done);
+    let mut looking = Looking::default();
+    looking.item = "old".to_owned();
+    let item = store
+        .look(looking.clone(), &NoHost)
+        .expect("answers")
+        .item
+        .expect("there");
+    assert!(
+        item.places.is_empty(),
+        "an item with no places sits at the top"
+    );
+    assert_eq!(
+        get(&store, "old").fields.len(),
+        1,
+        "its value reads as before"
+    );
+
+    let mut moving = Writing::default();
+    moving.item = Some("old".to_owned());
+    moving.places = Some(vec![Place::parse("Work/Servers")]);
+    let written =
+        Written::from_answer(&store.write(moving, &NoHost).expect("answers")).expect("a Written");
+    assert_eq!(written.outcome, Outcome::Done);
+    let item = store
+        .look(looking, &NoHost)
+        .expect("answers")
+        .item
+        .expect("there");
+    assert_eq!(item.places, [Place::parse("Work/Servers")]);
+    let mut placing = Placing::new(Caller::new("test"));
+    placing.deep = true;
+    let names: Vec<String> = store
+        .places(placing, &NoHost)
+        .expect("answers")
+        .places
+        .iter()
+        .map(|info| info.place.to_string())
+        .collect();
+    assert_eq!(names, ["Work", "Work/Servers"]);
 }

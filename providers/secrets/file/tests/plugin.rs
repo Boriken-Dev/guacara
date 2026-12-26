@@ -64,6 +64,7 @@ fn the_library_loaded_from_a_file_passes_the_suite_through_the_kinds_table() {
     assert_eq!(acted.outcome, Outcome::Done);
 
     let setup = Setup::new()
+        .with_places(true)
         .with_password(PASSWORD)
         .with_provider_action(SAFE_ACTION, Some(same_password()));
     suite::run_all(&*instance, &setup);

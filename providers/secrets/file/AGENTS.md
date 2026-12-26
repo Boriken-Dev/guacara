@@ -32,7 +32,8 @@ base64. It touches no file.
 
 ## Behaviour
 
-- **State.** `describe` says it lists, looks, writes, locks and acts. `state` answers:
+- **State.** `describe` says it lists, looks, writes, locks, acts and keeps places (`can_place`,
+  `can_write_places`). `state` answers:
   - open: unlocked, with the actions `add_password`, `change_password` and `remove_password` and `locks_in`;
   - the file's directory is not there: unavailable;
   - the file is not there and `create` is set: locked, `takes_secret` false, with the action `set_up`; `unlock`
@@ -51,6 +52,10 @@ base64. It touches no file.
   A read with a lease is `Refused`. Writes honour `create_only`, `expect` and `drop`, take a missing `kind` as
   `login` and a field's missing kind from its name; an item with no id is named `item-<n>`. Options are a bad value.
   Revisions are one counter for the whole file, so a revision is never repeated, even for a removed item.
+- **Places.** Kept with the item (`Place::tidy`d): a write's `places` absent leaves them, a list replaces them, an
+  empty list moves the item to the top; `list` takes `under` and `deep`. `places` answers the folders the items make
+  (`Placed::gathered`), each `folder`, writable, with the count of items directly in it. A folder is there only while
+  an item sits in or beneath it: there is no action that makes an empty one.
 - **Writers.** A write over another writer's change (another instance, another process) reads the file again and
   applies the request again, up to 32 times, then fails with an internal error. `expect` is checked against the
   file as it stands, not against what this instance last saw. A write waits for another writer's lock for the
@@ -78,7 +83,8 @@ Key slots are not offered as actions; `guacara-sealed` adds them.
 
 The file is a `guacara-sealed` file: one random master key encrypts the payload, each slot wraps it. The payload is
 one Guatiao map in Guatiao's wire encoding: `revisions` (the counter), `made` (the id counter) and `items`, a map
-by id of `title`, `kind`, `hosts`, `fields` (each `name`, `value`, `kind`, `public`, `encoding`) and `revision`. It
+by id of `title`, `kind`, `hosts`, `fields` (each `name`, `value`, `kind`, `public`, `encoding`), `revision` and
+`places` (each a map of `segments`; absent in a file written before items had places, which reads as the top). It
 is decoded and encoded in wiped memory, into a buffer sized once.
 
 ## Gotchas

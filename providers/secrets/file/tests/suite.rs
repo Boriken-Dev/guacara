@@ -11,6 +11,7 @@ use support::{PASSWORD, SAFE_ACTION, Scratch, made, same_password};
 
 fn setup() -> Setup {
     Setup::new()
+        .with_places(true)
         .with_password(PASSWORD)
         .with_provider_action(SAFE_ACTION, Some(same_password()))
 }

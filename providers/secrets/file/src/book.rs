@@ -9,8 +9,8 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::value::wire;
 use guacara_api::guatiao::{Alloc, FromValue, List, Map, Number, Secret, ToValue, TryAsRef, Value};
 use guacara_api::{
-    Field, FieldInfo, ItemInfo, Listed, Listing, Looked, Outcome, Read, Reading, Removing, Writing,
-    Written,
+    Field, FieldInfo, ItemInfo, Listed, Listing, Looked, Outcome, Place, Placed, Placing, Read,
+    Reading, Removing, Writing, Written,
 };
 use zeroize::Zeroizing;
 
@@ -39,6 +39,9 @@ pub(crate) struct Item {
     hosts: Vec<String>,
     fields: Vec<StoredField>,
     revision: u64,
+    /// Where it sits; a file written before items had places holds none, which is the top.
+    #[map(default)]
+    places: Vec<Place>,
 }
 
 /// Everything the file holds.
@@ -145,13 +148,23 @@ impl Book {
             {
                 continue;
             }
+            let info = info(id, item);
+            if !request.admits(&info) {
+                continue;
+            }
             if items.len() == limit {
                 next = items.last().map(|last| last.id.clone());
                 break;
             }
-            items.push(info(id, item));
+            items.push(info);
         }
         Listed::of(items, next)
+    }
+
+    /// The folders its items sit in, beneath the one asked, each writable.
+    pub(crate) fn places(&self, request: &Placing) -> Placed {
+        let items = self.items.values().map(|item| item.places.as_slice());
+        Placed::gathered(request, items, [], true)
     }
 
     /// One item as it stands.
@@ -206,6 +219,7 @@ impl Book {
             hosts: Vec::new(),
             fields: Vec::new(),
             revision,
+            places: Vec::new(),
         });
         item.revision = revision;
         if request.title.is_some() {
@@ -216,6 +230,9 @@ impl Book {
         }
         if let Some(hosts) = &request.hosts {
             item.hosts.clone_from(hosts);
+        }
+        if let Some(places) = &request.places {
+            item.places = Place::tidy(places.clone());
         }
         item.fields
             .retain(|field| !request.drop.contains(&field.name));
@@ -380,4 +397,5 @@ fn info(id: &str, item: &Item) -> ItemInfo {
         .with_title(item.title.clone())
         .with_fields(fields, item.hosts.clone())
         .with_revision(item.revision.to_string())
+        .with_places(item.places.clone())
 }
