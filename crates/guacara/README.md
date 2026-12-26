@@ -22,7 +22,8 @@ own prompt, keeps an optional cache in memory, and ships the `guacara` command.
   it answers `Locked` with `needs_person` and returns at once.
 - **A cache in memory**, off unless the settings turn it on: entries in wiped memory, dropped at the sooner of the
   provider's end and the host's ceiling, asked about again at `ask_again_in`, emptied by `lock`, never holding a
-  read made under a lease.
+  read made under a lease. With the feature `file`, an offline copy in a sealed file keeps the entries across
+  restarts, opened by a password or a key and answering when a provider is unreachable.
 - **Providers loaded or linked.** Libraries are loaded from directories the settings name, and the registry is the
   caller's to share; a library that fails to load is in the report and takes nothing else down.
 - **A host that runs programs** with `std::process` by default, for providers that drive a command.
@@ -39,7 +40,7 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | `memory` | the memory provider, linked in as `guacara_secrets_memory` | tests, and a host's own tests | off |
 | `system` | the provider over the system's own store (Credential Manager, Keychain, Secret Service), linked in as `system` | a host that keeps secrets in the system's store | off |
 | `bitwarden` | the provider over a Bitwarden or Vaultwarden vault through the `bw` command line, linked in as `bitwarden` | a host that reads secrets from a vault | off |
-| `file` | the provider that keeps items in a sealed file opened by a password or a key, linked in as `file` | a host that keeps secrets in an encrypted file | off |
+| `file` | the provider that keeps items in a sealed file opened by a password or a key, linked in as `file`; and the cache's offline copy in a sealed file (`cache.file`) | a host that keeps secrets in an encrypted file, or cache entries across restarts | off |
 | `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
 | `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `system`, `bitwarden` and `file` | the command line | off |
 
@@ -69,6 +70,11 @@ libraries = ["providers"]            # directories provider libraries are loaded
 [cache]
 enabled = true                       # off unless turned on
 ceiling = 300                        # the most seconds an entry lives
+serve_when_unreachable = true        # an unreachable provider is answered from an entry that has not ended
+
+[cache.file]                         # feature `file`: the entries also kept in a sealed file
+path = "cache.sealed"
+key = "secret:keys/cache#key"        # 32 bytes in base64 that open it; without it, `cache_unlock` with a password
 
 [instances.keys]
 provider = "guacara_secrets_memory"
@@ -95,6 +101,9 @@ guacara remove --yes secret:vault/github           # --dry-run says what would g
 guacara act secret:vault/github check_out
 echo "$PASSWORD" | guacara unlock vault
 guacara lock vault
+guacara cache state                                # the cache file: off, locked or open
+echo "$PASSWORD" | guacara cache unlock            # opens it for this run, making it when it is not there
+guacara cache clear --key                          # opened by cache.file.key, then emptied
 ```
 
 Global flags: `--config <path>` (or `GUACARA_CONFIG`), `--format text|json`, `--who <name>`, `--no-prompt`. A secret
@@ -119,7 +128,8 @@ argument. `--format json` never holds a value unless `get --show` is given. Diag
 | Item | Purpose |
 | --- | --- |
 | `Guacara`, `Builder` | the instances and every operation; `Guacara::builder()` |
-| `Settings`, `InstanceSettings`, `CacheSettings` | what it is built from, described by Guatiao |
+| `Settings`, `InstanceSettings`, `CacheSettings`, `CacheFileSettings` | what it is built from, described by Guatiao |
+| `CacheState` | where the cache's offline copy stands: `cache_state`, `cache_unlock`, `cache_lock`, `cache_clear` |
 | `Asker`, `Ask`, `Asked` | the host's callback for a person |
 | `ProcessHost` | the default host: runs programs with `std::process`; a time or output limit ends the whole process tree |
 | `Report`, `ProviderEntry`, `InstanceInfo` | what loaded, what is offered, what is configured |

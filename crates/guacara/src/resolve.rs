@@ -76,11 +76,26 @@ impl Guacara {
         reference.item().clone_into(&mut reading.item);
         reading.fields = reference.field().map(str::to_owned).into_iter().collect();
         reading.caller = caller.clone();
-        let read = self.read_in(reference.instance(), reading, stack)?;
+        let read = self.read_in(reference.instance(), reading, stack, true)?;
         if read.outcome.is_done() {
             field_of(&read, reference)?;
         }
         Ok(read)
+    }
+
+    /// Reads what `reference` names without the cache: for the key that opens the cache's offline copy, which is
+    /// never kept in it.
+    #[cfg(feature = "file")]
+    pub(crate) fn resolve_uncached(
+        &self,
+        reference: &Reference,
+        caller: &Caller,
+    ) -> Result<Read, Error> {
+        let mut reading = Reading::default();
+        reference.item().clone_into(&mut reading.item);
+        reading.fields = reference.field().map(str::to_owned).into_iter().collect();
+        reading.caller = caller.clone();
+        self.read_in(reference.instance(), reading, &mut Vec::new(), false)
     }
 
     /// Reads fields of one item (the main field when none are named).
@@ -92,7 +107,7 @@ impl Guacara {
     ///
     /// The errors of building the instance, and a provider's fault.
     pub fn read(&self, instance: &str, reading: Reading) -> Result<Read, Error> {
-        self.read_in(instance, reading, &mut Vec::new())
+        self.read_in(instance, reading, &mut Vec::new(), true)
     }
 
     fn read_in(
@@ -100,9 +115,11 @@ impl Guacara {
         instance: &str,
         mut reading: Reading,
         stack: &mut Vec<String>,
+        cached: bool,
     ) -> Result<Read, Error> {
         let caller = reading.caller.clone();
-        let key = (self.cache_settings.enabled
+        let key = (cached
+            && self.cache_settings.enabled
             && reading.lease.is_none()
             && reading.unless_revision.is_none()
             && reading.fields.len() <= 1)
@@ -113,7 +130,8 @@ impl Guacara {
             });
         let mut due = false;
         if let Some(key) = &key {
-            match self.cache.lookup(key, self.now()) {
+            self.cache_open_by_key(&caller);
+            match self.cache.lookup(key, &self.cache_settings, self.now()) {
                 Lookup::Fresh(read) => {
                     tracing::debug!(instance, "answered from the cache");
                     return Ok(read);
@@ -136,7 +154,7 @@ impl Guacara {
         let now = self.now();
         if read.outcome.is_done() {
             if read.lease.is_some() {
-                self.cache.forget(&key);
+                self.cache.forget(&key, now);
                 return Ok(read);
             }
             if due
@@ -154,7 +172,7 @@ impl Guacara {
             tracing::debug!(instance, "provider unreachable; answered from the cache");
             return Ok(kept);
         } else {
-            self.cache.forget(&key);
+            self.cache.forget(&key, now);
         }
         Ok(read)
     }
@@ -196,7 +214,7 @@ impl Guacara {
             Written::from_answer(&answer)
         })?;
         for name in item.iter().chain(written.item.iter()) {
-            self.cache.forget_item(instance, name);
+            self.cache.forget_item(instance, name, self.now());
         }
         Ok(written)
     }
@@ -212,7 +230,7 @@ impl Guacara {
         let written = self.guarded(instance, &caller, &mut Vec::new(), |provider, host| {
             provider.remove(removing.clone(), host)
         })?;
-        self.cache.forget_item(instance, &item);
+        self.cache.forget_item(instance, &item, self.now());
         Ok(written)
     }
 
@@ -228,7 +246,7 @@ impl Guacara {
             Acted::from_answer(&answer)
         })?;
         if let Some(item) = item {
-            self.cache.forget_item(instance, &item);
+            self.cache.forget_item(instance, &item, self.now());
         }
         Ok(acted)
     }
@@ -267,7 +285,7 @@ impl Guacara {
     pub fn lock(&self, instance: &str, caller: &Caller) -> Result<Lock, Error> {
         let provider = self.provider(instance, caller, &mut Vec::new())?;
         let result = provider.lock(Locking::new(caller.clone()), &*self.host);
-        self.cache.forget_instance(instance);
+        self.cache.forget_instance(instance, self.now());
         result.map_err(|error| Error::fault(instance, &error))
     }
 
@@ -287,7 +305,7 @@ impl Guacara {
         if *answer.outcome() != Outcome::Locked {
             return Ok(answer);
         }
-        self.cache.forget_instance(instance);
+        self.cache.forget_instance(instance, self.now());
         match self.open(instance, &*provider, caller, stack)? {
             crate::unlock::Opened::Yes => {
                 tracing::debug!(instance, "unlocked; asking again");

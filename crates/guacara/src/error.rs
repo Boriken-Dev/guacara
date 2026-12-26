@@ -72,6 +72,11 @@ pub enum Error {
         /// What failed.
         why: String,
     },
+    /// The cache's offline copy could not be opened, written or cleared.
+    Cache {
+        /// What failed: a setting or a state, never a value.
+        why: String,
+    },
 }
 
 impl Error {
@@ -142,6 +147,7 @@ impl fmt::Display for Error {
                 instance, message, ..
             } => write!(f, "instance {instance:?} failed: {message}"),
             Self::Config { why } => write!(f, "configuration: {why}"),
+            Self::Cache { why } => write!(f, "the cache file: {why}"),
         }
     }
 }

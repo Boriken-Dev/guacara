@@ -6,6 +6,7 @@
 //! value, and neither does anything else, unless `get --show` is given.
 
 mod act;
+mod cache;
 mod get;
 mod instances;
 mod list;
@@ -115,6 +116,8 @@ pub enum Command {
     Unlock(unlock::Args),
     /// Lock an instance.
     Lock(lock::Args),
+    /// The cache's offline copy: whether it is open, and open, lock or clear it.
+    Cache(cache::Args),
 }
 
 /// A failure: what to say on standard error and the status to end with.
@@ -262,6 +265,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Act(args) => act::run(&mut context, args),
         Command::Unlock(args) => unlock::run(&mut context, args),
         Command::Lock(args) => lock::run(&mut context, args),
+        Command::Cache(args) => cache::run(&mut context, args),
     };
     let interrupted = context.interrupted.load(Ordering::SeqCst);
     match result {
@@ -307,6 +311,7 @@ mod tests {
             ["guacara", "set", "secret:v/x", "hunter2"].as_slice(),
             ["guacara", "unlock", "v", "hunter2"].as_slice(),
             ["guacara", "set", "secret:v/x", "--value", "hunter2"].as_slice(),
+            ["guacara", "cache", "unlock", "hunter2"].as_slice(),
         ] {
             assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
         }

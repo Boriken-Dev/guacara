@@ -16,8 +16,8 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
 
-Imports: the root re-exports `Guacara`, `Builder`, `Settings`, `InstanceSettings`, `CacheSettings`, `Asker`, `Ask`,
-`Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `field_of` and the crate
+Imports: the root re-exports `Guacara`, `Builder`, `Settings`, `InstanceSettings`, `CacheSettings`,
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `field_of` and the crate
 `guacara_api` (which re-exports `guatiao`). With `cli`, the public module `cli`.
 
 ## Guacara
@@ -56,6 +56,11 @@ Guacara::lock(&self, instance: &str, &Caller) -> Result<Lock, Error>
 Guacara::instances(&self, &Caller) -> Vec<InstanceInfo>
 Guacara::providers(&self) -> Vec<ProviderEntry>
 Guacara::report(&self) -> &Report
+Guacara::cache_state(&self) -> CacheState                  // Off, Locked or Open; never opens it
+Guacara::cache_unlock(&self, password: Option<&Secret<String>>, &Caller) -> Result<Outcome, Error>
+Guacara::cache_lock(&self)                                  // wipes every entry, closes the file
+Guacara::cache_clear(&self) -> Result<(), Error>            // every entry, and the file's when open
+#[non_exhaustive] pub enum CacheState { Off, Locked, Open }
 field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
 ```
 
@@ -94,11 +99,14 @@ pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cac
                       pub libraries: Vec<PathBuf> }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
-                           pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */ }
+                           pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */,
+                           pub file: Option<CacheFileSettings>, pub file_allowed: bool /* true */,
+                           pub serve_fresh_from_file: bool /* false */ }
+pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */ }
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/
-Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries` are made
-                                                          // relative to the file's directory
+Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries` and
+                                                          // `cache.file.path` are made relative to the file's directory
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name`'s extension chooses the format; default TOML
 ```
 
@@ -117,6 +125,20 @@ wiped when dropped. An entry ends at the sooner of the read's `expires_in`, any 
 A provider answering `Unreachable` past `ask_again_in` is answered from the entry only with
 `serve_when_unreachable` and only before the entry's end; any other outcome drops the entry. A read under a lease
 (asked or answered) is never kept. A full cache (`max_entries`) keeps what it has.
+
+The offline copy (`cache.file`, feature `file`): a `guacara-sealed` file the entries are also written to while it
+is open, whole, on every change (each entry's end and `ask_again_in` in seconds since the Unix epoch), so they
+outlive the process. It is off (`CacheState::Off`) unless `enabled`, `file` and `file_allowed` are all set and the
+feature is on. It opens by `cache_unlock` with a password (a password slot `passphrase`) or with none by the key
+`file.key` names (32 bytes in base64, read without the cache and never kept in it; a key slot `key`); a file
+that is not there is made with that one slot, and a wrong password or key is `Outcome::Refused`. With `key` it
+also opens by itself, once, the first time a read goes through the cache; a failure is logged and leaves it
+locked. Opening loads what it holds that has not ended (its life cut to `ceiling`), beside what memory holds,
+which wins. An entry loaded from it answers only when its provider answers `Unreachable` and
+`serve_when_unreachable` is on, or, with `serve_fresh_from_file`, until its `ask_again_in`; once the provider
+answers, it is an ordinary entry. `cache_lock` wipes every entry and closes the file, and the key opens it again
+only through `cache_unlock`. A write that fails closes the file and is logged; the cache answers all the same.
+Two processes on one file: each writes what it holds, so the last writer's entries are what the file keeps.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 
@@ -167,6 +189,7 @@ pub struct Line { pub source: String, pub what: String }
 | `NoField { instance, item, field }` | the answer is done and has no such field (`None`: no main field to give) |
 | `Fault { instance, unsupported, message }` | a provider's fault |
 | `Config { why }` | the configuration could not be read: path and position, never a line |
+| `Cache { why }` | the cache's offline copy is off (the reason), locked when clearing, or cannot be read, made or verified |
 
 ## Command line (feature `cli`: `guacara::cli`)
 
@@ -183,9 +206,10 @@ the default path; a missing default file is no instances), prompts only when sta
 terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, `instances`, `state [instance]`,
 `list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set [--expect <revision>]
 [--create-only] <reference>`, `remove (--yes | --dry-run) [--expect <revision>] <reference>`, `act <reference or
-instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`.
+instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`, `cache state`,
+`cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
-- A secret (`set`, `unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
+- A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
   trailing newline dropped), else from a prompt that does not echo; never from an argument.
 - `get` prints state, field names, kinds and revision; with `--show` the value alone and one newline on standard
   output (with `--format json` it is in the document). Nothing else prints a value. `act` never prints a lease or a
@@ -196,6 +220,10 @@ instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance
 - Status: 0 done, 1 failed (also conflict, ambiguous and faults), 2 wrong invocation (also an unknown instance),
   3 locked, 4 missing (also a field that is not there), 5 waiting or needs input, 6 refused, 7 unavailable or
   unreachable, 130 interrupted at a prompt. `state` with no name answers the highest status of any instance.
+- `cache` prints the cache file's state word (`off`, `locked`, `open`). Each run is its own process: `cache
+  unlock` checks the password (or with `--key` the key) and makes the file when it is not there, and the next run
+  finds it locked; `cache lock` wipes only that run's memory; `cache clear` opens it first. A run that reads
+  secrets uses the file only when `cache.file.key` opens it.
 
 ## Environment variables
 

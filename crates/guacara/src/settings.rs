@@ -46,9 +46,9 @@ impl fmt::Debug for InstanceSettings {
     }
 }
 
-/// The cache in memory. Entries are keyed by instance, item and field and dropped at the sooner of what the
-/// provider says and `ceiling`.
-#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+/// The cache in memory, and its offline copy in a sealed file. Entries are keyed by instance, item and field and
+/// dropped at the sooner of what the provider says and `ceiling`.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct CacheSettings {
     /// Whether anything is kept. Off, every read goes to its provider.
@@ -60,6 +60,36 @@ pub struct CacheSettings {
     pub serve_when_unreachable: bool,
     /// The most entries kept; a full cache keeps what it has and does not take more.
     pub max_entries: u32,
+    /// The offline copy: a sealed file the entries are also written to while it is open, and loaded from when it
+    /// opens, so they outlive the process. Needs `enabled` and the feature `file`.
+    pub file: Option<CacheFileSettings>,
+    /// Whether a host allows the offline copy at all. False, `file` is never opened and unlocking it is refused.
+    pub file_allowed: bool,
+    /// Whether an entry loaded from the file answers without asking its provider until its `ask_again_in`. Off,
+    /// such an entry answers only when its provider is unreachable and `serve_when_unreachable` is on.
+    pub serve_fresh_from_file: bool,
+}
+
+/// Where the cache's offline copy is kept and what opens it.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct CacheFileSettings {
+    /// The sealed file. Unlocking makes it when it is not there. A relative path read from a configuration file is
+    /// relative to that file's directory.
+    pub path: PathBuf,
+    /// A reference to a 32-byte key in base64 (`secret:<instance>/<item>#<field>`) that opens the file's key slot.
+    /// With it the file opens by itself the first time the cache is used; without it only a password opens it.
+    #[map(as_text)]
+    pub key: Option<Reference>,
+}
+
+impl Default for CacheFileSettings {
+    fn default() -> Self {
+        Self {
+            path: PathBuf::new(),
+            key: None,
+        }
+    }
 }
 
 impl Default for CacheSettings {
@@ -69,6 +99,9 @@ impl Default for CacheSettings {
             ceiling: 300,
             serve_when_unreachable: false,
             max_entries: 1024,
+            file: None,
+            file_allowed: true,
+            serve_fresh_from_file: false,
         }
     }
 }

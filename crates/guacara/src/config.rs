@@ -42,7 +42,7 @@ impl Settings {
 
     /// Reads a configuration file: TOML (`.toml`), JSON (`.json`) or either named by a first line (`#!json`).
     /// The values are checked against [`Settings`]'s schema, and an unknown key is refused. A relative path in
-    /// `libraries` is made relative to the file's directory.
+    /// `libraries` or in `cache.file.path` is made relative to the file's directory.
     ///
     /// # Errors
     ///
@@ -64,6 +64,11 @@ impl Settings {
                 if library.is_relative() {
                     *library = dir.join(&*library);
                 }
+            }
+            if let Some(file) = &mut settings.cache.file
+                && file.path.is_relative()
+            {
+                file.path = dir.join(&file.path);
             }
         }
         Ok(settings)
