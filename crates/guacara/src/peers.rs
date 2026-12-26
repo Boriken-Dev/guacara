@@ -6,6 +6,7 @@
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use guacara_api::guatiao::{Alloc, ToValue as _, Value};
 use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain};
@@ -13,6 +14,7 @@ use guacara_api::{Caller, ItemInfo, Listed, Listing, Looked, Looking, Outcome, R
 use guacara_link::{Asking, PeerId, Protocol, Serving};
 
 use crate::agents::names;
+use crate::ask::{Ask, Asked as Said, Asker};
 use crate::confirm::Confirmed;
 use crate::settings::{PeerSettings, SshAgentSettings};
 use crate::ssh_agent::{SERVED, SshAgent, failure};
@@ -40,6 +42,8 @@ pub struct Peers {
     guacara: Arc<Guacara>,
     caller: Caller,
     now: Now,
+    /// The peers a person is being asked about.
+    waiting: Arc<Mutex<BTreeSet<PeerId>>>,
 }
 
 impl core::fmt::Debug for Peers {
@@ -98,6 +102,41 @@ struct Asked<'a> {
     name: &'a str,
     id: &'a PeerId,
     settings: &'a PeerSettings,
+    /// The library, asking a person for this peer.
+    library: Guacara,
+}
+
+/// Asks a person for one peer, one question at a time: a machine that asks again and again while the person thinks
+/// fills no queue and wears nobody out.
+struct OneQuestion {
+    asker: Arc<dyn Asker>,
+    peer: PeerId,
+    waiting: Arc<Mutex<BTreeSet<PeerId>>>,
+}
+
+impl Asker for OneQuestion {
+    fn ask(&self, ask: Ask) -> Said {
+        if !self.peers().insert(self.peer) {
+            return Said::Busy;
+        }
+        let _turn = Turn(self);
+        self.asker.ask(ask)
+    }
+}
+
+impl OneQuestion {
+    fn peers(&self) -> MutexGuard<'_, BTreeSet<PeerId>> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A peer's question, over when this is dropped, also when asking panicked.
+struct Turn<'a>(&'a OneQuestion);
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        self.0.peers().remove(&self.0.peer);
+    }
 }
 
 impl Peers {
@@ -113,6 +152,7 @@ impl Peers {
             guacara,
             caller,
             now: Box::new(now),
+            waiting: Arc::default(),
         }
     }
 
@@ -136,6 +176,19 @@ impl Peers {
             .is_some_and(|(now, held)| now == name && held == *settings)
     }
 
+    /// The library as `peer`'s requests use it.
+    fn library(&self, peer: &PeerId) -> Guacara {
+        let library = Guacara::clone(&self.guacara);
+        match library.asker.clone() {
+            Some(asker) => library.with_asker(OneQuestion {
+                asker,
+                peer: *peer,
+                waiting: Arc::clone(&self.waiting),
+            }),
+            None => library,
+        }
+    }
+
     fn caller(&self, peer: &str) -> Caller {
         let mut caller = self.caller.clone();
         caller.on_behalf = Some(format!("the paired machine {peer}"));
@@ -149,11 +202,11 @@ impl Peers {
             return Err(not_granted());
         }
         let caller = self.caller(asked.name);
-        if self.guacara.is_relay(instance, &caller) {
+        if asked.library.is_relay(instance, &caller) {
             return Err(refused("what it holds is another machine's"));
         }
-        let looked = self
-            .guacara
+        let looked = asked
+            .library
             .find(instance, item, &caller)
             .map_err(|error| stopped(instance, &error))?;
         let Some(found) = looked.item.filter(|_| looked.outcome.is_done()) else {
@@ -218,7 +271,7 @@ impl Peers {
                 }
             };
             let title = plain(item.title.as_deref().unwrap_or(&item.id), MAX_TEXT);
-            let answer = self.guacara.confirm(
+            let answer = asked.library.confirm(
                 &caller,
                 format!(
                     "Give {what} of {title:?} in {instance:?} to the paired machine {:?}?",
@@ -234,8 +287,8 @@ impl Peers {
         }
         reading.item = item.id;
         reading.caller = caller;
-        let mut read = self
-            .guacara
+        let mut read = asked
+            .library
             .read(instance, reading)
             .map_err(|error| stopped(instance, &error))?;
         read.lease = None;
@@ -285,10 +338,10 @@ impl Peers {
                 };
             };
             listing.after = after.take();
-            let page = if self.guacara.is_relay(instance, &listing.caller) {
+            let page = if asked.library.is_relay(instance, &listing.caller) {
                 Err(refused("what it holds is another machine's"))
             } else {
-                match self.guacara.list(instance, listing.clone()) {
+                match asked.library.list(instance, listing.clone()) {
                     Ok(listed) if listed.outcome.is_done() => Ok(listed),
                     Ok(listed) => Err(Not {
                         outcome: listed.outcome,
@@ -363,7 +416,7 @@ impl Serving for Peers {
             keys: settings.keys.clone(),
             ..SshAgentSettings::default()
         };
-        let answer = SshAgent::new(&self.guacara, offered, self.caller(&name))
+        let answer = SshAgent::new(&self.library(peer), offered, self.caller(&name))
             .without_relaying()
             .confirming_every_use(settings.confirm)
             .answer(&format!("the paired machine {name:?}, {peer}"), request);
@@ -381,6 +434,7 @@ impl Serving for Peers {
             name: &name,
             id: peer,
             settings: &settings,
+            library: self.library(peer),
         };
         let answer = match (asking.list, asking.look, asking.read) {
             (Some(listing), None, None) => {

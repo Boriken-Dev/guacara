@@ -271,6 +271,9 @@ All notable changes to this project are documented here. The format is based on
   that wrong PINs ended it; `Shown::wrong` counts them.
 - `guacara ssh-agent` listens by default at `\\.\pipe\guacara-ssh-agent-<SID>` on Windows, so two users of one machine have
   one each. The line it prints names it.
+- `guacara serve` and `guacara ssh-agent`: a question at the terminal is answered only by what is typed after it is shown,
+  and one nobody answers is refused by itself after two minutes. A paired machine has one question waiting at a time
+  (`Asked::Busy`); its other requests that need one are refused meanwhile, for every host's `Asker`.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

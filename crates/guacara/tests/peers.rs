@@ -7,6 +7,7 @@ mod common;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 use std::sync::Mutex;
 
 use common::keys::{item, made};
@@ -29,6 +30,8 @@ struct Person {
     revokes: Arc<AtomicBool>,
     peers: Arc<Mutex<BTreeMap<String, PeerSettings>>>,
     yes: Arc<AtomicBool>,
+    /// While raised, the person says nothing.
+    silent: Arc<AtomicBool>,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
@@ -45,6 +48,9 @@ impl Asker for Person {
                 peer.secrets = vec!["vault/other".to_owned()];
             }
         }
+        while self.silent.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         Asked::Answered(Value::from(self.yes.load(Ordering::SeqCst)))
     }
 }
@@ -58,6 +64,7 @@ struct Two {
     stop: Arc<AtomicBool>,
     yes: Arc<AtomicBool>,
     revokes: Arc<AtomicBool>,
+    silent: Arc<AtomicBool>,
     asked: Arc<Mutex<Vec<String>>>,
     key: PrivateKey,
 }
@@ -113,6 +120,7 @@ impl Two {
             Arc::<AtomicBool>::default(),
             Arc::<Mutex<BTreeMap<_, _>>>::default(),
         );
+        let silent = Arc::<AtomicBool>::default();
         let guacara = Guacara::builder()
             .registry(registry())
             .settings(settings)
@@ -120,6 +128,7 @@ impl Two {
                 revokes: Arc::clone(&revokes),
                 peers: Arc::clone(&peers),
                 yes: Arc::clone(&yes),
+                silent: Arc::clone(&silent),
                 asked: Arc::clone(&asked),
             })
             .build()
@@ -148,6 +157,7 @@ impl Two {
             stop: Arc::default(),
             yes,
             revokes,
+            silent,
             asked,
             key,
         }
@@ -410,6 +420,38 @@ fn a_person_is_asked_at_every_use_and_a_no_or_nobody_refuses() {
     assert_eq!(answer.outcome, Outcome::Refused);
     assert!(!nobody.sign(&link));
     assert!(nobody.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_machine_has_one_question_waiting_and_its_others_are_refused_meanwhile() {
+    let two = Two::new(&["vault/key"], &["vault/github", "vault/prod"], true, true);
+    let link = two.link();
+    two.silent.store(true, Ordering::SeqCst);
+    let soon = Some(Duration::from_secs(5));
+    let within = |item: &str| {
+        let mut reading = Reading::default();
+        reading.item = item.to_owned();
+        link.read(reading, soon).map(|read| read.outcome)
+    };
+    let (first, others, signed) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| read(&link, "vault/github"));
+        while two.asked.lock().unwrap().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // On another link too: it is the machine that has one.
+        let others = [within("vault/prod"), within("vault/github")];
+        let other_link = two.link();
+        let signed = two.sign(&other_link);
+        // What asks nobody is answered as ever.
+        assert_eq!(look(&link, "vault/prod"), Outcome::Done);
+        two.silent.store(false, Ordering::SeqCst);
+        (first.join().unwrap(), others, signed)
+    });
+    assert_eq!(first.unwrap().outcome, Outcome::Done);
+    assert_eq!(others, [Ok(Outcome::Refused), Ok(Outcome::Refused)]);
+    assert!(!signed);
+    assert_eq!(two.asked.lock().unwrap().len(), 1);
+    assert_eq!(within("vault/prod"), Ok(Outcome::Done), "its turn again");
 }
 
 #[test]

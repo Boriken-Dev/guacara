@@ -115,6 +115,13 @@ impl Guacara {
                         true,
                     ));
                 }
+                Asked::Busy => {
+                    return Ok(stays(
+                        Outcome::Locked,
+                        "another question for the same machine waits for its answer".to_owned(),
+                        true,
+                    ));
+                }
                 _ => return Ok(stays(Outcome::Locked, lock.why, true)),
             };
             let mut unlocking = Unlocking::default();

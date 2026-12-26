@@ -15,6 +15,8 @@ pub(crate) const MAX_QUESTION: usize = 1000;
 pub(crate) enum Confirmed {
     Yes,
     No,
+    TimedOut,
+    Busy,
     Nobody,
 }
 
@@ -24,6 +26,8 @@ impl Confirmed {
         match self {
             Self::Yes => "",
             Self::No => "the person did not allow it",
+            Self::TimedOut => "nobody answered the question in time",
+            Self::Busy => "another question for the same machine waits for its answer",
             Self::Nobody => "it needs a person's word and nobody can be asked",
         }
     }
@@ -54,6 +58,8 @@ impl Guacara {
                 Confirmed::Yes
             }
             Asked::Nobody => Confirmed::Nobody,
+            Asked::TimedOut => Confirmed::TimedOut,
+            Asked::Busy => Confirmed::Busy,
             _ => Confirmed::No,
         }
     }

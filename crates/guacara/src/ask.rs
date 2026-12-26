@@ -34,6 +34,8 @@ pub enum Asked {
     Cancelled,
     /// They did not answer in time.
     TimedOut,
+    /// They were not asked: whoever this is for has a question waiting already.
+    Busy,
     /// Nobody could be asked.
     Nobody,
 }

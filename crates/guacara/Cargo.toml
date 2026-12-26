@@ -41,7 +41,7 @@ config-file = ["dep:anycfg", "dep:guatiao-serde"]
 # The `guacara` command: clap, a no-echo prompt and a log subscriber, the default host's network, and the providers over
 # the system's store, over Bitwarden and in a sealed file so it works out of the box; the peers and the remote provider;
 # and the program a browser starts for the extension (`guacara native-host`).
-cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "peers", "remote", "dep:guacara-browser", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:tracing-subscriber"]
+cli = ["config-file", "http", "system", "bitwarden", "file", "inject", "mcp", "peers", "remote", "dep:guacara-browser", "dep:ctrlc", "dep:clap", "dep:rpassword", "dep:crossterm", "dep:tracing-subscriber"]
 
 [[bin]]
 name = "guacara"
@@ -128,6 +128,7 @@ anycfg = { workspace = true, optional = true }
 guatiao-serde = { workspace = true, optional = true, features = ["anycfg", "toml", "json"] }
 clap = { workspace = true, optional = true }
 rpassword = { workspace = true, optional = true }
+crossterm = { workspace = true, optional = true }
 tracing-subscriber = { workspace = true, optional = true }
 getrandom = { workspace = true, optional = true }
 ctrlc = { workspace = true, optional = true }

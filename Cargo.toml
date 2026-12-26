@@ -43,6 +43,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "env"] }
 # A secret read from a terminal without echo.
 rpassword = "8"
+# The keys of a question at the terminal: what was typed before it is thrown away and nobody waits for ever, which
+# reading a line cannot do without `unsafe` on Windows. MIT.
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
 # A ctrl-c or termination handler in the command, so a program it runs is ended and its files removed when the command is interrupted. MIT OR Apache-2.0.
 ctrlc = { version = "3.5", default-features = false, features = ["termination"] }
 # The configuration file, in any format guatiao-serde registers; the revision the owner's other hosts read theirs with.

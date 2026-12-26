@@ -18,7 +18,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
 | `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` | off |
 | `remote` | the remote provider linked in, offered as `remote` | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file`, and brings `guacara-browser` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `crossterm`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file`, and brings `guacara-browser` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -384,6 +384,8 @@ key its link proved; two entries with one id are refused both.
   fields; refused unless the answer is `true`, and at once when `caller` is not attended. Listing and looking, which give
   no value, are not asked about. The instance may ask to be unlocked, for an attended caller, by `unlock_with` or the
   `Asker`, whose `why` then says for whom.
+- One question waits for each peer, of any kind and over all its links: until it is answered, a request of that peer that
+  needs another is refused (`Asked::Busy`), and one that needs none is answered.
 - A peer's settings changed while a request ran give nothing.
 - A `Read` done carries `expires_in`: at most `KEPT_FOR`, and 0 when it was confirmed. Its lease is never passed on. The
   library's own cache may answer it.
@@ -396,14 +398,16 @@ key its link proved; two entries with one id are refused both.
 pub trait Asker: Send + Sync { fn ask(&self, ask: Ask) -> Asked; }
 #[non_exhaustive] pub struct Ask { pub title: String, pub wants: Value, pub instance: String,
                                    pub item: Option<String>, pub why: Option<String> }
-#[non_exhaustive] pub enum Asked { Answered(Value) /* sensitive */, Declined, Cancelled, TimedOut, Nobody }
+#[non_exhaustive] pub enum Asked { Answered(Value) /* sensitive */, Declined, Cancelled, TimedOut, Busy, Nobody }
 ```
 
 `title` and `why` hold no control, format or line separator character, whatever an item's title, a provider or a machine
 says (`guacara_api::question::plain`), each such part at most 200 characters; `item` is the id as it is stored.
 Called from the calling thread, for an attended caller only, and the call waits for the answer. `wants` is a schema: a
 sensitive string for a secret, an object for a form, or a boolean for a yes or no (the use of a key marked for
-confirmation), where only `Answered(true)` is a yes. A host that serves is asked from several threads at once.
+confirmation), where only `Answered(true)` is a yes. A host that serves is asked from several threads at once. An asker
+ends a question nobody answers by itself (`TimedOut`) and lets nothing typed before it was shown answer it; `Busy` is
+for one that was not put, since whoever it is for has one waiting.
 
 ## The host (`guacara::ProcessHost`)
 
@@ -521,7 +525,8 @@ PLACE]... [--no-place] [--show]`,
   secrets uses the file only when `cache.file.key` opens it.
 - `ssh-agent` serves the keys `ssh_agent.keys` names until it is interrupted, and prints one line first,
   `SSH_AUTH_SOCK=<endpoint>` (`endpoint` in the JSON document). A key in `ssh_agent.confirm` is asked about on the
-  terminal (`y` or `yes`; an answer given after two minutes is a no).
+  terminal: `y` or `yes` and Enter, one question at a time, keys pressed before it was shown thrown away, and refused by
+  itself two minutes after it was asked, its wait for its turn included.
 - `ssh-agent --from <peer>` offers the keys the machine at `peers.<peer>.address` grants this one, and none of its own.
 - `serve` prints `listening <address>` and `id <this machine's id>`, then serves until it is interrupted. `[peers]` is read
   from the file again for every request; one that cannot be read grants nothing. Instances are those of the start.
