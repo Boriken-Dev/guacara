@@ -1,0 +1,199 @@
+//! What a host lets agents do, and the checks that say so.
+//!
+//! An agent is a program that acts on someone's behalf through a tool server (`guacara mcp`, or a desktop service).
+//! Everything is refused until the settings allow it, and a refusal says which setting allows it.
+
+use core::fmt;
+
+use guacara_api::guatiao::{FromValue, Schema, ToValue};
+
+/// What agents may do. Unknown keys are refused; every default is the safest answer.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct AgentSettings {
+    /// Whether a plain secret value may be given in a tool call (`add_item`, `update_item`). A value in a tool call is
+    /// already in the agent's context; off, a field is given as a reference to another secret, as a generated value or
+    /// as public text.
+    pub accept_values: bool,
+    /// Which programs `use_secret` may run: `never` (the default), `allowlist` (the ones `programs` names) or `any`.
+    pub run: RunPolicy,
+    /// With `run = "allowlist"`: the programs, each written exactly as the agent will name it (`git`, or a full path).
+    pub programs: Vec<String>,
+    /// What `read_secret` may give an agent: an instance (`vault`) or one item of it (`vault/github`). Empty, nothing.
+    pub reveal: Vec<String>,
+}
+
+/// Which programs an agent may run with a secret.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[map(rename_all = "snake_case", crate = ::guacara_api::guatiao)]
+pub enum RunPolicy {
+    /// None.
+    #[default]
+    Never,
+    /// Only the programs `AgentSettings::programs` names.
+    Allowlist,
+    /// Any program.
+    Any,
+}
+
+/// A request the settings do not allow, and what would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Denied {
+    /// The refusal, naming the setting that allows it. It never holds a value.
+    pub why: String,
+}
+
+impl fmt::Display for Denied {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+impl core::error::Error for Denied {}
+
+fn denied(why: &str) -> Denied {
+    Denied {
+        why: why.to_owned(),
+    }
+}
+
+impl AgentSettings {
+    /// Whether a plain value may be given in a tool call.
+    ///
+    /// # Errors
+    ///
+    /// [`Denied`] unless `accept_values` is on.
+    pub fn check_value(&self) -> Result<(), Denied> {
+        if self.accept_values {
+            Ok(())
+        } else {
+            Err(denied(
+                "a plain value in a tool call is not accepted (setting agents.accept_values is false): it would already \
+                 be in the agent's context; give a reference to another secret, or ask for it to be generated",
+            ))
+        }
+    }
+
+    /// Whether `use_secret` may run `program`, named as the agent named it.
+    ///
+    /// # Errors
+    ///
+    /// [`Denied`] naming `agents.run` (and `agents.programs`) when it may not.
+    pub fn check_run(&self, program: &str) -> Result<(), Denied> {
+        match self.run {
+            RunPolicy::Any => Ok(()),
+            RunPolicy::Allowlist if self.programs.iter().any(|p| p == program) => Ok(()),
+            RunPolicy::Allowlist => Err(denied(
+                "that program is not in agents.programs (agents.run is \"allowlist\"); add it there to allow it",
+            )),
+            RunPolicy::Never => Err(denied(
+                "running programs is off (setting agents.run is \"never\"); set it to \"allowlist\" with agents.programs, \
+                 or to \"any\", to allow it",
+            )),
+        }
+    }
+
+    /// Whether `read_secret` may give an agent a value of `item` in `instance`.
+    ///
+    /// # Errors
+    ///
+    /// [`Denied`] naming `agents.reveal` and suggesting `use_secret` when it may not.
+    pub fn check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied> {
+        let allowed = self.reveal.iter().any(|entry| match entry.split_once('/') {
+            Some((i, it)) => i == instance && it == item,
+            None => !entry.is_empty() && entry == instance,
+        });
+        if allowed {
+            Ok(())
+        } else {
+            Err(denied(
+                "revealing this secret to an agent is not allowed (setting agents.reveal does not name its instance or \
+                 item): use use_secret to hand it to a program without reading it, or add it to agents.reveal",
+            ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(run: RunPolicy, programs: &[&str], reveal: &[&str]) -> AgentSettings {
+        AgentSettings {
+            accept_values: false,
+            run,
+            programs: programs.iter().map(|s| (*s).to_owned()).collect(),
+            reveal: reveal.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn everything_is_refused_by_default_and_the_refusal_names_the_setting() {
+        let none = AgentSettings::default();
+        assert!(
+            none.check_value()
+                .unwrap_err()
+                .why
+                .contains("agents.accept_values")
+        );
+        assert!(
+            none.check_run("git")
+                .unwrap_err()
+                .why
+                .contains("agents.run")
+        );
+        let why = none.check_reveal("vault", "github").unwrap_err().why;
+        assert!(why.contains("agents.reveal") && why.contains("use_secret"));
+    }
+
+    #[test]
+    fn values_are_accepted_when_the_setting_says_so() {
+        let on = AgentSettings {
+            accept_values: true,
+            ..AgentSettings::default()
+        };
+        assert!(on.check_value().is_ok());
+    }
+
+    #[test]
+    fn an_allowlist_matches_the_program_exactly() {
+        let list = settings(RunPolicy::Allowlist, &["git", "C:\\tools\\psql.exe"], &[]);
+        assert!(list.check_run("git").is_ok());
+        assert!(list.check_run("C:\\tools\\psql.exe").is_ok());
+        for other in ["Git", "./git", "git.exe", "/usr/bin/git", "gitk", ""] {
+            let why = list.check_run(other).unwrap_err().why;
+            assert!(why.contains("agents.programs"), "{other}");
+        }
+        assert!(
+            settings(RunPolicy::Allowlist, &[], &[])
+                .check_run("git")
+                .is_err()
+        );
+        assert!(
+            settings(RunPolicy::Any, &[], &[])
+                .check_run("anything")
+                .is_ok()
+        );
+        assert!(
+            settings(RunPolicy::Never, &["git"], &[])
+                .check_run("git")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn reveal_names_an_instance_or_one_item_of_it() {
+        let reveal = settings(RunPolicy::Never, &[], &["lab", "vault/github", "odd/a/b"]);
+        assert!(reveal.check_reveal("lab", "anything").is_ok());
+        assert!(reveal.check_reveal("vault", "github").is_ok());
+        assert!(reveal.check_reveal("vault", "other").is_err());
+        assert!(reveal.check_reveal("labs", "x").is_err());
+        assert!(reveal.check_reveal("other", "github").is_err());
+        assert!(reveal.check_reveal("odd", "a/b").is_ok());
+        assert!(
+            settings(RunPolicy::Never, &[], &[""])
+                .check_reveal("", "")
+                .is_err()
+        );
+    }
+}

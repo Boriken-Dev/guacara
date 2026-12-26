@@ -74,11 +74,12 @@ An unknown key is refused.
   making the call that would wait for a person.
   - **Windows** (run): Credential Manager is never locked for a person who is logged on. `state` is unlocked and
     `unlock` is done.
-  - **macOS** (type-checked, not run): the Keychain and the crates that open it offer no read of its lock that cannot
+  - **macOS** (run on x86-64, macOS 15): the Keychain and the crates that open it offer no read of its lock that cannot
     show the system's own prompt. `state` calls nothing and answers unlocked; attended or not, `unlock` answers
     `locked` with `needs_person` and says the system's prompt appears when the store is next used, and the call that
-    uses it waits for the person, so a host calls from a thread of its own.
-  - **Linux Secret Service** (type-checked, not run): before every call the default collection's `Locked` property is
+    uses it waits for the person, so a host calls from a thread of its own. Where nobody sits at the screen (a remote
+    shell) a locked login keychain refuses every call at once, and that answers `locked` with `needs_person`.
+  - **Linux Secret Service** (run, GNOME Keyring): before every call the default collection's `Locked` property is
     read on the session bus (no item is opened, nothing prompts), kept for two seconds. `locked` and a bus with no
     keyring yet (the first password makes one) answer `locked` without the call; `unlock` attended starts the
     collection's unlock on a thread of its own, which shows the system's window, and answers `waiting`. A call that

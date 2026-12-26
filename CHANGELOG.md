@@ -39,6 +39,15 @@ All notable changes to this project are documented here. The format is based on
   required keys and both documents are pinned by a test.
 - `guacara-api`: the slots and models are generation 0. From here a kind grows only by appending slots with a default
   body, and a model only by adding fields that default; the contract test fails on any other change to a signature.
+- `guacara-api`: generation 1 of `guacara_host` appends `Host::fetch`, one HTTP exchange made by the host (`Fetch`,
+  `Fetched`, `Header`; header values and bodies are secrets). `https` only unless the provider's settings allow `http`
+  for that server and the host agrees; the host applies its proxy and certificates and follows no redirect to another
+  origin; a server that cannot be reached, the time limit and the size limit are faults of their own
+  (`error::unreachable`, `timed_out`, `too_large`). A host built before it answers unsupported. The contract test
+  pins the generation's hash beside the unchanged floor hash, and `NoisyHost::fetch` answers a server error made of
+  `PROGRAM_SECRET`.
+- `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
+  operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that
   locks it and `set_password` to change it, paging, revisions, and `check_out` and `check_in` with leases on
   lendable items, exclusive or, with `exclusive_leases` off, many at once.
@@ -76,18 +85,10 @@ All notable changes to this project are documented here. The format is based on
   the system's own window and answers `waiting` at once (`lock` is unsupported, `can_lock` is true). Credential
   Manager is never locked. On the Secret Service the default collection's lock is read before each call, a missing
   service answers `unavailable` at once (kept for ten seconds) and a call is time-limited; the Keychain has no read of
-  its lock that cannot prompt, so its prompt appears when the store is next used. Run on Windows; the macOS and Linux
-  stores are type-checked, not run.
+  its lock that cannot prompt, so its prompt appears when the store is next used; a locked keychain that has no window
+  to ask in answers `locked`. Run on Windows, on Linux (GNOME Keyring: no service, no keyring, unlocked, locked) and on
+  macOS 15 (a throwaway keychain, and a locked login keychain over a remote shell).
 - `guacara` feature `system` links the system provider in; `cli` turns it on.
-- `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault through the `bw`
-  command line, with the id `bitwarden`. It lists, looks at and reads items (`username`, `password`, the current `totp`
-  code with the seconds it lasts, `notes`, custom fields), tells a locked, an unlocked and an unauthenticated vault
-  apart, and unlocks with the master password, keeping the session key in memory only. `bw` runs only through the
-  host, with the credential in the program's environment and never in an argument; an inherited `BW_*` credential is
-  removed from every call. Nothing `bw` prints is quoted. It offers no write. Settings: `program`, `server`,
-  `allow_http`, `data_dir`, `session`, `password`, `client_id`, `client_secret`, `timeout_secs`, `ttl_secs`. Tested
-  against a stand-in for the host that answers what `bw` prints; a test against a real vault is ignored unless asked.
-- `guacara` feature `bitwarden` links the Bitwarden provider in; `cli` turns it on.
 - `guacara-sealed`: an encrypted file like LUKS, with nothing of Guácara in it. One random master key encrypts the
   payload (XChaCha20-Poly1305, a fresh HKDF-SHA256 payload key and a fresh 192-bit nonce on every write) and each key
   slot wraps it under a password (Argon2id, 64 MiB, 3 passes, 1 lane) or a 32-byte key (HKDF-SHA256). A header code
@@ -114,3 +115,36 @@ All notable changes to this project are documented here. The format is based on
   while fresh with `serve_fresh_from_file`. `cache.file_allowed = false` refuses it. New error `Error::Cache`.
 - `guacara cache state|unlock|lock|clear` on the command line; the password comes from standard input or a
   prompt that does not echo.
+- `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault, with the id
+  `bitwarden`, that speaks the server's API itself through the host's `fetch` and decrypts on this host; no Bitwarden
+  program is needed. It logs in with the master password (two-step login by authenticator, YubiKey OTP or e-mail code
+  and the new-device check, answered through `unlock` as `needs_input`) or a personal API key, renews its access token,
+  and unlocks by deriving the master key (PBKDF2-SHA256 or Argon2id) and opening the account's key, so a wrong
+  password is refused on this host. It lists, looks at and reads personal items, organisations' items (RSA-OAEP) and
+  items with a key of their own (`username`, `password`, the current `totp` code with the seconds it lasts,
+  `totp_seed`, `uri`, `notes`, custom fields), decrypting only what a call needs and checking every value's MAC first.
+  Keys stay in memory; the encrypted vault is kept for `ttl_secs`. Nothing the server says is quoted. It offers no
+  write. Settings: `server`, `identity_url`, `api_url`, `allow_http`, `email`, `password`, `client_id`,
+  `client_secret`, `device_id`, `timeout_secs`, `ttl_secs`. Tested against a stand-in server whose vault is encrypted
+  in the test, and against published vectors; a test against a real account is ignored unless asked.
+- `guacara` feature `bitwarden` links the Bitwarden provider in and turns on `http`; `cli` turns both on.
+- `guacara`: the feature `inject` and the command `guacara run`: a program is run with secrets handed to it (`--env
+  NAME=<reference>`, `--stdin <reference>`, `--file NAME=<reference>`) and its output passes through with every value
+  replaced by `****`, also when a value is split across reads. Every reference is resolved first and one that is not
+  done ends the command with its status before the program starts. A file is private to its owner and removed when the
+  program ends or is interrupted; `--timeout` ends the program and everything it started. No value is an argument.
+- `guacara set` keeps more than one value: `--from-env NAME=VAR` (the command's own environment), `--from-file
+  NAME=PATH`, `--generate NAME[=LENGTH]` with `--charset` (the system's random source, printed only with `--show`),
+  `--public NAME=VALUE`, `--field NAME` for the value on standard input, and `--title`, `--kind`, `--host`, `--drop`
+  beside the existing `--create-only` and `--expect`. `guacara copy <from> <to>` reads one secret and writes the
+  other inside the process and prints no value. In the library (feature `inject`), `build_fields` makes the fields of
+  a write from references, generated values, public text or values in hand, and `generate` makes a value.
+- `guacara mcp` (feature `mcp`, on in `cli`): the tools of an agent host over the Model Context Protocol on standard
+  input and output: `list_instances`, `state`, `list_items`, `look_item` (never a value), `add_item` and `update_item`
+  (fields from references, generated values or public text), `use_secret` (a program run with secrets handed to it,
+  masked bounded output) and `read_secret`. Every call is made as the caller `mcp` for the client the host named,
+  unattended, with the call's `purpose`; a locked instance answers locked and needs a person. The settings `agents`
+  (`accept_values`, `run`, `programs`, `reveal`) decide what an agent may do and refuse everything by default; the
+  checks are `AgentSettings::{check_value, check_run, check_reveal}` in the library, and `guacara::mcp::serve` serves
+  any reader and writer, so a service can offer the same tools. The server is written here over Guatiao's JSON, as
+  it is synchronous and needs no runtime.

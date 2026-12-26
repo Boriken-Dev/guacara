@@ -5,8 +5,8 @@
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
 
-A Guácara provider over **a Bitwarden or Vaultwarden vault**, through the `bw` command line. The vault is decrypted
-on this host by `bw`; the provider keeps no secret of its own and holds the session key in memory only.
+A Guácara provider over **a Bitwarden or Vaultwarden vault**. It speaks the server's API itself, through the host's
+network, and decrypts the vault on this host: no Bitwarden program is needed. Keys live in memory only.
 
 ## Features
 
@@ -15,12 +15,16 @@ on this host by `bw`; the provider keeps no secret of its own and holds the sess
   its name. A note with no password reads its `notes` as the main field.
 - `list` takes a `query` (loose over id, title and hosts) and a `host` (equal to one host of the item's addresses,
   without regard to case); the hosts come from the item's URIs.
-- Locked, unlocked and unauthenticated are told apart: a locked vault takes the master password through `unlock`; an
-  unauthenticated CLI is `unavailable` with a reason.
-- `bw` runs only through the host the caller passes, with the credential in the program's environment, never in an
-  argument. A `BW_SESSION`, `BW_PASSWORD`, `BW_CLIENTID` or `BW_CLIENTSECRET` the host's own environment holds is
-  removed from every call that does not set it.
-- What `bw` prints is never quoted in an answer, a `why` or an error.
+- Logs in with the master password (two-step login by authenticator app, YubiKey OTP or e-mail code, and the
+  server's new-device check, answered through `unlock`) or with a personal API key. Either way the master password
+  unlocks: it derives the key that opens the vault (PBKDF2-SHA256 or Argon2id, as the account says).
+- Personal items, organisations' items (through the account's RSA key) and items with a key of their own.
+- Every exchange goes through the `Host` the caller passes (`fetch`): the host applies its proxy and certificates.
+  `https` only, unless `allow_http` is set.
+- Only what a call needs is decrypted: a listing decrypts titles, addresses and field names; a value is decrypted
+  only when a read names it. Every value is authenticated (its HMAC, compared in constant time) before it is
+  decrypted.
+- What the server says is never quoted in an answer, a `why` or an error.
 
 ## Installation
 
@@ -28,9 +32,10 @@ on this host by `bw`; the provider keeps no secret of its own and holds the sess
 cargo add guacara-secrets-bitwarden --git https://github.com/Boriken-Dev/guacara
 ```
 
-With the `guacara` library, turn on its feature `bitwarden` (the `cli` feature does); a host that loads providers
-from files loads the plugin crate `guacara-secrets-bitwarden-plugin`. Either way the provider's id is `bitwarden`.
-The `bw` program must be installed and, unless an API key is given, logged in (`bw login`).
+With the `guacara` library, turn on its feature `bitwarden` (the `cli` feature does); it turns on the default host's
+network (`http`). A host that loads providers from files loads the plugin crate `guacara-secrets-bitwarden-plugin`.
+Either way the provider's id is `bitwarden`, and the host must offer `fetch`: one that does not makes every call
+`unavailable`, saying the host offers no network.
 
 ## Quick start
 
@@ -38,9 +43,10 @@ The `bw` program must be installed and, unless an API key is given, logged in (`
 [instances.vault]
 provider = "bitwarden"
 [instances.vault.settings]
-data_dir = "/home/me/.guacara/bw"     # a state directory of its own
-server = "https://vault.example"
-client_id = "user.0000..."
+server = "https://vault.example"            # absent: Bitwarden's US cloud
+email = "me@example.com"
+device_id = "3f0c2a5e-8d1b-4c7e-9a62-5b0e7d41c9aa"
+client_id = "user.0000..."                  # optional: logs in without two-step login
 ```
 
 ```bash
@@ -52,31 +58,35 @@ guacara get --show secret:vault/6b1e4f2a-...#password
 
 | field | default | what |
 | --- | --- | --- |
-| `program` | `bw` | the Bitwarden CLI, found on the host's search path when not a path |
-| `server` | the CLI's own | the vault's address; `https` only unless `allow_http` is set; set once while the CLI is logged out, and an instance whose CLI is logged in to another server is `unavailable` |
-| `allow_http` | `false` | accept an `http` server address: the vault stays encrypted, but the API key and the proof of the master password cross the network in the clear |
-| `data_dir` | the CLI's own | the CLI's state directory (`BITWARDENCLI_APPDATA_DIR`); give each instance its own, so it never logs out or locks a CLI a person uses |
-| `session` | none | a session key already made (`bw unlock --raw`), a secret; not with `password` |
+| `server` | `https://vault.bitwarden.com` | the vault's address; `https://vault.bitwarden.eu` for the EU cloud, or a self-hosted server's or a Vaultwarden's |
+| `identity_url`, `api_url` | from `server` | the identity service and the API, for a server that keeps them apart; `<server>/identity` and `<server>/api` when absent (Bitwarden's clouds have their own built in) |
+| `allow_http` | `false` | accept `http` addresses: the vault stays encrypted, but the API key, the proof of the master password and the access token cross the network in the clear |
+| `email` | none | the account's e-mail address; needed: the master key is salted with it |
 | `password` | none | the master password the instance unlocks with when first needed, a secret |
-| `client_id`, `client_secret` | none | an API key, to log the CLI in when it is not; set together |
-| `timeout_secs` | `60` | how long one call of `bw` may take |
-| `ttl_secs` | none | how long a host may keep what it read (`ask_again_in`); a code's own end wins when sooner |
+| `client_id`, `client_secret` | none | a personal API key, to log in without two-step login; set together; the master password still unlocks |
+| `device_id` | made per instance | the UUID the instance gives the server as its device; not a secret. Keep one in the configuration: without it each instance is a new device to the server, which may ask to confirm it by e-mail |
+| `timeout_secs` | `60` | how long one exchange with the server may take |
+| `ttl_secs` | none | how long the encrypted vault is kept in memory before it is fetched again, and how long a host may keep what it read (`ask_again_in`); a code's own end wins when sooner. Absent: the vault is fetched for every call |
 
 An unknown key is refused.
 
 ## Behaviour worth knowing
 
-- **Session.** The key `unlock` or the configured password makes is kept in the instance, in memory. A key that
-  lapsed is replaced once from the configured password; with none, the vault answers `locked` and a caller unlocks it.
-  `lock` forgets the key and keeps the vault locked for this instance until a caller unlocks it; it runs `bw lock`
-  only when the instance has a `data_dir` of its own.
-- **Reads see the vault as `bw` last synced it.** Run `bw sync` to see a change made elsewhere.
+- **Login and unlock.** The first unlock logs in (an API key when one is set, else the master password) and keeps the
+  access and refresh tokens in memory; an access token that ended is renewed with the refresh token, then by a new
+  login. `lock` forgets the keys and the kept vault and keeps the vault locked for this instance until a caller
+  unlocks it; the login is kept, so the next unlock asks only for the master password, checked on this host.
+- **Two-step login.** An `unlock` that needs a code answers `needs_input` with a form (`code`) and a token; the next
+  `unlock` carries the token and the code. A configured password with two-step login and no API key answers `locked`
+  until a caller gives the code. Duo and WebAuthn cannot be answered: log in with an API key.
+- **Reads see the vault as the server has it**, or as it was when last fetched within `ttl_secs`.
 - **No write.** `can_write` is false: `write` and `remove` are unsupported. Items are made in a Bitwarden client.
 - **Ids.** A name is not an id: a read of anything but a Bitwarden id (8-4-4-4-12 hexadecimal digits) is `missing`
-  and `bw` is not asked.
-- **Listing.** One call of `bw list items` per page, ordered by id, a page of 100 by default and 1000 at most.
-- **Not done.** Attachments, cards, identities and keys (they list; only login and note fields read), organisations'
-  collections, `bw sync`, and the item kind `session`.
+  and the server is not asked.
+- **Listing.** Ordered by id, a page of 100 by default and 1000 at most. Items in the trash are left out.
+- **Not done.** Writing, attachments, Sends, passkeys, and the fields of cards, identities and SSH keys (they list;
+  only login, note and custom fields read). An account whose key predates EncString type 2 is refused: opening it once
+  in a Bitwarden client brings it up to date.
 
 ## API overview
 
@@ -89,11 +99,13 @@ An unknown key is refused.
 
 ```bash
 cargo test -p guacara-secrets-bitwarden
-GUACARA_TEST_BW_PASSWORD=... GUACARA_TEST_BW_ITEM=<id> cargo test -p guacara-secrets-bitwarden --test live -- --ignored
 ```
 
-The contract suite and the behaviour tests run against a stand-in for the host that answers what `bw` prints; no real
-`bw` runs. The live test needs a logged-in `bw` and is ignored unless asked for.
+The contract suite and the behaviour tests run against a stand-in server behind a test host's `fetch`, whose vault
+is encrypted in the test with the same primitives; no network is used. The cryptography is checked against published
+vectors (RFC 7914 PBKDF2-SHA256, RFC 9106 Argon2id, RFC 5869 HKDF, RFC 4231 HMAC, NIST SP 800-38A
+AES, RFC 4226 and RFC 6238 one-time codes). A test against a real account, through the `guacara` library's default
+host, is ignored unless asked for: see `crates/guacara/tests/bitwarden_live.rs`.
 
 ### Releasing
 

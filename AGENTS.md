@@ -12,7 +12,7 @@ the repository fits together and how to work in it.
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |
 | `providers/secrets/system/AGENTS.md` | the system provider (Credential Manager, Keychain, Secret Service) and its settings |
 | `providers/secrets/system/plugin/AGENTS.md` | the system provider's plugin library |
-| `providers/secrets/bitwarden/AGENTS.md` | the Bitwarden provider (through `bw`) and its settings |
+| `providers/secrets/bitwarden/AGENTS.md` | the Bitwarden provider (the server's API, through the host's `fetch`) and its settings |
 | `providers/secrets/bitwarden/plugin/AGENTS.md` | the Bitwarden provider's plugin library |
 | `providers/secrets/file/AGENTS.md` | the provider that keeps items in a sealed file, its settings and actions |
 | `providers/secrets/file/plugin/AGENTS.md` | the sealed-file provider's plugin library |
@@ -44,8 +44,9 @@ GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate t
 
 - Providers name Guatiao only through `guacara_api::guatiao`, and pass `crate = ::guacara_api::guatiao` to its
   derives and attributes.
-- The slots and models are generation 0: a kind grows only by appending slots with a default body, a model only by
-  fields that default. `tests/contract.rs` pins each kind's hash, each model's required keys and the two committed
+- The slots and models of generation 0 are frozen: a kind grows only by appending slots with a default body and
+  `#[guatiao(since = N)]`, a model only by fields that default. `tests/contract.rs` pins each kind's floor hash, each
+  later generation's hash, each model's required keys and the two committed
   descriptions; a change that breaks providers already built changes them in the same commit.
 - Every answer that is not a fault is an `Outcome`. A `ProviderError` is for a fault; its message names a field or a
   setting and never holds a value. No model prints a value, and no argument of a program is a secret.

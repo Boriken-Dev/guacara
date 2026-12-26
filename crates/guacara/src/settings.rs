@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use guacara_api::Reference;
 use guacara_api::guatiao::{FromValue, Map, Schema, ToValue};
 
+use crate::agents::AgentSettings;
+
 /// The whole configuration: instances by name, the cache, and where provider libraries are loaded from. Unknown
 /// keys are refused.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]
@@ -16,6 +18,8 @@ pub struct Settings {
     pub instances: BTreeMap<String, InstanceSettings>,
     /// The cache in memory; off unless it says otherwise.
     pub cache: CacheSettings,
+    /// What agents may do through a tool server (`guacara mcp`): nothing, unless it says otherwise.
+    pub agents: AgentSettings,
     /// Directories (or single files) provider libraries are loaded from. Only libraries that declare the kind
     /// `guacara_secrets` are loaded. A relative path read from a file is relative to that file's directory.
     pub libraries: Vec<PathBuf>,

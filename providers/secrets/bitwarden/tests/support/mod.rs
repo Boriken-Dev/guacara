@@ -1,5 +1,5 @@
-//! A stand-in for the host running `bw`: a vault in memory that answers what `bw` prints, as a process would see its
-//! environment. No real `bw` is run and no script file is written.
+//! A stand-in for a Bitwarden server behind the host's `fetch`: prelogin, the token endpoint and sync, for one test
+//! account whose vault is encrypted here, with the same primitives a real server's clients use. No network is used.
 #![allow(
     dead_code,
     clippy::std_instead_of_alloc,
@@ -8,34 +8,54 @@
     clippy::err_expect
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
 
-use guacara_api::error::internal;
+use aes::Aes256;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use cbc::cipher::block_padding::Pkcs7;
+use cbc::cipher::{BlockModeEncrypt, KeyIvInit};
+use guacara_api::error::{bad_value, timed_out, too_large, unreachable, unsupported};
 use guacara_api::guatiao::library::ProviderError;
-use guacara_api::guatiao::{Secret, Value};
+use guacara_api::guatiao::{List, Map, Secret, TryAsRef, Value};
 use guacara_api::{
-    Answer, Host, Listed, Listing, Lock, Ran, Reading, Run, SecretProvider, Stating, Unlocking,
+    Answer, Caller, Fetch, Fetched, Header, Host, Listed, Listing, Lock, LockState, Looked,
+    Looking, Outcome, Read, Reading, Run, SecretProvider, Stating, Unlocked, Unlocking,
 };
+use guacara_secrets_bitwarden::{Bitwarden, BitwardenSettings};
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
+use hmac::{Hmac, KeyInit, Mac};
+use percent_encoding::percent_decode_str;
+use sha2::{Digest, Sha256};
 
-pub const SESSION: &str = "planted-session-0451";
+pub const EMAIL: &str = "Alice@Example.test";
 pub const MASTER: &str = "planted-master-0451";
+pub const CLIENT_ID: &str = "user.6b1e4f2a-0000-4000-8000-0000000000aa";
 pub const CLIENT_SECRET: &str = "planted-client-secret-0451";
 pub const ITEM_PASSWORD: &str = "planted-item-password-0451";
 pub const ITEM_NOTE: &str = "planted-item-note-0451";
 pub const CUSTOM: &str = "planted-custom-0451";
-pub const SEED: &str = "JBSWY3DPEHPK3PXP";
-pub const AMBIENT: &str = "ambient-session-0451";
-pub const ALL: [&str; 7] = [
-    SESSION,
+pub const ORG_PASSWORD: &str = "planted-org-password-0451";
+pub const OWN_PASSWORD: &str = "planted-own-key-password-0451";
+pub const TRASHED_PASSWORD: &str = "planted-trashed-password-0451";
+pub const TWO_STEP_CODE: &str = "246810";
+pub const DEVICE_CODE: &str = "135791";
+/// RFC 6238's SHA-1 secret, `12345678901234567890`, in base32.
+pub const SEED: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+/// What the server sends that must never reach an answer, a log or an error.
+pub const SERVER_WORDS: &str = "planted-server-words-0451";
+pub const ALL: [&str; 9] = [
     MASTER,
     CLIENT_SECRET,
     ITEM_PASSWORD,
     ITEM_NOTE,
     CUSTOM,
-    SEED,
+    ORG_PASSWORD,
+    OWN_PASSWORD,
+    TRASHED_PASSWORD,
+    SERVER_WORDS,
 ];
 
 pub const FORGE: &str = "6b1e4f2a-0000-4000-8000-000000000001";
@@ -43,363 +63,919 @@ pub const BARE: &str = "6b1e4f2a-0000-4000-8000-000000000002";
 pub const NOTE: &str = "6b1e4f2a-0000-4000-8000-000000000003";
 pub const TWIN_A: &str = "6b1e4f2a-0000-4000-8000-000000000004";
 pub const TWIN_B: &str = "6b1e4f2a-0000-4000-8000-000000000005";
+pub const ORG_ITEM: &str = "6b1e4f2a-0000-4000-8000-000000000006";
+pub const OWN_KEY: &str = "6b1e4f2a-0000-4000-8000-000000000007";
+pub const TRASHED: &str = "6b1e4f2a-0000-4000-8000-000000000008";
 pub const ABSENT: &str = "6b1e4f2a-0000-4000-8000-0000000000ff";
+pub const ORG: &str = "6b1e4f2a-0000-4000-8000-0000000000cc";
+pub const DEVICE: &str = "6b1e4f2a-0000-4000-8000-0000000000dd";
 pub const REVISION: &str = "2026-12-26T01:02:03.000Z";
+/// The items a listing shows: all but the one in the trash.
+pub const LISTED: usize = 7;
+
+pub const SERVER: &str = "https://vault.example.test";
 
 /// How the stand-in misbehaves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
-    Works,
-    /// The program does not start.
-    Dead,
-    /// The program is stopped for taking too long.
-    TimesOut,
-    /// The program succeeds and prints what is no JSON.
+    Normal,
+    /// Every exchange runs past its time limit.
+    TimeOut,
+    /// Every exchange fails to connect.
+    Down,
+    /// Every answer is a page that is not JSON.
     Garbage,
+    /// Sync's answer is larger than the limit the provider names.
+    Oversized,
+    /// Every answer is JSON of the wrong shape.
+    WrongShape,
 }
 
-struct Vault {
-    server: Option<String>,
-    logged_in: bool,
-    valid_sessions: BTreeSet<String>,
-    issued: u32,
+/// The account's key derivation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kdf {
+    Pbkdf2(u32),
+    Argon2id {
+        iterations: u32,
+        memory_mib: u32,
+        parallelism: u32,
+    },
+}
+
+/// The account's keys, as only its clients know them.
+struct Keys {
+    user: [u8; 64],
+    organization: [u8; 64],
+    own: [u8; 64],
+}
+
+/// One request the stand-in was sent, without its secrets.
+#[derive(Debug, Clone)]
+pub struct Seen {
+    pub method: String,
+    pub path: String,
+    pub form: BTreeMap<String, String>,
+    pub headers: Vec<(String, String)>,
+    pub timeout_ms: Option<u64>,
+    pub max_response_bytes: Option<u64>,
+    pub allow_http: bool,
+}
+
+struct Inner {
     mode: Mode,
-    /// What a process the host starts has in its environment before the call's own.
-    ambient: BTreeMap<String, String>,
-    /// Every call: its arguments.
-    calls: Vec<Vec<String>>,
-    /// Every call: the names of the variables it ran with.
-    names: Vec<Vec<String>>,
-    /// Every value any call carried in a variable.
-    carried: Vec<String>,
-    /// Every `BW_SESSION` a call ran with.
-    sessions: Vec<String>,
+    two_step: bool,
+    new_device: bool,
+    /// Whether the token answer names the account's KDF, keys, or neither (so the client asks prelogin and sync).
+    token_holds_keys: bool,
+    /// Whether the server's JSON keys start with a capital, as Bitwarden's own server writes many of them.
+    pascal: bool,
+    expires_in: u64,
+    access: Vec<String>,
+    refresh: Vec<String>,
+    issued: u32,
+    seen: Vec<Seen>,
 }
 
-pub struct FakeBw {
-    vault: Mutex<Vault>,
+/// The stand-in server.
+pub struct Server {
+    kdf: Kdf,
+    keys: Keys,
+    /// The user key under the stretched master key.
+    protected: String,
+    /// The account's RSA key (PKCS#8) under the user key.
+    private: String,
+    /// The vault as sync answers it.
+    vault: String,
+    hash: String,
+    inner: Mutex<Inner>,
 }
 
-fn quoted(text: &str) -> String {
-    json::to_string(&Value::from(text), Presentation::new()).expect("a string is JSON")
+fn random<const N: usize>() -> [u8; N] {
+    let mut bytes = [0_u8; N];
+    getrandom::fill(&mut bytes).expect("randomness");
+    bytes
 }
 
-fn optional(text: Option<&str>) -> String {
-    text.map_or_else(|| "null".to_owned(), quoted)
+/// A type 2 EncString of `plain` under `key` (32 bytes to encrypt, 32 to authenticate).
+pub fn seal(key: &[u8; 64], plain: &[u8]) -> String {
+    let iv: [u8; 16] = random();
+    let mut buf = plain.to_vec();
+    buf.resize(plain.len() + 16 - plain.len() % 16, 0);
+    let data = cbc::Encryptor::<Aes256>::new_from_slices(&key[..32], &iv)
+        .expect("key")
+        .encrypt_padded::<Pkcs7>(&mut buf, plain.len())
+        .expect("padded")
+        .to_vec();
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&key[32..]).expect("key");
+    mac.update(&iv);
+    mac.update(&data);
+    format!(
+        "2.{}|{}|{}",
+        STANDARD.encode(iv),
+        STANDARD.encode(&data),
+        STANDARD.encode(mac.finalize().into_bytes())
+    )
 }
 
-/// One item of the vault as `bw` prints it.
-fn item_json(
-    id: &str,
-    name: &str,
+/// One RSA key for every test: made once, at test time, so no key file is kept.
+fn rsa_key() -> &'static rsa::PrivateKey {
+    static KEY: OnceLock<rsa::PrivateKey> = OnceLock::new();
+    KEY.get_or_init(|| rsa::PrivateKey::new(&mut getrandom::SysRng, 2048).expect("an RSA key"))
+}
+
+/// The master key, derived as Bitwarden's clients derive it, written here apart from the provider's own code.
+fn master_key(kdf: Kdf) -> [u8; 32] {
+    let salt = EMAIL.trim().to_lowercase();
+    let mut key = [0_u8; 32];
+    match kdf {
+        Kdf::Pbkdf2(iterations) => {
+            pbkdf2::pbkdf2_hmac::<Sha256>(MASTER.as_bytes(), salt.as_bytes(), iterations, &mut key);
+        }
+        Kdf::Argon2id {
+            iterations,
+            memory_mib,
+            parallelism,
+        } => {
+            let params = argon2::Params::new(memory_mib * 1024, iterations, parallelism, Some(32))
+                .expect("params");
+            argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+                .hash_password_into(
+                    MASTER.as_bytes(),
+                    &Sha256::digest(salt.as_bytes()),
+                    &mut key,
+                )
+                .expect("argon2");
+        }
+    }
+    key
+}
+
+fn stretched(master: &[u8; 32]) -> [u8; 64] {
+    let hkdf = hkdf::Hkdf::<Sha256>::from_prk(master).expect("prk");
+    let mut key = [0_u8; 64];
+    hkdf.expand(b"enc", &mut key[..32]).expect("enc");
+    hkdf.expand(b"mac", &mut key[32..]).expect("mac");
+    key
+}
+
+fn text(value: &str) -> Value {
+    Value::from(value)
+}
+
+fn object(pairs: Vec<(&str, Value)>) -> Value {
+    let mut map = Map::new();
+    for (key, value) in pairs {
+        map.set(key, value);
+    }
+    map.into()
+}
+
+fn array(values: Vec<Value>) -> Value {
+    let mut out = List::new();
+    for value in values {
+        out.push(value);
+    }
+    out.into()
+}
+
+/// Every key of every map in `value` with its first letter upper-cased, as the server writes many of its answers.
+fn pascal(value: &Value) -> Value {
+    if let Some(map) = TryAsRef::<Map>::try_as_ref(value) {
+        let mut out = Map::new();
+        for entry in map.iter() {
+            let mut chars = entry.key().chars();
+            let key: String = chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect())
+                .unwrap_or_default();
+            out.set(&key, pascal(entry.value()));
+        }
+        return out.into();
+    }
+    if let Some(items) = TryAsRef::<List>::try_as_ref(value) {
+        return array(items.into_iter().map(pascal).collect());
+    }
+    value.clone()
+}
+
+fn to_json(value: &Value) -> String {
+    json::to_string(value, Presentation::new()).expect("JSON")
+}
+
+struct Cipher<'a> {
+    id: &'a str,
     kind: u32,
-    notes: Option<&str>,
-    login: Option<String>,
-    custom: &[(&str, &str)],
-) -> String {
-    let fields: Vec<String> = custom
-        .iter()
-        .map(|(n, v)| {
-            format!(
-                "{{\"name\":{},\"value\":{},\"type\":0}}",
-                quoted(n),
-                quoted(v)
-            )
-        })
-        .collect();
-    format!(
-        "{{\"id\":{},\"name\":{},\"type\":{kind},\"notes\":{},\"revisionDate\":{},\"login\":{},\"fields\":[{}],\"favorite\":false}}",
-        quoted(id),
-        quoted(name),
-        optional(notes),
-        quoted(REVISION),
-        login.unwrap_or_else(|| "null".to_owned()),
-        fields.join(",")
-    )
+    name: &'a str,
+    notes: Option<&'a str>,
+    username: Option<&'a str>,
+    password: Option<&'a str>,
+    totp: Option<&'a str>,
+    uris: &'a [&'a str],
+    fields: &'a [(&'a str, &'a str, u32)],
+    organization: bool,
+    own_key: bool,
+    deleted: bool,
 }
 
-fn login_json(
-    username: Option<&str>,
-    password: Option<&str>,
-    totp: Option<&str>,
-    uris: &[&str],
-) -> String {
-    let uris: Vec<String> = uris
-        .iter()
-        .map(|uri| format!("{{\"match\":null,\"uri\":{}}}", quoted(uri)))
-        .collect();
-    format!(
-        "{{\"username\":{},\"password\":{},\"totp\":{},\"uris\":[{}]}}",
-        optional(username),
-        optional(password),
-        optional(totp),
-        uris.join(",")
-    )
+impl Default for Cipher<'_> {
+    fn default() -> Self {
+        Self {
+            id: "",
+            kind: 1,
+            name: "",
+            notes: None,
+            username: None,
+            password: None,
+            totp: None,
+            uris: &[],
+            fields: &[],
+            organization: false,
+            own_key: false,
+            deleted: false,
+        }
+    }
 }
 
-/// The items the vault holds, by id.
-fn items() -> Vec<(&'static str, String)> {
+impl Cipher<'_> {
+    /// The item as sync gives it; with `tamper`, its password's ciphertext has one byte changed and its MAC kept.
+    fn to_value(&self, keys: &Keys, tamper: bool) -> Value {
+        let base = if self.organization {
+            &keys.organization
+        } else {
+            &keys.user
+        };
+        let key = if self.own_key { &keys.own } else { base };
+        let seal = |plain: &str| text(&seal(key, plain.as_bytes()));
+        let opt = |plain: Option<&str>| plain.map_or_else(Value::null, seal);
+        let password = match self.password {
+            Some(plain) if tamper => {
+                let sealed = self::seal(key, plain.as_bytes());
+                let (iv, rest) = sealed.split_once('|').expect("three parts");
+                let (data, mac) = rest.split_once('|').expect("three parts");
+                let mut bytes = STANDARD.decode(data).expect("base64");
+                bytes[0] ^= 1;
+                text(&format!("{iv}|{}|{mac}", STANDARD.encode(bytes)))
+            }
+            other => opt(other),
+        };
+        let login = (self.kind == 1).then(|| {
+            object(vec![
+                ("username", opt(self.username)),
+                ("password", password),
+                ("totp", opt(self.totp)),
+                (
+                    "uris",
+                    array(
+                        self.uris
+                            .iter()
+                            .map(|uri| object(vec![("uri", seal(uri)), ("match", Value::null())]))
+                            .collect(),
+                    ),
+                ),
+            ])
+        });
+        object(vec![
+            ("id", text(self.id)),
+            (
+                "organizationId",
+                if self.organization {
+                    text(ORG)
+                } else {
+                    Value::null()
+                },
+            ),
+            ("type", Value::from(self.kind)),
+            ("name", seal(self.name)),
+            ("notes", opt(self.notes)),
+            ("login", login.unwrap_or_else(Value::null)),
+            (
+                "fields",
+                array(
+                    self.fields
+                        .iter()
+                        .map(|(name, value, kind)| {
+                            object(vec![
+                                ("name", seal(name)),
+                                ("value", seal(value)),
+                                ("type", Value::from(*kind)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "key",
+                if self.own_key {
+                    text(&self::seal(base, &keys.own))
+                } else {
+                    Value::null()
+                },
+            ),
+            ("revisionDate", text(REVISION)),
+            (
+                "deletedDate",
+                if self.deleted {
+                    text(REVISION)
+                } else {
+                    Value::null()
+                },
+            ),
+            ("object", text("cipherDetails")),
+        ])
+    }
+}
+
+fn ciphers() -> Vec<Cipher<'static>> {
     vec![
-        (
-            FORGE,
-            item_json(
-                FORGE,
-                "forge",
-                1,
-                Some(ITEM_NOTE),
-                Some(login_json(
-                    Some("bot"),
-                    Some(ITEM_PASSWORD),
-                    Some(SEED),
-                    &[
-                        "https://Forge.Example/login",
-                        "https://user@git.forge.example:8443/x?y#z",
-                    ],
-                )),
-                &[("Token", CUSTOM)],
-            ),
-        ),
-        (
-            BARE,
-            item_json(
-                BARE,
-                "bare",
-                1,
-                None,
-                Some(login_json(None, Some("bare-password"), None, &[])),
-                &[],
-            ),
-        ),
-        (
-            NOTE,
-            item_json(NOTE, "a note", 2, Some("only a note"), None, &[]),
-        ),
-        (
-            TWIN_A,
-            item_json(
-                TWIN_A,
-                "twin",
-                1,
-                None,
-                Some(login_json(
-                    Some("a"),
-                    Some("twin-a"),
-                    None,
-                    &["https://twin.example"],
-                )),
-                &[],
-            ),
-        ),
-        (
-            TWIN_B,
-            item_json(
-                TWIN_B,
-                "twin",
-                1,
-                None,
-                Some(login_json(
-                    Some("b"),
-                    Some("twin-b"),
-                    None,
-                    &["https://twin.example.org"],
-                )),
-                &[],
-            ),
-        ),
+        Cipher {
+            id: FORGE,
+            name: "forge",
+            notes: Some(ITEM_NOTE),
+            username: Some("bot"),
+            password: Some(ITEM_PASSWORD),
+            totp: Some(SEED),
+            uris: &[
+                "https://Forge.Example/login",
+                "https://user@git.forge.example:8443/x?y#z",
+            ],
+            fields: &[("Token", CUSTOM, 1), ("Linked", "", 3)],
+            ..Cipher::default()
+        },
+        Cipher {
+            id: BARE,
+            name: "bare",
+            password: Some("bare-password"),
+            ..Cipher::default()
+        },
+        Cipher {
+            id: NOTE,
+            kind: 2,
+            name: "a note",
+            notes: Some("only a note"),
+            ..Cipher::default()
+        },
+        Cipher {
+            id: TWIN_A,
+            name: "twin",
+            username: Some("a"),
+            password: Some("twin-a"),
+            uris: &["https://twin.example"],
+            ..Cipher::default()
+        },
+        Cipher {
+            id: TWIN_B,
+            name: "twin",
+            username: Some("b"),
+            password: Some("twin-b"),
+            uris: &["https://twin.example.org"],
+            ..Cipher::default()
+        },
+        Cipher {
+            id: ORG_ITEM,
+            name: "shared",
+            password: Some(ORG_PASSWORD),
+            uris: &["https://org.example"],
+            organization: true,
+            ..Cipher::default()
+        },
+        Cipher {
+            id: OWN_KEY,
+            name: "own key",
+            password: Some(OWN_PASSWORD),
+            own_key: true,
+            ..Cipher::default()
+        },
+        Cipher {
+            id: TRASHED,
+            name: "trashed",
+            password: Some(TRASHED_PASSWORD),
+            deleted: true,
+            ..Cipher::default()
+        },
     ]
 }
 
-fn answer(ok: bool, stdout: &str, stderr: &str) -> Result<Value, ProviderError> {
-    let mut ran = Ran::default();
-    ran.status = Some(i32::from(!ok));
-    ran.output = Secret::new(stdout.to_owned());
-    ran.error = Secret::new(stderr.to_owned());
-    ran.to_answer()
+/// A form body read back into its pairs.
+fn form_of(body: &[u8]) -> BTreeMap<String, String> {
+    let body = std::str::from_utf8(body).expect("a form is text");
+    body.split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+            let decode = |text: &str| {
+                percent_decode_str(text)
+                    .decode_utf8()
+                    .expect("UTF-8")
+                    .into_owned()
+            };
+            (decode(name), decode(value))
+        })
+        .collect()
 }
 
-impl FakeBw {
-    /// A vault the CLI is (or is not) logged in to, at `server`.
-    pub fn new(server: Option<&str>, logged_in: bool) -> Self {
-        let mut valid = BTreeSet::new();
-        valid.insert(SESSION.to_owned());
-        Self {
-            vault: Mutex::new(Vault {
-                server: server.map(str::to_owned),
-                logged_in,
-                valid_sessions: valid,
-                issued: 0,
-                mode: Mode::Works,
-                ambient: BTreeMap::from([
-                    ("BW_SESSION".to_owned(), AMBIENT.to_owned()),
-                    ("BW_PASSWORD".to_owned(), AMBIENT.to_owned()),
-                    ("BW_CLIENTID".to_owned(), AMBIENT.to_owned()),
+/// The pairs of a form that are safe to keep: no password, hash, secret, code or token.
+fn kept(form: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    form.iter()
+        .map(|(name, value)| {
+            let secret = matches!(
+                name.as_str(),
+                "password" | "client_secret" | "refresh_token" | "twoFactorToken" | "newDeviceOtp"
+            );
+            (
+                name.clone(),
+                if secret {
+                    "[kept apart]".to_owned()
+                } else {
+                    value.clone()
+                },
+            )
+        })
+        .collect()
+}
+
+impl Server {
+    /// A PBKDF2 account with the client's minimum iterations, which keeps the tests fast.
+    pub fn new() -> Self {
+        Self::with_kdf(Kdf::Pbkdf2(5_000))
+    }
+
+    /// An Argon2id account with the client's minimum cost.
+    pub fn argon2() -> Self {
+        Self::with_kdf(Kdf::Argon2id {
+            iterations: 2,
+            memory_mib: 16,
+            parallelism: 1,
+        })
+    }
+
+    /// An account whose item `FORGE` has a password changed on the server, its MAC left as it was.
+    pub fn tampered() -> Self {
+        Self::build(Kdf::Pbkdf2(5_000), true)
+    }
+
+    pub fn with_kdf(kdf: Kdf) -> Self {
+        Self::build(kdf, false)
+    }
+
+    fn build(kdf: Kdf, tamper: bool) -> Self {
+        let keys = Keys {
+            user: random(),
+            organization: random(),
+            own: random(),
+        };
+        let master = master_key(kdf);
+        let mut hash = [0_u8; 32];
+        pbkdf2::pbkdf2_hmac::<Sha256>(&master, MASTER.as_bytes(), 1, &mut hash);
+        let protected = seal(&stretched(&master), &keys.user);
+        use rsa::pkcs8::EncodePrivateKey as _;
+        let der = rsa_key().to_pkcs8_der().expect("PKCS#8");
+        let private = seal(&keys.user, der.as_bytes());
+        let public = rsa_key().to_public_key();
+        let sealed_org = public
+            .encrypt(
+                &mut getrandom::SysRng,
+                rsa::Oaep::<sha1::Sha1>::new(),
+                &keys.organization,
+            )
+            .expect("RSA-OAEP");
+        let vault = object(vec![
+            (
+                "profile",
+                object(vec![
+                    ("id", text("6b1e4f2a-0000-4000-8000-0000000000ee")),
+                    ("email", text(EMAIL)),
+                    ("key", text(&protected)),
+                    ("privateKey", text(&private)),
+                    (
+                        "organizations",
+                        array(vec![object(vec![
+                            ("id", text(ORG)),
+                            ("name", text("the organisation")),
+                            ("key", text(&format!("4.{}", STANDARD.encode(sealed_org)))),
+                        ])]),
+                    ),
                 ]),
-                calls: Vec::new(),
-                names: Vec::new(),
-                carried: Vec::new(),
-                sessions: Vec::new(),
+            ),
+            ("folders", array(Vec::new())),
+            ("collections", array(Vec::new())),
+            (
+                "ciphers",
+                array(
+                    ciphers()
+                        .iter()
+                        .map(|cipher| cipher.to_value(&keys, tamper && cipher.id == FORGE))
+                        .collect(),
+                ),
+            ),
+            ("domains", Value::null()),
+            ("sends", array(Vec::new())),
+            ("object", text("sync")),
+        ]);
+        Self {
+            kdf,
+            vault: to_json(&vault),
+            keys,
+            protected,
+            private,
+            hash: STANDARD.encode(hash),
+            inner: Mutex::new(Inner {
+                mode: Mode::Normal,
+                two_step: false,
+                new_device: false,
+                token_holds_keys: true,
+                pascal: false,
+                expires_in: 3600,
+                access: Vec::new(),
+                refresh: Vec::new(),
+                issued: 0,
+                seen: Vec::new(),
             }),
         }
     }
 
-    fn vault(&self) -> std::sync::MutexGuard<'_, Vault> {
-        self.vault.lock().unwrap()
+    fn inner(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub fn set_mode(&self, mode: Mode) {
-        self.vault().mode = mode;
+        self.inner().mode = mode;
     }
 
-    pub fn calls(&self) -> Vec<Vec<String>> {
-        self.vault().calls.clone()
+    pub fn ask_two_step(&self) {
+        self.inner().two_step = true;
     }
 
-    pub fn count(&self, verb: &str) -> usize {
-        self.calls().iter().filter(|args| args[0] == verb).count()
+    pub fn ask_new_device(&self) {
+        self.inner().new_device = true;
     }
 
-    pub fn expire_sessions(&self) {
-        self.vault().valid_sessions.clear();
+    /// The token answer names neither KDF nor keys: the client asks prelogin and reads them from sync.
+    pub fn keys_only_in_sync(&self) {
+        self.inner().token_holds_keys = false;
     }
 
-    pub fn server(&self) -> Option<String> {
-        self.vault().server.clone()
+    pub fn speak_pascal(&self) {
+        self.inner().pascal = true;
     }
 
-    /// Every value any call carried in its environment.
-    pub fn carried(&self) -> Vec<String> {
-        self.vault().carried.clone()
+    /// Every access token given so far stops working.
+    pub fn expire_access(&self) {
+        self.inner().access.clear();
     }
 
-    /// The names of the variables each call ran with.
-    pub fn names(&self) -> Vec<Vec<String>> {
-        self.vault().names.clone()
+    /// Every refresh token given so far stops working too.
+    pub fn expire_refresh(&self) {
+        self.inner().refresh.clear();
     }
 
-    /// Every session key a call ran with.
-    pub fn sessions(&self) -> Vec<String> {
-        self.vault().sessions.clone()
+    pub fn seen(&self) -> Vec<Seen> {
+        self.inner().seen.clone()
     }
-}
 
-impl Host for FakeBw {
-    fn run(&self, run: Run) -> Result<Value, ProviderError> {
-        let mut vault = self.vault();
-        match vault.mode {
-            Mode::Dead => return Err(internal("the program does not start")),
-            Mode::TimesOut => {
-                return Ran::default().to_answer();
-            }
-            Mode::Works | Mode::Garbage => {}
+    /// How many requests went to a path ending in `path`; for the token endpoint, `path` may name the grant
+    /// (`token:password`).
+    pub fn count(&self, path: &str) -> usize {
+        self.seen()
+            .iter()
+            .filter(|seen| match path.split_once(':') {
+                Some((_, grant)) => {
+                    seen.path.ends_with("/connect/token")
+                        && seen.form.get("grant_type").map(String::as_str) == Some(grant)
+                }
+                None => seen.path.ends_with(path),
+            })
+            .count()
+    }
+
+    fn json(&self, status: u16, value: &Value) -> Result<Value, ProviderError> {
+        let value = if self.inner().pascal {
+            pascal(value)
+        } else {
+            value.clone()
+        };
+        let mut fetched = Fetched::new(status, to_json(&value).as_bytes());
+        fetched.headers.push(Header::new(
+            "Content-Type",
+            "application/json; charset=utf-8",
+        ));
+        fetched.to_answer()
+    }
+
+    fn invalid_grant(&self, extra: Vec<(&str, Value)>) -> Result<Value, ProviderError> {
+        let mut pairs = vec![
+            ("error", text("invalid_grant")),
+            ("error_description", text(SERVER_WORDS)),
+            (
+                "errorModel",
+                object(vec![
+                    ("message", text(SERVER_WORDS)),
+                    ("object", text("error")),
+                ]),
+            ),
+        ];
+        let described = extra.iter().any(|(key, _)| *key == "error_description");
+        if described {
+            pairs.retain(|(key, _)| *key != "error_description");
         }
-        assert_eq!(run.program, "bw", "the program is the configured one");
-        assert!(
-            run.input.is_none(),
-            "nothing is written to the program's input"
-        );
-        assert!(run.timeout_ms.is_some(), "a call has a time limit");
-        // The environment a process would see: the host's own, plus the call's, minus what the call removes.
-        let mut env = vault.ambient.clone();
-        for var in &run.env {
-            env.insert(var.name.clone(), var.value.expose().clone());
-        }
-        for name in &run.remove_env {
-            env.remove(name);
-        }
-        vault.carried.extend(env.values().cloned());
-        let names: Vec<String> = env.keys().cloned().collect();
-        vault.names.push(names);
-        vault.calls.push(run.args.clone());
-        if let Some(session) = env.get("BW_SESSION") {
-            vault.sessions.push(session.clone());
-        }
-        let mut args: Vec<&str> = run.args.iter().map(String::as_str).collect();
-        assert_eq!(
-            args.pop(),
-            Some("--nointeraction"),
-            "the CLI is never left to ask"
-        );
-        if vault.mode == Mode::Garbage {
-            return answer(true, "<html>not what bw prints</html>", "");
-        }
-        let valid = env
-            .get("BW_SESSION")
-            .is_some_and(|session| vault.valid_sessions.contains(session));
-        match args.as_slice() {
-            ["status"] => {
-                let status = if !vault.logged_in {
-                    "unauthenticated"
-                } else if valid {
-                    "unlocked"
-                } else {
-                    "locked"
+        pairs.extend(extra);
+        // OAuth's own keys stay in snake case whatever the server does with the rest.
+        let mut map = Map::new();
+        let value = object(pairs);
+        let value = if self.inner().pascal {
+            pascal(&value)
+        } else {
+            value
+        };
+        if let Some(entries) = TryAsRef::<Map>::try_as_ref(&value) {
+            for entry in entries.iter() {
+                let key = match entry.key() {
+                    "Error" => "error",
+                    "Error_description" => "error_description",
+                    other => other,
                 };
-                let report = format!(
-                    "{{\"serverUrl\":{},\"status\":\"{status}\"}}",
-                    optional(vault.server.as_deref())
-                );
-                answer(true, &report, "")
+                map.set(key, entry.value().clone());
             }
-            ["config", "server", url] => {
-                if vault.logged_in {
-                    return answer(false, "", "Logout required before server config update.");
+        }
+        Fetched::new(400, to_json(&map.into()).as_bytes()).to_answer()
+    }
+
+    fn grant(&self, keys: bool) -> Result<Value, ProviderError> {
+        let (access, refresh, expires_in) = {
+            let mut inner = self.inner();
+            inner.issued += 1;
+            let access = format!("access-{}", inner.issued);
+            let refresh = format!("refresh-{}", inner.issued);
+            inner.access.push(access.clone());
+            inner.refresh.push(refresh.clone());
+            (access, refresh, inner.expires_in)
+        };
+        let mut pairs = vec![
+            ("access_token", text(&access)),
+            ("expires_in", Value::from(expires_in)),
+            ("token_type", text("Bearer")),
+            ("refresh_token", text(&refresh)),
+            ("scope", text("api offline_access")),
+        ];
+        if keys && self.inner().token_holds_keys {
+            pairs.push(("Key", text(&self.protected)));
+            pairs.push(("PrivateKey", text(&self.private)));
+            match self.kdf {
+                Kdf::Pbkdf2(iterations) => {
+                    pairs.push(("Kdf", Value::from(0_u32)));
+                    pairs.push(("KdfIterations", Value::from(iterations)));
+                    pairs.push(("KdfMemory", Value::null()));
+                    pairs.push(("KdfParallelism", Value::null()));
                 }
-                vault.server = Some((*url).to_owned());
-                answer(true, "", "")
+                Kdf::Argon2id {
+                    iterations,
+                    memory_mib,
+                    parallelism,
+                } => {
+                    pairs.push(("Kdf", Value::from(1_u32)));
+                    pairs.push(("KdfIterations", Value::from(iterations)));
+                    pairs.push(("KdfMemory", Value::from(memory_mib)));
+                    pairs.push(("KdfParallelism", Value::from(parallelism)));
+                }
             }
-            ["login", "--apikey"] => {
-                if env.get("BW_CLIENTID").map(String::as_str) == Some("user.test")
-                    && env.get("BW_CLIENTSECRET").map(String::as_str) == Some(CLIENT_SECRET)
+        }
+        // The token answer mixes snake case (OAuth's) with Pascal case (Bitwarden's), as the real one does.
+        Fetched::new(200, to_json(&object(pairs)).as_bytes()).to_answer()
+    }
+
+    fn token(&self, form: &BTreeMap<String, String>) -> Result<Value, ProviderError> {
+        let field = |name: &str| form.get(name).map(String::as_str);
+        match field("grant_type") {
+            Some("password") => {
+                let device_ok = field("deviceIdentifier").is_some_and(|id| !id.is_empty())
+                    && field("deviceType").is_some()
+                    && field("deviceName").is_some();
+                if field("client_id") != Some("cli")
+                    || field("scope") != Some("api offline_access")
+                    || !device_ok
+                    || !field("username").is_some_and(|name| name.eq_ignore_ascii_case(EMAIL))
+                    || field("password") != Some(self.hash.as_str())
                 {
-                    vault.logged_in = true;
-                    answer(true, "", "")
+                    return self.invalid_grant(Vec::new());
+                }
+                let (two_step, new_device) = {
+                    let inner = self.inner();
+                    (inner.two_step, inner.new_device)
+                };
+                if two_step && field("twoFactorToken") != Some(TWO_STEP_CODE) {
+                    let correct_kind = field("twoFactorProvider") == Some("0");
+                    if field("twoFactorToken").is_some() && !correct_kind {
+                        return self.invalid_grant(Vec::new());
+                    }
+                    return self.invalid_grant(vec![
+                        ("error_description", text("Two factor required.")),
+                        ("twoFactorProviders", array(vec![text("0"), text("2")])),
+                        (
+                            "twoFactorProviders2",
+                            object(vec![
+                                ("0", Value::null()),
+                                ("2", object(vec![("Host", text(SERVER_WORDS))])),
+                            ]),
+                        ),
+                    ]);
+                }
+                if new_device && !two_step && field("newDeviceOtp") != Some(DEVICE_CODE) {
+                    return self.invalid_grant(vec![(
+                        "error_description",
+                        text("New device verification required."),
+                    )]);
+                }
+                self.grant(true)
+            }
+            Some("client_credentials") => {
+                if field("client_id") == Some(CLIENT_ID)
+                    && field("client_secret") == Some(CLIENT_SECRET)
+                    && field("scope") == Some("api")
+                    && field("deviceIdentifier").is_some()
+                {
+                    // An API key's answer names no KDF: the client asks prelogin for it.
+                    self.inner().token_holds_keys = false;
+                    let granted = self.grant(true);
+                    self.inner().token_holds_keys = true;
+                    granted
                 } else {
-                    answer(false, "", "Invalid API Key")
+                    let mut map = Map::new();
+                    map.set("error", "invalid_client");
+                    map.set("error_description", SERVER_WORDS);
+                    Fetched::new(400, to_json(&map.into()).as_bytes()).to_answer()
                 }
             }
-            ["unlock", "--passwordenv", "BW_PASSWORD", "--raw"] => {
-                if vault.logged_in && env.get("BW_PASSWORD").map(String::as_str) == Some(MASTER) {
-                    vault.issued += 1;
-                    let session = format!("issued-session-{}-0451", vault.issued);
-                    vault.valid_sessions.insert(session.clone());
-                    answer(true, &format!("{session}\n"), "")
+            Some("refresh_token") => {
+                let known = field("refresh_token")
+                    .is_some_and(|token| self.inner().refresh.iter().any(|known| known == token));
+                if known && field("client_id") == Some("cli") {
+                    self.grant(false)
                 } else {
-                    answer(false, "", "Invalid master password.")
+                    self.invalid_grant(Vec::new())
                 }
             }
-            ["lock"] => {
-                vault.valid_sessions.clear();
-                answer(true, "{\"success\":true}", "")
-            }
-            _ if !valid => answer(false, "", "Vault is locked."),
-            ["list", "items"] => {
-                let all: Vec<String> = items().into_iter().map(|(_, json)| json).collect();
-                answer(true, &format!("[{}]", all.join(",")), "")
-            }
-            ["get", "item", id] => match items().into_iter().find(|(known, _)| known == id) {
-                Some((_, json)) => answer(true, &json, ""),
-                None => answer(false, "", "Not found."),
-            },
-            ["get", "totp", id] => {
-                if *id == FORGE {
-                    answer(true, "123456\n", "")
-                } else {
-                    answer(false, "", "Not found.")
-                }
-            }
-            other => panic!("an unexpected call: {other:?}"),
+            _ => self.invalid_grant(Vec::new()),
         }
     }
 }
 
-use guacara_api::guatiao::library::ProviderError as Error;
-use guacara_api::{Caller, LockState, Outcome, Read, Unlocked};
-use guacara_secrets_bitwarden::{Bitwarden, BitwardenSettings};
+impl Host for Server {
+    fn run(&self, _run: Run) -> Result<Value, ProviderError> {
+        Err(unsupported("the stand-in server runs no program"))
+    }
 
-/// Settings for a vault whose master password is [`MASTER`]; the caller adds what an instance is given.
+    fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
+        let (scheme, rest) = fetch.url.split_once("://").expect("an absolute address");
+        if scheme == "http" && !fetch.allow_http {
+            return Err(bad_value("http is not allowed for this exchange"));
+        }
+        assert!(scheme == "https" || scheme == "http", "{scheme}");
+        let path = rest
+            .split_once('/')
+            .map_or("/", |(_, path)| path)
+            .to_owned();
+        let body = fetch
+            .body
+            .as_ref()
+            .map(|body| body.expose().to_vec())
+            .unwrap_or_default();
+        let form = if path.ends_with("connect/token") {
+            form_of(&body)
+        } else {
+            BTreeMap::new()
+        };
+        let headers: Vec<(String, String)> = fetch
+            .headers
+            .iter()
+            .filter(|header| !header.name.eq_ignore_ascii_case("authorization"))
+            .map(|header| (header.name.clone(), header.value.expose().clone()))
+            .collect();
+        let mode = {
+            let mut inner = self.inner();
+            inner.seen.push(Seen {
+                method: fetch.method.clone(),
+                path: format!("/{path}"),
+                form: kept(&form),
+                headers,
+                timeout_ms: fetch.timeout_ms,
+                max_response_bytes: fetch.max_response_bytes,
+                allow_http: fetch.allow_http,
+            });
+            inner.mode
+        };
+        match mode {
+            Mode::TimeOut => return Err(timed_out("the exchange ran past its time limit")),
+            Mode::Down => return Err(unreachable("the server could not be reached")),
+            Mode::Garbage => {
+                let page = format!("<html><body>{SERVER_WORDS}</body></html>");
+                return Fetched::new(200, page.as_bytes()).to_answer();
+            }
+            Mode::WrongShape => {
+                return self.json(
+                    200,
+                    &object(vec![
+                        ("ciphers", text(SERVER_WORDS)),
+                        ("kdf", text(SERVER_WORDS)),
+                        ("access_token", array(Vec::new())),
+                    ]),
+                );
+            }
+            Mode::Normal | Mode::Oversized => {}
+        }
+        if path.ends_with("accounts/prelogin") {
+            assert_eq!(fetch.method, "POST");
+            let text_body = std::str::from_utf8(&body).expect("text");
+            let asked = json::from_str(
+                text_body,
+                guacara_api::guatiao::Alloc::rust(),
+                Presentation::new(),
+            )
+            .expect("JSON");
+            let email = TryAsRef::<Map>::try_as_ref(&asked)
+                .and_then(|map| map.get("email"))
+                .and_then(|value| TryAsRef::<str>::try_as_ref(value))
+                .map(str::to_owned)
+                .expect("an e-mail address");
+            assert!(email.eq_ignore_ascii_case(EMAIL));
+            let numbers = match self.kdf {
+                Kdf::Pbkdf2(iterations) => object(vec![
+                    ("kdf", Value::from(0_u32)),
+                    ("kdfIterations", Value::from(iterations)),
+                    ("kdfMemory", Value::null()),
+                    ("kdfParallelism", Value::null()),
+                ]),
+                Kdf::Argon2id {
+                    iterations,
+                    memory_mib,
+                    parallelism,
+                } => object(vec![
+                    ("kdf", Value::from(1_u32)),
+                    ("kdfIterations", Value::from(iterations)),
+                    ("kdfMemory", Value::from(memory_mib)),
+                    ("kdfParallelism", Value::from(parallelism)),
+                ]),
+            };
+            return self.json(200, &numbers);
+        }
+        if path.ends_with("connect/token") {
+            assert_eq!(fetch.method, "POST");
+            return self.token(&form);
+        }
+        if path.ends_with("sync?excludeDomains=true") {
+            assert_eq!(fetch.method, "GET");
+            let bearer = fetch
+                .headers
+                .iter()
+                .find(|header| header.name.eq_ignore_ascii_case("authorization"))
+                .map(|header| header.value.expose().clone())
+                .unwrap_or_default();
+            let known = bearer
+                .strip_prefix("Bearer ")
+                .is_some_and(|token| self.inner().access.iter().any(|known| known == token));
+            if !known {
+                return Fetched::new(401, b"").to_answer();
+            }
+            if mode == Mode::Oversized {
+                let limit = fetch.max_response_bytes.expect("a limit is named");
+                assert!(limit > 0);
+                return Err(too_large("the answer passed its limit"));
+            }
+            let vault: Value = json::from_str(
+                &self.vault,
+                guacara_api::guatiao::Alloc::rust(),
+                Presentation::new(),
+            )
+            .expect("JSON");
+            return self.json(200, &vault);
+        }
+        Fetched::new(404, SERVER_WORDS.as_bytes()).to_answer()
+    }
+}
+
+/// HOTP's code for `counter` with six digits and SHA-1, written here apart from the provider's own code.
+pub fn code_at(unix: u64) -> String {
+    let mut mac =
+        <Hmac<sha1::Sha1> as KeyInit>::new_from_slice(b"12345678901234567890").expect("key");
+    mac.update(&(unix / 30).to_be_bytes());
+    let digest = mac.finalize().into_bytes();
+    let offset = usize::from(digest[19] & 0x0f);
+    let value = u32::from_be_bytes([
+        digest[offset] & 0x7f,
+        digest[offset + 1],
+        digest[offset + 2],
+        digest[offset + 3],
+    ]);
+    format!("{:06}", value % 1_000_000)
+}
+
 pub fn settings() -> BitwardenSettings {
-    BitwardenSettings::default()
+    let mut settings = BitwardenSettings::default();
+    settings.server = Some(SERVER.to_owned());
+    settings.email = Some(EMAIL.to_owned());
+    settings.device_id = Some(DEVICE.to_owned());
+    settings
 }
 
 pub fn build(settings: BitwardenSettings) -> Bitwarden {
@@ -410,7 +986,6 @@ pub fn refused(settings: BitwardenSettings) -> String {
     Bitwarden::try_from(settings)
         .err()
         .expect("the settings are refused")
-        .message()
         .to_string()
 }
 
@@ -418,31 +993,50 @@ pub fn caller() -> Caller {
     Caller::new("bitwarden-tests")
 }
 
-pub fn read(p: &Bitwarden, bw: &FakeBw, item: &str, fields: &[&str]) -> Read {
+pub fn read(p: &Bitwarden, host: &dyn Host, item: &str, fields: &[&str]) -> Read {
     let mut request = Reading::default();
     request.item = item.to_owned();
-    request.fields = fields.iter().map(|name| (*name).to_owned()).collect();
+    request.fields = fields.iter().map(|field| (*field).to_owned()).collect();
     request.caller = caller();
-    Read::from_answer(&p.read(request, bw).expect("read answers")).expect("a Read")
+    Read::from_answer(&p.read(request, host).expect("read answers")).expect("a Read")
 }
 
-pub fn unlock(p: &Bitwarden, bw: &FakeBw, secret: Option<&str>) -> Unlocked {
+pub fn unlock(p: &Bitwarden, host: &dyn Host, secret: Option<&str>) -> Unlocked {
     let mut request = Unlocking::default();
     request.secret = secret.map(|secret| Secret::new(secret.to_owned()));
     request.caller = caller();
-    Unlocked::from_answer(&p.unlock(request, bw).expect("unlock answers")).expect("an Unlocked")
+    Unlocked::from_answer(&p.unlock(request, host).expect("unlock answers")).expect("an Unlocked")
 }
 
-pub fn state(p: &Bitwarden, bw: &FakeBw) -> Lock {
-    p.state(Stating::new(caller()), bw).expect("state answers")
+/// The second step of an unlock: the token it gave, and the code in the form it asked for.
+pub fn second_step(p: &Bitwarden, host: &dyn Host, token: &Secret<String>, code: &str) -> Unlocked {
+    let mut request = Unlocking::default();
+    let mut input = Map::new();
+    input.set("code", code);
+    request.input = Some(input.into());
+    request.token = Some(token.clone());
+    request.caller = caller();
+    Unlocked::from_answer(&p.unlock(request, host).expect("unlock answers")).expect("an Unlocked")
 }
 
-pub fn list(p: &Bitwarden, bw: &FakeBw, query: Option<&str>, host: Option<&str>) -> Listed {
+pub fn state(p: &Bitwarden, host: &dyn Host) -> Lock {
+    p.state(Stating::new(caller()), host)
+        .expect("state answers")
+}
+
+pub fn list(p: &Bitwarden, host: &dyn Host, query: Option<&str>, on: Option<&str>) -> Listed {
     let mut request = Listing::default();
     request.query = query.map(str::to_owned);
-    request.host = host.map(str::to_owned);
+    request.host = on.map(str::to_owned);
     request.caller = caller();
-    p.list(request, bw).expect("list answers")
+    p.list(request, host).expect("list answers")
+}
+
+pub fn look(p: &Bitwarden, host: &dyn Host, item: &str) -> Looked {
+    let mut request = Looking::default();
+    request.item = item.to_owned();
+    request.caller = caller();
+    p.look(request, host).expect("look answers")
 }
 
 pub fn value(read: &Read, name: &str) -> Option<String> {
@@ -452,16 +1046,16 @@ pub fn value(read: &Read, name: &str) -> Option<String> {
         .map(|field| field.value.expose().clone())
 }
 
-/// A vault the CLI is logged in to and an instance given the master password.
-pub fn with_password() -> (Bitwarden, FakeBw) {
+/// An instance with the master password configured, and its server.
+pub fn with_password() -> (Bitwarden, Server) {
     let mut s = settings();
     s.password = Some(Secret::new(MASTER.to_owned()));
-    (build(s), FakeBw::new(None, true))
+    (build(s), Server::new())
 }
 
-/// A vault and an instance that starts locked.
-pub fn locked() -> (Bitwarden, FakeBw) {
-    (build(settings()), FakeBw::new(None, true))
+/// An instance a caller unlocks, and its server.
+pub fn locked() -> (Bitwarden, Server) {
+    (build(settings()), Server::new())
 }
 
 pub fn assert_outcome(outcome: &Outcome, expected: Outcome) {
@@ -472,4 +1066,7 @@ pub fn lock_state(lock: &Lock) -> &LockState {
     &lock.state
 }
 
-pub fn _unused(_: Error) {}
+/// Whether `text` holds none of what is secret or what the server said.
+pub fn quotes_nothing(text: &str) -> bool {
+    ALL.iter().all(|planted| !text.contains(planted))
+}

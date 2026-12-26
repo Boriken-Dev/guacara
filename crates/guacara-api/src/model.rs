@@ -7,7 +7,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use guatiao::{FromValue, Schema, Secret, ToValue, Value};
+use guatiao::{Buffer, FromValue, Schema, Secret, ToValue, Value};
 
 /// How a call ended, when it did not fail.
 ///
@@ -946,4 +946,98 @@ pub struct Ran {
     pub output: Secret<String>,
     /// What it wrote on its standard error, which may hold secrets too. No `why` of any answer quotes it.
     pub error: Secret<String>,
+}
+
+/// A header of an HTTP request or answer. Its value may be a credential (a bearer token), so it is a secret.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+#[non_exhaustive]
+pub struct Header {
+    /// Its name, as sent; compared without regard to case.
+    pub name: String,
+    /// Its value.
+    pub value: Secret<String>,
+}
+
+impl Header {
+    /// The header `name` set to `value`.
+    #[must_use]
+    pub fn new(name: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            value: Secret::new(value.into()),
+        }
+    }
+}
+
+/// An HTTP exchange for [`Host::fetch`](crate::Host::fetch).
+///
+/// **The contract.** The URL is `https`; an `http` one is sent only when `allow_http` says the provider's own
+/// settings allow it for that server and the host agrees, and is refused otherwise. The host chooses the route (its
+/// proxy) and the certificates it trusts. A redirect to another origin is not followed: its answer comes back as it
+/// is. Passing `timeout_ms` and passing `max_response_bytes` are faults of their own, never a short answer.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Fetch {
+    /// The method, such as `GET` or `POST`.
+    pub method: String,
+    /// The address, with its query.
+    pub url: String,
+    /// The request's headers.
+    pub headers: Vec<Header>,
+    /// The request's body; absent sends none.
+    pub body: Option<Secret<Buffer>>,
+    /// The longest the whole exchange may take, in milliseconds; absent leaves it to the host.
+    pub timeout_ms: Option<u64>,
+    /// The most bytes the answer's body may hold; absent leaves it to the host.
+    pub max_response_bytes: Option<u64>,
+    /// Whether the provider's settings allow `http` for this server. The host may still refuse it.
+    pub allow_http: bool,
+}
+
+impl Fetch {
+    /// `method` on `url`, with no header, body or limit of its own.
+    #[must_use]
+    pub fn new(method: impl Into<String>, url: impl Into<String>) -> Self {
+        Self {
+            method: method.into(),
+            url: url.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// What a server answered an HTTP exchange. Any status is an answer, `4xx` and `5xx` included.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+#[non_exhaustive]
+pub struct Fetched {
+    /// The status code.
+    pub status: u16,
+    /// The answer's headers.
+    #[map(default)]
+    pub headers: Vec<Header>,
+    /// The answer's body, which may hold secrets. No `why` of any answer quotes it.
+    #[map(default)]
+    pub body: Secret<Buffer>,
+}
+
+impl Fetched {
+    /// An answer with `status` and `body`, and no header.
+    #[must_use]
+    pub fn new(status: u16, body: &[u8]) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+            body: Secret::new(Buffer::new(body)),
+        }
+    }
+
+    /// The value of the first header named `name`, without regard to case.
+    #[must_use]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|header| header.name.eq_ignore_ascii_case(name))
+            .map(|header| header.value.expose().as_str())
+    }
 }

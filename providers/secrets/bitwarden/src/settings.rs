@@ -6,53 +6,59 @@ use guacara_api::guatiao::{FromValue, Schema, Secret, ToValue};
 #[derive(ToValue, FromValue, Schema, Debug, Clone)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct BitwardenSettings {
-    /// The `bw` program, found on the host's search path when it is not a path. Default `bw`.
-    #[schema(title = "Bitwarden CLI")]
-    pub program: String,
-    /// The vault's address, such as a Vaultwarden's; `https`. The CLI's own choice (Bitwarden's cloud, or what it was
-    /// last pointed at) when absent.
+    /// The vault's address: `https://vault.bitwarden.com` (the default), `https://vault.bitwarden.eu`, or a
+    /// self-hosted server's or a Vaultwarden's. `https` unless `allow_http` is set.
     #[schema(title = "Server")]
     pub server: Option<String>,
-    /// Whether an `http` server address is accepted. With it the vault is still encrypted, but the API key and the
-    /// proof of the master password cross the network in the clear. Default false.
+    /// The identity service's address, for a server that keeps it apart; `<server>/identity` when absent (Bitwarden's
+    /// own clouds have theirs built in).
+    #[schema(title = "Identity service")]
+    pub identity_url: Option<String>,
+    /// The API's address, for a server that keeps it apart; `<server>/api` when absent.
+    #[schema(title = "API")]
+    pub api_url: Option<String>,
+    /// Whether `http` addresses are accepted for this server. With it the vault is still encrypted, but the API key,
+    /// the proof of the master password and the access token cross the network in the clear. Default false.
     #[schema(title = "Allow an unencrypted server address")]
     pub allow_http: bool,
-    /// The directory the CLI keeps its state in (`BITWARDENCLI_APPDATA_DIR`). Give an instance a directory of its
-    /// own, so it never logs out or locks a CLI a person uses; the CLI's own directory when absent.
-    #[schema(title = "CLI state directory")]
-    pub data_dir: Option<String>,
-    /// The key of a session already unlocked (`bw unlock --raw`), a secret. Instead of `password`.
-    #[schema(title = "Session key", sensitive)]
-    pub session: Option<Secret<String>>,
-    /// The master password the instance unlocks the vault with when it is first needed, a secret. Without it and
-    /// without `session` the instance starts locked and a caller unlocks it with the master password.
+    /// The account's e-mail address: the master key is salted with it, and a password login names it.
+    #[schema(title = "E-mail address")]
+    pub email: Option<String>,
+    /// The master password the instance unlocks the vault with when it is first needed, a secret. Without it the
+    /// instance starts locked and a caller unlocks it with the master password.
     #[schema(title = "Master password", sensitive)]
     pub password: Option<Secret<String>>,
-    /// The API key's `client_id` (`user.<uuid>`), to log the CLI in when it is not. Needs `client_secret`.
+    /// The personal API key's `client_id` (`user.<uuid>`): logs in without two-step login. Needs `client_secret`.
     #[schema(title = "API key's client ID")]
     pub client_id: Option<String>,
-    /// The API key's `client_secret`, a secret. Needs `client_id`.
+    /// The personal API key's `client_secret`, a secret. Needs `client_id`.
     #[schema(title = "API key's client secret", sensitive)]
     pub client_secret: Option<Secret<String>>,
-    /// How many seconds one call to `bw` may take; a call past it is stopped. Default 60.
+    /// The identifier this instance gives the server as its device: a UUID. Not a secret. One is made when the
+    /// instance is built if absent; keep it in the configuration, or the server sees a new device every time.
+    #[schema(title = "Device identifier")]
+    pub device_id: Option<String>,
+    /// How many seconds one exchange with the server may take. Default 60.
     #[schema(title = "A call may take", format = "seconds")]
     pub timeout_secs: u64,
-    /// How many seconds a host may keep what it read before it asks again (`Read::ask_again_in`); none when absent.
-    #[schema(title = "Keep a read for", format = "seconds")]
+    /// How many seconds the encrypted vault is kept in memory before it is fetched again, and how long a host may
+    /// keep what it read (`Read::ask_again_in`). Absent: fetched for every call, and no `ask_again_in`.
+    #[schema(title = "Keep the vault for", format = "seconds")]
     pub ttl_secs: Option<u64>,
 }
 
 impl Default for BitwardenSettings {
     fn default() -> Self {
         Self {
-            program: "bw".to_owned(),
             server: None,
+            identity_url: None,
+            api_url: None,
             allow_http: false,
-            data_dir: None,
-            session: None,
+            email: None,
             password: None,
             client_id: None,
             client_secret: None,
+            device_id: None,
             timeout_secs: 60,
             ttl_secs: None,
         }

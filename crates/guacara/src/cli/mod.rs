@@ -7,15 +7,19 @@
 
 mod act;
 mod cache;
+mod copy;
 mod get;
 mod instances;
 mod list;
 mod lock;
 mod look;
+mod mcp;
 mod output;
 mod prompt;
 mod providers;
 mod remove;
+mod resolved;
+mod run;
 mod set;
 mod state;
 mod unlock;
@@ -106,10 +110,14 @@ pub enum Command {
     Look(look::Args),
     /// An item's fields: names and revision, and the value only with --show.
     Get(get::Args),
-    /// Keep a value, read from standard input or a prompt that does not echo.
+    /// Keep an item: values from standard input or a prompt that does not echo, a variable, a file, or generated.
     Set(set::Args),
+    /// Keep a value another secret holds, reading one and writing the other inside this process.
+    Copy(copy::Args),
     /// Remove an item.
     Remove(remove::Args),
+    /// Run a program with secrets in its environment, on its input or in a file, without reading them.
+    Run(run::Args),
     /// Do an action of an item, or of an instance.
     Act(act::Args),
     /// Unlock an instance with a secret from standard input or a prompt that does not echo.
@@ -118,6 +126,8 @@ pub enum Command {
     Lock(lock::Args),
     /// The cache's offline copy: whether it is open, and open, lock or clear it.
     Cache(cache::Args),
+    /// Serve tools to an agent over standard input and output (the Model Context Protocol).
+    Mcp(mcp::Args),
 }
 
 /// A failure: what to say on standard error and the status to end with.
@@ -202,6 +212,7 @@ pub(crate) struct Context<'a> {
     pub(crate) format: Format,
     pub(crate) caller: Caller,
     pub(crate) prompting: bool,
+    pub(crate) agents: crate::AgentSettings,
     pub(crate) interrupted: Arc<AtomicBool>,
     pub(crate) out: &'a mut dyn Write,
     pub(crate) err: &'a mut dyn Write,
@@ -225,12 +236,16 @@ impl Context<'_> {
 /// Runs a parsed command line, writing results to `out` and diagnostics to `err`, and answers the exit status.
 pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let interrupted = Arc::new(AtomicBool::new(false));
-    let prompting =
-        !cli.no_prompt && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
+    // The tool server never prompts: its standard input is the protocol.
+    let prompting = !cli.no_prompt
+        && !matches!(cli.command, Command::Mcp(_))
+        && std::io::stdin().is_terminal()
+        && std::io::stderr().is_terminal();
     let settings = match settings(cli.config.as_deref()) {
         Ok(settings) => settings,
         Err(fail) => return finish(err, &fail),
     };
+    let agents = settings.agents.clone();
     let mut builder = Guacara::builder().settings(settings);
     if prompting {
         builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
@@ -249,6 +264,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         format: cli.format,
         caller,
         prompting,
+        agents,
         interrupted,
         out,
         err,
@@ -261,11 +277,14 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::Look(args) => look::run(&mut context, args),
         Command::Get(args) => get::run(&mut context, args),
         Command::Set(args) => set::run(&mut context, args),
+        Command::Copy(args) => copy::run(&mut context, args),
         Command::Remove(args) => remove::run(&mut context, args),
+        Command::Run(args) => run::run(&mut context, args),
         Command::Act(args) => act::run(&mut context, args),
         Command::Unlock(args) => unlock::run(&mut context, args),
         Command::Lock(args) => lock::run(&mut context, args),
         Command::Cache(args) => cache::run(&mut context, args),
+        Command::Mcp(args) => mcp::run(&mut context, args),
     };
     let interrupted = context.interrupted.load(Ordering::SeqCst);
     match result {

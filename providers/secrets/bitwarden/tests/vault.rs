@@ -1,5 +1,5 @@
-//! The provider against a stand-in for the host running `bw`: locked, unlocked and unauthenticated, what a read
-//! gives, how items are found, and how a failing program is told apart.
+//! The provider against a stand-in Bitwarden server: login and unlock by each way an account has, what a read gives,
+//! how items are found, and how a failing server is told apart.
 #![allow(
     clippy::std_instead_of_alloc,
     clippy::std_instead_of_core,
@@ -10,116 +10,367 @@
 mod support;
 
 use guacara_api::guatiao::Secret;
-use guacara_api::{Answer, LockState, Outcome, SecretProvider};
+use guacara_api::testing::NoHost;
+use guacara_api::{LockState, Outcome, SecretProvider};
 use support::*;
+
+// --- unlocking ------------------------------------------------------------------------------------------------------
 
 #[test]
 fn a_vault_that_is_locked_says_so_and_takes_the_master_password() {
-    let (p, bw) = locked();
-    let lock = state(&p, &bw);
-    assert_eq!(lock.state, LockState::Locked);
+    let (p, server) = locked();
+    let lock = state(&p, &server);
+    assert_eq!(*lock_state(&lock), LockState::Locked);
     assert!(lock.takes_secret);
-    assert_eq!(read(&p, &bw, FORGE, &["password"]).outcome, Outcome::Locked);
+    assert!(
+        server.seen().is_empty(),
+        "a locked state asks nothing of the server"
+    );
+    assert_outcome(&read(&p, &server, FORGE, &[]).outcome, Outcome::Locked);
 }
 
 #[test]
-fn an_unauthenticated_cli_is_unavailable_with_a_reason() {
+fn unlocking_with_the_master_password_logs_in_opens_the_vault_and_reads() {
+    let (p, server) = locked();
+    let done = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&done.outcome, Outcome::Done);
+    assert_eq!(*lock_state(&state(&p, &server)), LockState::Unlocked);
+    assert_eq!(
+        value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
+        Some(ITEM_PASSWORD)
+    );
+    assert_eq!(server.count("accounts/prelogin"), 1);
+    assert_eq!(server.count("token:password"), 1);
+}
+
+#[test]
+fn an_argon2id_account_unlocks_and_reads() {
     let p = build(settings());
-    let bw = FakeBw::new(None, false);
-    let lock = state(&p, &bw);
-    assert_eq!(lock.state, LockState::Unavailable);
-    assert!(lock.why.is_some_and(|why| why.contains("not logged in")));
+    let server = Server::argon2();
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(
+        value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
+        Some(ITEM_PASSWORD)
+    );
 }
 
 #[test]
-fn unlocking_with_the_master_password_opens_the_vault_and_keeps_the_session_in_memory() {
-    let (p, bw) = locked();
-    let done = unlock(&p, &bw, Some(MASTER));
-    assert_eq!(done.outcome, Outcome::Done);
-    assert_eq!(state(&p, &bw).state, LockState::Unlocked);
-    let read = read(&p, &bw, FORGE, &["password"]);
-    assert_eq!(read.outcome, Outcome::Done);
-    assert_eq!(value(&read, "password").as_deref(), Some(ITEM_PASSWORD));
-    assert_eq!(bw.count("unlock"), 1);
+fn a_server_that_writes_its_keys_in_pascal_case_reads_the_same() {
+    let p = build(settings());
+    let server = Server::argon2();
+    server.speak_pascal();
+    server.keys_only_in_sync();
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(
+        value(&read(&p, &server, ORG_ITEM, &[]), "password").as_deref(),
+        Some(ORG_PASSWORD)
+    );
 }
 
 #[test]
 fn a_wrong_master_password_is_refused_and_nothing_quotes_it() {
-    let (p, bw) = locked();
-    let done = unlock(&p, &bw, Some("not-the-planted-master"));
-    assert_eq!(done.outcome, Outcome::Refused);
-    assert!(!format!("{done:?}").contains("not-the-planted-master"));
-    assert_eq!(state(&p, &bw).state, LockState::Locked);
+    let (p, server) = locked();
+    let refused = unlock(&p, &server, Some("not-the-password"));
+    assert_outcome(&refused.outcome, Outcome::Refused);
+    assert!(quotes_nothing(&format!("{refused:?}")));
+    assert!(!format!("{refused:?}").contains("not-the-password"));
+    assert_eq!(*lock_state(&state(&p, &server)), LockState::Locked);
+}
+
+#[test]
+fn once_logged_in_a_wrong_password_fails_the_key_check_without_asking_the_server() {
+    let (p, server) = locked();
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    p.lock(guacara_api::Locking::default(), &server)
+        .expect("locks");
+    let before = server.seen().len();
+    assert_outcome(
+        &unlock(&p, &server, Some("not-the-password")).outcome,
+        Outcome::Refused,
+    );
+    assert_eq!(server.seen().len(), before, "the key's MAC refuses it here");
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(
+        server.count("token:password"),
+        1,
+        "the login was kept across the lock"
+    );
 }
 
 #[test]
 fn an_unlock_without_a_secret_asks_for_one() {
-    let (p, bw) = locked();
-    assert_eq!(unlock(&p, &bw, None).outcome, Outcome::Locked);
-    assert_eq!(bw.count("unlock"), 0);
+    let (p, server) = locked();
+    assert_outcome(&unlock(&p, &server, None).outcome, Outcome::Locked);
+    assert!(server.seen().is_empty());
 }
 
 #[test]
-fn lock_forgets_the_session_and_stays_locked_until_a_caller_unlocks() {
-    let (p, bw) = with_password();
-    assert_eq!(read(&p, &bw, FORGE, &["username"]).outcome, Outcome::Done);
-    let lock = p.lock(guacara_api::Locking::new(caller()), &bw).unwrap();
-    assert_eq!(lock.state, LockState::Locked);
-    assert_eq!(read(&p, &bw, FORGE, &["username"]).outcome, Outcome::Locked);
-    assert_eq!(unlock(&p, &bw, Some(MASTER)).outcome, Outcome::Done);
-    assert_eq!(read(&p, &bw, FORGE, &["username"]).outcome, Outcome::Done);
+fn two_step_login_asks_for_its_code_with_a_form_and_a_token_then_finishes() {
+    let (p, server) = locked();
+    server.ask_two_step();
+    let asked = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&asked.outcome, Outcome::NeedsInput);
+    assert!(asked.form.is_some(), "a form names the code");
+    let token = asked.token.clone().expect("a token for the next step");
+    assert!(
+        asked
+            .why
+            .as_deref()
+            .is_some_and(|why| why.contains("authenticator"))
+    );
+    assert!(quotes_nothing(&format!("{asked:?}")));
+
+    let wrong = second_step(&p, &server, &token, "000000");
+    assert_outcome(&wrong.outcome, Outcome::Refused);
+    let again = unlock(&p, &server, Some(MASTER));
+    let token = again.token.clone().expect("a token");
+    let done = second_step(&p, &server, &token, TWO_STEP_CODE);
+    assert_outcome(&done.outcome, Outcome::Done);
+    let last = server
+        .seen()
+        .into_iter()
+        .rev()
+        .find(|seen| seen.path.ends_with("connect/token"))
+        .expect("a login");
+    assert_eq!(
+        last.form.get("twoFactorProvider").map(String::as_str),
+        Some("0")
+    );
+    assert_eq!(
+        last.form.get("twoFactorRemember").map(String::as_str),
+        Some("0")
+    );
+    assert_eq!(
+        value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
+        Some(ITEM_PASSWORD)
+    );
 }
 
 #[test]
-fn a_session_in_the_settings_reads_with_no_login_or_unlock() {
+fn a_second_step_with_a_token_this_instance_did_not_give_is_refused() {
+    let (p, server) = locked();
+    server.ask_two_step();
+    let asked = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&asked.outcome, Outcome::NeedsInput);
+    let other = Secret::new("not-the-token".to_owned());
+    assert_outcome(
+        &second_step(&p, &server, &other, TWO_STEP_CODE).outcome,
+        Outcome::Refused,
+    );
+}
+
+#[test]
+fn a_new_device_is_confirmed_with_the_code_the_server_sent() {
+    let (p, server) = locked();
+    server.ask_new_device();
+    let asked = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&asked.outcome, Outcome::NeedsInput);
+    assert!(
+        asked
+            .why
+            .as_deref()
+            .is_some_and(|why| why.contains("e-mail"))
+    );
+    let token = asked.token.clone().expect("a token");
+    assert_outcome(
+        &second_step(&p, &server, &token, DEVICE_CODE).outcome,
+        Outcome::Done,
+    );
+}
+
+#[test]
+fn a_configured_password_with_two_step_login_is_locked_for_a_caller_to_finish() {
+    let (p, server) = with_password();
+    server.ask_two_step();
+    let read = read(&p, &server, FORGE, &[]);
+    assert_outcome(&read.outcome, Outcome::Locked);
+    assert!(
+        read.why
+            .as_deref()
+            .is_some_and(|why| why.contains("second step"))
+    );
+}
+
+#[test]
+fn an_api_key_logs_in_and_the_master_password_still_unlocks() {
     let mut s = settings();
-    s.session = Some(Secret::new(SESSION.to_owned()));
-    let p = build(s);
-    let bw = FakeBw::new(None, true);
-    let read = read(&p, &bw, FORGE, &["username"]);
-    assert_eq!(value(&read, "username").as_deref(), Some("bot"));
-    assert_eq!(bw.count("unlock") + bw.count("login"), 0);
-}
-
-#[test]
-fn many_reads_log_in_and_unlock_once() {
-    let mut s = settings();
-    s.password = Some(Secret::new(MASTER.to_owned()));
-    s.client_id = Some("user.test".to_owned());
+    s.client_id = Some(CLIENT_ID.to_owned());
     s.client_secret = Some(Secret::new(CLIENT_SECRET.to_owned()));
     let p = build(s);
-    let bw = FakeBw::new(None, false);
+    let server = Server::new();
+    server.ask_two_step();
+    assert_eq!(*lock_state(&state(&p, &server)), LockState::Locked);
+    assert_outcome(
+        &unlock(&p, &server, Some("not-the-password")).outcome,
+        Outcome::Refused,
+    );
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(
+        server.count("token:client_credentials"),
+        1,
+        "an API key skips two-step login"
+    );
+    assert_eq!(server.count("token:password"), 0);
+    assert_eq!(
+        value(&read(&p, &server, OWN_KEY, &[]), "password").as_deref(),
+        Some(OWN_PASSWORD)
+    );
+}
+
+#[test]
+fn a_refused_api_key_is_unavailable_and_quotes_nothing() {
+    let mut s = settings();
+    s.client_id = Some(CLIENT_ID.to_owned());
+    s.client_secret = Some(Secret::new("not-the-secret".to_owned()));
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    let p = build(s);
+    let server = Server::new();
+    let read = read(&p, &server, FORGE, &[]);
+    assert_outcome(&read.outcome, Outcome::Unavailable);
+    assert!(quotes_nothing(&format!("{read:?}")));
+}
+
+#[test]
+fn lock_forgets_the_keys_and_stays_locked_until_a_caller_unlocks() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    let lock = p
+        .lock(guacara_api::Locking::default(), &server)
+        .expect("locks");
+    assert_eq!(*lock_state(&lock), LockState::Locked);
+    assert_outcome(&read(&p, &server, FORGE, &[]).outcome, Outcome::Locked);
+    assert_eq!(*lock_state(&state(&p, &server)), LockState::Locked);
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+}
+
+#[test]
+fn a_configured_password_unlocks_once_for_many_reads() {
+    let (p, server) = with_password();
     for _ in 0..3 {
-        assert_eq!(read(&p, &bw, FORGE, &["password"]).outcome, Outcome::Done);
-        assert_eq!(read(&p, &bw, BARE, &["password"]).outcome, Outcome::Done);
+        assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
     }
-    assert_eq!(bw.count("login"), 1);
-    assert_eq!(bw.count("unlock"), 1);
+    assert_eq!(server.count("token:password"), 1);
+    assert_eq!(server.count("accounts/prelogin"), 1);
+    assert_eq!(
+        server.count("sync?excludeDomains=true"),
+        3,
+        "with no ttl_secs each read fetches the vault"
+    );
 }
 
 #[test]
-fn a_session_that_lapsed_is_replaced_once_from_the_password() {
-    let (p, bw) = with_password();
-    assert_eq!(read(&p, &bw, FORGE, &["password"]).outcome, Outcome::Done);
-    bw.expire_sessions();
-    assert_eq!(read(&p, &bw, FORGE, &["password"]).outcome, Outcome::Done);
-    assert_eq!(bw.count("unlock"), 2);
+fn ttl_secs_keeps_the_encrypted_vault_for_that_long() {
+    let mut s = settings();
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    s.ttl_secs = Some(300);
+    let p = build(s);
+    let server = Server::new();
+    for _ in 0..3 {
+        let read = read(&p, &server, BARE, &[]);
+        assert_eq!(read.ask_again_in, Some(300));
+    }
+    assert_eq!(server.count("sync?excludeDomains=true"), 1);
 }
 
 #[test]
-fn a_lapsed_session_with_no_password_is_locked_again() {
-    let (p, bw) = locked();
-    unlock(&p, &bw, Some(MASTER));
-    bw.expire_sessions();
-    assert_eq!(read(&p, &bw, FORGE, &["password"]).outcome, Outcome::Locked);
+fn an_expired_access_token_is_renewed_with_the_refresh_token() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    server.expire_access();
+    assert_eq!(
+        value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
+        Some(ITEM_PASSWORD)
+    );
+    assert_eq!(server.count("token:refresh_token"), 1);
+    assert_eq!(server.count("token:password"), 1, "no new login");
 }
+
+#[test]
+fn a_login_that_ended_with_no_password_configured_is_locked_again() {
+    let (p, server) = locked();
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    server.expire_access();
+    server.expire_refresh();
+    assert_outcome(&read(&p, &server, FORGE, &[]).outcome, Outcome::Locked);
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+}
+
+#[test]
+fn a_login_that_ended_logs_in_again_from_the_configured_password() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    server.expire_access();
+    server.expire_refresh();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    assert_eq!(server.count("token:password"), 2);
+}
+
+#[test]
+fn every_request_names_the_device_and_the_client() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    for seen in server.seen() {
+        let header = |name: &str| {
+            seen.headers
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case(name))
+                .map(|(_, value)| value.clone())
+        };
+        assert!(header("Device-Type").is_some(), "{}", seen.path);
+        assert_eq!(header("Bitwarden-Client-Name").as_deref(), Some("cli"));
+        assert!(header("Bitwarden-Client-Version").is_some());
+        assert_eq!(seen.timeout_ms, Some(60_000));
+        assert!(seen.max_response_bytes.is_some());
+        assert!(!seen.allow_http);
+    }
+    let login = server
+        .seen()
+        .into_iter()
+        .find(|seen| seen.path.ends_with("connect/token"))
+        .expect("a login");
+    assert_eq!(
+        login.form.get("deviceIdentifier").map(String::as_str),
+        Some(DEVICE)
+    );
+    assert_eq!(
+        login.form.get("password").map(String::as_str),
+        Some("[kept apart]")
+    );
+}
+
+#[test]
+fn an_instance_with_no_device_id_makes_one() {
+    let mut s = settings();
+    s.device_id = None;
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    let p = build(s);
+    let server = Server::new();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    let login = server
+        .seen()
+        .into_iter()
+        .find(|seen| seen.path.ends_with("connect/token"))
+        .expect("a login");
+    let id = login
+        .form
+        .get("deviceIdentifier")
+        .cloned()
+        .expect("a device");
+    let parts: Vec<usize> = id.split('-').map(str::len).collect();
+    assert_eq!(parts, vec![8, 4, 4, 4, 12]);
+    assert_eq!(id.as_bytes()[14], b'4', "a random UUID");
+}
+
+// --- reading --------------------------------------------------------------------------------------------------------
 
 #[test]
 fn each_field_of_an_item_reads() {
-    let (p, bw) = with_password();
+    let (p, server) = with_password();
     let read = read(
         &p,
-        &bw,
+        &server,
         FORGE,
         &["username", "password", "notes", "Token", "uri"],
     );
@@ -132,87 +383,157 @@ fn each_field_of_an_item_reads() {
         value(&read, "uri").as_deref(),
         Some("https://Forge.Example/login")
     );
+    assert_eq!(read.revision.as_deref(), Some(REVISION));
 }
 
 #[test]
 fn a_read_naming_no_field_gives_the_password_and_a_note_gives_its_notes() {
-    let (p, bw) = with_password();
+    let (p, server) = with_password();
     assert_eq!(
-        value(&read(&p, &bw, FORGE, &[]), "password").as_deref(),
+        value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
         Some(ITEM_PASSWORD)
     );
     assert_eq!(
-        value(&read(&p, &bw, NOTE, &[]), "notes").as_deref(),
+        value(&read(&p, &server, NOTE, &[]), "notes").as_deref(),
         Some("only a note")
     );
 }
 
 #[test]
+fn an_organisations_item_opens_through_the_accounts_rsa_key() {
+    let (p, server) = with_password();
+    assert_eq!(
+        value(&read(&p, &server, ORG_ITEM, &[]), "password").as_deref(),
+        Some(ORG_PASSWORD)
+    );
+}
+
+#[test]
+fn an_item_with_its_own_key_opens_through_it() {
+    let (p, server) = with_password();
+    assert_eq!(
+        value(&read(&p, &server, OWN_KEY, &[]), "password").as_deref(),
+        Some(OWN_PASSWORD)
+    );
+}
+
+#[test]
 fn totp_reads_the_current_code_with_the_seconds_it_lasts_and_the_seed_stays_apart() {
-    let (p, bw) = with_password();
-    let read = read(&p, &bw, FORGE, &["totp"]);
-    assert_eq!(value(&read, "totp").as_deref(), Some("123456"));
+    let (p, server) = with_password();
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_secs()
+    };
+    let before = now();
+    let read = read(&p, &server, FORGE, &["totp"]);
+    let after = now();
+    let code = value(&read, "totp").expect("a code");
+    assert!(
+        code == code_at(before) || code == code_at(after),
+        "the RFC 6238 code of the seed"
+    );
     let field = &read.fields[0];
     let left = field.expires_in.expect("a code expires");
     assert!((1..=30).contains(&left));
     assert_eq!(read.ask_again_in, Some(left));
-    let seed = support::read(&p, &bw, FORGE, &["totp_seed"]);
+    let seed = support::read(&p, &server, FORGE, &["totp_seed"]);
     assert_eq!(value(&seed, "totp_seed").as_deref(), Some(SEED));
+    assert!(
+        value(&support::read(&p, &server, FORGE, &[]), "totp_seed").is_none(),
+        "only by name"
+    );
 }
 
 #[test]
 fn an_item_without_a_seed_reads_no_totp() {
-    let (p, bw) = with_password();
-    assert!(read(&p, &bw, BARE, &["totp"]).fields.is_empty());
+    let (p, server) = with_password();
+    assert!(read(&p, &server, BARE, &["totp"]).fields.is_empty());
 }
 
 #[test]
 fn a_missing_item_is_missing_and_a_name_is_not_an_id() {
-    let (p, bw) = with_password();
+    let (p, server) = with_password();
     assert_eq!(
-        read(&p, &bw, ABSENT, &["password"]).outcome,
+        read(&p, &server, ABSENT, &["password"]).outcome,
         Outcome::Missing
     );
-    let before = bw.count("get");
     assert_eq!(
-        read(&p, &bw, "forge", &["password"]).outcome,
+        read(&p, &server, TRASHED, &["password"]).outcome,
         Outcome::Missing
     );
-    assert_eq!(bw.count("get"), before, "a name is not looked up");
+    let before = server.seen().len();
+    assert_eq!(
+        read(&p, &server, "forge", &["password"]).outcome,
+        Outcome::Missing
+    );
+    assert_eq!(server.seen().len(), before, "a name is not looked up");
 }
 
 #[test]
 fn an_item_at_the_revision_the_caller_holds_is_unchanged() {
-    let (p, bw) = with_password();
+    let (p, server) = with_password();
     let mut request = guacara_api::Reading::default();
     request.item = FORGE.to_owned();
     request.unless_revision = Some(REVISION.to_owned());
     request.caller = caller();
-    let read =
-        guacara_api::Read::from_answer(&SecretProvider::read(&p, request, &bw).unwrap()).unwrap();
+    let read = <guacara_api::Read as guacara_api::Answer>::from_answer(
+        &SecretProvider::read(&p, request, &server).expect("answers"),
+    )
+    .expect("a Read");
     assert!(read.fields.is_empty());
 }
 
+// --- finding --------------------------------------------------------------------------------------------------------
+
 #[test]
 fn a_listing_holds_no_value_and_names_each_items_hosts() {
-    let (p, bw) = with_password();
-    let listed = list(&p, &bw, None, None);
+    let (p, server) = with_password();
+    let listed = list(&p, &server, None, None);
     assert_eq!(listed.outcome, Outcome::Done);
-    assert_eq!(listed.items.len(), 5);
-    let text = format!("{listed:?}");
-    for planted in ALL {
-        assert!(!text.contains(planted), "a listing holds no value");
-    }
-    let forge = listed.items.iter().find(|item| item.id == FORGE).unwrap();
+    assert_eq!(listed.items.len(), LISTED, "the trash is not listed");
+    assert!(
+        quotes_nothing(&format!("{listed:?}")),
+        "a listing holds no value"
+    );
+    let forge = listed
+        .items
+        .iter()
+        .find(|item| item.id == FORGE)
+        .expect("forge");
     assert_eq!(forge.hosts, vec!["forge.example", "git.forge.example"]);
     assert_eq!(forge.title.as_deref(), Some("forge"));
+    let names: Vec<&str> = forge
+        .fields
+        .iter()
+        .map(|field| field.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "username",
+            "password",
+            "totp",
+            "totp_seed",
+            "uri",
+            "notes",
+            "Token"
+        ]
+    );
+    assert!(
+        listed
+            .items
+            .iter()
+            .any(|item| item.id == ORG_ITEM && item.hosts == vec!["org.example"])
+    );
 }
 
 #[test]
 fn a_host_matches_the_whole_name_without_regard_to_case() {
-    let (p, bw) = with_password();
+    let (p, server) = with_password();
     let ids = |host: &str| -> Vec<String> {
-        list(&p, &bw, None, Some(host))
+        list(&p, &server, None, Some(host))
             .items
             .into_iter()
             .map(|item| item.id)
@@ -228,15 +549,18 @@ fn a_host_matches_the_whole_name_without_regard_to_case() {
 
 #[test]
 fn a_query_keeps_what_holds_it() {
-    let (p, bw) = with_password();
-    let found = list(&p, &bw, Some("TWIN"), None);
-    assert_eq!(found.items.len(), 2);
-    assert!(list(&p, &bw, Some("no-such-thing"), None).items.is_empty());
+    let (p, server) = with_password();
+    assert_eq!(list(&p, &server, Some("TWIN"), None).items.len(), 2);
+    assert!(
+        list(&p, &server, Some("no-such-thing"), None)
+            .items
+            .is_empty()
+    );
 }
 
 #[test]
 fn a_listing_pages_and_gives_each_item_once() {
-    let (p, bw) = with_password();
+    let (p, server) = with_password();
     let mut seen = Vec::new();
     let mut after = None;
     loop {
@@ -244,153 +568,208 @@ fn a_listing_pages_and_gives_each_item_once() {
         request.limit = Some(2);
         request.after = after.clone();
         request.caller = caller();
-        let page = guacara_api::SecretProvider::list(&p, request, &bw).unwrap();
+        let page = SecretProvider::list(&p, request, &server).expect("lists");
+        assert!(page.items.len() <= 2);
         seen.extend(page.items.iter().map(|item| item.id.clone()));
         match page.next {
             Some(next) => after = Some(next),
             None => break,
         }
     }
+    let count = seen.len();
     seen.sort();
     seen.dedup();
-    assert_eq!(seen.len(), 5);
+    assert_eq!(seen.len(), count);
+    assert_eq!(seen.len(), LISTED);
 }
 
 #[test]
 fn look_describes_one_item_without_a_value() {
-    let (p, bw) = with_password();
-    let mut request = guacara_api::Looking::default();
-    request.item = FORGE.to_owned();
-    request.caller = caller();
-    let looked = guacara_api::SecretProvider::look(&p, request, &bw).unwrap();
+    let (p, server) = with_password();
+    let looked = look(&p, &server, FORGE);
     assert_eq!(looked.outcome, Outcome::Done);
-    let item = looked.item.as_ref().unwrap();
+    let item = looked.item.as_ref().expect("an item");
     assert_eq!(item.id, FORGE);
     assert!(item.fields.iter().any(|field| field.name == "Token"));
-    let text = format!("{looked:?}");
-    for planted in ALL {
-        assert!(!text.contains(planted));
-    }
+    assert!(quotes_nothing(&format!("{looked:?}")));
+    assert_eq!(look(&p, &server, "forge").outcome, Outcome::Missing);
 }
 
 #[test]
 fn nothing_can_be_written_or_removed() {
     let (p, _) = with_password();
-    let info = guacara_api::SecretProvider::describe(&p).unwrap();
+    let info = SecretProvider::describe(&p).expect("describes");
     assert!(!info.can_write && info.can_look && info.can_list && info.can_lock);
 }
 
-#[test]
-fn a_program_that_does_not_start_is_unavailable() {
-    let (p, bw) = locked();
-    bw.set_mode(Mode::Dead);
-    let lock = state(&p, &bw);
-    assert_eq!(lock.state, LockState::Unavailable);
-}
+// --- failing --------------------------------------------------------------------------------------------------------
 
 #[test]
-fn a_program_stopped_for_taking_too_long_is_unreachable() {
-    let (p, bw) = with_password();
-    bw.set_mode(Mode::TimesOut);
-    assert_eq!(
-        read(&p, &bw, FORGE, &["password"]).outcome,
-        Outcome::Unreachable
-    );
-    assert_eq!(list(&p, &bw, None, None).outcome, Outcome::Unreachable);
-}
-
-#[test]
-fn garbage_from_the_program_is_an_error_that_quotes_nothing() {
-    let (p, bw) = with_password();
-    bw.set_mode(Mode::Garbage);
-    let error = guacara_api::SecretProvider::read(
-        &p,
-        {
-            let mut r = guacara_api::Reading::default();
-            r.item = FORGE.to_owned();
-            r
-        },
-        &bw,
-    )
-    .err()
-    .expect("an answer that is not JSON is the provider's error");
-    assert!(!error.message().contains("not what bw prints"));
-}
-
-#[test]
-fn the_server_is_set_while_logged_out_and_refused_when_the_cli_is_elsewhere() {
+fn a_host_with_no_network_is_unavailable_and_says_why() {
     let mut s = settings();
-    s.server = Some("https://vault.example".to_owned());
     s.password = Some(Secret::new(MASTER.to_owned()));
-    s.client_id = Some("user.test".to_owned());
-    s.client_secret = Some(Secret::new(CLIENT_SECRET.to_owned()));
-    let p = build(s.clone());
-    let bw = FakeBw::new(None, false);
-    assert_eq!(read(&p, &bw, FORGE, &["password"]).outcome, Outcome::Done);
-    assert_eq!(bw.server().as_deref(), Some("https://vault.example"));
-
     let p = build(s);
-    let other = FakeBw::new(Some("https://elsewhere.example"), true);
-    assert_eq!(
-        read(&p, &other, FORGE, &["password"]).outcome,
-        Outcome::Unavailable
+    let read = read(&p, &NoHost, FORGE, &[]);
+    assert_eq!(read.outcome, Outcome::Unavailable);
+    assert!(
+        read.why
+            .as_deref()
+            .is_some_and(|why| why.contains("no network"))
     );
-    assert_eq!(other.server().as_deref(), Some("https://elsewhere.example"));
+    let lock = state(&p, &NoHost);
+    assert_eq!(*lock_state(&lock), LockState::Unavailable);
+}
+
+#[test]
+fn a_server_past_its_time_limit_is_unreachable() {
+    let (p, server) = with_password();
+    server.set_mode(Mode::TimeOut);
+    let read = read(&p, &server, FORGE, &[]);
+    assert_eq!(read.outcome, Outcome::Unreachable);
+    assert!(
+        read.why
+            .as_deref()
+            .is_some_and(|why| why.contains("in time"))
+    );
+}
+
+#[test]
+fn a_server_that_cannot_be_reached_is_unreachable() {
+    let (p, server) = with_password();
+    server.set_mode(Mode::Down);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Unreachable);
+}
+
+#[test]
+fn garbage_from_the_server_is_an_error_that_quotes_nothing() {
+    for mode in [Mode::Garbage, Mode::WrongShape] {
+        let (p, server) = with_password();
+        server.set_mode(mode);
+        let mut request = guacara_api::Reading::default();
+        request.item = FORGE.to_owned();
+        request.caller = caller();
+        let error = SecretProvider::read(&p, request, &server).expect_err("a fault");
+        assert!(quotes_nothing(&format!("{error} {error:?}")), "{mode:?}");
+    }
+}
+
+#[test]
+fn an_answer_past_the_size_limit_is_an_error() {
+    let (p, server) = with_password();
+    server.set_mode(Mode::Oversized);
+    let mut request = guacara_api::Reading::default();
+    request.item = FORGE.to_owned();
+    request.caller = caller();
+    let error = SecretProvider::read(&p, request, &server).expect_err("a fault");
+    assert!(error.to_string().contains("size limit"));
+}
+
+#[test]
+fn a_tampered_item_is_a_fault_and_not_decrypted() {
+    let mut s = settings();
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    let p = build(s);
+    let server = Server::tampered();
+    let mut request = guacara_api::Reading::default();
+    request.item = FORGE.to_owned();
+    request.fields = vec!["password".to_owned()];
+    request.caller = caller();
+    let error = SecretProvider::read(&p, request, &server).expect_err("a fault");
+    assert!(error.to_string().contains("does not verify"), "{error}");
+    assert!(quotes_nothing(&format!("{error:?}")));
+    // The rest of the item, and the rest of the vault, still read.
+    assert_eq!(
+        value(&read(&p, &server, FORGE, &["username"]), "username").as_deref(),
+        Some("bot")
+    );
+    assert_eq!(
+        value(&read(&p, &server, BARE, &[]), "password").as_deref(),
+        Some("bare-password")
+    );
+}
+
+#[test]
+fn an_http_server_is_refused_unless_allowed_and_then_passes_through_the_host() {
+    let mut s = settings();
+    s.server = Some("http://vault.example.test".to_owned());
+    assert!(refused(s.clone()).contains("https"));
+    let mut identity = settings();
+    identity.identity_url = Some("http://identity.example.test".to_owned());
+    assert!(refused(identity).contains("identity_url"));
+    s.allow_http = true;
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    let p = build(s);
+    let server = Server::new();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    assert!(server.seen().iter().all(|seen| seen.allow_http));
+}
+
+#[test]
+fn the_identity_and_api_addresses_follow_the_server_or_the_settings() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    let paths: Vec<String> = server.seen().into_iter().map(|seen| seen.path).collect();
+    assert!(
+        paths.contains(&"/identity/accounts/prelogin".to_owned()),
+        "{paths:?}"
+    );
+    assert!(paths.contains(&"/identity/connect/token".to_owned()));
+    assert!(paths.contains(&"/api/sync?excludeDomains=true".to_owned()));
+
+    let mut s = settings();
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    s.identity_url = Some("https://login.example.test/id/".to_owned());
+    s.api_url = Some("https://data.example.test/v1".to_owned());
+    let p = build(s);
+    let server = Server::new();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    let paths: Vec<String> = server.seen().into_iter().map(|seen| seen.path).collect();
+    assert!(paths.contains(&"/id/connect/token".to_owned()), "{paths:?}");
+    assert!(paths.contains(&"/v1/sync?excludeDomains=true".to_owned()));
 }
 
 #[test]
 fn settings_are_validated() {
-    let bad = |edit: &dyn Fn(&mut guacara_secrets_bitwarden::BitwardenSettings)| {
-        let mut s = settings();
-        edit(&mut s);
-        refused(s)
-    };
-    assert!(bad(&|s| s.program = " ".into()).contains("program"));
-    assert!(bad(&|s| s.timeout_secs = 0).contains("timeout_secs"));
-    assert!(bad(&|s| s.server = Some("http://vault.example".into())).contains("https"));
-    assert!(bad(&|s| s.server = Some("vault.example".into())).contains("https"));
-    assert!(bad(&|s| s.client_id = Some("user.x".into())).contains("client_id"));
-    assert!(bad(&|s| s.data_dir = Some(" ".into())).contains("data_dir"));
-    assert!(
-        bad(&|s| {
-            s.session = Some(Secret::new("a".into()));
-            s.password = Some(Secret::new("b".into()));
-        })
-        .contains("not both")
-    );
-    let mut ok = settings();
-    ok.server = Some("http://vault.example/".into());
-    ok.allow_http = true;
-    build(ok);
+    let mut s = settings();
+    s.timeout_secs = 0;
+    assert!(refused(s).contains("timeout_secs"));
+    let mut s = settings();
+    s.ttl_secs = Some(0);
+    assert!(refused(s).contains("ttl_secs"));
+    let mut s = settings();
+    s.client_id = Some(CLIENT_ID.to_owned());
+    assert!(refused(s).contains("client_secret"));
+    let mut s = settings();
+    s.device_id = Some("not-a-uuid".to_owned());
+    assert!(refused(s).contains("device_id"));
+    let mut s = settings();
+    s.email = Some("nobody".to_owned());
+    assert!(refused(s).contains("email"));
+    let mut s = settings();
+    s.server = Some("vault.example.test".to_owned());
+    assert!(refused(s).contains("server"));
+}
+
+#[test]
+fn without_an_email_address_the_vault_is_unavailable() {
+    let mut s = settings();
+    s.email = None;
+    let p = build(s);
+    let server = Server::new();
+    let done = unlock(&p, &server, Some(MASTER));
+    assert_eq!(done.outcome, Outcome::Unavailable);
+    assert!(done.why.as_deref().is_some_and(|why| why.contains("email")));
 }
 
 #[test]
 fn the_instance_never_shows_a_secret_in_debug() {
     let mut s = settings();
     s.password = Some(Secret::new(MASTER.to_owned()));
-    s.session = None;
-    s.client_id = Some("user.test".to_owned());
+    s.client_id = Some(CLIENT_ID.to_owned());
     s.client_secret = Some(Secret::new(CLIENT_SECRET.to_owned()));
-    assert!(!format!("{s:?}").contains(MASTER));
-    assert!(!format!("{s:?}").contains(CLIENT_SECRET));
-    assert!(!format!("{:?}", build(s)).contains(MASTER));
-}
-
-#[test]
-fn no_secret_is_in_an_argument() {
-    let mut s = settings();
-    s.password = Some(Secret::new(MASTER.to_owned()));
-    s.client_id = Some("user.test".to_owned());
-    s.client_secret = Some(Secret::new(CLIENT_SECRET.to_owned()));
+    assert!(quotes_nothing(&format!("{s:?}")));
     let p = build(s);
-    let bw = FakeBw::new(None, false);
-    read(&p, &bw, FORGE, &["password", "totp"]);
-    let args = format!("{:?}", bw.calls());
-    for planted in ALL {
-        assert!(!args.contains(planted), "an argument holds {planted}");
-    }
-    assert!(
-        bw.carried().iter().any(|value| value == MASTER),
-        "the password travels in the environment"
-    );
+    let server = Server::new();
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert!(quotes_nothing(&format!("{p:?}")));
 }

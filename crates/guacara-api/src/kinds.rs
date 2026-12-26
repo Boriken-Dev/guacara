@@ -9,14 +9,15 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Reading, Removing, Run,
-    Stating, Unlocking, Writing, Written,
+    Acting, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Reading,
+    Removing, Run, Stating, Unlocking, Writing, Written,
 };
 
 /// What a host lends a provider for the length of one call.
 ///
 /// A provider that needs a program (a password manager's command) starts it here and nowhere else, so the program
-/// runs where the host chooses, with no console window of its own.
+/// runs where the host chooses, with no console window of its own. A provider that talks to a server does so here
+/// too, through the host's proxy and the certificates it trusts.
 #[guatiao::kind(object, name = "guacara_host")]
 pub trait Host: Send + Sync {
     /// Runs a program to its end and answers a [`Ran`](crate::Ran) as a value: what it wrote, in memory that is
@@ -24,6 +25,16 @@ pub trait Host: Send + Sync {
     /// a host that runs none.
     #[sensitive]
     fn run(&self, run: Run) -> Result<Value, ProviderError>;
+
+    /// Makes one HTTP exchange and answers a [`Fetched`](crate::Fetched) as a value, in memory that is wiped. What is
+    /// sent and allowed is as [`Fetch`] says; a server that cannot be reached, the time limit and the size limit are
+    /// faults told apart by [`error`](crate::error). The default: unsupported, from a host that offers no network.
+    #[guatiao(since = 1)]
+    #[sensitive]
+    fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
+        let _ = fetch;
+        Err(unsupported("this host offers no network"))
+    }
 }
 
 /// A provider of secrets. One instance is one configuration of one provider: one vault, one store.

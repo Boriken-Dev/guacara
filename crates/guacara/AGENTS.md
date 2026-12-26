@@ -8,10 +8,13 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | --- | --- | --- |
 | `memory` | the memory provider linked in, offered as `guacara_secrets_memory` | off |
 | `system` | the system provider linked in, offered as `system` | off |
-| `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden` | off |
 | `file` | the sealed-file provider linked in, offered as `file` | off |
+| `bitwarden` | the Bitwarden provider linked in, offered as `bitwarden`; implies `http` | off |
+| `http` | `ProcessHost::fetch` (`ureq` through `coqui-syshttp`: system proxy, OS certificate verifier) | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `tracing-subscriber`); implies `config-file`, `system`, `bitwarden` and `file` | off |
+| `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
+| `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `system`, `bitwarden` and `file` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -91,11 +94,116 @@ field_of<'a>(&'a Read, &Reference) -> Result<&'a Field, Error>
 - `providers` lists what the registry offers of the kind, available or not, with the reason; a provider whose table
   does not fit the kind is listed unavailable.
 
+## Using a secret without reading it (feature `inject`: `guacara::inject`)
+
+```rust
+pub enum Target { Env(String), Stdin, File(String) }
+pub struct Binding { pub target: Target, pub reference: Reference }
+pub fn resolve(&Guacara, &[Binding], &Caller) -> Result<Resolved, ResolveError>
+pub enum ResolveError { Invalid(String), NotDone { reference, outcome, why, needs_person }, Failed { reference, error: Box<Error> } }
+Resolved::short_values(&self) -> usize          // values under MIN_MASKED (4) bytes, which are not masked
+
+#[non_exhaustive] pub struct Program { pub program: String, pub args: Vec<String>, pub timeout: Option<Duration>,
+                                       pub mask: bool /* true */, pub inherit_stdin: bool /* false */ }
+Program::new(program, args) -> Program
+pub fn launch(&Program, Resolved, interrupt: &AtomicBool, sink: &mut dyn FnMut(Stream, &[u8]) -> bool)
+    -> Result<Ended, LaunchError>
+pub enum Stream { Out, Err }
+pub enum Ended { Exited(i32), TimedOut, Interrupted, Stopped }
+pub enum LaunchError { Scratch, Start(String), Wait }
+
+pub struct Patterns; Patterns::new(values) -> Patterns; Patterns::masker() -> Masker   // Masker::{push, finish}
+pub const MASK: &[u8] = b"****"; pub const MIN_MASKED: usize = 4;
+pub fn generate(length: Option<usize>, charset: Option<&str>) -> Result<Secret<String>, GenerateError>
+pub fn charset(name: &str) -> String            // alnum alpha lower upper digits hex symbols; else the characters themselves
+pub const DEFAULT_LENGTH: usize = 24; pub const MAX_LENGTH: usize = 4096;
+```
+
+- `resolve` reads each binding with `Guacara::resolve` (the unlocking rules above) and stops at the first that is not
+  done. An environment variable name twice, an empty one, one with `=`, or two for standard input is `Invalid`.
+  Nothing it returns prints a value.
+- `launch` runs the program over the calling process's environment plus the named variables, never an argument. A
+  value for `Stdin` is written to a pipe that is then closed; without one the program's input is null, or this
+  process's own with `inherit_stdin`. A `File` value is written to `secret-<n>` in a new directory (`0700`; files
+  `0600` on Unix; on Windows the user's own temporary directory's permissions) whose path is the value of the
+  variable; the directory is removed when `launch` returns. Output goes to `sink` in the order it arrives, masked
+  when `Program::mask`: every value of 4 bytes or more, longest first, also when split across reads (a value is held
+  back only while it could still become one). `sink` answering `false` ends the program.
+- The program and everything it started (a job object on Windows, a process group on Unix) end at the time limit,
+  when `interrupt` is raised, or when `sink` says stop. `Exited` is the code, or 128 plus the signal on Unix. A
+  program that exits but leaves a process holding its output is waited for until that ends or a limit passes.
+- Not promised: a value printed in another encoding is not masked; files stay after a hard kill of the calling
+  process (owner-only).
+- `generate` draws evenly (no modulo bias) from the operating system's random source; a charset of fewer than two
+  different characters, or a length of 0 or over 4096, is refused.
+
+```rust
+pub enum Source { Reference(Reference), Generate { length: Option<usize>, charset: Option<String> }, Public(String),
+                  Value(Secret<String>) }                       // #[non_exhaustive]
+pub struct FieldSpec { pub name: String, pub source: Source }
+pub fn build_fields(&Guacara, &[FieldSpec], &Caller) -> Result<Built, ResolveError>
+pub struct Built { pub fields: Vec<Field>, pub generated: Vec<(String, Secret<String>)> }
+```
+
+- `build_fields` makes the fields of a `Writing`: a `Reference` is read inside the process with the unlocking rules
+  of `resolve` (its kind and encoding come along; one that is not done is `NotDone`, naming it), a generated value is
+  also given back in `generated` for a caller that may show it, `Public` marks the field public. A name empty or
+  used twice, or a value that cannot be generated, is `Invalid`.
+
+## Tools for agents (feature `mcp`: `guacara::mcp`; `guacara mcp`)
+
+```rust
+pub fn serve(&Guacara, &AgentSettings, interrupt: &AtomicBool, input: impl BufRead, output: impl Write)
+    -> std::io::Result<()>          // until `input` ends
+pub const REVISIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+```
+
+The Model Context Protocol, `tools` only, as newline-delimited JSON-RPC 2.0 (what an agent host starts as a
+subprocess), one request at a time, JSON read and written with `guatiao-serde`. `initialize` is answered with the
+client's revision when it is in `REVISIONS`, else the first; `ping`, `tools/list` and `tools/call` are served;
+notifications get no answer; a bad line is a `-32700` answer and the server goes on; an unknown method is `-32601`
+and an unknown tool `-32602`. Nothing but protocol messages is written to `output`. Every tool call is made as the
+caller `who = "mcp"`, `on_behalf` = the client's `clientInfo` (`name version`), `attended = false`, `purpose` = the
+call's `purpose` argument; the server never prompts, so a locked instance answers `locked` with `needs_person`.
+
+A result is `content` (the document as text) and `structuredContent` (the same document), with `isError` true for
+any outcome that is not done. The document always has an `outcome` word (`done`, `missing`, `locked`, `refused`,
+`conflict`, `unavailable`, ..., or `invalid` for arguments that do not fit) and, when it is not done, a `why`; no
+error carries a value.
+
+| Tool | Arguments (all take `purpose`) | Result |
+| --- | --- | --- |
+| `list_instances` | none | `instances`: name, provider, title, state |
+| `state` | `instance` | `state`; `needs_person` when locked |
+| `list_items` | `instance`, `query?`, `host?` | `items` (at most 500, `truncated`): fields by name, kind and `public`, never a value |
+| `look_item` | `reference` | `item` as above |
+| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there |
+| `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when the item is not there |
+| `use_secret` | `program`, `args[]`, `env{NAME: ref}`, `stdin: ref`, `files{NAME: ref}`, `timeout_seconds` (1 to 600, default 60) | `exit_status` (or `timed_out`/`stopped`), `stdout`, `stderr` masked and at most 64 KiB each (`output_limit_reached`) |
+| `read_secret` | `reference` | `field` and `value`, only where `agents.reveal` names it |
+
+A field of `add_item` and `update_item` is `{name}` plus exactly one of `reference` (another secret, read inside the
+server), `generate` (`{length?, charset?}`, a new random value never returned), `public` (text, kept public) or
+`value` (a plain secret, accepted only with `agents.accept_values`).
+
+The `agents` settings (all refuse by default; unknown keys are refused):
+
+| Setting | Default | Allows |
+| --- | --- | --- |
+| `agents.accept_values` | `false` | a plain secret value in an `add_item`/`update_item` call; refused, the answer says to use a reference or `generate` |
+| `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
+| `agents.programs` | `[]` | with `run = "allowlist"`, the programs |
+| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries; refused, the answer names the setting and suggests `use_secret` |
+
+The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
+interrupt or termination ends a running program, removes its files and ends the server one second later. A program
+`use_secret` runs has the server's environment plus the named variables, and its output is masked as `run` masks it.
+
 ## Settings (`guacara::Settings`)
 
 ```rust
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]   // unknown keys refused
-pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings,
+pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings, pub agents: AgentSettings,
                       pub libraries: Vec<PathBuf> }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
@@ -103,6 +211,13 @@ pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 30
                            pub file: Option<CacheFileSettings>, pub file_allowed: bool /* true */,
                            pub serve_fresh_from_file: bool /* false */ }
 pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */ }
+pub struct AgentSettings { pub accept_values: bool /* false */, pub run: RunPolicy /* never */,
+                           pub programs: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */ }
+pub enum RunPolicy { Never, Allowlist, Any }          // "never" | "allowlist" | "any" in a file
+AgentSettings::check_value(&self) -> Result<(), Denied>
+AgentSettings::check_run(&self, program: &str) -> Result<(), Denied>
+AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied>
+pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/
 Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries` and
@@ -160,7 +275,15 @@ answers a `Ran` with no status; output past `output_limit` ends them too and is 
 message quotes nothing); a program that cannot start is a fault. A program that exits but leaves a process behind is
 not done until that process ends. On Windows it has no console window. It does not end a process that left the job or
 the group on its own (a daemon in its own session), search anywhere but the calling process's `PATH`, or limit what
-the program may touch. The Unix behaviour is written and cross-checked, not run.
+the program may touch. The Unix behaviour ran on Linux and macOS: both limits end the program and a sleeper it started, and no process is left.
+
+With the feature `http`, `fetch` makes one exchange with `ureq` through `coqui-syshttp`: the system's proxy and the
+operating system's certificate verifier. It refuses an `http` URL unless `Fetch::allow_http` is set, follows at most
+five redirects and only within the URL's origin (scheme, host and port; another origin's redirect comes back as the
+answer), and applies `timeout_ms` (default 60 s) to the whole exchange and `max_response_bytes` (default 64 MiB) to
+the body. A name that does not resolve, a refused connection, a proxy or certificate failure is `error::unreachable`;
+the time limit is `timed_out`; the size limit is `too_large`; no message quotes the server. Any status is an answer.
+It starts no async runtime. Without the feature, `fetch` is the kind's default: unsupported.
 
 ## Reports (`guacara::{Report, Line, ProviderEntry, InstanceInfo}`)
 
@@ -204,16 +327,30 @@ pub const DONE: u8 = 0; FAILED = 1; USAGE = 2; LOCKED = 3; MISSING = 4; WAITING 
 `run` is everything the binary does after parsing: it reads the configuration (`--config`, `GUACARA_CONFIG`, else
 the default path; a missing default file is no instances), prompts only when standard input and error are
 terminals and `--no-prompt` is not given, and prints. Subcommands: `providers`, `instances`, `state [instance]`,
-`list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set [--expect <revision>]
-[--create-only] <reference>`, `remove (--yes | --dry-run) [--expect <revision>] <reference>`, `act <reference or
-instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`, `cache state`,
-`cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
+`list <instance> [--query] [--host]`, `look <reference>`, `get [--show] <reference>`, `set <reference> [--expect
+<revision>] [--create-only] [--title T] [--kind K] [--host H]... [--drop F]... [--field NAME] [--from-env NAME=VAR]...
+[--from-file NAME=PATH]... [--generate NAME[=LENGTH]]... [--charset SET] [--public NAME=VALUE]... [--show]`,
+`copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
+<reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
+`run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
+`cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
   trailing newline dropped), else from a prompt that does not echo; never from an argument.
 - `get` prints state, field names, kinds and revision; with `--show` the value alone and one newline on standard
   output (with `--format json` it is in the document). Nothing else prints a value. `act` never prints a lease or a
   token. `set` with no field in the reference writes the field `password`.
+- `set` builds a `Writing` from its flags. The value on standard input (or a prompt) is kept in the field `--field`
+  names, else the reference's field, else `password`, and is read only when `--field` is given or no other flag gives
+  the item something to change (`--title`, `--kind`, `--host`, `--drop`, a `--from-*`, `--generate` or `--public`
+  alone never read it). `--from-env` reads the command's own environment, `--from-file` a file (one trailing newline
+  dropped), `--generate` the system's random source (`--charset`; `alnum` by default, length 24); a field named twice
+  is a wrong invocation. Generated values are printed only with `--show`, once the write is done: alone on a line
+  for one, `name=value` lines for several, in the JSON document as `generated`. `--host` replaces the item's hosts.
+  A public field (`--public`) is kept marked public. Nothing else prints a value.
+- `copy` reads `<from>` (the unlocking rules of `get`) and writes it to `<to>` inside the process: the field is
+  `<to>`'s, else `<from>`'s, else `password`; its kind and encoding come along. It prints only the outcome, the item
+  and the revision. A source that is not done ends it with that status before anything is written.
 - `--format json` is one pretty-printed document on standard output; an answer that is not done still prints it,
   with its `outcome` word (`done`, `missing`, `locked`, `unavailable`, `unreachable`, `waiting`, `refused`,
   `conflict`, `needs_input`, `ambiguous`) and says why on standard error.
@@ -224,6 +361,12 @@ instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance
   unlock` checks the password (or with `--key` the key) and makes the file when it is not there, and the next run
   finds it locked; `cache lock` wipes only that run's memory; `cache clear` opens it first. A run that reads
   secrets uses the file only when `cache.file.key` opens it.
+- `run` resolves every reference first (the unlocking rules of `get`); one that is not done ends the command with
+  that outcome's status, a line on standard error naming the reference ("not started") and no program. Then the
+  program's output passes through masked (`inject`), and the status is the program's: its code (255 when it does not
+  fit a byte), 128 plus the signal on Unix. When it does not run to its end: 124 past `--timeout`, 130 interrupted
+  (the program is ended and its files removed), 127 not found, 126 could not be started. No `env` subcommand prints
+  `export` lines: that would show the values.
 
 ## Environment variables
 

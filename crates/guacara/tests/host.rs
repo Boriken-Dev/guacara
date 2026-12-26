@@ -114,6 +114,7 @@ fn alive(pid: u32) -> bool {
     } else {
         Command::new("kill")
             .args(["-0", &pid.to_string()])
+            .stderr(std::process::Stdio::null())
             .status()
             .expect("kill runs")
             .success()

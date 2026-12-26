@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use anycfg::Formats;
 use guacara_api::guatiao::schema::validate_map;
-use guacara_api::guatiao::{FromValue, Schema, Value};
+use guacara_api::guatiao::{FromValue, Schema, ToValue, Value};
 use guatiao_serde::Presentation;
 
 use crate::error::Error;
@@ -92,5 +92,58 @@ impl Settings {
             validate_map(reader, &value).map_err(|error| config(error.to_string()))?;
         }
         Self::from_value(&value).map_err(|error| config(error.to_string()))
+    }
+
+    /// The settings as configuration text: JSON when `name` ends in `.json`, else TOML. What
+    /// [`Settings::from_slice`] reads back as the same settings.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] when a value has no spelling in the format; the message quotes no value.
+    pub fn to_text(&self, name: &str) -> Result<String, Error> {
+        let value = self
+            .to_value()
+            .map_err(|_| config("the settings could not be written out"))?;
+        let how = Presentation::new();
+        let json = Path::new(name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
+        let mut text = if json {
+            guatiao_serde::text::json::to_string_pretty(&value, how)
+        } else {
+            guatiao_serde::text::toml::to_string(&value, how)
+        }
+        .map_err(|error| config(format!("the settings could not be written out: {error}")))?;
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        Ok(text)
+    }
+
+    /// Writes the settings to `path` in the format its name says (see [`Settings::to_text`]), replacing the file
+    /// whole: the text is written beside it and renamed into place, so a reader sees the old file or the new one.
+    /// The folder is made when it is not there. A relative path in `libraries` is written as it is held.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] with the path and what failed.
+    pub fn write_file(&self, path: &Path) -> Result<(), Error> {
+        let shown = path.display();
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(FILE_NAME);
+        let text = self.to_text(name)?;
+        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir)
+                .map_err(|error| config(format!("{}: {}", dir.display(), error.kind())))?;
+        }
+        let beside = path.with_file_name(format!(".{name}.new"));
+        std::fs::write(&beside, text.as_bytes())
+            .map_err(|error| config(format!("{}: {}", beside.display(), error.kind())))?;
+        std::fs::rename(&beside, path).map_err(|error| {
+            let _ = std::fs::remove_file(&beside);
+            config(format!("{shown}: {}", error.kind()))
+        })
     }
 }

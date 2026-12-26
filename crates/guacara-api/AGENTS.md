@@ -27,9 +27,11 @@ pub const KINDS: &[guatiao::library::kind::Describe];  // both kinds, for kind_d
 | `dyn SecretProvider` | `guacara_secrets` | no | 3050769312 |
 | `dyn Host` | `guacara_host` | yes | 557659212 |
 
-**These slots are generation 0.** From here a kind grows only by appending slots with a default body, and a model
-only by adding fields that default; any other change to a signature or a slot's place changes the hash and every
-built provider is refused at load. The hash covers the spelling of signatures, not the fields of the models; the
+**Generation 0 is frozen.** A kind grows only by appending slots with a default body and `#[guatiao(since = N)]`,
+and a model only by adding fields that default; any other change to a signature or a slot's place changes the floor
+hash and every built provider is refused at load. A later generation has a hash of its own (`Kind::GENERATIONS`),
+pinned by `tests/contract.rs`: `guacara_host` generation 1 (`fetch`) is 1691643206; `guacara_secrets` has none. A
+host or provider built before a generation runs that slot's default body. The hash covers the spelling of signatures, not the fields of the models; the
 models' required keys are pinned by `tests/contract.rs` too.
 
 `include/guacara.kinds.json` is the kinds' description and `include/guacara.schemas.json` holds each model's schema
@@ -45,6 +47,8 @@ wiped memory.
 #[guatiao::kind(object, name = "guacara_host")]
 pub trait Host: Send + Sync {
     #[sensitive] fn run(&self, run: Run) -> Result<Value, ProviderError>; // a Ran as a Value; required
+    #[guatiao(since = 1)]
+    #[sensitive] fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError>; // a Fetched; default: unsupported ("no network")
 }
 
 #[guatiao::kind(name = "guacara_secrets")]
@@ -166,6 +170,14 @@ pub struct Run { pub program: String, pub args: Vec<String>, pub env: Vec<EnvVar
                  pub input: Option<Secret<String>>, pub timeout_ms: Option<u64>, pub output_limit: Option<u64> }
 Run::new(program: impl Into<String>, args: Vec<String>) -> Run
 pub struct Ran { pub status: Option<i32>, pub output: Secret<String>, pub error: Secret<String> }
+
+pub struct Header { pub name: String, pub value: Secret<String> }   // both required keys
+Header::new(name, value) -> Header
+pub struct Fetch { pub method: String, pub url: String, pub headers: Vec<Header>, pub body: Option<Secret<Buffer>>,
+                   pub timeout_ms: Option<u64>, pub max_response_bytes: Option<u64>, pub allow_http: bool }  // Default
+Fetch::new(method, url) -> Fetch
+pub struct Fetched { pub status: u16 /* required */, pub headers: Vec<Header>, pub body: Secret<Buffer> }
+Fetched::new(status, body: &[u8]) -> Fetched;  Fetched::header(&self, name) -> Option<&str>   // name without regard to case
 ```
 
 The words of an item's `kind`: `login`, `token`, `key`, `note`, `file`, and `session`: the logon of the process that
@@ -198,6 +210,11 @@ read only when asked for by name), `key`, `file`. `encoding` is `base64` for byt
   provider may rely on nothing but what it names in `env`, and names in `remove_env` what must not be there whatever
   the base holds. The time limit ends the whole process tree; output past `output_limit` is a fault of its own. No
   `why` of any answer quotes a program's output.
+- `Fetch`: `https` only; `http` is sent only when `allow_http` says the provider's settings allow it for that server
+  and the host agrees. The host chooses the proxy and the certificates it trusts, and does not follow a redirect to
+  another origin (that answer comes back as it is). Any status is an answer. A server that cannot be reached, the
+  time limit and the size limit are faults of their own (`error::unreachable`, `timed_out`, `too_large`), never a
+  short answer. No `why` of any answer quotes what a server sent.
 
 ## Answers (`guacara_api::answer`)
 
@@ -206,7 +223,7 @@ pub trait Answer: ToValue + FromValue + Sized {
     fn to_answer(&self) -> Result<Value, ProviderError>;              // built in Alloc::wiping()
     fn from_answer(answer: &Value) -> Result<Self, ProviderError>;    // bad value, quoting nothing, when it is not Self
 }
-// implemented for Read, Unlocked, Written, Acted, Ran
+// implemented for Read, Unlocked, Written, Acted, Ran, Fetched
 ```
 
 A provider returns `model.to_answer()` from a sensitive slot; a host reads the `Value` with `from_answer`. A request
@@ -233,6 +250,11 @@ pub fn unsupported(why: impl AsRef<str>) -> ProviderError
 pub fn bad_value(why: impl AsRef<str>) -> ProviderError
 pub fn internal(why: impl AsRef<str>) -> ProviderError
 pub fn is_unsupported(error: &ProviderError) -> bool
+// A host's faults for Host::fetch, and their tests:
+pub fn unreachable(why: impl AsRef<str>) -> ProviderError   // GUATIAO_ERR_GONE: no route, no name, refused, untrusted certificate
+pub fn timed_out(why: impl AsRef<str>) -> ProviderError     // GUATIAO_ERR_BUSY: passed Fetch::timeout_ms
+pub fn too_large(why: impl AsRef<str>) -> ProviderError     // GUATIAO_ERR_REFUSED: passed Fetch::max_response_bytes
+pub fn is_unreachable(&ProviderError) -> bool;  pub fn is_timed_out(&ProviderError) -> bool;  pub fn is_too_large(&ProviderError) -> bool
 ```
 
 A message names a field or a setting and never holds a value.
@@ -240,8 +262,9 @@ A message names a field or a setting and never holds a value.
 ## Testing (`guacara_api::testing`, feature `testing`)
 
 ```rust
-pub struct NoHost;                                  // Host: run answers unsupported; Debug, Clone, Copy, Default
-pub struct NoisyHost;                               // Host: run answers a failed program whose error stream is PROGRAM_SECRET
+pub struct NoHost;                                  // Host: run and fetch answer unsupported; Debug, Clone, Copy, Default
+pub struct NoisyHost;                               // Host: run answers a failed program whose error stream is PROGRAM_SECRET;
+                                                    // fetch answers 400 with PROGRAM_SECRET in a header and in every word of a JSON error
 pub const PROGRAM_SECRET: &str;
 pub struct SharedHost(pub Arc<dyn Host>);           // Clone, Debug; equal when the same host
 pub struct Setup { pub host: Option<SharedHost>, pub unlocks_without_secret: bool, pub password: Option<String>,
@@ -252,7 +275,7 @@ Setup::new();  .with_host(Arc<dyn Host>);  .with_unlock_without_secret();  .with
 ```
 
 `Setup` says what the provider under test is: `host` is the host the suite lends it on every call (default
-`NoHost`; a provider that runs programs names its stand-in), except in `why_never_quotes_a_programs_output`, which
+`NoHost`; a provider that runs programs or talks to a server names its stand-in), except in `why_never_quotes_a_programs_output`, which
 always passes the host it is given; `password` unlocks a provider that starts locked; `unlocks_without_secret` says the system opens it with its own
 window instead (no password, `lock` may be unsupported): the suite then asks an unattended `unlock` for `Locked` with
 `needs_person` and an attended one for `Waiting` or done within seconds, and runs that check first, while the
@@ -303,4 +326,5 @@ names the caller `guacara-suite`. A function whose capability the provider lacks
 - Models are `#[non_exhaustive]`: outside this crate build them with their constructors, `Default` where they have
   one, and assign fields; a struct literal does not compile.
 - Renaming a model type in this crate changes a kind's hash, as does any spelling change of a signature.
-- A host passes a `&dyn Host` to every call; a provider that needs a program starts it through `Host::run`.
+- A host passes a `&dyn Host` to every call; a provider that needs a program starts it through `Host::run`, and one
+  that needs a server reaches it through `Host::fetch` (unsupported from a host that offers no network).

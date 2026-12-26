@@ -17,7 +17,8 @@ and revisions.
   says whether it is locked, unlocks and locks (a wrong secret is `Refused`, not a fault), lists items, looks at one,
   reads fields of one item, writes with a revision to compare against, removes, and runs the actions an item
   offers (check out with a lease, check in, request) or the provider itself does.
-- **`Host`**: the object kind `guacara_host`, lent to every call, through which a provider runs a program.
+- **`Host`**: the object kind `guacara_host`, lent to every call, through which a provider runs a program or makes an
+  HTTP exchange (`fetch`).
 - **Models**: plain data the same in every language. Every value is a `Secret<String>`, which prints as nothing and
   is wiped when dropped; a slot that carries one answers a `Value` built in wiped memory, and `Answer` converts.
 - **`Reference`**: the text `secret:<instance>/<item>#<field>` a configuration keeps in a secret's place. It holds
@@ -93,8 +94,9 @@ the description other languages generate their kinds from, and `include/guacara.
 schema by name, for script SDKs. A change to a kind or a model changes them: regenerate both with
 `GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --features testing --test contract`.
 
-The slots and models are generation 0: from here a kind grows only by appending slots with a default body, and a
-model only by adding fields that default.
+Generation 0 is frozen: a kind grows only by appending slots with a default body and `#[guatiao(since = N)]`, and a
+model only by adding fields that default. Each later generation's hash is pinned beside the floor hash: the host
+kind's generation 1 adds `fetch`, an HTTP exchange made by the host.
 
 ### Releasing
 
