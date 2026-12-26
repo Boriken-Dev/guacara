@@ -211,8 +211,8 @@ error carries a value.
 | `list_items` | `instance`, `query?`, `host?`, `under?`, `deep?` | `items` (at most 500, `truncated`): fields by name, kind and `public`, and `places`, never a value |
 | `list_places` | `instance`, `under?`, `deep?` | `places`: `place` (as people write it), `segments`, `title`, `kind`, `writable`, `items` |
 | `look_item` | `reference` | `item` as above |
-| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `places?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there |
-| `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when the item is not there |
+| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `places?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there; only where `agents.write` names the instance |
+| `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when no item is stored under exactly that id; only where `agents.write` names the instance or the item |
 | `use_secret` | `program`, `args[]`, `env{NAME: ref}`, `stdin: ref`, `files{NAME: ref}`, `timeout_seconds` (1 to 600, default 60) | `exit_status` (or `timed_out`/`stopped`), `stdout`, `stderr` masked and at most 64 KiB each (`output_limit_reached`) |
 | `read_secret` | `reference` | `field` and `value`, only where `agents.reveal` names it |
 
@@ -222,7 +222,8 @@ server), `generate` (`{length?, charset?}`, a new random value never returned), 
 (`Work/Servers`, `\/` for a slash inside a name, `/` the top); `places` replaces where the item sits, `[]` is the
 top.
 
-The `agents` settings (all refuse by default; unknown keys are refused):
+The `agents` settings (all refuse by default; unknown keys are refused; a tool they refuse stays listed and answers
+`refused` with the setting's name). The other tools change nothing:
 
 | Setting | Default | Allows |
 | --- | --- | --- |
@@ -230,6 +231,8 @@ The `agents` settings (all refuse by default; unknown keys are refused):
 | `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
 | `agents.programs` | `[]` | with `run = "allowlist"`, the programs |
 | `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries, the item by its stored id letter for letter; refused, the answer names the setting and suggests `use_secret`. Once it names anything, a `reference` in `add_item` and `update_item` is accepted only for what it names, wherever the copy goes |
+| `agents.write` | `[]` | writing: `"<instance>"` (`add_item`, and `update_item` of any item) or `"<instance>/<item>"` (`update_item` of the item stored under exactly that id) |
+| `agents.hosts` | `false` | `hosts` in `add_item` and `update_item`, also an empty list: an item's hosts decide which sites its login is filled in on |
 
 The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
 interrupt or termination ends a running program, removes its files and ends the server one second later. A program
@@ -255,12 +258,15 @@ pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 30
                            pub serve_fresh_from_file: bool /* false */ }
 pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */ }
 pub struct AgentSettings { pub accept_values: bool /* false */, pub run: RunPolicy /* never */,
-                           pub programs: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */ }
+                           pub programs: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */,
+                           pub write: Vec<String> /* [] */, pub hosts: bool /* false */ }
 pub enum RunPolicy { Never, Allowlist, Any }          // "never" | "allowlist" | "any" in a file
 AgentSettings::check_value(&self) -> Result<(), Denied>
 AgentSettings::check_run(&self, program: &str) -> Result<(), Denied>
 AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied>
 AgentSettings::check_copy(&self, instance: &str, item: &str) -> Result<(), Denied>   // of a `reference` source
+AgentSettings::check_write(&self, instance: &str, item: Option<&str>) -> Result<(), Denied>   // no item: adding one
+AgentSettings::check_hosts(&self) -> Result<(), Denied>
 pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/

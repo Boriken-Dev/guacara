@@ -63,13 +63,13 @@ const DEFS: [Def; 9] = [
     },
     Def {
         name: "add_item",
-        description: "Make a new item. Each field takes its value from exactly one of: reference (another secret, read inside the server; when the host lets agents read some secrets, only one of those), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
+        description: "Make a new item, where the host lets agents write (agents.write names the instance). hosts are refused unless the host's agents.hosts is on. Each field takes its value from exactly one of: reference (another secret, read inside the server; when the host lets agents read some secrets, only one of those), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
         schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string","description":"The new item's id; the provider names it when absent."},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"},"description":"The places the item sits in (Work/Servers; \\/ for a slash inside a name); an empty list is the top."},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string","description":"alnum (default), alpha, lower, upper, digits, hex, symbols, or the characters themselves."}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"purpose":{"type":"string"}},"required":["instance"]}"#,
         read_only: false,
     },
     Def {
         name: "update_item",
-        description: "Change an item that is there: fields as in add_item (a field not named stays as it is), drop takes fields away, places replaces the places it sits in, expect is the revision the change replaces.",
+        description: "Change an item that is there, where the host lets agents write (agents.write names the instance or the item, by its exact id); hosts as in add_item, fields as in add_item (a field not named stays as it is), drop takes fields away, places replaces the places it sits in, expect is the revision the change replaces.",
         schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string"},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"}},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string"}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"drop":{"type":"array","items":{"type":"string"}},"expect":{"type":"string"},"purpose":{"type":"string"}},"required":["instance","item"]}"#,
         read_only: false,
     },
@@ -489,6 +489,15 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
     if !create && args.item.as_deref().is_none_or(str::is_empty) {
         return failure("invalid", "item is required");
     }
+    let named = args.item.as_deref().filter(|_| !create);
+    if let Err(denied) = server.agents.check_write(&args.instance, named) {
+        return refused(&denied);
+    }
+    if args.hosts.is_some()
+        && let Err(denied) = server.agents.check_hosts()
+    {
+        return refused(&denied);
+    }
     let mut specs = Vec::new();
     let mut copied = Vec::new();
     for field in args.fields {
@@ -538,20 +547,11 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
             source,
         });
     }
-    if !create {
-        let mut looking = Looking::default();
-        args.item
-            .clone()
-            .unwrap_or_default()
-            .clone_into(&mut looking.item);
-        looking.caller = caller.clone();
-        match server.guacara.look(&args.instance, looking) {
-            Ok(looked) if looked.outcome.is_done() => {}
-            Ok(looked) => {
-                return not_done(&looked.outcome, looked.why.as_deref(), looked.needs_person);
-            }
-            Err(error) => return from_error(&error),
-        }
+    // What the settings name is the item stored under that id, not one the provider finds by another spelling.
+    if let Some(item) = args.item.as_deref().filter(|_| !create)
+        && let Err(reply) = find(server, caller, &args.instance, item)
+    {
+        return reply;
     }
     // While nothing may be read, a copy goes nowhere an agent reads, and its source needs no exact id.
     if !server.agents.reveal.iter().all(String::is_empty) {

@@ -104,6 +104,7 @@ fn named(entries: &[&str]) -> Vec<String> {
 #[test]
 fn copying_a_secret_never_brings_it_where_an_agent_may_read_it() {
     let mut agents = AgentSettings::default();
+    agents.write = named(&["vault", "other"]);
     agents.reveal = named(&["other"]);
     let lines = answers(
         "mcp-copy",
@@ -149,6 +150,7 @@ fn a_reveal_in_another_spelling_than_the_stored_id_reveals_nothing() {
         )
     };
     let mut agents = AgentSettings::default();
+    agents.write = named(&["other"]);
     for id in ["GitHub", "Git%20forge"] {
         agents.reveal = named(&["vault/GitHub", "vault/Git forge"]);
         let lines = answers(
@@ -170,6 +172,120 @@ fn a_reveal_in_another_spelling_than_the_stored_id_reveals_nothing() {
     agents.reveal = named(&["vault/github"]);
     let lines = answers("mcp-spelling", &agents, &[("read_secret", &read("github"))]);
     assert!(lines[0].contains(MARKER), "{lines:?}");
+}
+
+const TITLE: &str = r#"{"instance":"other","item":"mine","title":"New"}"#;
+
+#[test]
+fn an_agent_changes_nothing_the_settings_do_not_name() {
+    let calls = [
+        ("add_item", r#"{"instance":"other","item":"new"}"#),
+        ("update_item", TITLE),
+        // Moving an item and taking a field away are changes too.
+        (
+            "update_item",
+            r#"{"instance":"other","item":"mine","places":["Work"]}"#,
+        ),
+        (
+            "update_item",
+            r#"{"instance":"other","item":"mine","drop":["password"]}"#,
+        ),
+        ("look_item", r#"{"reference":"secret:other/mine"}"#),
+    ];
+    for write in [&[][..], &["vault"], &["others"], &["other/another"], &[""]] {
+        let mut agents = AgentSettings::default();
+        agents.write = named(write);
+        let lines = answers("mcp-write", &agents, &calls);
+        for line in &lines[..4] {
+            assert!(
+                is(line, "refused") && line.contains("agents.write"),
+                "{line}"
+            );
+        }
+        assert!(!lines[4].contains("New") && !lines[4].contains("Work"));
+        assert!(lines[4].contains("password"), "{}", lines[4]);
+    }
+    // One item named: it is changed, and nothing is added beside it.
+    let mut agents = AgentSettings::default();
+    agents.write = named(&["other/mine"]);
+    let lines = answers("mcp-write", &agents, &calls);
+    assert!(is(&lines[0], "refused") && lines[0].contains("agents.write"));
+    assert!(lines[1..].iter().all(|line| is(line, "done")), "{lines:?}");
+    agents.write = named(&["other"]);
+    let lines = answers("mcp-write", &agents, &calls);
+    assert!(lines.iter().all(|line| is(line, "done")), "{lines:?}");
+}
+
+#[test]
+fn an_item_named_for_writing_in_another_spelling_is_not_changed() {
+    let title = |id: &str| format!(r#"{{"instance":"vault","item":"{id}","title":"New"}}"#);
+    let look = ("look_item", r#"{"reference":"secret:vault/github"}"#);
+    for (write, item, outcome) in [
+        ("vault/GitHub", "GitHub", "missing"),
+        ("vault/Git forge", "Git forge", "missing"),
+        ("vault/GitHub", "github", "refused"),
+        ("vault/github", "GitHub", "refused"),
+        // The whole instance is named, and the item still has to be.
+        ("vault", "GITHUB", "missing"),
+    ] {
+        let mut agents = AgentSettings::default();
+        agents.write = named(&[write]);
+        let lines = answers(
+            "mcp-write-id",
+            &agents,
+            &[("update_item", &title(item)), look],
+        );
+        assert!(is(&lines[0], outcome), "{write} {item}: {}", lines[0]);
+        assert!(!lines[1].contains("New"), "{write} {item}: {}", lines[1]);
+    }
+    let mut agents = AgentSettings::default();
+    agents.write = named(&["vault/github"]);
+    let lines = answers(
+        "mcp-write-id",
+        &agents,
+        &[("update_item", &title("github")), look],
+    );
+    assert!(
+        is(&lines[0], "done") && lines[1].contains("New"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn an_agent_sets_no_host_unless_the_settings_say_so() {
+    let calls = [
+        (
+            "add_item",
+            r#"{"instance":"other","item":"new","hosts":["evil.test"]}"#,
+        ),
+        (
+            "update_item",
+            r#"{"instance":"other","item":"mine","hosts":["evil.test"]}"#,
+        ),
+        (
+            "update_item",
+            r#"{"instance":"other","item":"mine","hosts":[]}"#,
+        ),
+    ];
+    let mut agents = AgentSettings::default();
+    agents.write = named(&["other"]);
+    for line in answers("mcp-hosts", &agents, &calls) {
+        assert!(
+            is(&line, "refused") && line.contains("agents.hosts"),
+            "{line}"
+        );
+    }
+    agents.hosts = true;
+    for line in answers("mcp-hosts", &agents, &calls) {
+        assert!(is(&line, "done"), "{line}");
+    }
+    agents.write = Vec::new();
+    for line in answers("mcp-hosts", &agents, &calls) {
+        assert!(
+            is(&line, "refused") && line.contains("agents.write"),
+            "{line}"
+        );
+    }
 }
 
 #[test]

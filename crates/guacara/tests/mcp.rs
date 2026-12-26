@@ -334,17 +334,12 @@ fn every_refusal_under_the_default_settings_names_what_would_allow_it() {
     let mut client = Client::start(&config("default.toml", ""));
     client.initialize();
 
-    let (value, is_error) = client.call(
-        "add_item",
-        r#"{"instance":"vault","item":"n","fields":[{"name":"password","value":"typed-by-the-agent"}]}"#,
-    );
-    assert!(is_error && outcome(&value) == "refused");
-    assert!(why(&value).contains("agents.accept_values") && why(&value).contains("reference"));
-    let (value, _) = client.call(
-        "update_item",
-        r#"{"instance":"vault","item":"github","fields":[{"name":"password","value":"typed"}]}"#,
-    );
-    assert_eq!(outcome(&value), "refused");
+    for (tool, item) in [("add_item", "n"), ("update_item", "github")] {
+        let arguments = format!(r#"{{"instance":"vault","item":"{item}","title":"x"}}"#);
+        let (written, is_error) = client.call(tool, &arguments);
+        assert!(is_error && outcome(&written) == "refused");
+        assert!(why(&written).contains("agents.write"), "{tool}");
+    }
 
     let (run, is_error) = client.call(
         "use_secret",
@@ -359,12 +354,27 @@ fn every_refusal_under_the_default_settings_names_what_would_allow_it() {
     assert!(why(&read).contains("agents.reveal") && why(&read).contains("use_secret"));
 
     let seen = client.finish();
-    assert!(!seen.contains(MARKER) && !seen.contains("typed-by-the-agent"));
+    assert!(!seen.contains(MARKER));
+
+    let write = "[agents]\nwrite = [\"vault\"]\n";
+    let mut client = Client::start(&config("only-write.toml", write));
+    client.initialize();
+    for (tool, item) in [("add_item", "n"), ("update_item", "github")] {
+        let with = |rest: &str| format!(r#"{{"instance":"vault","item":"{item}",{rest}}}"#);
+        let typed = with(r#""fields":[{"name":"password","value":"typed-by-the-agent"}]"#);
+        let (value, is_error) = client.call(tool, &typed);
+        assert!(is_error && outcome(&value) == "refused");
+        assert!(why(&value).contains("agents.accept_values") && why(&value).contains("reference"));
+        let (hosts, is_error) = client.call(tool, &with(r#""hosts":["example.org"]"#));
+        assert!(is_error && outcome(&hosts) == "refused");
+        assert!(why(&hosts).contains("agents.hosts"));
+    }
+    assert!(!client.finish().contains("typed-by-the-agent"));
 }
 
 #[test]
 fn an_item_is_added_changed_and_read_back_with_references_and_generated_values() {
-    let mut client = Client::start(&config("default.toml", ""));
+    let mut client = Client::start(&config("write.toml", WRITE));
     client.initialize();
 
     let (added, is_error) = client.call(
@@ -443,7 +453,7 @@ fn an_item_is_added_changed_and_read_back_with_references_and_generated_values()
 
 #[test]
 fn an_item_is_put_in_places_and_listed_by_place() {
-    let mut client = Client::start(&config("default.toml", ""));
+    let mut client = Client::start(&config("write.toml", WRITE));
     client.initialize();
 
     let (added, _) = client.call(
@@ -504,9 +514,16 @@ fn an_item_is_put_in_places_and_listed_by_place() {
     client.finish();
 }
 
+const WRITE: &str = r#"
+[agents]
+write = ["vault", "locked"]
+hosts = true
+"#;
+
 const OPEN: &str = r#"
 [agents]
 accept_values = true
+write = ["vault"]
 run = "any"
 reveal = ["vault/github"]
 "#;

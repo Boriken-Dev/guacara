@@ -23,6 +23,12 @@ pub struct AgentSettings {
     /// letter as it is stored). Empty, nothing. When it names anything, an agent may copy only what it names: a copy
     /// of anything else could be read where it was written.
     pub reveal: Vec<String>,
+    /// Where an agent may write: an instance (`vault`: `add_item`, and `update_item` of any item) or one item of it
+    /// (`vault/github`, its id letter for letter as it is stored: `update_item` of that item). Empty, nowhere. What
+    /// others may read there (a paired machine, `reveal`), an agent can then put there.
+    pub write: Vec<String>,
+    /// Whether an agent may set or change an item's `hosts`, which decide the sites its login is filled in on.
+    pub hosts: bool,
 }
 
 /// Which programs an agent may run with a secret.
@@ -143,6 +149,44 @@ impl AgentSettings {
             ))
         }
     }
+
+    /// Whether an agent may change `item` of `instance`, or with no `item` add one there. Anything `update_item` does
+    /// is a change: a field, a title, what is dropped, the places it sits in.
+    ///
+    /// # Errors
+    ///
+    /// [`Denied`] naming `agents.write` when it may not.
+    pub fn check_write(&self, instance: &str, item: Option<&str>) -> Result<(), Denied> {
+        let (named, why) = match item {
+            None => (
+                names_whole(&self.write, instance),
+                "adding an item there is not allowed (setting agents.write does not name the instance): add the \
+                 instance to agents.write to allow it",
+            ),
+            Some(item) => (
+                names(&self.write, instance, item),
+                "changing this item is not allowed (setting agents.write does not name its instance or item): add it \
+                 to agents.write to allow it",
+            ),
+        };
+        if named { Ok(()) } else { Err(denied(why)) }
+    }
+
+    /// Whether an agent may set or change an item's hosts.
+    ///
+    /// # Errors
+    ///
+    /// [`Denied`] unless `hosts` is on.
+    pub fn check_hosts(&self) -> Result<(), Denied> {
+        if self.hosts {
+            Ok(())
+        } else {
+            Err(denied(
+                "setting an item's hosts is not allowed (setting agents.hosts is false): they decide which sites its \
+                 login is filled in on; leave hosts out, or set agents.hosts to true to allow it",
+            ))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -155,6 +199,7 @@ mod tests {
             run,
             programs: programs.iter().map(|s| (*s).to_owned()).collect(),
             reveal: reveal.iter().map(|s| (*s).to_owned()).collect(),
+            ..AgentSettings::default()
         }
     }
 
@@ -175,6 +220,36 @@ mod tests {
         );
         let why = none.check_reveal("vault", "github").unwrap_err().why;
         assert!(why.contains("agents.reveal") && why.contains("use_secret"));
+        for item in [None, Some("github")] {
+            let why = none.check_write("vault", item).unwrap_err().why;
+            assert!(why.contains("agents.write"));
+        }
+        assert!(none.check_hosts().unwrap_err().why.contains("agents.hosts"));
+    }
+
+    #[test]
+    fn write_names_an_instance_or_one_item_of_it() {
+        let on = AgentSettings {
+            write: vec!["lab".to_owned(), "vault/github".to_owned(), String::new()],
+            hosts: true,
+            ..AgentSettings::default()
+        };
+        assert!(on.check_write("lab", None).is_ok() && on.check_write("lab", Some("x")).is_ok());
+        assert!(on.check_write("vault", Some("github")).is_ok());
+        for (instance, item) in [
+            ("vault", None),
+            ("vault", Some("GitHub")),
+            ("vault/github", None),
+            ("labs", None),
+            ("", None),
+            ("", Some("")),
+        ] {
+            assert!(
+                on.check_write(instance, item).is_err(),
+                "{instance} {item:?}"
+            );
+        }
+        assert!(on.check_hosts().is_ok());
     }
 
     #[test]

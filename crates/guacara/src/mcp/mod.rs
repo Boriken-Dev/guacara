@@ -33,8 +33,8 @@ const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
 const INSTRUCTIONS: &str = "Obtain secrets without reading them. Use use_secret to run a program with a secret in its \
-environment, on its input or in a file; add_item and update_item take references to other secrets or ask for values to \
-be generated; read_secret only works where the host allows revealing a value. A secret is named by a reference: \
+environment, on its input or in a file; add_item and update_item, where the host allows writing, take references to other \
+secrets or ask for values to be generated; read_secret only works where the host allows revealing a value. A secret is named by a reference: \
 secret:<instance>/<item>#<field>.";
 
 /// What a tool call is handled with.

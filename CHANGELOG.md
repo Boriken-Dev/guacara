@@ -233,7 +233,7 @@ All notable changes to this project are documented here. The format is based on
   (fields from references, generated values or public text), `use_secret` (a program run with secrets handed to it,
   masked bounded output) and `read_secret`. Every call is made as the caller `mcp` for the client the host named,
   unattended, with the call's `purpose`; a locked instance answers locked and needs a person. The settings `agents`
-  (`accept_values`, `run`, `programs`, `reveal`) decide what an agent may do and refuse everything by default; the
+  (`accept_values`, `run`, `programs`, `reveal`, `write`, `hosts`) decide what an agent may do and refuse everything by default; the
   checks are `AgentSettings::{check_value, check_run, check_reveal}` in the library, and `guacara::mcp::serve` serves
   any reader and writer, so a service can offer the same tools. The server is written here over Guatiao's JSON, as
   it is synchronous and needs no runtime.
@@ -255,6 +255,9 @@ All notable changes to this project are documented here. The format is based on
 - `guacara mcp`: once `agents.reveal` names anything, an agent may copy (a `reference` in `add_item` or `update_item`)
   only what it names, so no copy can be read where it was written, and an entry for one item counts only for the item
   stored under exactly that id.
+- `guacara mcp`: `agents.write` (instances or items, none by default) names where an agent may use `add_item` and
+  `update_item`, and `agents.hosts` (off by default) whether it may set an item's hosts, which decide the sites a login
+  is filled in on.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the
