@@ -1,0 +1,134 @@
+// The link to the app: one native host at a time, opened when something is asked and let go of when nothing is.
+
+export const HOST = "dev.boriken.guacara";
+
+/** An answer the extension gives itself, in the app's own form. */
+export const not = (outcome, why) => ({ outcome, why });
+
+const usable = (answer) => answer.outcome === "done" || answer.outcome === "locked";
+
+export class Link {
+  #runtime;
+  #identity;
+  #idle;
+  #port = null;
+  #opening = null;
+  #timer = null;
+  #next = 1;
+  #waiting = new Map();
+
+  /**
+   * `identity()` gives `{key, app}` once this browser is paired, else null: it is asked for at each opening and never
+   * kept here. `idle` is how long an unused native host is kept.
+   */
+  constructor(runtime, identity, { idle = 60_000 } = {}) {
+    this.#runtime = runtime;
+    this.#identity = identity;
+    this.#idle = idle;
+  }
+
+  /** Asks the app, opening the link first where it is not open. Always an answer, never a rejection. */
+  async ask(request) {
+    const kept = this.#opening !== null;
+    const answer = await this.#ask(request);
+    // The native host outlives an app that was closed and started again: a link kept from before is tried anew once.
+    return kept && answer.outcome === "not_running" ? this.#ask(request) : answer;
+  }
+
+  async #ask(request) {
+    const opened = await this.#open();
+    if (!usable(opened)) return opened;
+    const answer = await this.#send({ ask: request });
+    if (answer.outcome === "not_running") this.close();
+    return answer;
+  }
+
+  /** Asks the person to pair this browser. `code` is called with the code to compare, then the answer comes. */
+  async pair({ key, name }, code) {
+    this.close();
+    const answer = await this.#send({ pair: { key, name } }, code);
+    // Paired or not, the next request opens the link as what this browser then is.
+    this.close();
+    return answer;
+  }
+
+  /** Lets go of the native host. What waits is answered as not running. */
+  close() {
+    const port = this.#port;
+    if (!port) return;
+    this.#ended(port, "Guácara was let go of");
+    port.disconnect();
+  }
+
+  #open() {
+    this.#opening ??= this.#begin().then((answer) => {
+      if (!usable(answer)) {
+        this.close();
+        this.#opening = null;
+      }
+      return answer;
+    });
+    return this.#opening;
+  }
+
+  async #begin() {
+    const identity = await this.#identity();
+    if (!identity) return not("unpaired", "this browser is not paired with Guácara");
+    return this.#send({ open: { key: identity.key, app: identity.app } });
+  }
+
+  #connect() {
+    if (this.#port) return this.#port;
+    const port = this.#runtime.connectNative(HOST);
+    this.#port = port;
+    port.onMessage.addListener((message) => this.#told(message));
+    port.onDisconnect.addListener(() => {
+      // Read here or the browser reports it as an error nobody looked at. Firefox keeps it on the port.
+      const why = port.error?.message ?? this.#runtime.lastError?.message ?? "";
+      if (this.#port === port) this.#ended(port, why);
+    });
+    return port;
+  }
+
+  #send(message, code) {
+    const id = this.#next++;
+    return new Promise((answer) => {
+      this.#waiting.set(id, { answer, code });
+      clearTimeout(this.#timer);
+      try {
+        this.#connect().postMessage({ id, ...message });
+      } catch (error) {
+        this.#waiting.delete(id);
+        answer(not("not_running", String(error?.message ?? error)));
+      }
+    });
+  }
+
+  #told(message) {
+    const waiting = this.#waiting.get(message?.id);
+    if (!waiting) return;
+    if (message.code) waiting.code?.(message.code);
+    if (!message.answer) return;
+    this.#waiting.delete(message.id);
+    waiting.answer(message.answer);
+    if (this.#waiting.size === 0) {
+      clearTimeout(this.#timer);
+      this.#timer = setTimeout(() => this.close(), this.#idle);
+    }
+  }
+
+  #ended(port, why) {
+    if (this.#port !== port) return;
+    clearTimeout(this.#timer);
+    this.#port = null;
+    this.#opening = null;
+    // The browsers have no code for this, only these words.
+    const missing = /not found|forbidden|no such native application/i.test(why);
+    const answer = missing
+      ? not("no_host", "the browser knows no Guácara on this computer")
+      : not("not_running", "Guácara ended the link");
+    const waiting = [...this.#waiting.values()];
+    this.#waiting.clear();
+    for (const each of waiting) each.answer(answer);
+  }
+}

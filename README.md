@@ -35,6 +35,8 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-app`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-app)** and
   **[`guacara-native`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-native)**: what the desktop
   app asks of the library, as one Guatiao kind, and the native file the app ships it in.
+- **[`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser)**: the browser extension that
+  fills logins from the running desktop app, for Chrome and Edge.
 - **[`app/`](https://github.com/Boriken-Dev/guacara/tree/main/app)**: the desktop app (Windows, macOS, Linux) on
   caney: the instances and their locks, the items of each, and one item at a time, a secret read only when it is
   revealed or copied.

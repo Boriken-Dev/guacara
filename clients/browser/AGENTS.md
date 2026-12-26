@@ -1,0 +1,29 @@
+# The browser extension
+
+Contributor orientation for `clients/browser/`. `README.md` has the setup, the permissions and the commands;
+`crates/guacara-link/AGENTS.md` has the messages and the rule for sites, which is Rust's alone.
+
+| Path | What it holds |
+| --- | --- |
+| `manifest.json` | Chrome's manifest; `tools/build.mjs` makes Firefox's from it |
+| `src/background.js` | the worker: the only part that talks to the app or reads a tab's address |
+| `src/link.js` | one native host at a time, requests and answers by id |
+| `src/pairing.js` | what is stored: this browser's key, the app's id, the name |
+| `src/filling.js` | the tab in front, the frame, and the filling |
+| `src/page.js` | put into the page after a click: which fields there are, and the values into them |
+| `ui/` | the popup, the settings page, their words and look |
+| `test/click.test.mjs`, `test/whole.test.mjs` | what a click on the button gives, with the manifest as it ships; the whole way to the app's library |
+| `test/browser.mjs` | an installed browser with a temporary profile, over its DevTools protocol |
+
+## Rules
+
+- `key` in the manifest fixes the extension's id, which `guacara-link`'s `EXTENSION` names. It is a public key; its private
+  half is not kept, and a store gives the extension an id of its own (`guacara native install --extension <id>`).
+- The site is `tab.url` in the worker, never a word from the page. The worker does not decide whether a login fits:
+  it sends the site and the app answers.
+- A password is in one local variable of `fillTab` between the app's answer and the page. It is not stored, logged, put in
+  an error, or sent to the popup. The popup gets a one-time code only when the person asks to see it.
+- `src/page.js` runs in the isolated world, where the page's scripts cannot reach it, and sends no message.
+- Every text of a login or a page is put in with `textContent`. The lint refuses `innerHTML`, `eval` and `console`.
+- A new permission needs its line and its reason in `README.md`; a host permission is not to be added.
+- Tests use a profile of their own, never the person's, and write no registry.

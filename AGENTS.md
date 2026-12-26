@@ -19,6 +19,7 @@ the repository fits together and how to work in it.
 | `providers/secrets/file/plugin/AGENTS.md` | the sealed-file provider's plugin library |
 | `crates/guacara-app/AGENTS.md` | the kind `guacara_app` the desktop app calls, its models and `AppProvider` |
 | `crates/guacara-native/AGENTS.md` | the desktop app's native file |
+| `clients/browser/AGENTS.md` | the browser extension: its parts and the rules for secrets there |
 | `app/AGENTS.md` | the desktop app: its layout, the library's isolate, the rules for secrets in Dart |
 
 ## Layout
@@ -35,6 +36,7 @@ the repository fits together and how to work in it.
 | `providers/secrets/<name>/plugin/` | that provider as a `cdylib`: one `providers!` line and nothing else |
 | `crates/guacara-app/` | the kind the desktop app calls, over the library; `describes/` is what the app's Dart is generated from |
 | `crates/guacara-native/` | the desktop app's native file: the app's kind and guatiao's C surfaces |
+| `clients/browser/` | the browser extension (Manifest V3, plain JavaScript, no dependency) |
 | `app/` | the desktop app (Flutter on caney); its build output stays in `app/build/`, ignored |
 
 ## Commands
@@ -49,7 +51,8 @@ GUACARA_WRITE_KINDS=1 cargo test -p guacara-api --test contract   # regenerate t
 GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes   # the app kind's documents; then, in app/: dart run tool/generate.dart
 ```
 
-The app's own commands (Flutter at caney's revision) are in `app/README.md`.
+The app's own commands (Flutter at caney's revision) are in `app/README.md`, the extension's (Node) in
+`clients/browser/README.md`.
 
 ## Rules
 
@@ -81,4 +84,5 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`.
 
 `.github/workflows/test.yml` runs by hand (`workflow_dispatch`, with a `ref`) or on a pushed `ci-*` tag: format,
 clippy with warnings as errors, tests and strict docs on Linux, Windows and macOS, on the newest stable compiler and
-on the minimum one (1.89). Nothing is published; `publish = false` stays until a release is chosen.
+on the minimum one (1.89); and the browser extension's lint and tests, the whole way through the relay among them, on
+Linux. Nothing is published; `publish = false` stays until a release is chosen.
