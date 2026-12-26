@@ -1006,33 +1006,23 @@ dependencies = [
  "anycfg",
  "base64 0.22.1",
  "cabuya",
- "clap",
  "coqui-syshttp",
  "coqui-transport-pipe",
- "crossterm",
- "ctrlc",
  "getrandom 0.4.4",
  "guacara-api",
- "guacara-browser",
  "guacara-link",
  "guacara-sealed",
- "guacara-secrets-bitwarden",
- "guacara-secrets-file",
  "guacara-secrets-memory",
  "guacara-secrets-memory-plugin",
- "guacara-secrets-remote",
- "guacara-secrets-system",
  "guatiao",
  "guatiao-serde",
  "process-wrap",
- "rpassword",
  "rsa",
  "signature",
  "ssh-agent-lib",
  "ssh-encoding",
  "ssh-key",
  "tracing",
- "tracing-subscriber",
  "ureq",
  "zeroize",
 ]
@@ -1059,6 +1049,8 @@ dependencies = [
  "guacara-api",
  "guacara-browser",
  "guacara-link",
+ "guacara-providers",
+ "guacara-test-stranger",
  "guatiao",
  "guatiao-serde",
  "signature",
@@ -1088,6 +1080,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "guacara-cli"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "cabuya",
+ "clap",
+ "coqui-transport-pipe",
+ "crossterm",
+ "ctrlc",
+ "guacara",
+ "guacara-api",
+ "guacara-browser",
+ "guacara-link",
+ "guacara-providers",
+ "guacara-secrets-memory",
+ "guatiao-serde",
+ "rpassword",
+ "signature",
+ "ssh-agent-lib",
+ "ssh-encoding",
+ "ssh-key",
+ "tracing",
+ "tracing-subscriber",
+ "zeroize",
+]
+
+[[package]]
 name = "guacara-link"
 version = "0.0.0"
 dependencies = [
@@ -1107,6 +1126,19 @@ dependencies = [
  "guacara-app",
  "guatiao",
  "guatiao-intake",
+]
+
+[[package]]
+name = "guacara-providers"
+version = "0.0.0"
+dependencies = [
+ "guacara",
+ "guacara-api",
+ "guacara-secrets-bitwarden",
+ "guacara-secrets-file",
+ "guacara-secrets-memory",
+ "guacara-secrets-remote",
+ "guacara-secrets-system",
 ]
 
 [[package]]
@@ -1238,6 +1270,13 @@ version = "0.0.0"
 dependencies = [
  "guacara-api",
  "guacara-secrets-system",
+]
+
+[[package]]
+name = "guacara-test-stranger"
+version = "0.0.0"
+dependencies = [
+ "guacara-api",
 ]
 
 [[package]]

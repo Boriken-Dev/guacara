@@ -1,5 +1,6 @@
 //! The memory provider's settings: what an instance starts with.
 
+use guacara_api::SettingUse;
 use guacara_api::guatiao::{FromValue, Schema, Secret, ToValue};
 
 /// One field of an item an instance starts with.
@@ -46,6 +47,7 @@ pub struct MemorySettings {
     /// What unlocks this vault. When set, the vault starts locked and this opens it; when absent it is never locked.
     pub password: Option<Secret<String>>,
     /// The items it starts with.
+    #[schema(annotate("x-guacara-use", SettingUse::DEMONSTRATION_ITEMS))]
     pub items: Vec<SeedItem>,
     /// How many seconds a check out lasts at most.
     pub lend_seconds: u64,

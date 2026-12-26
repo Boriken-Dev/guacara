@@ -1,6 +1,6 @@
 // The whole way: the extension in a browser with a profile of its own, the relay the browser starts, and the app's side
 // without its window over a vault in memory. `GUACARA_BUILT` names the folder with `guacara` and `examples/browser_link`:
-//   cargo build -p guacara --features cli && cargo build -p guacara-app --example browser_link
+//   cargo build -p guacara-cli && cargo build -p guacara-app --example browser_link
 //   GUACARA_BUILT=../../target/debug node --test test/whole.test.mjs
 // On Windows a browser takes the relay's registration from the user's own registry only, which no test writes: it runs
 // there with `GUACARA_REGISTERED=1`, once the person has run `guacara native install`.

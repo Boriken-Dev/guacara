@@ -343,7 +343,7 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
     let memory = providers
         .iter()
         .find(|p| p.id == "guacara_secrets_memory")
-        .expect("linked in");
+        .expect("built in");
     assert!(memory.available && memory.settings.is_some());
 
     // A secret typed into the settings is refused, naming the setting and never the value.

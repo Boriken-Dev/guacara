@@ -14,6 +14,7 @@ void main() {
       id: 'guacara_secrets_memory',
       name: 'Memory',
       available: true,
+      demonstration: true,
     );
     const file = ProviderRow(id: 'file', name: 'File', available: true);
 
@@ -38,7 +39,35 @@ void main() {
     });
   });
 
-  testWidgets('a new vault begins as a file', (tester) async {
+  testWidgets('a type of vault nothing here names is made from its own form', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final core = FakeCore()..add('personal', unlocked: true);
+    await tester.pumpWidget(
+      WindowsHost.wrap(
+        App(open: (name) => MemoryStore({}, name), start: () async => core),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add a vault').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('instance-name')), 'kitchen');
+    await tester.tap(find.text('File'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A cupboard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Room'), findsWidgets);
+    expect(find.text('Shelf'), findsWidgets);
+    expect(find.text('Machine'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(core.saved?.provider, 'cupboard');
+  });
+
+  testWidgets('a new vault begins as the first type that keeps things', (tester) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

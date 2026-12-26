@@ -14,6 +14,7 @@ pub mod kinds;
 pub mod model;
 pub mod question;
 pub mod reference;
+mod setting;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
@@ -29,6 +30,7 @@ pub use model::{
     Unlocking, Writing, Written,
 };
 pub use reference::{Reference, ReferenceError};
+pub use setting::SettingUse;
 
 /// The prefix of every kind's name.
 pub const PREFIX: &str = "guacara";

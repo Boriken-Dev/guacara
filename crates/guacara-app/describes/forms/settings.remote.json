@@ -5,11 +5,13 @@
     "address": {
       "type": "string",
       "description": "Where it listens: `HOST:PORT`.",
+      "x-guacara-use": "machine_address",
       "default": ""
     },
     "peer": {
       "type": "string",
       "description": "Its id, `sha256:...`, as pairing with it gave. Another machine at that address is not asked.",
+      "x-guacara-use": "machine_id",
       "default": ""
     },
     "identity": {
@@ -17,7 +19,8 @@
         "string",
         "null"
       ],
-      "description": "The file that holds this machine's own identity, made when it is not there. Absent, `guacara/identity.pem` in the user's configuration directory, which pairing uses too."
+      "description": "The file that holds this machine's own identity, made when it is not there. Absent, `guacara/identity.pem` in the user's configuration directory, which pairing uses too.",
+      "x-guacara-use": "machine_identity"
     }
   },
   "additionalProperties": false

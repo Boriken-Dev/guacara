@@ -132,6 +132,11 @@
             "type": "boolean",
             "description": "Whether a second step of an unlock is waiting for input.",
             "default": false
+          },
+          "relays": {
+            "type": "boolean",
+            "description": "Whether its items are another machine's: they are not passed on to a third.",
+            "default": false
           }
         },
         "additionalProperties": false,

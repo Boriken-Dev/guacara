@@ -343,7 +343,7 @@ class MachineView extends StatelessWidget {
       title: 'Let it sign in with a key',
       where: (item) => item.kind == 'key',
       nothing: 'It holds no item of the kind Key.',
-      without: const {remoteProvider},
+      ownOnly: true,
     );
     if (grant != null && !_keys.contains(grant)) {
       _change(keys: [..._keys, grant]);
@@ -358,7 +358,7 @@ class MachineView extends StatelessWidget {
       where: (item) => item.kind != 'session',
       whole: 'Everything in it',
       // A secret of another machine is asked for there, by the one that wants it.
-      without: const {remoteProvider},
+      ownOnly: true,
       privateKeyWarning:
           'This hands over the private key itself: that machine can then use it for ever, without asking. Adding it '
           'under “Keys it may sign in with” does not hand it over.',

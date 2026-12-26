@@ -1,0 +1,38 @@
+[package]
+name = "guacara-providers"
+description = "The providers that ship built into Guácara's own programs, one feature each"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[features]
+default = []
+# The provider that keeps items in a sealed file, offered as `file`.
+file = ["dep:guacara-secrets-file"]
+# The provider over the system's own store, offered as `system`.
+system = ["dep:guacara-secrets-system"]
+# The provider over a Bitwarden or Vaultwarden server's API, offered as `bitwarden`; it reaches the server through the host.
+bitwarden = ["dep:guacara-secrets-bitwarden"]
+# The provider over another machine's Guácara, offered as `remote`.
+remote = ["dep:guacara-secrets-remote"]
+# The memory provider, offered as `guacara_secrets_memory`: for demonstrations and tests.
+memory = ["dep:guacara-secrets-memory"]
+
+[dependencies]
+guacara-api = { workspace = true }
+guacara-secrets-file = { workspace = true, optional = true }
+guacara-secrets-system = { workspace = true, optional = true }
+guacara-secrets-bitwarden = { workspace = true, optional = true }
+guacara-secrets-remote = { workspace = true, optional = true }
+guacara-secrets-memory = { workspace = true, optional = true }
+
+[dev-dependencies]
+guacara = { workspace = true }
+
+[lints]
+workspace = true

@@ -86,7 +86,7 @@ class _AgentsPageState extends LoadedPageState<AgentsPage, Agents> {
       widget.vault,
       title: 'Let agents write',
       whole: 'Everything in it, and new items',
-      without: const {remoteProvider},
+      ownOnly: true,
     );
     if (grant == null || !mounted || grants.contains(grant)) return;
     await _save(held, write: [...grants, grant]);

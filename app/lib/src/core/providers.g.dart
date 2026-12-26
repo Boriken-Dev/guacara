@@ -34,7 +34,7 @@ final class Providers {
 
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
-    'providers': [for (final x1 in providers) x1.toDart()],
+    'providers': [for (final x2 in providers) x2.toDart()],
   };
 
   /// This as a value.
@@ -64,6 +64,8 @@ final class ProvidersProvidersItem {
     this.available,
     this.why,
     this.settings,
+    this.machine,
+    this.demonstration,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -80,6 +82,13 @@ final class ProvidersProvidersItem {
       available: g.optional(map, 'available', path, g.readBool),
       why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
       settings: g.optional<Object?>(map, 'settings', path, g.readAny),
+      machine: g.optional<ProvidersProvidersItemMachine?>(
+        map,
+        'machine',
+        path,
+        g.nullable(ProvidersProvidersItemMachine.fromDart),
+      ),
+      demonstration: g.optional(map, 'demonstration', path, g.readBool),
     );
   }
 
@@ -98,6 +107,12 @@ final class ProvidersProvidersItem {
   /// The JSON Schema of its settings, what the form of a new instance is drawn from.
   final Object? settings;
 
+  /// Which of its settings name a paired machine, when its vaults are another machine's.
+  final ProvidersProvidersItemMachine? machine;
+
+  /// Whether it keeps nothing and is for demonstrations.
+  final bool? demonstration;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'id': id,
@@ -105,6 +120,8 @@ final class ProvidersProvidersItem {
     'available': ?available,
     'why': ?why,
     'settings': ?settings,
+    if (machine case final v?) 'machine': v.toDart(),
+    'demonstration': ?demonstration,
   };
 
   /// This as a value.
@@ -118,7 +135,9 @@ final class ProvidersProvidersItem {
           g.equal(name, other.name) &&
           g.equal(available, other.available) &&
           g.equal(why, other.why) &&
-          g.equal(settings, other.settings);
+          g.equal(settings, other.settings) &&
+          g.equal(machine, other.machine) &&
+          g.equal(demonstration, other.demonstration);
 
   @override
   int get hashCode => g.hashAll([
@@ -128,6 +147,8 @@ final class ProvidersProvidersItem {
     available,
     why,
     settings,
+    machine,
+    demonstration,
   ]);
 
   @override
@@ -136,5 +157,63 @@ final class ProvidersProvidersItem {
       'name: $name, '
       'available: $available, '
       'why: $why, '
-      'settings: [any value])';
+      'settings: [any value], '
+      'machine: $machine, '
+      'demonstration: $demonstration)';
+}
+
+/// Which of its settings name a paired machine, when its vaults are another machine's.
+final class ProvidersProvidersItemMachine {
+  const ProvidersProvidersItemMachine({
+    required this.id,
+    required this.address,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory ProvidersProvidersItemMachine.fromValue(guatiao.Ref value) =>
+      ProvidersProvidersItemMachine.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory ProvidersProvidersItemMachine.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return ProvidersProvidersItemMachine(
+      id: g.required(map, 'id', path, g.readString),
+      address: g.required(map, 'address', path, g.readString),
+    );
+  }
+
+  /// The name of the setting that takes its id.
+  final String id;
+
+  /// The name of the setting that takes its address.
+  final String address;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'id': id,
+    'address': address,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProvidersProvidersItemMachine &&
+          g.equal(id, other.id) &&
+          g.equal(address, other.address);
+
+  @override
+  int get hashCode => g.hashAll([
+    ProvidersProvidersItemMachine,
+    id,
+    address,
+  ]);
+
+  @override
+  String toString() =>
+      'ProvidersProvidersItemMachine(id: $id, '
+      'address: $address)';
 }

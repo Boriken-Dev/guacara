@@ -6,9 +6,6 @@ import 'dialogs.dart';
 import 'plain_text.dart';
 import 'vault.dart';
 
-/// The provider of a vault that is kept by another machine.
-const remoteProvider = 'remote';
-
 /// Whether whoever reads [item] holds a private key afterwards.
 bool holdsPrivateKey(Item item) =>
     item.kind == 'key' ||
@@ -110,7 +107,7 @@ Future<Grant?> pickGrant(
   bool Function(Item item)? where,
   String nothing = 'It holds no item.',
   String? whole,
-  Set<String> without = const {},
+  bool ownOnly = false,
   String? privateKeyWarning,
 }) => showVaultDialog<Grant>(
   context,
@@ -122,7 +119,7 @@ Future<Grant?> pickGrant(
     where: where ?? (_) => true,
     nothing: nothing,
     whole: whole,
-    without: without,
+    ownOnly: ownOnly,
     privateKeyWarning: privateKeyWarning,
   ),
 );
@@ -134,7 +131,7 @@ class _GrantPicker extends StatefulWidget {
     required this.where,
     required this.nothing,
     this.whole,
-    required this.without,
+    required this.ownOnly,
     this.privateKeyWarning,
   });
 
@@ -148,8 +145,8 @@ class _GrantPicker extends StatefulWidget {
   /// What choosing a whole vault gives; null where only an item can be chosen.
   final String? whole;
 
-  /// The providers whose vaults are not offered.
-  final Set<String> without;
+  /// Whether a vault whose items are another machine's is left out: they are not passed on.
+  final bool ownOnly;
 
   /// What to say when what is chosen hands over a private key.
   final String? privateKeyWarning;
@@ -165,7 +162,7 @@ class _GrantPickerState extends State<_GrantPicker> {
 
   List<InstanceRow> get _rows => [
     for (final row in widget.vault.rows ?? const <InstanceRow>[])
-      if (!widget.without.contains(row.provider)) row,
+      if (!(widget.ownOnly && row.relays == true)) row,
   ];
 
   @override

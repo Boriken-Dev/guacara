@@ -37,7 +37,7 @@ class _SshKeysPageState
       title: 'Offer a key',
       where: (item) => item.kind == 'key',
       nothing: 'It holds no item of the kind Key.',
-      without: const {remoteProvider},
+      ownOnly: true,
     );
     if (grant == null || !mounted || held.any((key) => _of(key) == grant)) {
       return;

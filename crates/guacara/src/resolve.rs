@@ -85,7 +85,7 @@ impl Guacara {
 
     /// Reads what `reference` names without the cache: for the key that opens the cache's offline copy, which is
     /// never kept in it.
-    #[cfg(feature = "file")]
+    #[cfg(feature = "cache-file")]
     pub(crate) fn resolve_uncached(
         &self,
         reference: &Reference,

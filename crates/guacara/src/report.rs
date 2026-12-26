@@ -56,7 +56,6 @@ impl Report {
         }
     }
 
-    #[cfg_attr(not(feature = "memory"), allow(dead_code))]
     pub(crate) fn skipped(&mut self, source: &str, why: &Skipped) {
         self.skipped.push(Line {
             source: source.to_owned(),

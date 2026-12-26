@@ -216,20 +216,11 @@ class FakeCore implements Core {
 
   @override
   Future<List<ProviderRow>> providers() async => [
-    const ProviderRow(
-      id: 'guacara_secrets_memory',
-      name: 'Memory',
+    ProviderRow(
+      id: 'file',
+      name: 'File',
       available: true,
-      settings: {
-        'type': 'object',
-        'properties': {
-          'password': {
-            'type': 'string',
-            'title': 'Password',
-            'x-sensitive': true,
-          },
-        },
-      },
+      settings: _form('settings.file'),
     ),
     // The schema the library serves for a Bitwarden vault, so the form is the real one.
     ProviderRow(
@@ -248,16 +239,34 @@ class FakeCore implements Core {
       settings: _form('settings.system'),
     ),
     ProviderRow(
-      id: 'file',
-      name: 'File',
-      available: true,
-      settings: _form('settings.file'),
-    ),
-    ProviderRow(
       id: 'remote',
       name: 'Another Guácara',
       available: true,
       settings: _form('settings.remote'),
+      machine: const ProviderRowMachine(id: 'peer', address: 'address'),
+    ),
+    const ProviderRow(
+      id: 'guacara_secrets_memory',
+      name: 'Memory',
+      demonstration: true,
+      available: true,
+      settings: {
+        'type': 'object',
+        'properties': {
+          'password': {
+            'type': 'string',
+            'title': 'Password',
+            'x-sensitive': true,
+          },
+        },
+      },
+    ),
+    // One that no part of the app names.
+    ProviderRow(
+      id: 'cupboard',
+      name: 'A cupboard',
+      available: true,
+      settings: _form('settings.cupboard'),
     ),
   ];
 

@@ -2,7 +2,8 @@
 resolver = "3"
 # The kinds a host and every provider compile against, the library, and each provider with its `plugin/` beside it:
 # a provider is an ordinary library and its plugin crate only names it for Guatiao.
-members = ["crates/*", "providers/secrets/*", "providers/secrets/*/plugin"]
+# The provider in the app's tests is one that nothing names, loaded as a library.
+members = ["crates/*", "crates/guacara-app/tests/stranger", "providers/secrets/*", "providers/secrets/*/plugin"]
 
 [workspace.package]
 version = "0.0.0"
@@ -16,14 +17,18 @@ publish = false
 [workspace.dependencies]
 # The kinds and models, which a host and every provider compile against.
 guacara-api = { path = "crates/guacara-api" }
+# The library a host links; it links no provider.
+guacara = { path = "crates/guacara" }
+# The providers built into the command and the desktop app.
+guacara-providers = { path = "crates/guacara-providers" }
 # The memory provider, for tests and for a host's own tests; its plugin crate names it for Guatiao.
 guacara-secrets-memory = { path = "providers/secrets/memory" }
-# The provider over the system's own store (Credential Manager, Keychain, Secret Service), linked in behind a feature.
+# The provider over the system's own store (Credential Manager, Keychain, Secret Service).
 guacara-secrets-system = { path = "providers/secrets/system" }
-# The provider over a Bitwarden or Vaultwarden server's API, linked in behind a feature.
+# The provider over a Bitwarden or Vaultwarden server's API.
 guacara-secrets-bitwarden = { path = "providers/secrets/bitwarden" }
 
-# The provider over another machine's Guácara, linked in behind a feature.
+# The provider over another machine's Guácara.
 guacara-secrets-remote = { path = "providers/secrets/remote" }
 
 # Values, schemas and the plugin interface, pinned by commit. `guatiao` declares `links`, so a build holds one
@@ -69,7 +74,7 @@ zbus-secret-service-keyring-store = { version = "2", default-features = false, f
 
 # The sealed file: one master key under key slots; the file provider keeps its items in it.
 guacara-sealed = { path = "crates/guacara-sealed" }
-# The provider that keeps items in a sealed file, linked in behind a feature.
+# The provider that keeps items in a sealed file.
 guacara-secrets-file = { path = "providers/secrets/file" }
 # Argon2id, which turns a password into the key of a sealed file's slot; `alloc` for its working memory. MIT OR Apache-2.0.
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }

@@ -11,12 +11,16 @@ export 'instance_form.g.dart';
 export 'instance_row.g.dart';
 export 'item.g.dart';
 export 'places.g.dart' show PlacesPlacesItem;
-export 'providers.g.dart' show ProvidersProvidersItem;
+export 'providers.g.dart'
+    show ProvidersProvidersItem, ProvidersProvidersItemMachine;
 export 'saving_instance.g.dart';
 export 'writing.g.dart';
 
 /// A provider of instances, with the schema of its settings.
 typedef ProviderRow = ProvidersProvidersItem;
+
+/// The settings of a type of vault that a paired machine fills in, by their names.
+typedef ProviderRowMachine = ProvidersProvidersItemMachine;
 
 /// One place of a vault (a folder, a collection): its text, which a listing and a write take back, and its segments.
 typedef PlaceRow = PlacesPlacesItem;

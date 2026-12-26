@@ -166,6 +166,20 @@ pub struct ProviderRow {
     pub why: Option<String>,
     /// The JSON Schema of its settings, what the form of a new instance is drawn from.
     pub settings: Option<Value>,
+    /// Which of its settings name a paired machine, when its vaults are another machine's.
+    pub machine: Option<MachineSettings>,
+    /// Whether it keeps nothing and is for demonstrations.
+    #[map(default)]
+    pub demonstration: bool,
+}
+
+/// The settings a paired machine fills in.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct MachineSettings {
+    /// The name of the setting that takes its id.
+    pub id: String,
+    /// The name of the setting that takes its address.
+    pub address: String,
 }
 
 /// An action a provider or an item offers.
@@ -233,6 +247,9 @@ pub struct InstanceRow {
     /// Whether a second step of an unlock is waiting for input.
     #[map(default)]
     pub pending: bool,
+    /// Whether its items are another machine's: they are not passed on to a third.
+    #[map(default)]
+    pub relays: bool,
 }
 
 /// What unlocking is given. A token for a second step is the library's to carry.

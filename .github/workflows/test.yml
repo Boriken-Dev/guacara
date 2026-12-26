@@ -64,7 +64,7 @@ jobs:
         with:
           node-version: 22
       # The relay a browser starts, and the app's side without its window.
-      - run: cargo build -p guacara --features cli --locked
+      - run: cargo build -p guacara-cli --locked
       - run: cargo build -p guacara-app --example browser_link --locked
       # Chromium's own sandbox needs user namespaces, which this Ubuntu keeps from programs it does not know.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

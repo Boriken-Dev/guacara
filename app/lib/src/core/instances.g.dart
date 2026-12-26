@@ -75,6 +75,7 @@ final class InstancesInstancesItem {
     this.locksIn,
     this.actions,
     this.pending,
+    this.relays,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -112,6 +113,7 @@ final class InstancesInstancesItem {
         g.listOf(InstancesInstancesItemActionsItem.fromDart),
       ),
       pending: g.optional(map, 'pending', path, g.readBool),
+      relays: g.optional(map, 'relays', path, g.readBool),
     );
   }
 
@@ -163,6 +165,9 @@ final class InstancesInstancesItem {
   /// Whether a second step of an unlock is waiting for input.
   final bool? pending;
 
+  /// Whether its items are another machine's: they are not passed on to a third.
+  final bool? relays;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': name,
@@ -181,6 +186,7 @@ final class InstancesInstancesItem {
     'locks_in': ?locksIn,
     if (actions case final v?) 'actions': [for (final x4 in v) x4.toDart()],
     'pending': ?pending,
+    'relays': ?relays,
   };
 
   /// This as a value.
@@ -205,7 +211,8 @@ final class InstancesInstancesItem {
           g.equal(canWritePlaces, other.canWritePlaces) &&
           g.equal(locksIn, other.locksIn) &&
           g.equal(actions, other.actions) &&
-          g.equal(pending, other.pending);
+          g.equal(pending, other.pending) &&
+          g.equal(relays, other.relays);
 
   @override
   int get hashCode => g.hashAll([
@@ -226,6 +233,7 @@ final class InstancesInstancesItem {
     locksIn,
     actions,
     pending,
+    relays,
   ]);
 
   @override
@@ -245,7 +253,8 @@ final class InstancesInstancesItem {
       'canWritePlaces: $canWritePlaces, '
       'locksIn: $locksIn, '
       'actions: $actions, '
-      'pending: $pending)';
+      'pending: $pending, '
+      'relays: $relays)';
 }
 
 /// Whether it can be read now.

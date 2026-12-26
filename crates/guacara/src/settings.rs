@@ -71,7 +71,7 @@ pub struct CacheSettings {
     /// The most entries kept; a full cache keeps what it has and does not take more.
     pub max_entries: u32,
     /// The offline copy: a sealed file the entries are also written to while it is open, and loaded from when it
-    /// opens, so they outlive the process. Needs `enabled` and the feature `file`.
+    /// opens, so they outlive the process. Needs `enabled` and the feature `cache-file`.
     pub file: Option<CacheFileSettings>,
     /// Whether a host allows the offline copy at all. False, `file` is never opened and unlocking it is refused.
     pub file_allowed: bool,

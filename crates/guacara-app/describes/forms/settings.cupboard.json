@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "room": {
+      "type": "string",
+      "title": "Room",
+      "description": "The room it stands in.",
+      "default": ""
+    },
+    "shelf": {
+      "type": "string",
+      "enum": [
+        "upper",
+        "lower"
+      ],
+      "x-enum-labels": {
+        "upper": "The high one.",
+        "lower": "The low one."
+      },
+      "title": "Shelf",
+      "description": "The shelf.",
+      "default": "upper"
+    },
+    "door_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "title": "Door key",
+      "description": "The key of its door, kept in another vault."
+    }
+  },
+  "additionalProperties": false
+}

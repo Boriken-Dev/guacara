@@ -11,8 +11,9 @@ readme = "README.md"
 exclude = [".*", "*.local.*"]
 
 [dependencies]
-# The library, with the configuration file and every provider the app offers linked in.
-guacara = { path = "../guacara", features = ["config-file", "memory", "system", "bitwarden", "file", "peers", "remote"] }
+guacara = { workspace = true, features = ["config-file", "http", "cache-file", "peers"] }
+# Every provider the app offers.
+guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote", "memory"] }
 guacara-api = { workspace = true }
 # The link a browser's extension asks for a login over, and the app's own key for it.
 guacara-browser = { workspace = true }
@@ -26,6 +27,9 @@ getrandom = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+guacara-api = { workspace = true, features = ["testing"] }
+# Named so cargo builds its library beside the tests, which load it as a person's own; never named in code.
+guacara-test-stranger = { path = "tests/stranger" }
 base64 = { workspace = true }
 coqui-transport = { workspace = true }
 # The other end of the SSH agent in its test, and the keys it signs with; none is kept in the repository.

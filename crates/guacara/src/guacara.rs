@@ -6,7 +6,10 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use guacara_api::guatiao::library::{Offer, Order, Registry, ScanRules, SearchPath, scan_path};
+use guacara_api::guatiao::library::kind::LibraryParts;
+use guacara_api::guatiao::library::{
+    Host as LibraryHost, Offer, Order, Registry, ScanRules, SearchPath, scan_path,
+};
 use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact, validate_map};
 use guacara_api::guatiao::{Alloc, Map, Text, TryAsMut, TryAsRef, Value};
 use guacara_api::{Caller, Host, ProviderInfo, Reference, SecretProvider, Stating};
@@ -59,6 +62,8 @@ impl Slot {
 #[derive(Clone)]
 pub struct Guacara {
     pub(crate) registry: Arc<Mutex<Registry>>,
+    /// The ids of the libraries linked in, in the order they were given.
+    linked: Arc<[String]>,
     pub(crate) instances: BTreeMap<String, Arc<Slot>>,
     pub(crate) host: Arc<dyn Host>,
     pub(crate) asker: Option<Arc<dyn Asker>>,
@@ -81,10 +86,14 @@ impl core::fmt::Debug for Guacara {
     }
 }
 
+/// A library linked into a program: the function `guatiao::local_providers!` writes, which says what providers it has.
+pub type Library = fn(LibraryHost) -> Option<LibraryParts>;
+
 /// Builds a [`Guacara`].
 #[must_use]
 pub struct Builder {
     registry: Option<Registry>,
+    linked: Vec<(String, Library)>,
     settings: Settings,
     host: Option<Arc<dyn Host>>,
     asker: Option<Arc<dyn Asker>>,
@@ -102,6 +111,7 @@ impl Guacara {
     pub fn builder() -> Builder {
         Builder {
             registry: None,
+            linked: Vec::new(),
             settings: Settings::default(),
             host: None,
             asker: None,
@@ -173,6 +183,12 @@ impl Guacara {
                 }
             })
             .collect();
+        let place = |entry: &ProviderEntry| {
+            let of = entry.library.as_deref();
+            let found = self.linked.iter().position(|id| Some(id.as_str()) == of);
+            found.unwrap_or(self.linked.len())
+        };
+        entries.sort_by_key(place);
         for (provider, why) in registry.mismatches::<dyn SecretProvider>() {
             entries.push(ProviderEntry {
                 id: provider.id().to_owned(),
@@ -578,6 +594,24 @@ impl Builder {
         self
     }
 
+    /// Offers the providers of a library linked into this program, under `name` in the report. The library links none
+    /// itself: a provider's crate, or a host over it, writes one with `guatiao::local_providers!`.
+    pub fn library(mut self, name: impl Into<String>, library: Library) -> Self {
+        self.linked.push((name.into(), library));
+        self
+    }
+
+    /// [`Builder::library`] for each of `libraries`.
+    pub fn libraries<N: Into<String>>(
+        mut self,
+        libraries: impl IntoIterator<Item = (N, Library)>,
+    ) -> Self {
+        for (name, library) in libraries {
+            self = self.library(name, library);
+        }
+        self
+    }
+
     /// What to build from.
     pub fn settings(mut self, settings: Settings) -> Self {
         self.settings = settings;
@@ -617,7 +651,11 @@ impl Builder {
             .registry
             .unwrap_or_else(|| Registry::new("guacara", env!("CARGO_PKG_VERSION")));
         let mut report = Report::default();
-        register_linked(&mut registry, &mut report);
+        let linked = self
+            .linked
+            .iter()
+            .filter_map(|(name, library)| register(&mut registry, &mut report, name, *library))
+            .collect();
         if !self.settings.libraries.is_empty() {
             let mut path = SearchPath::new();
             for dir in &self.settings.libraries {
@@ -638,6 +676,7 @@ impl Builder {
             .collect();
         let guacara = Guacara {
             registry: Arc::new(Mutex::new(registry)),
+            linked,
             instances,
             host: self.host.unwrap_or_else(|| Arc::new(ProcessHost)),
             asker: self.asker,
@@ -654,72 +693,23 @@ impl Builder {
     }
 }
 
-/// Registers one linked library under `name`, saying in the report when it is skipped or fails.
-#[cfg(any(
-    feature = "memory",
-    feature = "system",
-    feature = "bitwarden",
-    feature = "file",
-    feature = "remote"
-))]
-macro_rules! register {
-    ($registry:expr, $report:expr, $name:literal, $library:path) => {{
-        use guacara_api::guatiao::library::Loading;
-        match $registry.register_local($name, $library) {
-            Ok(Loading::Loaded(_)) => {}
-            Ok(Loading::Skipped(why)) => $report.skipped(concat!("<", $name, ">"), &why),
-            Err(error) => $report.failed.push(crate::report::Line {
-                source: concat!("<", $name, ">").to_owned(),
-                what: error.to_string(),
-            }),
-        }
-    }};
-}
-
-fn register_linked(registry: &mut Registry, report: &mut Report) {
-    #[cfg(feature = "memory")]
-    register!(
-        registry,
-        report,
-        "guacara-memory",
-        crate::builtin::memory::library
-    );
-    #[cfg(feature = "system")]
-    register!(
-        registry,
-        report,
-        "guacara-system",
-        crate::builtin::system::library
-    );
-    #[cfg(feature = "bitwarden")]
-    register!(
-        registry,
-        report,
-        "guacara-bitwarden",
-        crate::builtin::bitwarden::library
-    );
-    #[cfg(feature = "file")]
-    register!(
-        registry,
-        report,
-        "guacara-file",
-        crate::builtin::file::library
-    );
-    #[cfg(feature = "remote")]
-    register!(
-        registry,
-        report,
-        "guacara-remote",
-        crate::builtin::remote::library
-    );
-    #[cfg(not(any(
-        feature = "memory",
-        feature = "system",
-        feature = "bitwarden",
-        feature = "file",
-        feature = "remote"
-    )))]
-    let _ = (registry, report);
+/// Registers a linked library and answers its id, or says in the report that it was skipped or failed.
+fn register(
+    registry: &mut Registry,
+    report: &mut Report,
+    name: &str,
+    library: Library,
+) -> Option<String> {
+    use guacara_api::guatiao::library::Loading;
+    match registry.register_local(name, library) {
+        Ok(Loading::Loaded(loaded)) => return Some(loaded.id.clone()),
+        Ok(Loading::Skipped(why)) => report.skipped(&format!("<{name}>"), &why),
+        Err(error) => report.failed.push(crate::report::Line {
+            source: format!("<{name}>"),
+            what: error.to_string(),
+        }),
+    }
+    None
 }
 
 impl Guacara {

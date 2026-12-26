@@ -29,6 +29,33 @@
           },
           "settings": {
             "description": "The JSON Schema of its settings, what the form of a new instance is drawn from."
+          },
+          "machine": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The name of the setting that takes its id."
+              },
+              "address": {
+                "type": "string",
+                "description": "The name of the setting that takes its address."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "address"
+            ],
+            "description": "Which of its settings name a paired machine, when its vaults are another machine's."
+          },
+          "demonstration": {
+            "type": "boolean",
+            "description": "Whether it keeps nothing and is for demonstrations.",
+            "default": false
           }
         },
         "additionalProperties": false,

@@ -327,98 +327,14 @@ pub fn instance(provider: &str, settings: Value) -> guacara::InstanceSettings {
     }
 }
 
-/// A name for one test's own endpoint: a socket in a directory of its own, or a named pipe.
-pub struct Endpoint {
-    path: PathBuf,
-}
-
-impl Endpoint {
-    pub fn new(name: &str) -> Self {
-        let own = format!("guacara-test-{name}-{}", std::process::id());
-        #[cfg(windows)]
-        let path = PathBuf::from(format!(r"\\.\pipe\{own}"));
-        #[cfg(not(windows))]
-        let path = {
-            use std::os::unix::fs::DirBuilderExt as _;
-            // A socket's path is short: the target directory's may be too long for one.
-            let dir = std::env::temp_dir().join(own);
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&dir)
-                .expect("a directory");
-            dir.join("agent.sock")
-        };
-        Self { path }
-    }
-
-    pub fn path(&self) -> &std::path::Path {
-        &self.path
-    }
-}
-
-impl Drop for Endpoint {
-    fn drop(&mut self) {
-        #[cfg(not(windows))]
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-}
-
-/// SSH keys made for one test, and the items that hold them. None is kept in the repository.
-#[cfg(feature = "sign")]
-pub mod keys {
-    use guacara_api::guatiao::Secret;
-    use guacara_secrets_memory::{SeedField, SeedItem};
-    use ssh_key::getrandom::SysRng;
-    use ssh_key::rand_core::UnwrapErr;
-    use ssh_key::{Algorithm, LineEnding, PrivateKey};
-
-    pub fn made(algorithm: Algorithm) -> PrivateKey {
-        PrivateKey::random(&mut UnwrapErr(SysRng), algorithm).expect("a key")
-    }
-
-    pub fn field(name: &str, value: &str, public: bool) -> SeedField {
-        SeedField {
-            name: name.to_owned(),
-            value: Secret::new(value.to_owned()),
-            kind: String::new(),
-            public,
-        }
-    }
-
-    /// An item of kind `key` that holds `key`, with its public half beside it when `public`.
-    pub fn item(id: &str, key: &PrivateKey, public: bool) -> SeedItem {
-        let mut fields = vec![field(
-            "private_key",
-            &key.to_openssh(LineEnding::LF).expect("text"),
-            false,
-        )];
-        if public {
-            let text = key.public_key().to_openssh().expect("text");
-            fields.push(field("public_key", &text, true));
-        }
-        SeedItem {
-            id: id.to_owned(),
-            kind: "key".to_owned(),
-            fields,
-            ..SeedItem::default()
-        }
-    }
-}
-
-/// Sends one message of the SSH agent protocol and reads its answer.
+pub mod endpoint;
 #[cfg(feature = "ssh-agent")]
-pub fn exchange(stream: &coqui_transport_pipe::Stream, request: &[u8]) -> Option<Vec<u8>> {
-    use std::io::{Read as _, Write as _};
-    let mut stream = stream;
-    let mut framed = u32::try_from(request.len()).unwrap().to_be_bytes().to_vec();
-    framed.extend_from_slice(request);
-    stream.write_all(&framed).ok()?;
-    let mut length = [0; 4];
-    stream.read_exact(&mut length).ok()?;
-    let mut body = vec![0; usize::try_from(u32::from_be_bytes(length)).unwrap()];
-    stream.read_exact(&mut body).ok()?;
-    Some(body)
-}
+pub mod exchange;
+#[cfg(feature = "sign")]
+pub mod keys;
+
+#[allow(unused_imports)]
+pub use endpoint::Endpoint;
+#[cfg(feature = "ssh-agent")]
+#[allow(unused_imports)]
+pub use exchange::exchange;

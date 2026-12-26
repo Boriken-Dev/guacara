@@ -6,7 +6,6 @@ extern crate alloc;
 
 mod agents;
 mod ask;
-mod builtin;
 mod cache;
 #[cfg(feature = "config-file")]
 mod config;
@@ -33,18 +32,15 @@ mod sign;
 #[cfg_attr(docsrs, doc(cfg(feature = "ssh-agent")))]
 pub mod ssh_agent;
 mod unlock;
-#[cfg(any(feature = "cli", feature = "mcp"))]
-mod view;
-
-#[cfg(feature = "cli")]
-#[cfg_attr(docsrs, doc(cfg(feature = "cli")))]
-pub mod cli;
+pub mod view;
 
 pub use agents::{AgentSettings, Denied, RunPolicy};
 pub use ask::{Ask, Asked, Asker};
 pub use cache::CacheState;
+#[cfg(feature = "config-file")]
+pub use config::replace_file;
 pub use error::Error;
-pub use guacara::{Builder, Guacara};
+pub use guacara::{Builder, Guacara, Library};
 pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;

@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockW
 use guacara::{Error, Guacara, InstanceSettings, Settings};
 use guacara_api::{
     ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
+    SettingUse,
 };
 use guatiao::library::ProviderError;
 use guatiao::schema::{SchemaRef, inline_refs, redact, unredact};
@@ -23,9 +24,10 @@ use crate::grants;
 use crate::kinds::App;
 use crate::model::{
     Acted, Acting, Action, Agents, AppSettings, Browsers, Config, FieldRow, Generated, Generating,
-    InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked, Machine, Machines, Outcome,
-    PairingRequest, PlaceRow, Places, ProviderRow, Providers, PublicField, Removing, Revealed,
-    Saved, SavingInstance, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
+    InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked, Machine, MachineSettings,
+    Machines, Outcome, PairingRequest, PlaceRow, Places, ProviderRow, Providers, PublicField,
+    Removing, Revealed, Saved, SavingInstance, Sharing, Spot, SshKeys, State, Unlocked, Unlocking,
+    Writing, Written,
 };
 use crate::serving::{Sharer, machine_id};
 
@@ -35,14 +37,16 @@ pub const CALLER: &str = "guacara-app";
 /// What stands where an instance's settings keep a secret, in [`InstanceForm`].
 pub const PLACEHOLDER: &str = "\u{1}guacara-held\u{1}";
 
-/// The provider of a vault that another machine keeps.
-const REMOTE: &str = "remote";
-
 /// The most pages of a listing taken in one `list`.
 pub(crate) const PAGES: usize = 50;
 
 /// One page of a listing.
 pub(crate) const PAGE: u32 = 1000;
+
+/// The library over every provider the app has built in.
+fn builder() -> guacara::Builder {
+    Guacara::builder().libraries(guacara_providers::all())
+}
 
 fn caller() -> Caller {
     let mut caller = Caller::new(CALLER);
@@ -59,6 +63,11 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
+    /// The name of the setting that `provider` says is for `what`.
+    fn setting(&self, provider: &str, what: SettingUse) -> Option<String> {
+        what.find(&self.guacara.settings_schema(provider)?)
+    }
+
     /// Whether the configuration may be written: not over a file that could not be read.
     pub(crate) fn writable(&self) -> Result<(), String> {
         match &self.problem {
@@ -141,13 +150,11 @@ impl TryFrom<AppSettings> for AppProvider {
         } else {
             (Settings::default(), None)
         };
-        let guacara = match Guacara::builder().settings(settings.clone()).build() {
+        let guacara = match builder().settings(settings.clone()).build() {
             Ok(guacara) => guacara,
             Err(error) => {
                 problem = Some(error.to_string());
-                Guacara::builder()
-                    .build()
-                    .map_err(|error| refused(&error))?
+                builder().build().map_err(|error| refused(&error))?
             }
         };
         let opened = Arc::new(RwLock::new(Opened {
@@ -350,6 +357,7 @@ impl AppProvider {
             locks_in: None,
             actions: Vec::new(),
             pending: self.held().unlock.contains_key(name),
+            relays: false,
         };
         let caller = caller();
         match guacara.describe(name, &caller) {
@@ -362,6 +370,7 @@ impl AppProvider {
                 row.can_act = info.can_act;
                 row.can_place = info.can_place;
                 row.can_write_places = info.can_write_places;
+                row.relays = info.relays;
                 match guacara.state(name, &caller) {
                     Ok(lock) => {
                         row.state = state(&lock.state);
@@ -471,16 +480,22 @@ impl App for AppProvider {
             .guacara
             .providers()
             .into_iter()
-            .map(|entry| ProviderRow {
-                // Inlined: a form reads one schema with no references in it.
-                settings: opened
-                    .guacara
-                    .settings_schema(&entry.id)
-                    .and_then(|schema| inline_refs(&schema).ok()),
-                id: entry.id,
-                name: entry.name,
-                available: entry.available,
-                why: entry.why,
+            .map(|entry| {
+                let schema = opened.guacara.settings_schema(&entry.id);
+                let setting =
+                    |what: SettingUse| schema.as_ref().and_then(|schema| what.find(schema));
+                ProviderRow {
+                    machine: setting(SettingUse::MachineId)
+                        .zip(setting(SettingUse::MachineAddress))
+                        .map(|(id, address)| MachineSettings { id, address }),
+                    demonstration: setting(SettingUse::DemonstrationItems).is_some(),
+                    // Inlined: a form reads one schema with no references in it.
+                    settings: schema.as_ref().and_then(|schema| inline_refs(schema).ok()),
+                    id: entry.id,
+                    name: entry.name,
+                    available: entry.available,
+                    why: entry.why,
+                }
             })
             .collect();
         Ok(Providers { providers })
@@ -965,12 +980,12 @@ impl App for AppProvider {
                 Err(why) => return saved(Outcome::Refused, why),
             };
             // Another machine lets in the key it was paired with, which `serve.identity` may keep in a file of its own.
-            if settings.provider == REMOTE
-                && settings.settings.get("identity").is_none()
-                && let Some(identity) = &opened.settings.serve.identity
+            if let Some(identity) = &opened.settings.serve.identity
+                && let Some(key) = opened.setting(&settings.provider, SettingUse::MachineIdentity)
+                && settings.settings.get(&key).is_none()
             {
                 let identity = identity.display().to_string();
-                settings.settings.set("identity", identity.as_str());
+                settings.settings.set(&key, identity.as_str());
             }
             if let Err(error) = opened.guacara.check_instance(&name, &settings) {
                 return saved(Outcome::Refused, error.to_string());
@@ -1147,13 +1162,14 @@ impl App for AppProvider {
             .settings
             .instances
             .iter()
-            .filter(|(_, held)| held.provider == REMOTE)
-            .filter(|(_, held)| text_of(&held.settings, "peer") == Some(id.as_str()))
             .filter_map(|(name, held)| {
                 let address = address.as_deref()?;
-                (text_of(&held.settings, "address") != Some(address)).then(|| {
+                let machine = opened.setting(&held.provider, SettingUse::MachineId)?;
+                let listens = opened.setting(&held.provider, SettingUse::MachineAddress)?;
+                let there = text_of(&held.settings, &machine) == Some(id.as_str());
+                (there && text_of(&held.settings, &listens) != Some(address)).then(|| {
                     let mut held = held.clone();
-                    held.settings.set("address", address);
+                    held.settings.set(&listens, address);
                     (name.clone(), held)
                 })
             })

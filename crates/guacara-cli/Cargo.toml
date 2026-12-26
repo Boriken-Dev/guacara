@@ -1,0 +1,76 @@
+[package]
+name = "guacara-cli"
+description = "The guacara command: secrets from every configured vault at a terminal, for programs, for paired machines, for agents and for a browser's extension"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[lib]
+name = "guacara_cli"
+
+[[bin]]
+name = "guacara"
+path = "src/bin/guacara.rs"
+# The library's documentation has the name.
+doc = false
+
+[features]
+default = []
+# The memory provider beside the ones that ship: for demonstrations, and for this crate's tests.
+memory = ["guacara-providers/memory"]
+
+[[test]]
+name = "cli"
+required-features = ["memory"]
+
+[[test]]
+name = "cli_file"
+required-features = ["memory"]
+
+[[test]]
+name = "mcp"
+required-features = ["memory"]
+
+[[test]]
+name = "openssh"
+required-features = ["memory"]
+
+[[test]]
+name = "two_machines"
+required-features = ["memory"]
+
+[dependencies]
+guacara = { workspace = true, features = ["config-file", "http", "cache-file", "inject", "mcp", "peers"] }
+guacara-api = { workspace = true }
+# What the command can reach without loading a library.
+guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote"] }
+guacara-browser = { workspace = true }
+guacara-link = { workspace = true }
+guatiao-serde = { workspace = true, features = ["anycfg", "toml", "json"] }
+clap = { workspace = true }
+rpassword = { workspace = true }
+crossterm = { workspace = true }
+ctrlc = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+guacara-api = { workspace = true, features = ["testing"] }
+guacara-secrets-memory = { workspace = true }
+cabuya = { workspace = true }
+base64 = { workspace = true }
+coqui-transport-pipe = { workspace = true }
+# Makes the keys the tests sign with; none is kept in the repository.
+ssh-key = { workspace = true, features = ["getrandom"] }
+signature = { workspace = true }
+ssh-agent-lib = { workspace = true }
+ssh-encoding = { workspace = true }
+
+[lints]
+workspace = true

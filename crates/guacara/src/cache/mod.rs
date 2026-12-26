@@ -1,5 +1,5 @@
 //! The cache in memory: what a read answered, kept until it must be asked again or must be forgotten; and, behind
-//! the feature `file`, its offline copy in a sealed file.
+//! the feature `cache-file`, its offline copy in a sealed file.
 //!
 //! An entry holds its fields as `Secret` values, wiped when the entry is dropped. It is keyed by instance, item and
 //! field (no field names the item's main field). It ends at the sooner of the provider's `expires_in` (the read's or
@@ -22,7 +22,7 @@ use crate::error::Error;
 use crate::guacara::Guacara;
 use crate::settings::CacheSettings;
 
-#[cfg(feature = "file")]
+#[cfg(feature = "cache-file")]
 mod file;
 
 /// Where the cache's offline copy stands.
@@ -30,7 +30,7 @@ mod file;
 #[non_exhaustive]
 pub enum CacheState {
     /// There is none: the cache is off, no `cache.file` is set, the host does not allow one
-    /// (`cache.file_allowed`), or the library was built without the feature `file`.
+    /// (`cache.file_allowed`), or the library was built without the feature `cache-file`.
     Off,
     /// It is set and not open: nothing is written to it or read from it. Unlocking opens it, and makes it when it
     /// is not there.
@@ -72,7 +72,7 @@ pub(crate) enum Lookup {
 #[derive(Default)]
 pub(crate) struct Cache {
     entries: Mutex<HashMap<Key, Entry>>,
-    #[cfg(feature = "file")]
+    #[cfg(feature = "cache-file")]
     file: file::Shelf,
 }
 
@@ -223,11 +223,11 @@ impl Cache {
     }
 
     /// The entries changed: the offline copy, when it is open, is written again.
-    #[cfg_attr(not(feature = "file"), allow(clippy::unused_self))]
+    #[cfg_attr(not(feature = "cache-file"), allow(clippy::unused_self))]
     fn changed(&self, now: Instant) {
-        #[cfg(feature = "file")]
+        #[cfg(feature = "cache-file")]
         self.file.write(self, now);
-        #[cfg(not(feature = "file"))]
+        #[cfg(not(feature = "cache-file"))]
         let _ = now;
     }
 }
@@ -255,8 +255,8 @@ impl Guacara {
             Some("no cache.file is set")
         } else if !settings.file_allowed {
             Some("cache.file_allowed does not allow a cache file")
-        } else if cfg!(not(feature = "file")) {
-            Some("this build has no cache file: the feature `file` is off")
+        } else if cfg!(not(feature = "cache-file")) {
+            Some("this build has no cache file: the feature `cache-file` is off")
         } else {
             None
         }
@@ -268,7 +268,7 @@ impl Guacara {
         if self.cache_file_off().is_some() {
             return CacheState::Off;
         }
-        #[cfg(feature = "file")]
+        #[cfg(feature = "cache-file")]
         if self.cache.file.is_open() {
             return CacheState::Open;
         }
@@ -296,11 +296,11 @@ impl Guacara {
                 why: why.to_owned(),
             });
         }
-        #[cfg(feature = "file")]
+        #[cfg(feature = "cache-file")]
         {
             file::unlock(self, password, caller)
         }
-        #[cfg(not(feature = "file"))]
+        #[cfg(not(feature = "cache-file"))]
         {
             let _ = (password, caller);
             Err(Error::Cache {
@@ -312,7 +312,7 @@ impl Guacara {
     /// Locks the cache: every entry in memory is wiped and the offline copy is closed. Its key opens it again only
     /// through [`Guacara::cache_unlock`].
     pub fn cache_lock(&self) {
-        #[cfg(feature = "file")]
+        #[cfg(feature = "cache-file")]
         self.cache.file.close();
         self.cache.forget_all();
     }
@@ -329,7 +329,7 @@ impl Guacara {
             CacheState::Locked => Err(Error::Cache {
                 why: "it is locked: unlock it to clear it".to_owned(),
             }),
-            #[cfg(feature = "file")]
+            #[cfg(feature = "cache-file")]
             CacheState::Open => self.cache.file.clear(&self.cache),
             _ => Ok(()),
         }
@@ -338,11 +338,11 @@ impl Guacara {
     /// Opens the offline copy by its key, once, the first time the cache is used. A failure is logged and leaves it
     /// locked.
     pub(crate) fn cache_open_by_key(&self, caller: &Caller) {
-        #[cfg(feature = "file")]
+        #[cfg(feature = "cache-file")]
         if self.cache_file_off().is_none() {
             file::open_by_key(self, caller);
         }
-        #[cfg(not(feature = "file"))]
+        #[cfg(not(feature = "cache-file"))]
         let _ = caller;
     }
 }

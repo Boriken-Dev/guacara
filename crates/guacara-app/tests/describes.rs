@@ -77,9 +77,14 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a directory");
     let config = dir.join("guacara.toml");
+    let libraries = dir.join("libraries");
+    std::fs::create_dir_all(&libraries).expect("a folder");
+    let built = guacara_api::testing::plugin_library("guacara-test-stranger");
+    std::fs::copy(&built, libraries.join(built.file_name().expect("a name"))).expect("copied");
     std::fs::write(
         &config,
-        "[instances.vault]\nprovider = \"guacara_secrets_memory\"\n\
+        "libraries = [\"libraries\"]\n\
+         [instances.vault]\nprovider = \"guacara_secrets_memory\"\n\
          [instances.vault.settings]\npassword = \"forms-password\"\n\
          [[instances.vault.settings.items]]\nid = \"deploy\"\nlendable = true\n\
          fields = [{ name = \"token\", value = \"lent\" }]\n\
@@ -100,11 +105,9 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
         "bitwarden",
         "file",
         "remote",
+        "cupboard",
     ] {
-        let row = providers
-            .iter()
-            .find(|row| row.id == id)
-            .expect("linked in");
+        let row = providers.iter().find(|row| row.id == id).expect("offered");
         let settings = row.settings.as_ref().expect("a settings schema");
         held(&format!("forms/settings.{id}.json"), settings);
     }

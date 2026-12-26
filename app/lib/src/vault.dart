@@ -545,7 +545,7 @@ class ItemsPage extends StatelessWidget {
           icon: Icons.inventory_2_outlined,
           symbol: vault.problem == null ? const GuacaraMark(size: 96) : null,
           title: vault.problem == null ? 'No vaults yet' : 'No vaults',
-          body: vault.problem ?? 'Add a vault: a Bitwarden account, the system\'s store, a file of your own, or one for trying things out.',
+          body: vault.problem ?? 'Add a vault: choose what keeps it, and its items show here.',
           problem: vault.problem != null,
           actions: [
             FilledButton(

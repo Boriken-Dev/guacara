@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
-import 'grants.dart' show remoteProvider;
 import 'plain_text.dart';
 import 'reference_field.dart';
 import 'vault.dart';
@@ -53,11 +52,8 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
   if (saved == true) await vault.refresh();
 }
 
-/// The provider that forgets everything when the app closes.
-const _memory = 'guacara_secrets_memory';
-
-/// The types of vault a new one can be. A [release] build leaves out the one that keeps nothing, unless the
-/// configuration already has such a vault, as a demonstration does.
+/// The types of vault a person may add. A release leaves out the ones for demonstrations, unless the configuration
+/// already has such a vault, as a demonstration does.
 List<ProviderRow> offeredProviders(
   List<ProviderRow> all,
   List<InstanceRow> configured, {
@@ -65,17 +61,15 @@ List<ProviderRow> offeredProviders(
 }) => [
   for (final each in all)
     if (!release ||
-        each.id != _memory ||
-        configured.any((row) => row.provider == _memory))
+        each.demonstration != true ||
+        configured.any((row) => row.provider == each.id))
       each,
 ];
 
-/// The type a new vault begins as: a file, which every machine has room for, else the first there is that keeps what
-/// it is given.
+/// The type a new vault begins as: the first the library offers that runs here and keeps what it is given.
 String? _firstChoice(List<ProviderRow> offered) {
   final there = offered.where((each) => each.available != false).toList();
-  return (there.where((each) => each.id == 'file').firstOrNull ??
-          there.where((each) => each.id != _memory).firstOrNull ??
+  return (there.where((each) => each.demonstration != true).firstOrNull ??
           there.firstOrNull)
       ?.id;
 }
@@ -209,20 +203,25 @@ class _InstanceDialogState extends State<InstanceDialog> {
     );
   }
 
-  /// The machine that keeps a vault of the remote provider, by the id its form holds.
+  /// The settings a paired machine fills in, for a provider that asks one.
+  ProviderRowMachine? get _asks => _row?.machine;
+
+  /// The machine that keeps the vault, by the id its form holds.
   Machine? get _machine {
-    final id = _form?.read('peer');
+    final asks = _asks;
+    if (asks == null) return null;
+    final id = _form?.read(asks.id);
     return widget.machines.where((each) => each.id == id).firstOrNull;
   }
 
-  void _choose(Machine machine) => setState(() {
+  void _choose(ProviderRowMachine asks, Machine machine) => setState(() {
     _form
-      ?..setValue('address', machine.address ?? '')
-      ..setValue('peer', machine.id);
+      ?..setValue(asks.address, machine.address ?? '')
+      ..setValue(asks.id, machine.id);
   });
 
   /// The paired machines in place of the address and the id that pairing with them gave.
-  Widget _machines(BuildContext context) {
+  Widget _machines(BuildContext context, ProviderRowMachine asks) {
     final look = LookTokens.of(context);
     final chosen = _machine;
     final reached = [
@@ -252,7 +251,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
                   label: Text(oneLine(each.name, most: 60)),
                   showCheckmark: false,
                   selected: chosen?.id == each.id,
-                  onSelected: (_) => _choose(each),
+                  onSelected: (_) => _choose(asks, each),
                 ),
             ],
           ),
@@ -278,7 +277,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
       setState(() => _said = 'Give the vault a name.');
       return;
     }
-    if (_provider == remoteProvider && _machine == null) {
+    if (_asks != null && _machine == null) {
       setState(() => _said = 'Choose the machine that keeps it.');
       return;
     }
@@ -373,12 +372,12 @@ class _InstanceDialogState extends State<InstanceDialog> {
             ),
           const SizedBox(height: 16),
           Text(
-            _provider == remoteProvider ? 'Machine' : 'Settings',
+            _asks != null ? 'Machine' : 'Settings',
             style: theme.textTheme.labelLarge,
           ),
           const SizedBox(height: 4),
-          if (_provider == remoteProvider)
-            _machines(context)
+          if (_asks case final asks?)
+            _machines(context, asks)
           else ...[
             Text(
               'A password or key is not written into the settings: give the place where it is kept, '

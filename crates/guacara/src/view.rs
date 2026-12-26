@@ -7,9 +7,13 @@ use guacara_api::{ItemInfo, PlaceInfo};
 #[derive(ToValue, Debug)]
 #[map(crate = ::guacara_api::guatiao)]
 pub struct FieldOut {
+    /// Its name.
     pub name: String,
+    /// What it holds, as an open word.
     pub kind: Option<String>,
+    /// Whether its value is no secret.
     pub public: bool,
+    /// Whether a read that names no field reads it.
     pub main: bool,
 }
 
@@ -17,8 +21,11 @@ pub struct FieldOut {
 #[derive(ToValue, Debug)]
 #[map(crate = ::guacara_api::guatiao)]
 pub struct ActionOut {
+    /// What the action is asked for by.
     pub name: String,
+    /// Its name for people.
     pub title: Option<String>,
+    /// Whether somebody else must approve it first.
     pub needs_approval: bool,
 }
 
@@ -26,16 +33,25 @@ pub struct ActionOut {
 #[derive(ToValue, Debug)]
 #[map(crate = ::guacara_api::guatiao)]
 pub struct ItemOut {
+    /// What a reference names it by.
     pub id: String,
+    /// Its name for people.
     pub title: Option<String>,
+    /// What it is, as an open word.
     pub kind: String,
+    /// Its fields.
     pub fields: Vec<FieldOut>,
+    /// The hosts it is for.
     pub hosts: Vec<String>,
     /// Where it sits, each as people write a place (`Work/Servers`); none is the top.
     pub places: Vec<String>,
+    /// The provider's revision of it.
     pub revision: Option<String>,
+    /// How it stands, in the provider's word.
     pub status: Option<String>,
+    /// Seconds until that ends.
     pub status_ends_in: Option<u64>,
+    /// What can be done to it now.
     pub actions: Vec<ActionOut>,
 }
 
@@ -43,11 +59,17 @@ pub struct ItemOut {
 #[derive(ToValue, Debug)]
 #[map(crate = ::guacara_api::guatiao)]
 pub struct PlaceOut {
+    /// As people write it.
     pub place: String,
+    /// Its names from the top.
     pub segments: Vec<String>,
+    /// Its name for people, when it is not its last segment.
     pub title: Option<String>,
+    /// What it is, as an open word.
     pub kind: Option<String>,
+    /// Whether an item may be put there.
     pub writable: bool,
+    /// How many items sit in it, when that is known.
     pub items: Option<u64>,
 }
 

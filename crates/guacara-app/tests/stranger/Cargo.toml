@@ -1,0 +1,18 @@
+[package]
+name = "guacara-test-stranger"
+description = "A provider nothing in this repository names, as a library a host loads: what a host does for it, it does for any"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+guacara-api = { workspace = true }
+
+[lints]
+workspace = true

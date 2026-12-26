@@ -65,8 +65,8 @@ impl Settings {
         Ok(settings)
     }
 
-    /// Makes the relative paths of a file in `dir` relative to it.
-    pub(crate) fn make_absolute(&mut self, dir: &Path) {
+    /// Makes the relative paths of a file in `dir` relative to it, as [`Settings::from_file`] does.
+    pub fn make_absolute(&mut self, dir: &Path) {
         let file = self.cache.file.as_mut().map(|file| &mut file.path);
         let paths = self.libraries.iter_mut().chain(file);
         for path in paths.chain(self.serve.identity.as_mut()) {
@@ -134,12 +134,16 @@ impl Settings {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or(FILE_NAME);
-        replace(path, &self.to_text(name)?)
+        replace_file(path, &self.to_text(name)?)
     }
 }
 
 /// Replaces the file at `path` with `text` whole: written beside it with the permissions it has, and renamed into place.
-pub(crate) fn replace(path: &Path, text: &str) -> Result<(), Error> {
+///
+/// # Errors
+///
+/// [`Error::Config`] with the path and what failed; what was there stays.
+pub fn replace_file(path: &Path, text: &str) -> Result<(), Error> {
     let shown = path.display();
     let name = path
         .file_name()
