@@ -24,7 +24,8 @@ nobody at the screen can go on instead of waiting.
   provider over the system's own store (Windows Credential Manager, the macOS Keychain, the Linux Secret Service),
   with a plugin library beside it.
 - **[`guacara-secrets-bitwarden`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/bitwarden)**: a
-  provider over a Bitwarden or Vaultwarden vault through the `bw` command line, with a plugin library beside it.
+  provider over a Bitwarden or Vaultwarden vault that speaks the server's API itself, with a plugin library beside
+  it.
 - Items are records of typed fields, listed without their values, read several fields at once, written against a
   revision, and offer actions such as check out and check in.
 
@@ -64,7 +65,7 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-memory-plugin` | that provider as a library a host loads |
 | `guacara-secrets-system` | the provider over the system's own store |
 | `guacara-secrets-system-plugin` | that provider as a library a host loads |
-| `guacara-secrets-bitwarden` | the provider over the Bitwarden command line |
+| `guacara-secrets-bitwarden` | the provider over a Bitwarden or Vaultwarden server's API |
 | `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
 
 ## Development

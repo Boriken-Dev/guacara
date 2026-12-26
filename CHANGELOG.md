@@ -39,6 +39,15 @@ All notable changes to this project are documented here. The format is based on
   required keys and both documents are pinned by a test.
 - `guacara-api`: the slots and models are generation 0. From here a kind grows only by appending slots with a default
   body, and a model only by adding fields that default; the contract test fails on any other change to a signature.
+- `guacara-api`: generation 1 of `guacara_host` appends `Host::fetch`, one HTTP exchange made by the host (`Fetch`,
+  `Fetched`, `Header`; header values and bodies are secrets). `https` only unless the provider's settings allow `http`
+  for that server and the host agrees; the host applies its proxy and certificates and follows no redirect to another
+  origin; a server that cannot be reached, the time limit and the size limit are faults of their own
+  (`error::unreachable`, `timed_out`, `too_large`). A host built before it answers unsupported. The contract test
+  pins the generation's hash beside the unchanged floor hash, and `NoisyHost::fetch` answers a server error made of
+  `PROGRAM_SECRET`.
+- `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
+  operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that
   locks it and `set_password` to change it, paging, revisions, and `check_out` and `check_in` with leases on
   lendable items, exclusive or, with `exclusive_leases` off, many at once.
@@ -80,12 +89,16 @@ All notable changes to this project are documented here. The format is based on
   to ask in answers `locked`. Run on Windows, on Linux (GNOME Keyring: no service, no keyring, unlocked, locked) and on
   macOS 15 (a throwaway keychain, and a locked login keychain over a remote shell).
 - `guacara` feature `system` links the system provider in; `cli` turns it on.
-- `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault through the `bw`
-  command line, with the id `bitwarden`. It lists, looks at and reads items (`username`, `password`, the current `totp`
-  code with the seconds it lasts, `notes`, custom fields), tells a locked, an unlocked and an unauthenticated vault
-  apart, and unlocks with the master password, keeping the session key in memory only. `bw` runs only through the
-  host, with the credential in the program's environment and never in an argument; an inherited `BW_*` credential is
-  removed from every call. Nothing `bw` prints is quoted. It offers no write. Settings: `program`, `server`,
-  `allow_http`, `data_dir`, `session`, `password`, `client_id`, `client_secret`, `timeout_secs`, `ttl_secs`. Tested
-  against a stand-in for the host that answers what `bw` prints; a test against a real vault is ignored unless asked.
-- `guacara` feature `bitwarden` links the Bitwarden provider in; `cli` turns it on.
+- `guacara-secrets-bitwarden` and its plugin library: a provider over a Bitwarden or Vaultwarden vault, with the id
+  `bitwarden`, that speaks the server's API itself through the host's `fetch` and decrypts on this host; no Bitwarden
+  program is needed. It logs in with the master password (two-step login by authenticator, YubiKey OTP or e-mail code
+  and the new-device check, answered through `unlock` as `needs_input`) or a personal API key, renews its access token,
+  and unlocks by deriving the master key (PBKDF2-SHA256 or Argon2id) and opening the account's key, so a wrong
+  password is refused on this host. It lists, looks at and reads personal items, organisations' items (RSA-OAEP) and
+  items with a key of their own (`username`, `password`, the current `totp` code with the seconds it lasts,
+  `totp_seed`, `uri`, `notes`, custom fields), decrypting only what a call needs and checking every value's MAC first.
+  Keys stay in memory; the encrypted vault is kept for `ttl_secs`. Nothing the server says is quoted. It offers no
+  write. Settings: `server`, `identity_url`, `api_url`, `allow_http`, `email`, `password`, `client_id`,
+  `client_secret`, `device_id`, `timeout_secs`, `ttl_secs`. Tested against a stand-in server whose vault is encrypted
+  in the test, and against published vectors; a test against a real account is ignored unless asked.
+- `guacara` feature `bitwarden` links the Bitwarden provider in and turns on `http`; `cli` turns both on.

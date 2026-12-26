@@ -38,9 +38,10 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | --- | --- | --- | --- |
 | `memory` | the memory provider, linked in as `guacara_secrets_memory` | tests, and a host's own tests | off |
 | `system` | the provider over the system's own store (Credential Manager, Keychain, Secret Service), linked in as `system` | a host that keeps secrets in the system's store | off |
-| `bitwarden` | the provider over a Bitwarden or Vaultwarden vault through the `bw` command line, linked in as `bitwarden` | a host that reads secrets from a vault | off |
+| `bitwarden` | the provider over a Bitwarden or Vaultwarden vault through the server's API, linked in as `bitwarden`; implies `http` | a host that reads secrets from a vault | off |
+| `http` | `ProcessHost::fetch`: HTTP exchanges for providers, through the system's proxy and certificate verifier (`ureq` with `coqui-syshttp`) | a host whose providers talk to servers | off |
 | `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
-| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `system` and `bitwarden` | the command line | off |
+| `cli` | the `guacara` binary and `guacara::cli` (clap, a no-echo prompt, a log subscriber); implies `config-file`, `http`, `system` and `bitwarden` | the command line | off |
 
 A default build depends on `guacara-api`, `guatiao` and `tracing` only.
 
@@ -120,7 +121,7 @@ argument. `--format json` never holds a value unless `get --show` is given. Diag
 | `Guacara`, `Builder` | the instances and every operation; `Guacara::builder()` |
 | `Settings`, `InstanceSettings`, `CacheSettings` | what it is built from, described by Guatiao |
 | `Asker`, `Ask`, `Asked` | the host's callback for a person |
-| `ProcessHost` | the default host: runs programs with `std::process`; a time or output limit ends the whole process tree |
+| `ProcessHost` | the default host: runs programs with `std::process`, a time or output limit ending the whole process tree; with `http`, makes HTTP exchanges through the system's proxy and certificate verifier |
 | `Report`, `ProviderEntry`, `InstanceInfo` | what loaded, what is offered, what is configured |
 | `Error`, `field_of` | the library's errors, and the field a reference names in an answer |
 | `cli` | the command line (feature `cli`) |
