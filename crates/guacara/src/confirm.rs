@@ -2,15 +2,21 @@
 
 use guacara_api::Caller;
 use guacara_api::guatiao::{Schema, TryAsRef, Value};
+use guacara_api::question::plain;
 
 use crate::ask::{Ask, Asked};
 use crate::guacara::Guacara;
+
+/// The most characters of a whole question; its parts are bounded where it is put together.
+pub(crate) const MAX_QUESTION: usize = 1000;
 
 /// What a person said to a yes or no.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Confirmed {
     Yes,
     No,
+    TimedOut,
+    Busy,
     Nobody,
 }
 
@@ -20,6 +26,8 @@ impl Confirmed {
         match self {
             Self::Yes => "",
             Self::No => "the person did not allow it",
+            Self::TimedOut => "nobody answered the question in time",
+            Self::Busy => "another question for the same machine waits for its answer",
             Self::Nobody => "it needs a person's word and nobody can be asked",
         }
     }
@@ -39,17 +47,19 @@ impl Guacara {
             return Confirmed::Nobody;
         };
         let asked = asker.ask(Ask {
-            title,
+            title: plain(&title, MAX_QUESTION),
             wants: <bool as Schema>::schema().unwrap_or_else(|_| Value::null()),
             instance: instance.to_owned(),
             item: Some(item.to_owned()),
-            why: Some(why),
+            why: Some(plain(&why, MAX_QUESTION)),
         });
         match asked {
             Asked::Answered(value) if TryAsRef::<bool>::try_as_ref(&value) == Some(&true) => {
                 Confirmed::Yes
             }
             Asked::Nobody => Confirmed::Nobody,
+            Asked::TimedOut => Confirmed::TimedOut,
+            Asked::Busy => Confirmed::Busy,
             _ => Confirmed::No,
         }
     }

@@ -18,7 +18,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
 | `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` | off |
 | `remote` | the remote provider linked in, offered as `remote` | off |
-| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file`, and brings `guacara-browser` | off |
+| `cli` | `guacara::cli` and the `guacara` binary (`clap`, `rpassword`, `crossterm`, `ctrlc`, `tracing-subscriber`); implies `config-file`, `http`, `inject`, `mcp`, `peers`, `remote`, `system`, `bitwarden` and `file`, and brings `guacara-browser` | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -54,6 +54,7 @@ Guacara::resolve(&self, &Reference, &Caller) -> Result<Read, Error>
 Guacara::read(&self, instance: &str, Reading) -> Result<Read, Error>
 Guacara::list(&self, instance: &str, Listing) -> Result<Listed, Error>
 Guacara::look(&self, instance: &str, Looking) -> Result<Looked, Error>
+Guacara::find(&self, instance: &str, item: &str, &Caller) -> Result<Looked, Error>  // by its stored id exactly, else Missing
 Guacara::places(&self, instance: &str, Placing) -> Result<Placed, Error>
 Guacara::write(&self, instance: &str, Writing) -> Result<Written, Error>
 Guacara::remove(&self, instance: &str, Removing) -> Result<Written, Error>
@@ -136,7 +137,8 @@ pub enum ResolveError { Invalid(String), NotDone { reference, outcome, why, need
 Resolved::short_values(&self) -> usize          // values under MIN_MASKED (4) bytes, which are not masked
 
 #[non_exhaustive] pub struct Program { pub program: String, pub args: Vec<String>, pub timeout: Option<Duration>,
-                                       pub mask: bool /* true */, pub inherit_stdin: bool /* false */ }
+                                       pub mask: bool /* true */, pub inherit_stdin: bool /* false */,
+                                       pub not_from_current_dir: bool /* false; Windows */ }
 Program::new(program, args) -> Program
 pub fn launch(&Program, Resolved, interrupt: &AtomicBool, sink: &mut dyn FnMut(Stream, &[u8]) -> bool)
     -> Result<Ended, LaunchError>
@@ -210,8 +212,8 @@ error carries a value.
 | `list_items` | `instance`, `query?`, `host?`, `under?`, `deep?` | `items` (at most 500, `truncated`): fields by name, kind and `public`, and `places`, never a value |
 | `list_places` | `instance`, `under?`, `deep?` | `places`: `place` (as people write it), `segments`, `title`, `kind`, `writable`, `items` |
 | `look_item` | `reference` | `item` as above |
-| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `places?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there |
-| `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when the item is not there |
+| `add_item` | `instance`, `item?`, `title?`, `kind?`, `hosts?`, `places?`, `fields[]` | `item`, `revision`, `generated` (names only); a conflict when the item is there; only where `agents.write` names the instance |
+| `update_item` | as `add_item` plus `drop[]`, `expect?`; `item` required | as `add_item`; `missing` when no item is stored under exactly that id; only where `agents.write` names the instance or the item |
 | `use_secret` | `program`, `args[]`, `env{NAME: ref}`, `stdin: ref`, `files{NAME: ref}`, `timeout_seconds` (1 to 600, default 60) | `exit_status` (or `timed_out`/`stopped`), `stdout`, `stderr` masked and at most 64 KiB each (`output_limit_reached`) |
 | `read_secret` | `reference` | `field` and `value`, only where `agents.reveal` names it |
 
@@ -221,18 +223,25 @@ server), `generate` (`{length?, charset?}`, a new random value never returned), 
 (`Work/Servers`, `\/` for a slash inside a name, `/` the top); `places` replaces where the item sits, `[]` is the
 top.
 
-The `agents` settings (all refuse by default; unknown keys are refused):
+The `agents` settings (all refuse by default; unknown keys are refused; a tool they refuse stays listed and answers
+`refused` with the setting's name). The other tools change nothing:
 
 | Setting | Default | Allows |
 | --- | --- | --- |
 | `agents.accept_values` | `false` | a plain secret value in an `add_item`/`update_item` call; refused, the answer says to use a reference or `generate` |
 | `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
-| `agents.programs` | `[]` | with `run = "allowlist"`, the programs |
-| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries; refused, the answer names the setting and suggests `use_secret` |
+| `agents.programs` | `[]` | with `run = "allowlist"`, the programs: a bare name, looked for in the absolute folders of the server's own `PATH` and never in the current directory (on Windows a `.bat` or `.cmd` with its extension), or an absolute path. The file found is what starts |
+| `agents.variables` | `[]` | with `run = "allowlist"`, the names `env` and `files` may use, exactly (on Windows in any letter case); with `"any"`, every name |
+| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries, the item by its stored id letter for letter; refused, the answer names the setting and suggests `use_secret`. Once it names anything, a `reference` in `add_item` and `update_item` is accepted only for what it names, wherever the copy goes |
+| `agents.write` | `[]` | writing: `"<instance>"` (`add_item`, and `update_item` of any item) or `"<instance>/<item>"` (`update_item` of the item stored under exactly that id) |
+| `agents.hosts` | `false` | `hosts` in `add_item` and `update_item`, also an empty list: an item's hosts decide which sites its login is filled in on |
 
 The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
 interrupt or termination ends a running program, removes its files and ends the server one second later. A program
-`use_secret` runs has the server's environment plus the named variables, and its output is masked as `run` masks it.
+`use_secret` runs has the server's environment and current directory plus the named variables, and its output is masked
+as `run` masks it; with an allowlist, on Windows, `NoDefaultCurrentDirectoryInExePath` too. Allowing a program allows
+everything its arguments, its configuration and the files of the current directory can make it do: an allowlist does
+not hold back a shell, an interpreter or a program that starts others (`git -c alias.x=!…`).
 
 ## Settings (`guacara::Settings`)
 
@@ -254,11 +263,16 @@ pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 30
                            pub serve_fresh_from_file: bool /* false */ }
 pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */ }
 pub struct AgentSettings { pub accept_values: bool /* false */, pub run: RunPolicy /* never */,
-                           pub programs: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */ }
+                           pub programs: Vec<String> /* [] */, pub variables: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */,
+                           pub write: Vec<String> /* [] */, pub hosts: bool /* false */ }
 pub enum RunPolicy { Never, Allowlist, Any }          // "never" | "allowlist" | "any" in a file
 AgentSettings::check_value(&self) -> Result<(), Denied>
-AgentSettings::check_run(&self, program: &str) -> Result<(), Denied>
+AgentSettings::check_run(&self, program: &str) -> Result<String, Denied>   // what to start: with an allowlist an absolute file
+AgentSettings::check_variable(&self, name: &str) -> Result<(), Denied>     // a name in `env` or `files`
 AgentSettings::check_reveal(&self, instance: &str, item: &str) -> Result<(), Denied>
+AgentSettings::check_copy(&self, instance: &str, item: &str) -> Result<(), Denied>   // of a `reference` source
+AgentSettings::check_write(&self, instance: &str, item: Option<&str>) -> Result<(), Denied>   // no item: adding one
+AgentSettings::check_hosts(&self) -> Result<(), Denied>
 pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/
@@ -324,22 +338,27 @@ does not answer gives none, and a warning in the log says why.
 pub struct SshAgent<'a>;                                              // Debug
 SshAgent::new(&'a Guacara, SshAgentSettings, Caller) -> SshAgent<'a>
 SshAgent::without_relaying(self) -> Self                              // offers no key of an instance that `relays`
+SshAgent::confirming_every_use(self, every: bool) -> Self             // asks about every key, whatever `confirm` names
 SshAgent::answer(&self, from: &str, request: &[u8]) -> Vec<u8>        // one message in, one out, both without their length
-pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error>     // coqui_transport_pipe::Listener; None: ENDPOINT
+pub fn listen(endpoint: Option<&Path>) -> Result<Listener, Error>     // coqui_transport_pipe::Listener; None: this user's own
 pub fn serve(&Listener, stop: &AtomicBool, answer: &(dyn Fn(&str, &[u8]) -> Vec<u8> + Sync))   // blocks until `stop`
 pub fn failure() -> Vec<u8>                                           // SSH_AGENT_FAILURE
 pub fn is_answered(request: &[u8]) -> bool                            // listing or signing
-pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32; ENDPOINT: &str = "guacara-ssh-agent";
+pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32;
 ```
 
 It answers `SSH_AGENTC_REQUEST_IDENTITIES` and `SSH_AGENTC_SIGN_REQUEST`; every other request, a malformed one and one
 past `MAX_MESSAGE` is `SSH_AGENT_FAILURE`, decided by its number before anything is decoded. `keys` and `confirm` name
-an instance (`vault`: every item of kind `key`) or one item (`vault/github`, that id exactly); an identity's comment
-is `<instance>/<item>`. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and a request with
-neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered. A key in `confirm` is used
-only when `caller.attended`, the library has an `Asker` and it answers `true`, asked at every use; otherwise refused.
+an instance (`vault`: every item of kind `key`) or one item (`vault/github`, its id letter for letter as it is stored);
+an identity's comment is `<instance>/<item>`. A `keys` entry a provider finds by a title or another spelling offers
+nothing, and the log names the stored id. A `confirm` entry that is no stored id asks about every key of its instance,
+one that names no instance about every key, and a key two entries hold is asked about when either says so. A key in `confirm` is used only when `caller.attended`, the library has an `Asker` and it answers
+`true`, asked at every use; otherwise refused. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and
+a request with neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered.
 
-The endpoint opens to this user alone: a socket of mode 0600, refused in a directory others write to, or a pipe whose
+With no endpoint named it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock` (or in `$TMPDIR`), and on Windows, where all users
+share the names, `\\.\pipe\guacara-ssh-agent-<SID>` with this user's SID: read it from `Listener::name`, or from the line
+the command prints. The endpoint opens to this user alone: a socket of mode 0600, refused in a directory others write to, or a pipe whose
 descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
 A message has ten seconds to come in once it began. Every request leaves a `tracing` event at `info` with the target
 `guacara::served`: `from`, `instance`, `item`, `outcome`, `why`; never the data or the signature.
@@ -356,15 +375,17 @@ pub const KEPT_FOR: u64 = 300;                                        // seconds
 called for every request and once a second while one runs, so it should answer from what is true then. A peer is the one entry whose `id` is the
 key its link proved; two entries with one id are refused both.
 
-- `keys` and `secrets` name an instance or one item (`vault/github`) by its id exactly: an item a provider finds by its
-  title under a grant that names the title is refused, with a warning. `keys` opens signing only, `secrets` reading
-  only, and every field of it.
+- `keys` and `secrets` name an instance or one item (`vault/github`) by its id letter for letter as it is stored: an item
+  a provider finds by its title or another spelling is refused, with a warning that names the stored id. `keys` opens
+  signing only, `secrets` reading only, and every field of it.
 - Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
   `relays` (or that cannot be described), an item of kind `session`, a read that names a lease, over 32 fields.
 - `confirm`: asked through the `Asker` at every signature and every read, naming the machine, its id, the item and the
   fields; refused unless the answer is `true`, and at once when `caller` is not attended. Listing and looking, which give
   no value, are not asked about. The instance may ask to be unlocked, for an attended caller, by `unlock_with` or the
   `Asker`, whose `why` then says for whom.
+- One question waits for each peer, of any kind and over all its links: until it is answered, a request of that peer that
+  needs another is refused (`Asked::Busy`), and one that needs none is answered.
 - A peer's settings changed while a request ran give nothing.
 - A `Read` done carries `expires_in`: at most `KEPT_FOR`, and 0 when it was confirmed. Its lease is never passed on. The
   library's own cache may answer it.
@@ -377,12 +398,16 @@ key its link proved; two entries with one id are refused both.
 pub trait Asker: Send + Sync { fn ask(&self, ask: Ask) -> Asked; }
 #[non_exhaustive] pub struct Ask { pub title: String, pub wants: Value, pub instance: String,
                                    pub item: Option<String>, pub why: Option<String> }
-#[non_exhaustive] pub enum Asked { Answered(Value) /* sensitive */, Declined, Cancelled, TimedOut, Nobody }
+#[non_exhaustive] pub enum Asked { Answered(Value) /* sensitive */, Declined, Cancelled, TimedOut, Busy, Nobody }
 ```
 
+`title` and `why` hold no control, format or line separator character, whatever an item's title, a provider or a machine
+says (`guacara_api::question::plain`), each such part at most 200 characters; `item` is the id as it is stored.
 Called from the calling thread, for an attended caller only, and the call waits for the answer. `wants` is a schema: a
 sensitive string for a secret, an object for a form, or a boolean for a yes or no (the use of a key marked for
-confirmation), where only `Answered(true)` is a yes. A host that serves is asked from several threads at once.
+confirmation), where only `Answered(true)` is a yes. A host that serves is asked from several threads at once. An asker
+ends a question nobody answers by itself (`TimedOut`) and lets nothing typed before it was shown answer it; `Busy` is
+for one that was not put, since whoever it is for has one waiting.
 
 ## The host (`guacara::ProcessHost`)
 
@@ -500,11 +525,13 @@ PLACE]... [--no-place] [--show]`,
   secrets uses the file only when `cache.file.key` opens it.
 - `ssh-agent` serves the keys `ssh_agent.keys` names until it is interrupted, and prints one line first,
   `SSH_AUTH_SOCK=<endpoint>` (`endpoint` in the JSON document). A key in `ssh_agent.confirm` is asked about on the
-  terminal (`y` or `yes`; an answer given after two minutes is a no).
+  terminal: `y` or `yes` and Enter, one question at a time, keys pressed before it was shown thrown away, and refused by
+  itself two minutes after it was asked, its wait for its turn included.
 - `ssh-agent --from <peer>` offers the keys the machine at `peers.<peer>.address` grants this one, and none of its own.
 - `serve` prints `listening <address>` and `id <this machine's id>`, then serves until it is interrupted. `[peers]` is read
   from the file again for every request; one that cannot be read grants nothing. Instances are those of the start.
-- `peers pair <name>` prints `listening`, `pin` and how long it stands, and waits; `--to` reads the PIN from standard input
+- `peers pair <name>` prints `listening`, `pin` and how long it stands, and waits; a wrong PIN spends it, and the three
+  lines come again with another, three in all, with a word on standard error; `--to` reads the PIN from standard input
   or a prompt. Both write `[peers.<name>]` with `id` (and `address`, from `--address`, else `--to`) at the end of the
   configuration file, whose other lines stay, and grant nothing. `peers remove` takes the table out; a table written
   another way is left, with an error saying to edit it by hand. A `.json` file is written whole.

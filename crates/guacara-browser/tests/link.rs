@@ -60,7 +60,13 @@ impl Fake {
         note.kind = "note".into();
         let mut hidden = login("hidden", "Hidden name", &["hidden.test"]);
         hidden.fields[0].public = false;
+        let first = "bank.test\u{2028}Only\u{61c} this\u{202e}\nsite";
+        let mut hosts = vec![first.to_owned(), "\u{200b}".to_owned(), "h".repeat(9000)];
+        hosts.extend((0..5000).map(|n| format!("host{n}.test")));
+        let many: Vec<&str> = hosts.iter().map(String::as_str).collect();
+        let odd = format!("Two\u{2028}lines\u{61c}\r\n{}", "long ".repeat(4000));
         vec![
+            login("many", &odd, &many),
             login("www", "Shop", &["www.example.com"]),
             login("main", "Example", &["example.com"]),
             login("other", "Elsewhere", &["elsewhere.test"]),
@@ -94,7 +100,11 @@ impl Vaults for Fake {
         if vault != "home" || self.locked.load(Ordering::SeqCst) {
             return Looked::not(Kept::Locked, "a fake");
         }
-        match Self::all().into_iter().find(|info| info.id == item) {
+        // Found in any letter case, as some vaults do.
+        let found = Self::all()
+            .into_iter()
+            .find(|info| info.id.eq_ignore_ascii_case(item));
+        match found {
             Some(info) => Looked::of(info),
             None => Looked::not(Kept::Missing, "a fake"),
         }
@@ -537,6 +547,35 @@ fn a_login_of_another_site_is_given_only_when_the_person_says_so_in_the_app() {
 }
 
 #[test]
+fn what_an_item_says_of_itself_stays_one_short_line_in_a_question() {
+    let app = App::new();
+    let mut browser = app.paired(1);
+    let id = browser.start(fill("https://evil.test", "secret:home/many", ALL));
+    let question = app.question();
+    let Subject::Fill {
+        title,
+        saved_for,
+        more_hosts,
+        ..
+    } = &question.subject
+    else {
+        panic!("{question:?}");
+    };
+    assert!(title.starts_with("Twolineslong"), "{title:?}");
+    assert!(title.chars().count() <= 200);
+    assert_eq!((saved_for.len(), *more_hosts), (5, 4998));
+    assert_eq!(saved_for[0], "bank.testOnly thissite");
+    assert!(saved_for.iter().all(|host| host.chars().count() <= 200));
+    let shown = saved_for.concat() + title;
+    assert!(
+        !shown.contains(['\u{2028}', '\u{61c}', '\u{202e}', '\n']),
+        "{shown:?}"
+    );
+    app.service.asking().answer(question.id, false);
+    assert_eq!(browser.answer(id).outcome, Outcome::Refused);
+}
+
+#[test]
 fn a_question_that_waits_holds_up_no_other_request() {
     let app = App::new();
     let mut browser = app.paired(1);
@@ -558,6 +597,7 @@ fn what_is_no_login_of_an_open_vault_is_not_given() {
     let url = "https://example.com";
     for (item, outcome) in [
         ("secret:home/nothing", Outcome::Missing),
+        ("secret:home/MAIN", Outcome::Missing),
         ("secret:home/note", Outcome::Refused),
         ("secret:home/main#password", Outcome::Missing),
         ("main", Outcome::Missing),

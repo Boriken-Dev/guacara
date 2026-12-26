@@ -91,7 +91,7 @@ pub struct SshAgentSettings {
     /// used.
     pub confirm: Vec<String>,
     /// Where it listens: a socket's path, or `\\.\pipe\NAME` on Windows. Absent,
-    /// `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent`.
+    /// `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock`, or `\\.\pipe\guacara-ssh-agent-<SID>` with this user's SID.
     pub endpoint: Option<PathBuf>,
     /// Whether the desktop app runs the agent while it is open. `guacara ssh-agent` runs whatever this says.
     pub in_app: bool,

@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
+import 'grants.dart' show remoteProvider;
+import 'plain_text.dart';
 import 'reference_field.dart';
 import 'vault.dart';
 
@@ -19,9 +21,11 @@ Future<void> editInstance(BuildContext context, Vault vault, String name) =>
 Future<void> _open(BuildContext context, Vault vault, String? name) async {
   List<ProviderRow> providers;
   InstanceForm? stored;
+  var machines = const <Machine>[];
   try {
     providers = await vault.core.providers();
     if (name != null) stored = await vault.core.instanceSettings(name);
+    machines = (await vault.core.machines()).machines;
   } on CoreFailure catch (failure) {
     if (context.mounted) {
       ShellNotices.maybeOf(context)
@@ -39,8 +43,12 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
     vault,
     maxWidth: 620,
     label: name == null ? 'Add a vault' : 'Edit $name',
-    builder: (context) =>
-        InstanceDialog(vault: vault, providers: offered, stored: stored),
+    builder: (context) => InstanceDialog(
+      vault: vault,
+      providers: offered,
+      machines: machines,
+      stored: stored,
+    ),
   );
   if (saved == true) await vault.refresh();
 }
@@ -140,11 +148,15 @@ class InstanceDialog extends StatefulWidget {
     super.key,
     required this.vault,
     required this.providers,
+    this.machines = const [],
     this.stored,
   });
 
   final Vault vault;
   final List<ProviderRow> providers;
+
+  /// The paired machines, one of which can keep the vault.
+  final List<Machine> machines;
 
   /// The vault changed, with its secrets replaced by a placeholder; null for a new one.
   final InstanceForm? stored;
@@ -197,12 +209,77 @@ class _InstanceDialogState extends State<InstanceDialog> {
     );
   }
 
+  /// The machine that keeps a vault of the remote provider, by the id its form holds.
+  Machine? get _machine {
+    final id = _form?.read('peer');
+    return widget.machines.where((each) => each.id == id).firstOrNull;
+  }
+
+  void _choose(Machine machine) => setState(() {
+    _form
+      ?..setValue('address', machine.address ?? '')
+      ..setValue('peer', machine.id);
+  });
+
+  /// The paired machines in place of the address and the id that pairing with them gave.
+  Widget _machines(BuildContext context) {
+    final look = LookTokens.of(context);
+    final chosen = _machine;
+    final reached = [
+      for (final each in widget.machines)
+        if (each.address?.isNotEmpty == true) each,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (reached.isEmpty)
+          Text(
+            widget.machines.isEmpty
+                ? 'Pair the machine that keeps the vault first: in Settings, Other machines.'
+                : 'Where the paired machines listen is not known. Say it on a machine’s page: in Settings, Other '
+                      'machines.',
+            style: TextStyle(color: look.danger),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final each in reached)
+                ChoiceChip(
+                  key: Key('machine-${each.name}'),
+                  avatar: const Icon(Icons.devices_outlined, size: 16),
+                  label: Text(oneLine(each.name, most: 60)),
+                  showCheckmark: false,
+                  selected: chosen?.id == each.id,
+                  onSelected: (_) => _choose(each),
+                ),
+            ],
+          ),
+        const SizedBox(height: 8),
+        Text(
+          chosen == null
+              ? 'The vaults of that machine show here as folders. Its person decides there what this machine may '
+                    'read, and may be asked each time.'
+              : 'Asked at ${chosen.address}. Its person decides there what this machine may read, and may be asked '
+                    'each time.',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: look.muted),
+        ),
+      ],
+    );
+  }
+
   Future<void> _save() async {
     final form = _form;
     final stored = widget.stored;
     final placeholder = stored?.placeholder;
     if (_name.text.trim().isEmpty) {
       setState(() => _said = 'Give the vault a name.');
+      return;
+    }
+    if (_provider == remoteProvider && _machine == null) {
+      setState(() => _said = 'Choose the machine that keeps it.');
       return;
     }
     if (form != null && form.check(placeholder: placeholder).isNotEmpty) {
@@ -295,65 +372,72 @@ class _InstanceDialogState extends State<InstanceDialog> {
               child: Text(why, style: TextStyle(color: look.danger)),
             ),
           const SizedBox(height: 16),
-          Text('Settings', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 4),
           Text(
-            'A password or key is not written into the settings: give the place where it is kept, '
-            'written secret:<vault>/<item>#<field>.',
-            style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
+            _provider == remoteProvider ? 'Machine' : 'Settings',
+            style: theme.textTheme.labelLarge,
           ),
-          const SizedBox(height: 8),
-          if (form != null)
-            IntakeFormView(
-              model: form,
-              // A secret setting holds a reference to where it is kept: text to read, with a picker.
-              fieldBuilder: (context, slot, standard) =>
-                  isReferenceSetting(slot)
-                  ? ReferenceField(
-                      key: ValueKey('$_provider ${slot.path}'),
-                      slot: slot,
-                      vault: widget.vault,
-                      placeholder: stored?.placeholder,
-                      except: stored?.name,
-                    )
-                  : standard,
-            )
-          else
+          const SizedBox(height: 4),
+          if (_provider == remoteProvider)
+            _machines(context)
+          else ...[
             Text(
-              'This provider takes no settings.',
-              style: TextStyle(color: look.muted),
+              'A password or key is not written into the settings: give the place where it is kept, '
+              'written secret:<vault>/<item>#<field>.',
+              style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
             ),
-          const SizedBox(height: 16),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            initiallyExpanded: _unlockWith.text.isNotEmpty,
-            title: const Text('Unlock with another vault'),
-            childrenPadding: const EdgeInsets.only(top: 4, bottom: 8),
-            children: [
-              TextField(
-                controller: _unlockWith,
-                decoration: InputDecoration(
-                  labelText: 'Where the password is kept',
-                  helperText: 'Optional. A place in another vault, written secret:<vault>/<item>#<field>',
-                  border: const OutlineInputBorder(),
-                  suffixIcon: IconButton(
-                    tooltip: 'Choose where it is kept',
-                    icon: const Icon(Icons.manage_search, size: 20),
-                    onPressed: () async {
-                      final chosen = await pickReference(
-                        context,
-                        widget.vault,
+            const SizedBox(height: 8),
+            if (form != null)
+              IntakeFormView(
+                model: form,
+                // A secret setting holds a reference to where it is kept: text to read, with a picker.
+                fieldBuilder: (context, slot, standard) =>
+                    isReferenceSetting(slot)
+                    ? ReferenceField(
+                        key: ValueKey('$_provider ${slot.path}'),
+                        slot: slot,
+                        vault: widget.vault,
+                        placeholder: stored?.placeholder,
                         except: stored?.name,
-                      );
-                      if (chosen != null && mounted) {
-                        setState(() => _unlockWith.text = chosen);
-                      }
-                    },
+                      )
+                    : standard,
+              )
+            else
+              Text(
+                'This provider takes no settings.',
+                style: TextStyle(color: look.muted),
+              ),
+            const SizedBox(height: 16),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              initiallyExpanded: _unlockWith.text.isNotEmpty,
+              title: const Text('Unlock with another vault'),
+              childrenPadding: const EdgeInsets.only(top: 4, bottom: 8),
+              children: [
+                TextField(
+                  controller: _unlockWith,
+                  decoration: InputDecoration(
+                    labelText: 'Where the password is kept',
+                    helperText: 'Optional. A place in another vault, written secret:<vault>/<item>#<field>',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      tooltip: 'Choose where it is kept',
+                      icon: const Icon(Icons.manage_search, size: 20),
+                      onPressed: () async {
+                        final chosen = await pickReference(
+                          context,
+                          widget.vault,
+                          except: stored?.name,
+                        );
+                        if (chosen != null && mounted) {
+                          setState(() => _unlockWith.text = chosen);
+                        }
+                      },
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           if (_said case final said?) ...[
             const SizedBox(height: 12),
             Text(said, style: TextStyle(color: look.danger)),

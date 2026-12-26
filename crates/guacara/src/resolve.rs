@@ -203,6 +203,62 @@ impl Guacara {
         })
     }
 
+    /// The item whose id is exactly `item`, for a caller about to decide something by that id: a grant, a confirmation,
+    /// a refusal. An item the provider found by anything else is answered `Missing`, and the log says under which id it
+    /// is stored. An instance that does not look at items is searched through its listing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Guacara::list`]; `unsupported` when the provider neither looks nor lists.
+    pub fn find(&self, instance: &str, item: &str, caller: &Caller) -> Result<Looked, Error> {
+        /// The most items looked through.
+        const MOST: usize = 10_000;
+        let missing = |why: &str| Ok(Looked::not(Outcome::Missing, why));
+        let mut looking = Looking::default();
+        item.clone_into(&mut looking.item);
+        looking.caller = caller.clone();
+        match self.look(instance, looking) {
+            Err(Error::Fault {
+                unsupported: true, ..
+            }) => {}
+            looked => {
+                let looked = looked?;
+                return match &looked.item {
+                    Some(found) if looked.outcome.is_done() && !found.has_id(item) => {
+                        tracing::warn!(
+                            instance,
+                            asked = item,
+                            stored = found.id,
+                            "not used: the id it is configured or asked for by does not match the stored one"
+                        );
+                        missing("no item has exactly that id: write it as it is stored")
+                    }
+                    None if looked.outcome.is_done() => missing("no such item"),
+                    _ => Ok(looked),
+                };
+            }
+        }
+        let mut listing = Listing::default();
+        listing.caller = caller.clone();
+        let mut seen = 0;
+        loop {
+            let listed = self.list(instance, listing.clone())?;
+            if !listed.outcome.is_done() {
+                let mut looked = Looked::not(listed.outcome, listed.why.unwrap_or_default());
+                looked.needs_person = listed.needs_person;
+                return Ok(looked);
+            }
+            seen += listed.items.len();
+            if let Some(found) = listed.items.into_iter().find(|held| held.has_id(item)) {
+                return Ok(Looked::of(found));
+            }
+            if listed.next.is_none() || seen > MOST {
+                return missing("no such item");
+            }
+            listing.after = listed.next;
+        }
+    }
+
     /// The places an instance keeps beneath `placing.under`: folders, collections and what else the provider has,
     /// each with what is directly in it. Never kept in the cache.
     ///

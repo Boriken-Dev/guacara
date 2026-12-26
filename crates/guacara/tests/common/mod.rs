@@ -48,6 +48,8 @@ pub struct ProbeSettings {
     pub system_lock: bool,
     /// With `system_lock`: the system cannot show a window ahead, so `unlock` answers `Locked` for a person.
     pub system_by_use: bool,
+    /// An item is found by its id in any letter case and by its title, as some providers do.
+    pub loose: bool,
     /// A setting that is a secret, to be given by reference.
     pub api_key: Option<guacara_api::guatiao::Secret<String>>,
 }
@@ -59,10 +61,26 @@ pub struct Probe {
     control: Arc<Control>,
     system_lock: bool,
     system_by_use: bool,
+    loose: bool,
     api_key: Option<String>,
 }
 
 impl Probe {
+    /// The stored id `asked` finds, when it is found loosely.
+    fn found(&self, asked: &str, caller: &Caller, host: &dyn Host) -> String {
+        let mut listing = Listing::default();
+        listing.caller = caller.clone();
+        let listed = self.memory.list(listing, host).map(|listed| listed.items);
+        listed
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|_| self.loose)
+            .find(|item| {
+                item.id.eq_ignore_ascii_case(asked) || item.title.as_deref() == Some(asked)
+            })
+            .map_or_else(|| asked.to_owned(), |item| item.id)
+    }
+
     pub fn api_key(&self) -> Option<&str> {
         self.api_key.as_deref()
     }
@@ -87,6 +105,7 @@ impl TryFrom<ProbeSettings> for Probe {
             control,
             system_lock: settings.system_lock,
             system_by_use: settings.system_by_use,
+            loose: settings.loose,
             api_key: settings.api_key.map(|k| k.expose().clone()),
         })
     }
@@ -106,7 +125,8 @@ impl SecretProvider for Probe {
         Ok(info)
     }
 
-    fn read(&self, request: Reading, host: &dyn Host) -> Result<Value, ProviderError> {
+    fn read(&self, mut request: Reading, host: &dyn Host) -> Result<Value, ProviderError> {
+        request.item = self.found(&request.item, &request.caller, host);
         self.control
             .callers
             .lock()
@@ -183,7 +203,8 @@ impl SecretProvider for Probe {
         self.memory.list(request, host)
     }
 
-    fn look(&self, request: Looking, host: &dyn Host) -> Result<Looked, ProviderError> {
+    fn look(&self, mut request: Looking, host: &dyn Host) -> Result<Looked, ProviderError> {
+        request.item = self.found(&request.item, &request.caller, host);
         self.control
             .callers
             .lock()
@@ -201,7 +222,10 @@ impl SecretProvider for Probe {
         self.memory.places(request, host)
     }
 
-    fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {
+    fn write(&self, mut request: Writing, host: &dyn Host) -> Result<Value, ProviderError> {
+        if let Some(item) = &request.item {
+            request.item = Some(self.found(item, &request.caller, host));
+        }
         self.control
             .callers
             .lock()
@@ -249,6 +273,20 @@ pub fn registry() -> Registry {
 /// The library cargo built for the plugin crate, found as `guacara_api::testing::plugin_library` does.
 pub fn plugin_library() -> PathBuf {
     guacara_api::testing::plugin_library("guacara-secrets-memory-plugin")
+}
+
+/// An instance of the probe over `items` that finds an item by any spelling of its id and by its title.
+pub fn loose(tag: &str, items: Vec<SeedItem>) -> guacara::InstanceSettings {
+    let settings = ProbeSettings {
+        tag: tag.to_owned(),
+        memory: MemorySettings {
+            items,
+            ..MemorySettings::default()
+        },
+        loose: true,
+        ..ProbeSettings::default()
+    };
+    instance("probe", settings.to_value().expect("a value"))
 }
 
 pub fn item(id: &str, field: &str, value: &str) -> SeedItem {

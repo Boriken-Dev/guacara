@@ -37,8 +37,12 @@ Host::service(&self) -> &Service
 Asking::question(&self) -> Option<Question>      // { id: u32, subject: Subject }
 Asking::answer(&self, id: u32, yes: bool) -> bool   // false when that question no longer waits
 Asking::shows(&self) -> u32                      // grows each time a browser asks for the window
-enum Subject { Pair { browser, code }, Fill { browser, title, vault, site, saved_for, related, exposed } }
+enum Subject { Pair { browser, code }, Fill { browser, title, vault, site, saved_for, more_hosts, related, exposed } }
 ```
+
+What comes from an item or the browser is one short line without control or format characters
+(`guacara_api::question::plain`); `saved_for` holds at most five hosts and `more_hosts` counts the rest: say "and N
+more".
 
 One question at a time: another is answered `busy`. A pairing waits 180 seconds, a filling 90; either is withdrawn when
 the browser's side goes. `browser` is what the browser calls itself: show it as a claim.

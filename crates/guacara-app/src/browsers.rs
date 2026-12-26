@@ -240,6 +240,7 @@ fn asked(id: u32, subject: Subject) -> BrowserQuestion {
         vault: None,
         site: None,
         saved_for: Vec::new(),
+        more_hosts: 0,
         related: false,
         exposed: false,
     };
@@ -256,6 +257,7 @@ fn asked(id: u32, subject: Subject) -> BrowserQuestion {
             vault,
             site,
             saved_for,
+            more_hosts,
             related,
             exposed,
         } => BrowserQuestion {
@@ -265,6 +267,7 @@ fn asked(id: u32, subject: Subject) -> BrowserQuestion {
             vault: Some(vault),
             site: Some(site),
             saved_for,
+            more_hosts,
             related,
             exposed,
             ..blank

@@ -11,6 +11,7 @@ import 'shell.dart';
 import 'src/brand.dart';
 import 'src/browsers.dart';
 import 'src/core/core.dart';
+import 'src/sharing.dart';
 import 'src/vault.dart';
 import 'store.dart';
 
@@ -64,7 +65,7 @@ class App extends StatefulWidget {
   /// Opens the library; a test gives one of its own.
   final Future<Core> Function() start;
 
-  /// Tells the person, while no window is looked at, that a browser asks something. The app disposes it. Null tells
+  /// Tells the person, while no window is looked at, that something waits for them. The app disposes it. Null tells
   /// nothing outside the window.
   final AppNotifier? notifier;
 
@@ -74,10 +75,11 @@ class App extends StatefulWidget {
 
 /// The library once it is open, as the screens use it.
 class _Library {
-  const _Library(this.vault, this.link);
+  const _Library(this.vault, this.link, this.sharing);
 
   final Vault vault;
   final BrowserLink link;
+  final SharingLink sharing;
 }
 
 class _AppState extends State<App> {
@@ -92,12 +94,13 @@ class _AppState extends State<App> {
     home: (context) => ValueListenableBuilder(
       valueListenable: _opened,
       builder: (context, opened, _) => switch (opened) {
-        (_Library(:final vault, :final link)?, _) => Shell(
+        (_Library(:final vault, :final link, :final sharing)?, _) => Shell(
           settings: _settings,
           layout: _layout,
           routes: _routes,
           vault: vault,
           link: link,
+          sharing: sharing,
         ),
         (null, final failed?) => Material(
           child: EmptyState(
@@ -133,7 +136,8 @@ class _AppState extends State<App> {
         );
       }
       final link = BrowserLink(core, _settings, notices: _notices);
-      _opened.value = (_Library(vault, link), null);
+      final sharing = SharingLink(core, notices: _notices);
+      _opened.value = (_Library(vault, link, sharing), null);
       await vault.refresh();
     } on Object catch (error) {
       if (mounted) _opened.value = (null, '$error');
@@ -142,8 +146,12 @@ class _AppState extends State<App> {
 
   @override
   void dispose() {
-    if (_opened.value case (_Library(:final vault, :final link)?, _)) {
+    if (_opened.value case (
+      _Library(:final vault, :final link, :final sharing)?,
+      _,
+    )) {
       link.dispose();
+      sharing.dispose();
       unawaited(vault.core.close());
       vault.dispose();
     }

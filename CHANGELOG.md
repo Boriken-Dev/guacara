@@ -62,6 +62,12 @@ All notable changes to this project are documented here. The format is based on
   own (`Guacara::with_asker`) or opening nothing (`Guacara::without_unlocking`), so a request served on another thread
   can wait for a person while the first handle is used. `ssh_agent.in_app` and `serve.in_app` say whether the desktop
   app serves them.
+- Desktop app, Settings: **SSH keys** (the app as an SSH agent, for the keys chosen), **Other machines** (pairing by a PIN, and
+  for each machine the keys it may sign in with and the secrets it may read) and **Agents** (what an agent may do, and
+  the command to register). "Add a vault" offers another Guácara on a paired machine.
+- Desktop app: a question that comes by itself takes no key or press in its first moments, shows its warnings above
+  everything an item holds, and where there is a warning refusing is the prominent button. Titles, hosts and names in it
+  are one line each.
 - `guacara-app`: the app runs the SSH agent and lets paired machines in while it is open, each off until it is turned on.
   Requests that need the person wait in a queue without holding up the library; machines are paired by a PIN shown here or
   typed here; what each may use, and what agents may do, is read and written as grants of a vault or an item.
@@ -236,7 +242,7 @@ All notable changes to this project are documented here. The format is based on
   (fields from references, generated values or public text), `use_secret` (a program run with secrets handed to it,
   masked bounded output) and `read_secret`. Every call is made as the caller `mcp` for the client the host named,
   unattended, with the call's `purpose`; a locked instance answers locked and needs a person. The settings `agents`
-  (`accept_values`, `run`, `programs`, `reveal`) decide what an agent may do and refuse everything by default; the
+  (`accept_values`, `run`, `programs`, `variables`, `reveal`, `write`, `hosts`) decide what an agent may do and refuse everything by default; the
   checks are `AgentSettings::{check_value, check_run, check_reveal}` in the library, and `guacara::mcp::serve` serves
   any reader and writer, so a service can offer the same tools. The server is written here over Guatiao's JSON, as
   it is synchronous and needs no runtime.
@@ -251,6 +257,32 @@ All notable changes to this project are documented here. The format is based on
   configuration file), served by `AppProvider` over one configuration file. Every call is made for the caller
   `guacara-app`, attended, with no `Asker`: a locked answer comes back as data. Tokens and leases stay in the provider.
   `describes/` holds the kind's description, its models' schemas and the forms it serves, pinned by a test.
+- `guacara`: `Guacara::find` answers an item only by its stored id, letter for letter (`ItemInfo::has_id`), and every
+  grant, confirmation and signature goes by it: a provider that finds an item by its title or another spelling opens
+  nothing and skips no question. An entry of `ssh_agent.confirm` that is no stored id asks about every key of its
+  instance, and `SshAgent::confirming_every_use` asks about every key.
+- `guacara mcp`: once `agents.reveal` names anything, an agent may copy (a `reference` in `add_item` or `update_item`)
+  only what it names, so no copy can be read where it was written, and an entry for one item counts only for the item
+  stored under exactly that id.
+- `guacara mcp`: `agents.write` (instances or items, none by default) names where an agent may use `add_item` and
+  `update_item`, and `agents.hosts` (off by default) whether it may set an item's hosts, which decide the sites a login
+  is filled in on.
+- `guacara mcp`: with `agents.run = "allowlist"` the server finds the program itself, on its own `PATH` and never in the
+  current directory, and starts that file; `agents.variables` (none by default) names the environment variables an
+  agent may set for it. `AgentSettings::check_run` answers what to start.
+- `guacara-api`: the module `question` (`plain`, `first_few`) makes text of an item, a provider or another program fit
+  for a question: no control, format or line separator character, and a bounded length. Every question of the library
+  and the browser link uses it. `guacara-browser`'s `Subject::Fill` and `guacara-app`'s `BrowserQuestion` name at most
+  five hosts of a login and count the others in `more_hosts`.
+- `guacara-link`: a connection that has proved no key has a seat of its own kind (`MAX_UNPROVEN`,
+  `MAX_UNPROVEN_OF_A_SOURCE`, 5 seconds, the oldest ended for a newcomer) and takes none of the `MAX_LINKS` of proven
+  peers. `pair_answer` shows another PIN after a wrong guess, `MAX_PINS` in all and one guess each, and says at the end
+  that wrong PINs ended it; `Shown::wrong` counts them.
+- `guacara ssh-agent` listens by default at `\\.\pipe\guacara-ssh-agent-<SID>` on Windows, so two users of one machine have
+  one each. The line it prints names it.
+- `guacara serve` and `guacara ssh-agent`: a question at the terminal is answered only by what is typed after it is shown,
+  and one nobody answers is refused by itself after two minutes. A paired machine has one question waiting at a time
+  (`Asked::Busy`); its other requests that need one are refused meanwhile, for every host's `Asker`.
 - `guacara-native`: the desktop app's one native file, a `cdylib` with the app's kind as a provider and the C surfaces
   of guatiao and its forms.
 - `app/`: the desktop app on caney and guatiao, for Windows, macOS and Linux. The instances with their lock marks, the

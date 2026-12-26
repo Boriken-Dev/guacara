@@ -7,6 +7,7 @@ mod common;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
+use core::time::Duration;
 use std::sync::Mutex;
 
 use common::keys::{item, made};
@@ -29,6 +30,8 @@ struct Person {
     revokes: Arc<AtomicBool>,
     peers: Arc<Mutex<BTreeMap<String, PeerSettings>>>,
     yes: Arc<AtomicBool>,
+    /// While raised, the person says nothing.
+    silent: Arc<AtomicBool>,
     asked: Arc<Mutex<Vec<String>>>,
 }
 
@@ -45,6 +48,9 @@ impl Asker for Person {
                 peer.secrets = vec!["vault/other".to_owned()];
             }
         }
+        while self.silent.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         Asked::Answered(Value::from(self.yes.load(Ordering::SeqCst)))
     }
 }
@@ -58,6 +64,7 @@ struct Two {
     stop: Arc<AtomicBool>,
     yes: Arc<AtomicBool>,
     revokes: Arc<AtomicBool>,
+    silent: Arc<AtomicBool>,
     asked: Arc<Mutex<Vec<String>>>,
     key: PrivateKey,
 }
@@ -95,6 +102,12 @@ impl Two {
             "vault".to_owned(),
             instance("guacara_secrets_memory", memory.to_value().unwrap()),
         );
+        let mut titled = item("abc", &key, true);
+        titled.title = Some("My key".to_owned());
+        let held = vec![secret("mail", "login"), titled];
+        settings
+            .instances
+            .insert("loose".to_owned(), common::loose("peers", held));
         // A third machine's: nothing listens there, and nothing may be asked of it.
         let mut far = Map::new();
         far.set("address", "127.0.0.1:1");
@@ -107,6 +120,7 @@ impl Two {
             Arc::<AtomicBool>::default(),
             Arc::<Mutex<BTreeMap<_, _>>>::default(),
         );
+        let silent = Arc::<AtomicBool>::default();
         let guacara = Guacara::builder()
             .registry(registry())
             .settings(settings)
@@ -114,6 +128,7 @@ impl Two {
                 revokes: Arc::clone(&revokes),
                 peers: Arc::clone(&peers),
                 yes: Arc::clone(&yes),
+                silent: Arc::clone(&silent),
                 asked: Arc::clone(&asked),
             })
             .build()
@@ -142,6 +157,7 @@ impl Two {
             stop: Arc::default(),
             yes,
             revokes,
+            silent,
             asked,
             key,
         }
@@ -273,6 +289,31 @@ fn an_instance_grant_gives_its_items_but_never_a_session() {
 }
 
 #[test]
+fn a_grant_in_another_spelling_than_the_stored_id_grants_nothing() {
+    for confirm in [true, false] {
+        let two = Two::new(
+            &["loose/ABC", "loose/My key"],
+            &["loose/MAIL", "loose/title of mail"],
+            confirm,
+            true,
+        );
+        let link = two.link();
+        assert!(!two.sign(&link));
+        for item in ["loose/MAIL", "loose/title of mail", "loose/mail"] {
+            let answer = read(&link, item).unwrap();
+            assert_ne!(answer.outcome, Outcome::Done, "{item}");
+            assert!(answer.fields.is_empty());
+        }
+        assert!(two.asked.lock().unwrap().is_empty());
+    }
+    let two = Two::new(&["loose/abc"], &["loose/mail"], true, true);
+    let link = two.link();
+    assert!(two.sign(&link));
+    assert_eq!(read(&link, "loose/mail").unwrap().outcome, Outcome::Done);
+    assert_eq!(two.asked.lock().unwrap().len(), 2);
+}
+
+#[test]
 fn nothing_of_a_third_machine_is_relayed() {
     let two = Two::new(&["third"], &["third", "third/vault/github"], false, false);
     let link = two.link();
@@ -379,6 +420,56 @@ fn a_person_is_asked_at_every_use_and_a_no_or_nobody_refuses() {
     assert_eq!(answer.outcome, Outcome::Refused);
     assert!(!nobody.sign(&link));
     assert!(nobody.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_machine_has_one_question_waiting_and_its_others_are_refused_meanwhile() {
+    let two = Two::new(&["vault/key"], &["vault/github", "vault/prod"], true, true);
+    let link = two.link();
+    two.silent.store(true, Ordering::SeqCst);
+    let soon = Some(Duration::from_secs(5));
+    let within = |item: &str| {
+        let mut reading = Reading::default();
+        reading.item = item.to_owned();
+        link.read(reading, soon).map(|read| read.outcome)
+    };
+    let (first, others, signed) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| read(&link, "vault/github"));
+        while two.asked.lock().unwrap().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // On another link too: it is the machine that has one.
+        let others = [within("vault/prod"), within("vault/github")];
+        let other_link = two.link();
+        let signed = two.sign(&other_link);
+        // What asks nobody is answered as ever.
+        assert_eq!(look(&link, "vault/prod"), Outcome::Done);
+        two.silent.store(false, Ordering::SeqCst);
+        (first.join().unwrap(), others, signed)
+    });
+    assert_eq!(first.unwrap().outcome, Outcome::Done);
+    assert_eq!(others, [Ok(Outcome::Refused), Ok(Outcome::Refused)]);
+    assert!(!signed);
+    assert_eq!(two.asked.lock().unwrap().len(), 1);
+    assert_eq!(within("vault/prod"), Ok(Outcome::Done), "its turn again");
+}
+
+#[test]
+fn the_words_of_a_machine_stay_short_in_the_question() {
+    let two = Two::new(&[], &["vault/github"], true, true);
+    let link = two.link();
+    two.yes.store(false, Ordering::SeqCst);
+    let mut reading = Reading::default();
+    reading.item = "vault/github".to_owned();
+    reading.fields = (0..30)
+        .map(|n| format!("{n}\u{2028}{}", "x".repeat(900)))
+        .collect();
+    assert_eq!(link.read(reading, None).unwrap().outcome, Outcome::Refused);
+    let question = two.asked.lock().unwrap().remove(0);
+    assert!(question.contains("laptop") && question.contains("title of github"));
+    assert!(question.contains("and 25 more"), "{question:?}");
+    assert!(question.chars().count() < 800, "{question:?}");
+    assert!(!question.contains(['\u{2028}', '\\']), "{question:?}");
 }
 
 #[test]

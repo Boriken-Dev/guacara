@@ -167,8 +167,8 @@ fn a_paired_machine_signs_with_a_key_and_reads_the_secret_it_is_granted() {
     let wrong = if pin.starts_with('0') { "1" } else { "0" }.to_owned() + &pin[1..];
     let refused = asks.run(&["peers", "pair", "desk", "--to", &at], Some(&wrong));
     assert!(!refused.status.success());
-    drop(waiting);
-    let mut waiting = holds.start(&["peers", "pair", "laptop"]);
+    // The wrong one spent the PIN shown, and another is shown without starting again.
+    waiting.after("it stands for ");
     let at = waiting.after("listening ");
     let pin = waiting.after("pin ");
     let paired = asks.run(&["peers", "pair", "desk", "--to", &at], Some(&pin));

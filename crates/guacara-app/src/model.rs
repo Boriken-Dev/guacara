@@ -75,9 +75,12 @@ pub struct BrowserQuestion {
     pub vault: Option<String>,
     /// Of a login: the page's origin, as the browser reports it.
     pub site: Option<String>,
-    /// Of a login: the hosts it is saved for.
+    /// Of a login: the first hosts it is saved for.
     #[map(default)]
     pub saved_for: Vec<String>,
+    /// Of a login: how many hosts it is saved for beside those.
+    #[map(default)]
+    pub more_hosts: u32,
     /// Of a login: whether one of those shares the page's registered domain.
     #[map(default)]
     pub related: bool,

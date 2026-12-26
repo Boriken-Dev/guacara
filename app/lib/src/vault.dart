@@ -539,19 +539,22 @@ class ItemsPage extends StatelessWidget {
       return const _Loading('Opening the vaults');
     }
     if (row == null) {
-      return CaveBackdrop(drawn: vault.problem == null, child: EmptyState(
-        icon: Icons.inventory_2_outlined,
-        symbol: vault.problem == null ? const GuacaraMark(size: 96) : null,
-        title: vault.problem == null ? 'No vaults yet' : 'No vaults',
-        body: vault.problem ?? 'Add a vault: a Bitwarden account, the system\'s store, a file of your own, or one for trying things out.',
-        problem: vault.problem != null,
-        actions: [
-          FilledButton(
-            onPressed: () => addInstance(context, vault),
-            child: const Text('Add a vault'),
-          ),
-        ],
-      ));
+      return CaveBackdrop(
+        drawn: vault.problem == null,
+        child: EmptyState(
+          icon: Icons.inventory_2_outlined,
+          symbol: vault.problem == null ? const GuacaraMark(size: 96) : null,
+          title: vault.problem == null ? 'No vaults yet' : 'No vaults',
+          body: vault.problem ?? 'Add a vault: a Bitwarden account, the system\'s store, a file of your own, or one for trying things out.',
+          problem: vault.problem != null,
+          actions: [
+            FilledButton(
+              onPressed: () => addInstance(context, vault),
+              child: const Text('Add a vault'),
+            ),
+          ],
+        ),
+      );
     }
     switch (row.state) {
       case InstanceRowState.locked:

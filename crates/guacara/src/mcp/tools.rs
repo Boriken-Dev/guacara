@@ -10,11 +10,12 @@ use guacara_api::{
 use guatiao_serde::Presentation;
 
 use super::Server;
+use crate::agents::names_whole;
 use crate::inject::{
     Binding, Ended, FieldSpec, ResolveError, Source, Stream, Target, build_fields, launch, resolve,
 };
 use crate::view::{ItemOut, PlaceOut};
-use crate::{Error, field_of};
+use crate::{Error, RunPolicy, field_of};
 
 /// What a tool answered: the document, and whether it is a failure the agent should notice.
 pub(super) struct Reply {
@@ -62,19 +63,19 @@ const DEFS: [Def; 9] = [
     },
     Def {
         name: "add_item",
-        description: "Make a new item. Each field takes its value from exactly one of: reference (another secret, read inside the server), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
+        description: "Make a new item, where the host lets agents write (agents.write names the instance). hosts are refused unless the host's agents.hosts is on. Each field takes its value from exactly one of: reference (another secret, read inside the server; when the host lets agents read some secrets, only one of those), generate (a new random value, never returned), public (text that is not a secret) or value (a plain secret value, refused unless the host's agents.accept_values is on).",
         schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string","description":"The new item's id; the provider names it when absent."},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"},"description":"The places the item sits in (Work/Servers; \\/ for a slash inside a name); an empty list is the top."},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string","description":"alnum (default), alpha, lower, upper, digits, hex, symbols, or the characters themselves."}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"purpose":{"type":"string"}},"required":["instance"]}"#,
         read_only: false,
     },
     Def {
         name: "update_item",
-        description: "Change an item that is there: fields as in add_item (a field not named stays as it is), drop takes fields away, places replaces the places it sits in, expect is the revision the change replaces.",
+        description: "Change an item that is there, where the host lets agents write (agents.write names the instance or the item, by its exact id); hosts as in add_item, fields as in add_item (a field not named stays as it is), drop takes fields away, places replaces the places it sits in, expect is the revision the change replaces.",
         schema: r#"{"type":"object","properties":{"instance":{"type":"string"},"item":{"type":"string"},"title":{"type":"string"},"kind":{"type":"string"},"hosts":{"type":"array","items":{"type":"string"}},"places":{"type":"array","items":{"type":"string"}},"fields":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"reference":{"type":"string"},"generate":{"type":"object","properties":{"length":{"type":"integer","minimum":1,"maximum":4096},"charset":{"type":"string"}}},"public":{"type":"string"},"value":{"type":"string"}},"required":["name"]}},"drop":{"type":"array","items":{"type":"string"}},"expect":{"type":"string"},"purpose":{"type":"string"}},"required":["instance","item"]}"#,
         read_only: false,
     },
     Def {
         name: "use_secret",
-        description: "Run a program with secrets handed to it, without reading them: env maps variable names to references, stdin is a reference written to the program's input, files maps variable names to references (the variable holds the path of a private file removed afterwards). Output comes back with every value replaced by ****, bounded in size. Which programs may run is the host's policy (agents.run).",
+        description: "Run a program with secrets handed to it, without reading them: env maps variable names to references, stdin is a reference written to the program's input, files maps variable names to references (the variable holds the path of a private file removed afterwards). Output comes back with every value replaced by ****, bounded in size; that guards against accidents, not against a program that sends a value away or prints it in another form. Which programs may run is the host's policy (agents.run, agents.programs), and with an allowlist so are the variables env and files may set (agents.variables). Allowing a program allows everything its arguments can make it do.",
         schema: r#"{"type":"object","properties":{"program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"env":{"type":"object","additionalProperties":{"type":"string"},"description":"NAME to secret:<instance>/<item>#<field>"},"stdin":{"type":"string","description":"A reference."},"files":{"type":"object","additionalProperties":{"type":"string"}},"timeout_seconds":{"type":"integer","minimum":1,"maximum":600},"purpose":{"type":"string"}},"required":["program"]}"#,
         read_only: false,
     },
@@ -303,6 +304,35 @@ fn refused(why: &crate::Denied) -> Reply {
     failure("refused", &why.why)
 }
 
+/// The item of `reference`, held to its stored id, once `agents.reveal` was found to name it: an entry for one item
+/// says nothing of an item the provider finds by another spelling.
+fn held_to_its_id(
+    server: &Server<'_>,
+    caller: &Caller,
+    reference: &Reference,
+) -> Result<(), Reply> {
+    if names_whole(&server.agents.reveal, reference.instance()) {
+        return Ok(());
+    }
+    find(server, caller, reference.instance(), reference.item()).map_err(|mut reply| {
+        reply.body.set("reference", reference.to_string());
+        reply
+    })
+}
+
+/// Whether `instance` holds an item whose stored id is exactly `item`; what to answer when it does not.
+fn find(server: &Server<'_>, caller: &Caller, instance: &str, item: &str) -> Result<(), Reply> {
+    match server.guacara.find(instance, item, caller) {
+        Ok(looked) if looked.outcome.is_done() => Ok(()),
+        Ok(looked) => Err(not_done(
+            &looked.outcome,
+            looked.why.as_deref(),
+            looked.needs_person,
+        )),
+        Err(error) => Err(from_error(&error)),
+    }
+}
+
 fn parse_reference(text: &str) -> Result<Reference, Reply> {
     text.parse::<Reference>()
         .map_err(|error| failure("invalid", &format!("not a reference: {error}")))
@@ -459,7 +489,17 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
     if !create && args.item.as_deref().is_none_or(str::is_empty) {
         return failure("invalid", "item is required");
     }
+    let named = args.item.as_deref().filter(|_| !create);
+    if let Err(denied) = server.agents.check_write(&args.instance, named) {
+        return refused(&denied);
+    }
+    if args.hosts.is_some()
+        && let Err(denied) = server.agents.check_hosts()
+    {
+        return refused(&denied);
+    }
     let mut specs = Vec::new();
+    let mut copied = Vec::new();
     for field in args.fields {
         let given = usize::from(field.reference.is_some())
             + usize::from(field.generate.is_some())
@@ -475,10 +515,18 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
             );
         }
         let source = if let Some(text) = &field.reference {
-            match parse_reference(text) {
-                Ok(reference) => Source::Reference(reference),
+            let reference = match parse_reference(text) {
+                Ok(reference) => reference,
                 Err(reply) => return reply,
+            };
+            if let Err(denied) = server
+                .agents
+                .check_copy(reference.instance(), reference.item())
+            {
+                return refused(&denied);
             }
+            copied.push(reference.clone());
+            Source::Reference(reference)
         } else if let Some(generate) = field.generate {
             Source::Generate {
                 length: generate.length.and_then(|n| usize::try_from(n).ok()),
@@ -499,19 +547,18 @@ fn write_item(server: &Server<'_>, caller: &Caller, args: WriteArgs, create: boo
             source,
         });
     }
-    if !create {
-        let mut looking = Looking::default();
-        args.item
-            .clone()
-            .unwrap_or_default()
-            .clone_into(&mut looking.item);
-        looking.caller = caller.clone();
-        match server.guacara.look(&args.instance, looking) {
-            Ok(looked) if looked.outcome.is_done() => {}
-            Ok(looked) => {
-                return not_done(&looked.outcome, looked.why.as_deref(), looked.needs_person);
+    // What the settings name is the item stored under that id, not one the provider finds by another spelling.
+    if let Some(item) = args.item.as_deref().filter(|_| !create)
+        && let Err(reply) = find(server, caller, &args.instance, item)
+    {
+        return reply;
+    }
+    // While nothing may be read, a copy goes nowhere an agent reads, and its source needs no exact id.
+    if !server.agents.reveal.iter().all(String::is_empty) {
+        for reference in &copied {
+            if let Err(reply) = held_to_its_id(server, caller, reference) {
+                return reply;
             }
-            Err(error) => return from_error(&error),
         }
     }
     let built = match build_fields(server.guacara, &specs, caller) {
@@ -571,8 +618,14 @@ fn use_secret(server: &Server<'_>, caller: &Caller, args: UseArgs) -> Reply {
     if args.program.is_empty() {
         return failure("invalid", "program is required");
     }
-    if let Err(denied) = server.agents.check_run(&args.program) {
-        return refused(&denied);
+    let start = match server.agents.check_run(&args.program) {
+        Ok(start) => start,
+        Err(denied) => return refused(&denied),
+    };
+    for name in args.env.keys().chain(args.files.keys()) {
+        if let Err(denied) = server.agents.check_variable(name) {
+            return refused(&denied);
+        }
     }
     let mut bindings = Vec::new();
     for (name, text) in args.env {
@@ -611,7 +664,8 @@ fn use_secret(server: &Server<'_>, caller: &Caller, args: UseArgs) -> Reply {
         .timeout_seconds
         .unwrap_or(DEFAULT_SECONDS)
         .clamp(1, MAX_SECONDS);
-    let mut program = crate::inject::Program::new(args.program, args.args);
+    let mut program = crate::inject::Program::new(start, args.args);
+    program.not_from_current_dir = server.agents.run == RunPolicy::Allowlist;
     program.timeout = Some(Duration::from_secs(seconds));
     let (mut out, mut err, mut over) = (Vec::new(), Vec::new(), false);
     let ended = {
@@ -659,6 +713,9 @@ fn read_secret(server: &Server<'_>, caller: &Caller, args: &ReferenceArgs) -> Re
     let policy = server.agents;
     if let Err(denied) = policy.check_reveal(reference.instance(), reference.item()) {
         return refused(&denied);
+    }
+    if let Err(reply) = held_to_its_id(server, caller, &reference) {
+        return reply;
     }
     let read = match server.guacara.resolve(&reference, caller) {
         Ok(read) => read,

@@ -1,0 +1,385 @@
+import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:guacara/main.dart';
+import 'package:guacara/src/agents.dart';
+import 'package:guacara/src/core/core.dart';
+import 'package:guacara/src/machines.dart';
+import 'package:guacara/src/pairing_dialog.dart';
+import 'package:guacara/src/sharing.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fake_core.dart';
+import 'memory_store.dart';
+
+const _laptop = Machine(
+  name: 'laptop',
+  id: 'sha256:a1a1',
+  address: '192.168.1.20:7722',
+  keys: [],
+  secrets: [],
+  ask: true,
+);
+
+void main() {
+  late FakeCore core;
+  setUp(() {
+    core = FakeCore()
+      ..add(
+        'personal',
+        unlocked: true,
+        holds: [
+          FakeItem('mail', title: 'Mail', values: {'password': 'x'}),
+          FakeItem(
+            'deploy',
+            title: 'Deploy key',
+            kind: 'key',
+            values: {'private_key': 'k', 'public_key': 'p'},
+            public: {'public_key'},
+            kinds: {'private_key': 'key'},
+          ),
+        ],
+      )
+      ..add('work', password: 'w');
+  });
+
+  Future<void> open(WidgetTester tester, String? page) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final kept = <String, String>{};
+    await tester.pumpWidget(
+      WindowsHost.wrap(
+        App(
+          key: UniqueKey(),
+          open: (name) => MemoryStore(kept, name),
+          start: () async => core,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pumpAndSettle();
+    if (page == null) return;
+    await tester.tap(find.widgetWithText(SideRow, page));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(WidgetTester tester, Finder what) async {
+    await tester.ensureVisible(what);
+    await tester.pumpAndSettle();
+    await tester.tap(what);
+    await tester.pumpAndSettle();
+  }
+
+  bool isOn(WidgetTester tester, String title) => tester
+      .widget<SettingsSwitch>(find.widgetWithText(SettingsSwitch, title))
+      .value;
+
+  testWidgets(
+    'the SSH agent is off, offers nothing, and asks for a key added',
+    (tester) async {
+      await open(tester, 'SSH keys');
+      expect(isOn(tester, 'Let programs sign in with your SSH keys'), isFalse);
+      expect(find.text('No key is offered'), findsOneWidget);
+
+      await press(tester, find.text('Let programs sign in with your SSH keys'));
+      expect(core.shared.keys.on, isTrue);
+      expect(find.text('/run/fake/agent.sock'), findsOneWidget);
+
+      // Only keys can be chosen, and nothing of a vault that is locked.
+      await press(tester, find.text('Add a key'));
+      expect(find.text('Offer a key'), findsOneWidget);
+      expect(find.byKey(const Key('grant-item-mail')), findsNothing);
+      expect(find.byKey(const Key('grant-whole')), findsNothing);
+      expect(find.text('Unlock a vault to choose from it.'), findsOneWidget);
+      await press(tester, find.byKey(const Key('grant-item-deploy')));
+      expect(find.textContaining('private key itself'), findsNothing);
+      await press(tester, find.text('Add it'));
+      expect(core.offered.single.item, 'deploy');
+      expect(core.offered.single.ask, isTrue);
+      expect(find.widgetWithText(SettingsRow, 'Deploy key'), findsOneWidget);
+
+      await press(tester, find.text('Ask me each time'));
+      expect(core.offered.single.ask, isFalse);
+      expect(find.textContaining('unseen'), findsOneWidget);
+      await press(tester, find.text('Remove'));
+      expect(core.offered, isEmpty);
+      await press(tester, find.text('Let programs sign in with your SSH keys'));
+      expect(core.shared.keys.on, isFalse);
+    },
+  );
+
+  testWidgets('another agent in the way is said in words, and tried again', (
+    tester,
+  ) async {
+    core.keysFail = 'another program already answers at /run/fake/agent.sock';
+    await open(tester, 'SSH keys');
+    await press(tester, find.text('Let programs sign in with your SSH keys'));
+    expect(find.textContaining('another program already'), findsOneWidget);
+    core.keysFail = null;
+    await press(tester, find.text('Try again'));
+    expect(find.textContaining('another program already'), findsNothing);
+    expect(core.shared.keys.at, isNotNull);
+  });
+
+  testWidgets('letting machines in is off, and asks where to listen first', (
+    tester,
+  ) async {
+    await open(tester, 'Other machines');
+    expect(isOn(tester, 'Let paired machines in'), isFalse);
+    expect(find.text('No machine is paired'), findsOneWidget);
+    expect(find.text('desk'), findsOneWidget);
+    await press(tester, find.text('Let paired machines in'));
+    expect(core.shared.machines.on, isFalse, reason: 'nothing opens yet');
+    expect(find.textContaining('Every network this computer'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('listen-address')), 'desk');
+    await tester.pump();
+    expect(find.textContaining('an address and a port'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('listen-address')),
+      '192.168.1.5:7722',
+    );
+    await tester.pump();
+    expect(find.textContaining('and no other'), findsOneWidget);
+    await press(tester, find.text('Let them in'));
+    expect(core.shared.machines.at, '192.168.1.5:7722');
+    expect(find.text('Listening at'), findsOneWidget);
+  });
+
+  testWidgets('a PIN is shown here and ends with its dialog', (tester) async {
+    core
+      ..listen = '0.0.0.0:7722'
+      ..sharedWith(
+        machines: const SharingMachines(on: true, at: '0.0.0.0:7722'),
+      );
+    await open(tester, 'Other machines');
+    await tester.tap(find.text('Pair a machine'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pairing-name')), 'laptop');
+    await tester.pump();
+    await tester.tap(find.text('Show a PIN'));
+    await tester.pump();
+    expect((core.pairingAsked?.name, core.pairingAsked?.to), ('laptop', null));
+    core.pairs = const Pairing(
+      step: PairingStep.shown,
+      pin: '402917',
+      endsIn: 90,
+    );
+    await tester.pump(PairingDialog.every);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('402917'), findsOneWidget);
+    expect(find.textContaining('the port 7722'), findsOneWidget);
+    expect(find.textContaining('90 seconds'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(core.pairingsStopped, 1);
+    expect(find.text('402917'), findsNothing);
+  });
+
+  testWidgets('a PIN typed here pairs, and leads to what it may use', (
+    tester,
+  ) async {
+    await open(tester, 'Other machines');
+    await tester.tap(find.text('Pair a machine'));
+    await tester.pumpAndSettle();
+    // Nothing listens here, so no PIN can be shown.
+    expect(find.textContaining('turn on “Let paired'), findsOneWidget);
+    await tester.tap(find.text('Type a PIN here'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pairing-name')), 'laptop');
+    await tester.enterText(
+      find.byKey(const Key('pairing-address')),
+      '192.168.1.20:7722',
+    );
+    await tester.enterText(find.byKey(const Key('pairing-pin')), '402917');
+    await tester.pump();
+    await tester.tap(find.text('Pair'));
+    await tester.pump();
+    expect(core.pairingAsked?.pin, '402917');
+    core.pairs = const Pairing(
+      step: PairingStep.failed,
+      why: 'the PIN is not right',
+    );
+    await tester.pump(PairingDialog.every);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('the PIN is not right'), findsOneWidget);
+    // The PIN is not kept for another try.
+    expect(find.text('402917'), findsNothing);
+    await tester.enterText(find.byKey(const Key('pairing-pin')), '402918');
+    await tester.pump();
+    await tester.tap(find.text('Pair'));
+    await tester.pump();
+    core
+      ..paired.add(_laptop)
+      ..pairs = const Pairing(step: PairingStep.done, name: 'laptop');
+    await tester.pump(PairingDialog.every);
+    await tester.pumpAndSettle();
+    expect(find.text('laptop is paired'), findsOneWidget);
+    await tester.tap(find.text('Choose what it may use'));
+    await tester.pumpAndSettle();
+    expect(find.text('No key'), findsOneWidget);
+    expect(find.text('No secret'), findsOneWidget);
+    expect(isOn(tester, 'Ask me each time'), isTrue);
+  });
+
+  testWidgets('a key under secrets is warned about, and under keys is not', (
+    tester,
+  ) async {
+    core.paired.add(_laptop);
+    await open(tester, 'Other machines');
+    expect(find.text('May use nothing yet'), findsOneWidget);
+    await press(tester, find.text('Change'));
+
+    await press(tester, find.text('Add a secret'));
+    await press(tester, find.byKey(const Key('grant-item-mail')));
+    expect(find.textContaining('private key itself'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Add it'), findsOneWidget);
+    for (final whole in ['grant-item-deploy', 'grant-whole']) {
+      await press(tester, find.byKey(Key(whole)));
+      expect(find.textContaining('private key itself'), findsOneWidget);
+      expect(find.textContaining('does not hand it over'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Do not add'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Add it'), findsOneWidget);
+    }
+    await press(tester, find.text('Do not add'));
+    expect(core.paired.single.secrets, isEmpty);
+
+    await press(tester, find.text('Add a secret'));
+    await press(tester, find.byKey(const Key('grant-item-mail')));
+    await press(tester, find.text('Add it'));
+    expect(core.paired.single.secrets.single.item, 'mail');
+
+    await press(tester, find.text('Add a key'));
+    await press(tester, find.byKey(const Key('grant-item-deploy')));
+    expect(find.textContaining('private key itself'), findsNothing);
+    await press(tester, find.text('Add it'));
+    expect(core.paired.single.keys.single.item, 'deploy');
+
+    await press(tester, find.text('Ask me each time'));
+    expect(core.paired.single.ask, isFalse);
+    await press(tester, find.text('Remove this machine'));
+    await press(tester, find.text('Remove').last);
+    expect(core.paired, isEmpty);
+    expect(find.text('No machine is paired'), findsOneWidget);
+  });
+
+  testWidgets('an agent may do nothing until it is allowed', (tester) async {
+    await open(tester, 'Agents');
+    expect(find.text('It may read no secret'), findsOneWidget);
+    expect(
+      isOn(tester, 'Let an agent keep a secret it already knows'),
+      isFalse,
+    );
+    expect(
+      find.text('An agent can run nothing with a secret.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('can start other programs'), findsOneWidget);
+    final command = find.byType(CommandLine);
+    await tester.scrollUntilVisible(
+      command,
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(AgentsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(tester.widget<CommandLine>(command).command, 'guacara mcp');
+
+    await press(tester, find.text('The ones I name'));
+    expect(find.text('No program is named'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('agent-program')), ' git ');
+    await press(tester, find.text('Add the program'));
+    expect(core.policy.programs, ['git']);
+    await press(tester, find.text('Any'));
+    expect(find.textContaining('send it anywhere'), findsOneWidget);
+    await press(
+      tester,
+      find.text('Let an agent keep a secret it already knows'),
+    );
+    expect(core.policy.acceptValues, isTrue);
+
+    await press(tester, find.text('Add a secret'));
+    await press(tester, find.byKey(const Key('grant-item-deploy')));
+    expect(find.textContaining('read a private key itself'), findsOneWidget);
+    await press(tester, find.text('Add it'));
+    expect(core.policy.reveal.single.item, 'deploy');
+    expect(core.policy.programs, ['git'], reason: 'the rest stays');
+  });
+
+  testWidgets('a vault of another machine is made by choosing the machine', (
+    tester,
+  ) async {
+    core.paired.add(_laptop);
+    await open(tester, null);
+    await tester.tap(find.byIcon(Icons.shield_outlined).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add a vault'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('instance-name')), 'far');
+    // Five types are a menu, which says the one chosen.
+    await press(tester, find.text('File'));
+    await press(tester, find.text('Another Guácara'));
+    expect(find.textContaining('HOST:PORT'), findsNothing);
+    await press(tester, find.widgetWithText(FilledButton, 'Add'));
+    expect(find.text('Choose the machine that keeps it.'), findsOneWidget);
+    await press(tester, find.byKey(const Key('machine-laptop')));
+    await press(tester, find.widgetWithText(FilledButton, 'Add'));
+    expect(core.saved?.provider, 'remote');
+    expect(core.saved?.settings, {
+      'address': '192.168.1.20:7722',
+      'peer': 'sha256:a1a1',
+    });
+  });
+
+  testWidgets('the library is asked only while something is on', (
+    tester,
+  ) async {
+    var asked = 0;
+    final counting = _Counting(() => asked++);
+    final link = SharingLink(counting);
+    await tester.pump(const Duration(seconds: 5));
+    expect(asked, 1);
+    await counting.serveKeys(true);
+    await link.refresh();
+    await tester.pump(SharingLink.every);
+    await tester.pump(SharingLink.every);
+    expect(asked, 4);
+    link.dispose();
+    await tester.pump(const Duration(seconds: 5));
+    expect(asked, 4);
+  });
+
+  test('what listening opens is told by the address', () {
+    expect(whatListeningOpens('0.0.0.0:7722'), contains('Every network'));
+    expect(whatListeningOpens('[::]:7722'), contains('Every network'));
+    expect(whatListeningOpens('127.0.0.1:7722'), contains('Only this'));
+    expect(whatListeningOpens('10.1.2.3:7722'), contains('10.1.2.3'));
+    for (final wrong in ['', ':7722', '10.1.2.3', 'desk:port', 'desk:70000']) {
+      expect(whatListeningOpens(wrong), isNull, reason: wrong);
+    }
+  });
+
+  test('a command is typed as it is run', () {
+    expect(
+      commandOf('guacara', ['--config', r'C:\My files\g.toml', 'mcp']),
+      r'guacara --config "C:\My files\g.toml" mcp',
+    );
+  });
+}
+
+class _Counting extends FakeCore {
+  _Counting(this._told);
+  final void Function() _told;
+
+  @override
+  Future<Sharing> sharing() {
+    _told();
+    return super.sharing();
+  }
+}

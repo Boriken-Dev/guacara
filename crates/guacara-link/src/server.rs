@@ -3,7 +3,7 @@
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::net::SocketAddr;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::net::TcpListener;
 use std::sync::{Mutex, PoisonError};
@@ -17,8 +17,9 @@ use coqui_transport::Channel as _;
 use guacara_api::guatiao::Value;
 use zeroize::Zeroizing;
 
+use crate::lobby::{Lobby, Seated};
 use crate::message::{encoded, read};
-use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, Wire, limits, over};
+use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, PROVEN_WITHIN, Wire, limits, over};
 use crate::{Asking, Error, Identity, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_REQUEST, Protocol};
 
 /// What a machine answers its peers with. `peer` is always the key the link proved, never a name in a message.
@@ -149,6 +150,9 @@ struct Standing(Mutex<BTreeMap<PeerId, usize>>);
 impl Standing {
     fn enter(&self, peer: PeerId) -> bool {
         let mut of = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if of.values().sum::<usize>() >= MAX_LINKS {
+            return false;
+        }
         let held = of.entry(peer).or_default();
         if *held >= MAX_LINKS_OF_A_PEER {
             return false;
@@ -181,7 +185,8 @@ pub fn serve_link(
     serving: &Arc<dyn Serving>,
     stop: &AtomicBool,
 ) -> Result<(), Error> {
-    link(wire, source, identity, serving, stop, &Standing::default())
+    let standing = Standing::default();
+    link(wire, source, identity, serving, stop, &standing, None)
 }
 
 fn link(
@@ -191,12 +196,13 @@ fn link(
     serving: &Arc<dyn Serving>,
     stop: &AtomicBool,
     standing: &Standing,
+    seated: Option<Seated>,
 ) -> Result<(), Error> {
     let admitted = Arc::clone(serving);
     let proven = Proof::builder(identity.0.clone())
         .initiators(Trust::asked(move |key, _, _| admitted.admits(&key.id())))
         .build()
-        .and_then(|proof| prove(&proof, &wire, PROOF_WITHIN, PROOF_MESSAGE));
+        .and_then(|proof| prove(&proof, &wire, PROVEN_WITHIN, PROOF_MESSAGE));
     let proven = match proven {
         Ok(proven) => proven,
         Err(error) => {
@@ -210,10 +216,11 @@ fn link(
         }
     };
     let peer = proven.peer;
+    drop(seated);
     if !standing.enter(peer) {
         wire.close();
         return Err(Error::Refused {
-            why: format!("{peer} holds too many links"),
+            why: format!("{peer} holds too many links, or all of its peers do together"),
         });
     }
     let sealed = Sealed::new(&wire, proven.session)
@@ -240,8 +247,9 @@ fn link(
 /// How often the listener looks whether it was stopped.
 const POLL: Duration = Duration::from_millis(100);
 
-/// Answers every connection to `listener` on a thread of its own, at most [`MAX_LINKS`] at once, until `stop` is raised.
-/// Blocks, and returns once the links have ended.
+/// Answers every connection to `listener` on a thread of its own until `stop` is raised: at most [`MAX_LINKS`] links of
+/// proven peers, and beside them [`MAX_UNPROVEN`](crate::MAX_UNPROVEN) connections that have proved nothing yet, which take
+/// no link's place. Blocks, and returns once the links have ended.
 pub fn serve(
     listener: &TcpListener,
     identity: &Identity,
@@ -253,19 +261,18 @@ pub fn serve(
         return;
     }
     let standing = Standing::default();
-    let running = AtomicUsize::new(0);
+    let lobby = Arc::<Lobby>::default();
     std::thread::scope(|scope| {
         while !stop.load(Ordering::SeqCst) {
             let Ok((stream, source)) = listener.accept() else {
                 std::thread::sleep(POLL);
                 continue;
             };
-            if running.fetch_add(1, Ordering::SeqCst) >= MAX_LINKS {
-                running.fetch_sub(1, Ordering::SeqCst);
-                tracing::warn!(%source, "a connection was closed: too many at once");
+            let Some(seated) = lobby.enter_tcp(&stream, source) else {
+                tracing::warn!(%source, "a connection was closed: it could not be used");
                 continue;
-            }
-            let (standing, running) = (&standing, &running);
+            };
+            let standing = &standing;
             scope.spawn(move || {
                 let answered = stream
                     .set_nonblocking(false)
@@ -273,11 +280,21 @@ pub fn serve(
                         why: "the connection could not be used".to_owned(),
                     })
                     .and_then(|()| over(stream))
-                    .and_then(|wire| link(wire, Some(source), identity, serving, stop, standing));
+                    .and_then(|wire| {
+                        let seated = Some(seated);
+                        link(
+                            wire,
+                            Some(source),
+                            identity,
+                            serving,
+                            stop,
+                            standing,
+                            seated,
+                        )
+                    });
                 if let Err(error) = answered {
                     tracing::warn!("a connection was refused: {error}");
                 }
-                running.fetch_sub(1, Ordering::SeqCst);
             });
         }
     });

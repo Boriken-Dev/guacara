@@ -220,134 +220,141 @@ class _UnlockViewState extends State<UnlockView> {
     final create = _create;
     final waiting = _poll?.isActive ?? false;
     return CaveBackdrop(
-      child: Center(child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Center(child: GuacaraMark(size: 80)),
-              const SizedBox(height: 12),
-              Text(
-                create != null
-                    ? '${row.name} is not made yet'
-                    : '${row.name} is locked',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                row.title ?? row.providerName,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(color: look.muted),
-              ),
-              const SizedBox(height: 24),
-              if (create != null) ...[
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: GuacaraMark(size: 80)),
+                const SizedBox(height: 12),
                 Text(
-                  'Choose the password that will open it. It is kept nowhere else: without it, what is '
-                  'in this vault cannot be read.',
+                  create != null
+                      ? '${row.name} is not made yet'
+                      : '${row.name} is locked',
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium,
+                  style: theme.textTheme.titleLarge,
                 ),
-                const SizedBox(height: 16),
-                IntakeFormView(model: create, onSubmitted: (_) => _makeStore()),
-                const SizedBox(height: 16),
-                FilledButton(
-                  key: const Key('create-store'),
-                  onPressed: _busy ? null : _makeStore,
-                  child: const Text('Create'),
-                ),
-              ] else if (form != null) ...[
-                IntakeFormView(model: form, onSubmitted: (_) => _unlock()),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _busy ? null : _unlock,
-                  child: const Text('Continue'),
-                ),
-              ] else if (row.takesSecret == true) ...[
-                TextField(
-                  key: const Key('unlock-password'),
-                  controller: _password,
-                  focusNode: _focus,
-                  autofocus: true,
-                  obscureText: !_reveal,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  // Read-only rather than disabled while a try runs: a disabled field drops its focus,
-                  // and a refused password should leave the cursor in the field.
-                  readOnly: _busy,
-                  onSubmitted: (_) => _unlock(),
-                  onChanged: (_) {
-                    if (_wrong) setState(() => _wrong = false);
-                  },
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    errorText: _wrong ? 'That password is not right.' : null,
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      tooltip: _reveal
-                          ? 'Hide what is typed'
-                          : 'Show what is typed',
-                      icon: Icon(
-                        _reveal
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 18,
-                      ),
-                      onPressed: () {
-                        setState(() => _reveal = !_reveal);
-                        _focus.requestFocus();
-                      },
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _busy ? null : _unlock,
-                  child: const Text('Unlock'),
-                ),
-              ] else if (waiting) ...[
-                const Center(child: CircularProgressIndicator()),
-                const SizedBox(height: 16),
-                OutlinedButton(
-                  onPressed: _cancel,
-                  child: const Text('Stop waiting'),
-                ),
-              ] else ...[
+                const SizedBox(height: 4),
                 Text(
-                  'Its store unlocks in a window of the system.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _busy ? null : () => _unlock(system: true),
-                  child: const Text('Unlock with the system'),
-                ),
-              ],
-              if (_busy) ...[
-                const SizedBox(height: 16),
-                const LinearProgressIndicator(),
-              ],
-              if (_said case final said?) ...[
-                const SizedBox(height: 16),
-                Text(
-                  said,
-                  key: const Key('unlock-said'),
+                  row.title ?? row.providerName,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: said.startsWith('Not') || said.startsWith('Could')
-                        ? look.danger
-                        : look.text,
+                    color: look.muted,
                   ),
                 ),
+                const SizedBox(height: 24),
+                if (create != null) ...[
+                  Text(
+                    'Choose the password that will open it. It is kept nowhere else: without it, what is '
+                    'in this vault cannot be read.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  IntakeFormView(
+                    model: create,
+                    onSubmitted: (_) => _makeStore(),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('create-store'),
+                    onPressed: _busy ? null : _makeStore,
+                    child: const Text('Create'),
+                  ),
+                ] else if (form != null) ...[
+                  IntakeFormView(model: form, onSubmitted: (_) => _unlock()),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : _unlock,
+                    child: const Text('Continue'),
+                  ),
+                ] else if (row.takesSecret == true) ...[
+                  TextField(
+                    key: const Key('unlock-password'),
+                    controller: _password,
+                    focusNode: _focus,
+                    autofocus: true,
+                    obscureText: !_reveal,
+                    enableSuggestions: false,
+                    autocorrect: false,
+                    // Read-only rather than disabled while a try runs: a disabled field drops its focus,
+                    // and a refused password should leave the cursor in the field.
+                    readOnly: _busy,
+                    onSubmitted: (_) => _unlock(),
+                    onChanged: (_) {
+                      if (_wrong) setState(() => _wrong = false);
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      errorText: _wrong ? 'That password is not right.' : null,
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        tooltip: _reveal
+                            ? 'Hide what is typed'
+                            : 'Show what is typed',
+                        icon: Icon(
+                          _reveal
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 18,
+                        ),
+                        onPressed: () {
+                          setState(() => _reveal = !_reveal);
+                          _focus.requestFocus();
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : _unlock,
+                    child: const Text('Unlock'),
+                  ),
+                ] else if (waiting) ...[
+                  const Center(child: CircularProgressIndicator()),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: _cancel,
+                    child: const Text('Stop waiting'),
+                  ),
+                ] else ...[
+                  Text(
+                    'Its store unlocks in a window of the system.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : () => _unlock(system: true),
+                    child: const Text('Unlock with the system'),
+                  ),
+                ],
+                if (_busy) ...[
+                  const SizedBox(height: 16),
+                  const LinearProgressIndicator(),
+                ],
+                if (_said case final said?) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    said,
+                    key: const Key('unlock-said'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: said.startsWith('Not') || said.startsWith('Could')
+                          ? look.danger
+                          : look.text,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      )),
+      ),
     );
   }
 }

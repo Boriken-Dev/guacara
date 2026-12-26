@@ -10,7 +10,8 @@ use std::time::Instant;
 /// How often a waiting question looks whether whoever asked is still there.
 const LOOK: Duration = Duration::from_millis(200);
 
-/// What the person is asked.
+/// What the person is asked. What comes from an item or the browser is made fit for one line of a question
+/// ([`guacara_api::question`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Subject {
@@ -31,8 +32,10 @@ pub enum Subject {
         vault: String,
         /// The page, as the browser reports it.
         site: String,
-        /// The hosts the login is saved for.
+        /// The first hosts the login is saved for, at most [`MAX_LISTED`](guacara_api::question::MAX_LISTED).
         saved_for: Vec<String>,
+        /// How many more there are.
+        more_hosts: u32,
         /// Whether one of those is of the page's registered domain.
         related: bool,
         /// Whether the page is plain `http`, which anyone on the way can read.

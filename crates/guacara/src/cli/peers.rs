@@ -245,8 +245,15 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
         let stop = alloc::sync::Arc::clone(&context.interrupted);
         let mut told = Ok(());
         let paired = pair_answer(&listener, &identity, &work, &stop, |shown| {
+            if shown.wrong > 0 {
+                let _ = writeln!(
+                    context.err,
+                    "guacara: a wrong PIN came and spent the one shown: here is another. If you did not type it, someone \
+                     else reaches this address"
+                );
+            }
             let out = Waiting {
-                listening,
+                listening: listening.clone(),
                 id: identity.peer_id().to_string(),
                 pin: shown.pin.to_owned(),
                 pin_ends_in: shown.seconds,

@@ -41,9 +41,7 @@ class GuacaraMark extends StatelessWidget {
     (true, false) => 'brand/small.svg',
     (false, true) => 'brand/mono.svg',
     (false, false) =>
-      brightness == Brightness.dark
-          ? 'brand/mark.svg'
-          : 'brand/mark-light.svg',
+      brightness == Brightness.dark ? 'brand/mark.svg' : 'brand/mark-light.svg',
   };
 }
 
