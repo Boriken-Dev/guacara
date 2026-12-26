@@ -59,3 +59,61 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("saving_instance.schema.json", &schema::<SavingInstance>());
     held("saved.schema.json", &schema::<Saved>());
 }
+
+/// The schemas the app draws as forms, as the library serves them: each provider's settings and the form of each
+/// action the memory provider offers. The app's tests walk these for secrets drawn as plain text.
+#[test]
+fn the_forms_the_app_draws_are_what_this_build_serves() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("guacara-app-forms");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("a directory");
+    let config = dir.join("guacara.toml");
+    std::fs::write(
+        &config,
+        "[instances.vault]\nprovider = \"guacara_secrets_memory\"\n\
+         [instances.vault.settings]\npassword = \"forms-password\"\n\
+         [[instances.vault.settings.items]]\nid = \"deploy\"\nlendable = true\n\
+         fields = [{ name = \"token\", value = \"lent\" }]\n",
+    )
+    .expect("written");
+    let app = AppProvider::try_from(AppSettings {
+        config: Some(config.display().to_string()),
+    })
+    .expect("opens");
+
+    let providers = app.providers().expect("answers").providers;
+    for id in ["guacara_secrets_memory", "system", "bitwarden"] {
+        let row = providers
+            .iter()
+            .find(|row| row.id == id)
+            .expect("linked in");
+        let settings = row.settings.as_ref().expect("a settings schema");
+        held(&format!("forms/settings.{id}.json"), settings);
+    }
+
+    let unlocked = app
+        .unlock(
+            "vault",
+            Unlocking {
+                secret: Some(guatiao::Secret::new("forms-password".to_owned())),
+                input: None,
+            },
+        )
+        .expect("answers");
+    let unlocked = <Unlocked as guatiao::FromValue>::from_value(&unlocked).expect("an Unlocked");
+    assert_eq!(unlocked.outcome, Outcome::Done);
+    let mut actions = app.state("vault").expect("answers").actions;
+    let items = app.list("vault", Listing::default()).expect("answers");
+    actions.extend(items.items.into_iter().flat_map(|item| item.actions));
+    let mut drawn = 0;
+    for action in &actions {
+        if let Some(form) = &action.form {
+            held(&format!("forms/action.memory.{}.json", action.name), form);
+            drawn += 1;
+        }
+    }
+    assert!(
+        drawn > 0,
+        "the memory provider offers an action with a form"
+    );
+}

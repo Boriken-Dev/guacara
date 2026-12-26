@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "server": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Server",
+      "description": "The vault's address: `https://vault.bitwarden.com` (the default), `https://vault.bitwarden.eu`, or a self-hosted server's or a Vaultwarden's. `https` unless `allow_http` is set."
+    },
+    "identity_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Identity service",
+      "description": "The identity service's address, for a server that keeps it apart; `<server>/identity` when absent (Bitwarden's own clouds have theirs built in)."
+    },
+    "api_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "API",
+      "description": "The API's address, for a server that keeps it apart; `<server>/api` when absent."
+    },
+    "allow_http": {
+      "type": "boolean",
+      "title": "Allow an unencrypted server address",
+      "description": "Whether `http` addresses are accepted for this server. With it the vault is still encrypted, but the API key, the proof of the master password and the access token cross the network in the clear. Default false.",
+      "default": false
+    },
+    "email": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "E-mail address",
+      "description": "The account's e-mail address: the master key is salted with it, and a password login names it."
+    },
+    "password": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "title": "Master password",
+      "description": "The master password the instance unlocks the vault with when it is first needed, a secret. Without it the instance starts locked and a caller unlocks it with the master password."
+    },
+    "client_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "API key's client ID",
+      "description": "The personal API key's `client_id` (`user.<uuid>`): logs in without two-step login. Needs `client_secret`."
+    },
+    "client_secret": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "title": "API key's client secret",
+      "description": "The personal API key's `client_secret`, a secret. Needs `client_id`."
+    },
+    "device_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Device identifier",
+      "description": "The identifier this instance gives the server as its device: a UUID. Not a secret. One is made when the instance is built if absent; keep it in the configuration, or the server sees a new device every time."
+    },
+    "timeout_secs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "format": "seconds",
+      "title": "A call may take",
+      "description": "How many seconds one exchange with the server may take. Default 60.",
+      "default": 60
+    },
+    "ttl_secs": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 18446744073709551615,
+      "format": "seconds",
+      "title": "Keep the vault for",
+      "description": "How many seconds the encrypted vault is kept in memory before it is fetched again, and how long a host may keep what it read (`Read::ask_again_in`). Absent: fetched for every call, and no `ask_again_in`."
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,102 @@
+// The app over the real library in its native file, with a configuration of one memory instance written for the
+// run: `flutter test integration_test -d windows` (or macos, linux). It opens a window.
+import 'dart:io';
+
+import 'package:caney/caney.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:guacara/main.dart';
+import 'package:guacara/src/core/core.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../test/memory_store.dart';
+
+const _password = 'demo-unlock-61e';
+const _secret = 'demo-mail-secret-2c4';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'locked, a wrong password, the right one, the items, one value, locked again',
+    (tester) async {
+      final folder = Directory.systemTemp.createTempSync('guacara-app-');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final config = File('${folder.path}/guacara.toml')
+        ..writeAsStringSync('''
+[instances.vault]
+provider = "guacara_secrets_memory"
+[instances.vault.settings]
+password = "$_password"
+[[instances.vault.settings.items]]
+id = "mail"
+title = "Mail"
+kind = "login"
+hosts = ["mail.example.test"]
+fields = [{ name = "username", value = "ana", kind = "text", public = true }, { name = "password", value = "$_secret" }]
+''');
+      final kept = <String, String>{};
+      await tester.pumpWidget(
+        WindowsHost.wrap(
+          App(
+            open: (name) => MemoryStore(kept, name),
+            start: () => NativeCore.start(config: config.path),
+          ),
+        ),
+      );
+      Future<void> until(Finder finder) async {
+        for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      Future<void> settle() async {
+        for (var i = 0; i < 50; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await until(find.text('vault is locked'));
+      expect(find.text('vault is locked'), findsOneWidget);
+
+      Future<void> unlock(String password) async {
+        await tester.enterText(
+          find.byKey(const Key('unlock-password')),
+          password,
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Unlock'));
+        await settle();
+      }
+
+      await unlock('not-the-password');
+      await until(find.textContaining('Not unlocked'));
+      expect(find.textContaining('Not unlocked'), findsOneWidget);
+      await unlock(_password);
+      await until(find.text('Mail'));
+      final said = find.byKey(const Key('unlock-said'));
+      expect(
+        find.text('Mail'),
+        findsOneWidget,
+        reason: said.evaluate().isEmpty
+            ? 'the unlock view said nothing'
+            : 'the unlock view said: ${tester.widget<Text>(said).data}',
+      );
+
+      await tester.tap(find.text('Mail'));
+      await settle();
+      expect(find.text('ana'), findsOneWidget);
+      expect(find.text(_secret), findsNothing);
+      await tester.tap(find.byTooltip('Reveal password'));
+      await until(find.text(_secret));
+      expect(find.text(_secret), findsOneWidget);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await until(find.text('vault is locked'));
+      expect(find.text('vault is locked'), findsOneWidget);
+      expect(find.text(_secret), findsNothing);
+    },
+  );
+}

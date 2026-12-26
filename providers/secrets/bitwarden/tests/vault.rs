@@ -111,6 +111,10 @@ fn two_step_login_asks_for_its_code_with_a_form_and_a_token_then_finishes() {
     let asked = unlock(&p, &server, Some(MASTER));
     assert_outcome(&asked.outcome, Outcome::NeedsInput);
     assert!(asked.form.is_some(), "a form names the code");
+    assert!(
+        code_is_marked_secret(asked.form.as_ref().expect("a form")),
+        "the code is marked secret on its own field, not only on the form"
+    );
     let token = asked.token.clone().expect("a token for the next step");
     assert!(
         asked
@@ -144,6 +148,20 @@ fn two_step_login_asks_for_its_code_with_a_form_and_a_token_then_finishes() {
         value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
         Some(ITEM_PASSWORD)
     );
+}
+
+/// Whether the form's `code` property carries `x-sensitive` itself: a form drawn from it obscures what is marked on
+/// the field.
+fn code_is_marked_secret(form: &guacara_api::guatiao::Value) -> bool {
+    use guacara_api::guatiao::{Map, TryAsRef};
+    TryAsRef::<Map>::try_as_ref(form)
+        .and_then(|form| form.get("properties"))
+        .and_then(|properties| TryAsRef::<Map>::try_as_ref(properties))
+        .and_then(|properties| properties.get("code"))
+        .and_then(|code| TryAsRef::<Map>::try_as_ref(code))
+        .and_then(|code| code.get("x-sensitive"))
+        .and_then(|mark| TryAsRef::<bool>::try_as_ref(mark))
+        .is_some_and(|mark| *mark)
 }
 
 #[test]
