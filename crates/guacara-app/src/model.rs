@@ -141,6 +141,8 @@ pub struct Config {
     pub path: String,
     /// Why it could not be read; while it is set nothing is written to it.
     pub problem: Option<String>,
+    /// The files and folders provider libraries are loaded from, beside the providers built in.
+    pub libraries: Vec<String>,
     /// Provider libraries that failed to load, each with the reason.
     pub failed: Vec<String>,
 }

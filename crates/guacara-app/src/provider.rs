@@ -6,7 +6,7 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use guacara::{Error, Guacara, InstanceSettings, Settings};
@@ -464,6 +464,12 @@ impl App for AppProvider {
         Ok(Config {
             path: opened.path.display().to_string(),
             problem: opened.problem.clone(),
+            libraries: opened
+                .settings
+                .libraries
+                .iter()
+                .map(|place| place.display().to_string())
+                .collect(),
             failed: opened
                 .guacara
                 .report()
@@ -1042,6 +1048,47 @@ impl App for AppProvider {
             outcome: Outcome::Done,
             why: None,
         })
+    }
+
+    fn add_library(&self, path: &str) -> Result<Saved, ProviderError> {
+        let place = PathBuf::from(path);
+        let mut opened = self.write_opened();
+        if let Err(why) = opened.writable() {
+            return Ok(saved(Outcome::Unavailable, why));
+        }
+        if !place.is_absolute() {
+            return Ok(saved(Outcome::Refused, "give its whole path"));
+        }
+        if opened.settings.libraries.contains(&place) {
+            return Ok(saved(Outcome::Conflict, "it is there already"));
+        }
+        let report = match opened.guacara.load_libraries(&place) {
+            Ok(report) => report,
+            Err(error) => return Ok(saved(Outcome::Refused, error.to_string())),
+        };
+        // One taken out and added again is still loaded.
+        let loaded = |line: &guacara::Line| Path::new(&line.source).starts_with(&place);
+        if !opened.guacara.report().loaded.iter().any(loaded) {
+            let why = report.failed.first().or(report.skipped.first());
+            return Ok(saved(
+                Outcome::Refused,
+                why.map_or_else(
+                    || "there is no provider library there".to_owned(),
+                    |line| line.what.clone(),
+                ),
+            ));
+        }
+        Ok(ended(opened.change(|settings| {
+            settings.libraries.push(place);
+            Ok(())
+        })))
+    }
+
+    fn remove_library(&self, path: &str) -> Result<Saved, ProviderError> {
+        Ok(ended(self.write_opened().change(|settings| {
+            settings.libraries.retain(|place| place != Path::new(path));
+            Ok(())
+        })))
     }
 
     fn browsers(&self) -> Result<Browsers, ProviderError> {

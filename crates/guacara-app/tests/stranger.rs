@@ -22,8 +22,8 @@ fn text(text: &str) -> Value {
 }
 
 /// A configuration that names a folder holding only the stranger's library.
-fn config() -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("guacara-app-stranger");
+fn config(test: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("guacara-app-stranger-{test}"));
     let _ = std::fs::remove_dir_all(&dir);
     let libraries = dir.join("libraries");
     std::fs::create_dir_all(&libraries).expect("a folder");
@@ -34,9 +34,66 @@ fn config() -> PathBuf {
     path
 }
 
+/// The library file in the folder [`config`] made.
+fn library(config: &Path) -> String {
+    let folder = config.parent().expect("a folder").join("libraries");
+    let mut files = std::fs::read_dir(folder).expect("listed");
+    let file = files.next().expect("one").expect("read");
+    file.path().display().to_string()
+}
+
+#[test]
+fn a_library_is_added_while_the_app_runs_and_kept() {
+    let config = config("added");
+    std::fs::write(&config, "").expect("written");
+    let open = || {
+        AppProvider::try_from(AppSettings {
+            config: Some(config.display().to_string()),
+            ..AppSettings::default()
+        })
+        .expect("opens")
+    };
+    let offers = |app: &AppProvider| {
+        let offered = app.providers().expect("answers").providers;
+        offered.iter().any(|row| row.id == "cupboard")
+    };
+    let app = open();
+    assert!(!offers(&app));
+
+    let nothing = config.with_file_name("nothing.dll").display().to_string();
+    for (path, outcome) in [
+        ("cupboard.dll", Outcome::Refused),
+        (nothing.as_str(), Outcome::Refused),
+        (&config.display().to_string(), Outcome::Refused),
+    ] {
+        let refused = app.add_library(path).expect("answers");
+        assert_eq!(refused.outcome, outcome);
+        assert!(refused.why.is_some_and(|why| !why.is_empty()), "{path}");
+    }
+    assert!(app.config().expect("answers").libraries.is_empty());
+
+    let library = library(&config);
+    let added = app.add_library(&library).expect("answers");
+    assert_eq!(added.outcome, Outcome::Done, "{:?}", added.why);
+    assert!(offers(&app), "at once");
+    assert_eq!(
+        app.add_library(&library).expect("answers").outcome,
+        Outcome::Conflict
+    );
+    assert_eq!(app.config().expect("answers").libraries, [library.as_str()]);
+    assert!(offers(&open()), "and when the app next starts");
+
+    let gone = app.remove_library(&library).expect("answers");
+    assert_eq!(gone.outcome, Outcome::Done);
+    assert!(offers(&app), "what is loaded stays");
+    assert!(!offers(&open()));
+    let again = app.add_library(&library).expect("answers");
+    assert_eq!(again.outcome, Outcome::Done, "{:?}", again.why);
+}
+
 #[test]
 fn a_provider_nobody_named_works_as_one_built_in() {
-    let config = config();
+    let config = config("walk");
     let app = AppProvider::try_from(AppSettings {
         config: Some(config.display().to_string()),
         ..AppSettings::default()

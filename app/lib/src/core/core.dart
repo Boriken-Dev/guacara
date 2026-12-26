@@ -149,6 +149,10 @@ abstract interface class Core {
   Future<Agents> agents();
   Future<InstanceSaved> saveAgents(Agents agents);
 
+  /// Loads the provider library at [path] and keeps it, or takes it out.
+  Future<InstanceSaved> addLibrary(String path);
+  Future<InstanceSaved> removeLibrary(String path);
+
   /// Ends the library. Nothing is asked of it afterwards.
   Future<void> close();
 }
@@ -525,6 +529,14 @@ class NativeCore implements Core {
   Future<InstanceSaved> saveAgents(Agents agents) =>
       _saved('save_agents', [agents.toDart()]);
 
+  @override
+  Future<InstanceSaved> addLibrary(String path) =>
+      _saved('add_library', [path]);
+
+  @override
+  Future<InstanceSaved> removeLibrary(String path) =>
+      _saved('remove_library', [path]);
+
   // The second isolate uses the instance the first one owns, so it ends before that is closed.
   @override
   Future<void> close() async {
@@ -670,5 +682,7 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'stop_pairing' => app.stopPairing(),
       'agents' => app.agents(),
       'save_agents' => app.saveAgents(a[0]),
+      'add_library' => app.addLibrary(a[0]! as String),
+      'remove_library' => app.removeLibrary(a[0]! as String),
       _ => throw ArgumentError.value(slot, 'slot'),
     };

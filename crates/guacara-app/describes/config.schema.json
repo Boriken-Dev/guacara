@@ -13,6 +13,13 @@
       ],
       "description": "Why it could not be read; while it is set nothing is written to it."
     },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The files and folders provider libraries are loaded from, beside the providers built in."
+    },
     "failed": {
       "type": "array",
       "items": {
@@ -24,6 +31,7 @@
   "additionalProperties": false,
   "required": [
     "path",
+    "libraries",
     "failed"
   ]
 }

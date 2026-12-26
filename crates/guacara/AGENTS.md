@@ -50,6 +50,7 @@ process-wide state, installs no logger, prints nothing and never exits. It emits
 value in one.
 
 ```rust
+Guacara::load_libraries(&mut self, place: &Path) -> Result<Report, Error>   // a file or folder, into the running library
 Guacara::resolve(&self, &Reference, &Caller) -> Result<Read, Error>
 Guacara::read(&self, instance: &str, Reading) -> Result<Read, Error>
 Guacara::list(&self, instance: &str, Listing) -> Result<Listed, Error>

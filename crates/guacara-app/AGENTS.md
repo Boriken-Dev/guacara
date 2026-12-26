@@ -32,6 +32,8 @@ pub trait App: Send + Sync {
     fn instance_settings(&self, name: &str) -> Result<InstanceForm, ProviderError>;   // not_found for an unknown name
     #[sensitive] fn save_instance(&self, request: SavingInstance) -> Result<Value, ProviderError>;      // a Saved
     fn remove_instance(&self, name: &str) -> Result<Saved, ProviderError>;
+    fn add_library(&self, path: &str) -> Result<Saved, ProviderError>;                // its code runs here; offered at once
+    fn remove_library(&self, path: &str) -> Result<Saved, ProviderError>;             // what it loaded stays until the app ends
     fn browsers(&self) -> Result<Browsers, ProviderError>;                            // waits for nothing: poll it
     fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError>;            // off when the library starts
     fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError>;
@@ -76,7 +78,7 @@ pub struct BrowserQuestion { pub id: u32, pub kind: Asked, pub browser: String, 
     pub saved_for: Vec<String> /* the first five */, pub more_hosts: u32 /* how many beside those */, pub related: bool, pub exposed: bool }
 pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Refused, Conflict, NeedsInput, Ambiguous, Unknown }
 pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
-pub struct Config { pub path: String, pub problem: Option<String>, pub failed: Vec<String> }
+pub struct Config { pub path: String, pub problem: Option<String>, pub libraries: Vec<String>, pub failed: Vec<String> }
 pub struct Providers { pub providers: Vec<ProviderRow> }
 pub struct ProviderRow { pub id, pub name: String, pub available: bool, pub why: Option<String>, pub settings: Option<Value> /* schema, $refs inlined */,
     pub machine: Option<MachineSettings>, pub demonstration: bool }                    // as its settings say (SettingUse)
@@ -165,6 +167,8 @@ served from the moment the provider is made until it is dropped, on threads of i
 - `save_machine` with another address changes the vaults that name the machine too (by the settings their provider marks,
   `SettingUse`), and `save_instance` gives such a vault `serve.identity` when the settings name one.
 - `SshKeys::ask` false on a whole vault does not stop asking for an item of it that the file names in `confirm`.
+- `add_library` takes a whole path, to a file or a folder. Nothing is kept when it offers no provider: `refused` with why
+  (not a library, another version of guatiao, no such file), `conflict` when it is there already.
 - `Agents::arguments` starts `guacara` with these settings: `mcp`, after `--config <file>` when the file is not the default.
 
 ## `AppProvider`

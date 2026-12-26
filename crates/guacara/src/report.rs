@@ -56,6 +56,13 @@ impl Report {
         }
     }
 
+    /// Adds what `other` tells.
+    pub(crate) fn join(&mut self, other: Self) {
+        self.loaded.extend(other.loaded);
+        self.skipped.extend(other.skipped);
+        self.failed.extend(other.failed);
+    }
+
     pub(crate) fn skipped(&mut self, source: &str, why: &Skipped) {
         self.skipped.push(Line {
             source: source.to_owned(),

@@ -69,6 +69,11 @@ abstract interface class GuacaraApp {
   Object? saveInstance(Ref request);
   /// Takes an instance out of the running library and of the configuration file.
   Object? removeInstance(String name);
+  /// Loads the provider library at `path`, a file or a folder of them, offers its providers at once and keeps it in
+  /// the configuration. Refused, and not kept, when nothing there offers a provider. Its code runs in this process.
+  Object? addLibrary(String path);
+  /// Takes `path` out of the configuration. What it loaded is offered until the app ends.
+  Object? removeLibrary(String path);
   /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
   /// person. Waits for nothing: an app asks again and again while the link is on.
   Object? browsers();
@@ -529,6 +534,53 @@ final class GuacaraAppRemote extends KindRemote
     }
   }
 
+  /// Loads the provider library at `path`, a file or a folder of them, offers its providers at once and keeps it in
+  /// the configuration. Refused, and not kept, when nothing there offers a provider. Its code runs in this process.
+  @override
+  Value addLibrary(String path) {
+    final c = CallScope();
+    try {
+      final path$ = c.str(path);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(17)
+          .cast<NativeFunction<_GuacaraAppAddLibraryC>>()
+          .asFunction<_GuacaraAppAddLibraryD>();
+      gateEnter();
+      final status = fn(
+        ctx, path$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'add_library');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Takes `path` out of the configuration. What it loaded is offered until the app ends.
+  @override
+  Value removeLibrary(String path) {
+    final c = CallScope();
+    try {
+      final path$ = c.str(path);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(18)
+          .cast<NativeFunction<_GuacaraAppRemoveLibraryC>>()
+          .asFunction<_GuacaraAppRemoveLibraryD>();
+      gateEnter();
+      final status = fn(
+        ctx, path$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'remove_library');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
   /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
   /// person. Waits for nothing: an app asks again and again while the link is on.
   @override
@@ -537,7 +589,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(17)
+      final fn = slot(19)
           .cast<NativeFunction<_GuacaraAppBrowsersC>>()
           .asFunction<_GuacaraAppBrowsersD>();
       gateEnter();
@@ -560,7 +612,7 @@ final class GuacaraAppRemote extends KindRemote
       final on_$ = on_;
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(18)
+      final fn = slot(20)
           .cast<NativeFunction<_GuacaraAppServeBrowsersC>>()
           .asFunction<_GuacaraAppServeBrowsersD>();
       gateEnter();
@@ -584,7 +636,7 @@ final class GuacaraAppRemote extends KindRemote
       final yes$ = yes;
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(19)
+      final fn = slot(21)
           .cast<NativeFunction<_GuacaraAppAnswerBrowserC>>()
           .asFunction<_GuacaraAppAnswerBrowserD>();
       gateEnter();
@@ -607,7 +659,7 @@ final class GuacaraAppRemote extends KindRemote
       final peer$ = c.str(peer);
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(20)
+      final fn = slot(22)
           .cast<NativeFunction<_GuacaraAppForgetBrowserC>>()
           .asFunction<_GuacaraAppForgetBrowserD>();
       gateEnter();
@@ -630,7 +682,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(21)
+      final fn = slot(23)
           .cast<NativeFunction<_GuacaraAppSharingC>>()
           .asFunction<_GuacaraAppSharingD>();
       gateEnter();
@@ -654,7 +706,7 @@ final class GuacaraAppRemote extends KindRemote
       final yes$ = yes;
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(22)
+      final fn = slot(24)
           .cast<NativeFunction<_GuacaraAppAnswerRequestC>>()
           .asFunction<_GuacaraAppAnswerRequestD>();
       gateEnter();
@@ -677,7 +729,7 @@ final class GuacaraAppRemote extends KindRemote
       final request$ = request;
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(23)
+      final fn = slot(25)
           .cast<NativeFunction<_GuacaraAppRefuseRequestsC>>()
           .asFunction<_GuacaraAppRefuseRequestsD>();
       gateEnter();
@@ -701,7 +753,7 @@ final class GuacaraAppRemote extends KindRemote
       final on_$ = on_;
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(24)
+      final fn = slot(26)
           .cast<NativeFunction<_GuacaraAppServeKeysC>>()
           .asFunction<_GuacaraAppServeKeysD>();
       gateEnter();
@@ -723,7 +775,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(25)
+      final fn = slot(27)
           .cast<NativeFunction<_GuacaraAppSshKeysC>>()
           .asFunction<_GuacaraAppSshKeysD>();
       gateEnter();
@@ -746,7 +798,7 @@ final class GuacaraAppRemote extends KindRemote
       final request$ = c.borrowValue(request);
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(26)
+      final fn = slot(28)
           .cast<NativeFunction<_GuacaraAppSaveSshKeysC>>()
           .asFunction<_GuacaraAppSaveSshKeysD>();
       gateEnter();
@@ -771,7 +823,7 @@ final class GuacaraAppRemote extends KindRemote
       final listen$ = c.str(listen);
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(27)
+      final fn = slot(29)
           .cast<NativeFunction<_GuacaraAppServeMachinesC>>()
           .asFunction<_GuacaraAppServeMachinesD>();
       gateEnter();
@@ -793,7 +845,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(28)
+      final fn = slot(30)
           .cast<NativeFunction<_GuacaraAppMachinesC>>()
           .asFunction<_GuacaraAppMachinesD>();
       gateEnter();
@@ -817,7 +869,7 @@ final class GuacaraAppRemote extends KindRemote
       final request$ = c.borrowValue(request);
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(29)
+      final fn = slot(31)
           .cast<NativeFunction<_GuacaraAppSaveMachineC>>()
           .asFunction<_GuacaraAppSaveMachineD>();
       gateEnter();
@@ -840,7 +892,7 @@ final class GuacaraAppRemote extends KindRemote
       final name$ = c.str(name);
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(30)
+      final fn = slot(32)
           .cast<NativeFunction<_GuacaraAppRemoveMachineC>>()
           .asFunction<_GuacaraAppRemoveMachineD>();
       gateEnter();
@@ -865,7 +917,7 @@ final class GuacaraAppRemote extends KindRemote
       final request$ = c.borrowValue(request);
       final out = c.valueOut(sensitive: true);
       final err = c.errorOut();
-      final fn = slot(31)
+      final fn = slot(33)
           .cast<NativeFunction<_GuacaraAppPairMachineC>>()
           .asFunction<_GuacaraAppPairMachineD>();
       gateEnter();
@@ -887,7 +939,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut(sensitive: true);
       final err = c.errorOut();
-      final fn = slot(32)
+      final fn = slot(34)
           .cast<NativeFunction<_GuacaraAppPairingC>>()
           .asFunction<_GuacaraAppPairingD>();
       gateEnter();
@@ -909,7 +961,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut(sensitive: true);
       final err = c.errorOut();
-      final fn = slot(33)
+      final fn = slot(35)
           .cast<NativeFunction<_GuacaraAppStopPairingC>>()
           .asFunction<_GuacaraAppStopPairingD>();
       gateEnter();
@@ -931,7 +983,7 @@ final class GuacaraAppRemote extends KindRemote
     try {
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(34)
+      final fn = slot(36)
           .cast<NativeFunction<_GuacaraAppAgentsC>>()
           .asFunction<_GuacaraAppAgentsD>();
       gateEnter();
@@ -954,7 +1006,7 @@ final class GuacaraAppRemote extends KindRemote
       final request$ = c.borrowValue(request);
       final out = c.valueOut();
       final err = c.errorOut();
-      final fn = slot(35)
+      final fn = slot(37)
           .cast<NativeFunction<_GuacaraAppSaveAgentsC>>()
           .asFunction<_GuacaraAppSaveAgentsD>();
       gateEnter();
@@ -976,7 +1028,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 3337296095,
+        floorHash: 1837408086,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -996,6 +1048,8 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('instance_settings', required: true, fallible: true),
           KindSlot('save_instance', required: true, fallible: true, sensitive: true),
           KindSlot('remove_instance', required: true, fallible: true),
+          KindSlot('add_library', required: true, fallible: true),
+          KindSlot('remove_library', required: true, fallible: true),
           KindSlot('browsers', required: true, fallible: true),
           KindSlot('serve_browsers', required: true, fallible: true),
           KindSlot('answer_browser', required: true, fallible: true),
@@ -1065,6 +1119,8 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     33 => target is GuacaraApp,
     34 => target is GuacaraApp,
     35 => target is GuacaraApp,
+    36 => target is GuacaraApp,
+    37 => target is GuacaraApp,
     _ => false,
   };
 
@@ -1106,6 +1162,8 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     33 => <T>[] is List<GuacaraApp>,
     34 => <T>[] is List<GuacaraApp>,
     35 => <T>[] is List<GuacaraApp>,
+    36 => <T>[] is List<GuacaraApp>,
+    37 => <T>[] is List<GuacaraApp>,
     _ => false,
   };
 
@@ -1128,25 +1186,27 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     14 => _serve_GuacaraAppInstanceSettings.cast(),
     15 => _serve_GuacaraAppSaveInstance.cast(),
     16 => _serve_GuacaraAppRemoveInstance.cast(),
-    17 => _serve_GuacaraAppBrowsers.cast(),
-    18 => _serve_GuacaraAppServeBrowsers.cast(),
-    19 => _serve_GuacaraAppAnswerBrowser.cast(),
-    20 => _serve_GuacaraAppForgetBrowser.cast(),
-    21 => _serve_GuacaraAppSharing.cast(),
-    22 => _serve_GuacaraAppAnswerRequest.cast(),
-    23 => _serve_GuacaraAppRefuseRequests.cast(),
-    24 => _serve_GuacaraAppServeKeys.cast(),
-    25 => _serve_GuacaraAppSshKeys.cast(),
-    26 => _serve_GuacaraAppSaveSshKeys.cast(),
-    27 => _serve_GuacaraAppServeMachines.cast(),
-    28 => _serve_GuacaraAppMachines.cast(),
-    29 => _serve_GuacaraAppSaveMachine.cast(),
-    30 => _serve_GuacaraAppRemoveMachine.cast(),
-    31 => _serve_GuacaraAppPairMachine.cast(),
-    32 => _serve_GuacaraAppPairing.cast(),
-    33 => _serve_GuacaraAppStopPairing.cast(),
-    34 => _serve_GuacaraAppAgents.cast(),
-    35 => _serve_GuacaraAppSaveAgents.cast(),
+    17 => _serve_GuacaraAppAddLibrary.cast(),
+    18 => _serve_GuacaraAppRemoveLibrary.cast(),
+    19 => _serve_GuacaraAppBrowsers.cast(),
+    20 => _serve_GuacaraAppServeBrowsers.cast(),
+    21 => _serve_GuacaraAppAnswerBrowser.cast(),
+    22 => _serve_GuacaraAppForgetBrowser.cast(),
+    23 => _serve_GuacaraAppSharing.cast(),
+    24 => _serve_GuacaraAppAnswerRequest.cast(),
+    25 => _serve_GuacaraAppRefuseRequests.cast(),
+    26 => _serve_GuacaraAppServeKeys.cast(),
+    27 => _serve_GuacaraAppSshKeys.cast(),
+    28 => _serve_GuacaraAppSaveSshKeys.cast(),
+    29 => _serve_GuacaraAppServeMachines.cast(),
+    30 => _serve_GuacaraAppMachines.cast(),
+    31 => _serve_GuacaraAppSaveMachine.cast(),
+    32 => _serve_GuacaraAppRemoveMachine.cast(),
+    33 => _serve_GuacaraAppPairMachine.cast(),
+    34 => _serve_GuacaraAppPairing.cast(),
+    35 => _serve_GuacaraAppStopPairing.cast(),
+    36 => _serve_GuacaraAppAgents.cast(),
+    37 => _serve_GuacaraAppSaveAgents.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -1169,25 +1229,27 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     14 => 'u(p{pz}pp)',
     15 => 'u(pppp)',
     16 => 'u(p{pz}pp)',
-    17 => 'u(ppp)',
-    18 => 'u(papp)',
-    19 => 'u(peapp)',
-    20 => 'u(p{pz}pp)',
-    21 => 'u(ppp)',
-    22 => 'u(peapp)',
-    23 => 'u(pepp)',
-    24 => 'u(papp)',
-    25 => 'u(ppp)',
-    26 => 'u(pppp)',
-    27 => 'u(pa{pz}pp)',
-    28 => 'u(ppp)',
-    29 => 'u(pppp)',
-    30 => 'u(p{pz}pp)',
+    17 => 'u(p{pz}pp)',
+    18 => 'u(p{pz}pp)',
+    19 => 'u(ppp)',
+    20 => 'u(papp)',
+    21 => 'u(peapp)',
+    22 => 'u(p{pz}pp)',
+    23 => 'u(ppp)',
+    24 => 'u(peapp)',
+    25 => 'u(pepp)',
+    26 => 'u(papp)',
+    27 => 'u(ppp)',
+    28 => 'u(pppp)',
+    29 => 'u(pa{pz}pp)',
+    30 => 'u(ppp)',
     31 => 'u(pppp)',
-    32 => 'u(ppp)',
-    33 => 'u(ppp)',
+    32 => 'u(p{pz}pp)',
+    33 => 'u(pppp)',
     34 => 'u(ppp)',
-    35 => 'u(pppp)',
+    35 => 'u(ppp)',
+    36 => 'u(ppp)',
+    37 => 'u(pppp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -1226,6 +1288,10 @@ typedef _GuacaraAppSaveInstanceC = Uint32 Function(Pointer<Void>, Pointer<guatia
 typedef _GuacaraAppSaveInstanceD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppRemoveInstanceC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppRemoveInstanceD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAddLibraryC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAddLibraryD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRemoveLibraryC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRemoveLibraryD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppBrowsersC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppBrowsersD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppServeBrowsersC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
@@ -1583,6 +1649,44 @@ int _serve_GuacaraAppRemoveInstanceBody(Pointer<Void> ctx, guatiao_str name, Poi
     final name$ = s.str(name);
     s.running();
     final result = target.removeInstance(name$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppAddLibraryC>> _serve_GuacaraAppAddLibrary = Pointer.fromFunction<_GuacaraAppAddLibraryC>(
+  _serve_GuacaraAppAddLibraryBody,
+  100,
+);
+
+int _serve_GuacaraAppAddLibraryBody(Pointer<Void> ctx, guatiao_str path, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.add_library', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final path$ = s.str(path);
+    s.running();
+    final result = target.addLibrary(path$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppRemoveLibraryC>> _serve_GuacaraAppRemoveLibrary = Pointer.fromFunction<_GuacaraAppRemoveLibraryC>(
+  _serve_GuacaraAppRemoveLibraryBody,
+  100,
+);
+
+int _serve_GuacaraAppRemoveLibraryBody(Pointer<Void> ctx, guatiao_str path, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.remove_library', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final path$ = s.str(path);
+    s.running();
+    final result = target.removeLibrary(path$);
     s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);

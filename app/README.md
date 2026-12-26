@@ -45,9 +45,9 @@ guacara.exe --config demo.toml
 ## What is where
 
 - **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
-  of item where it has none; a search over titles and hosts; and a button that adds a vault: a file, Bitwarden,
-  the system's store or another Guácara on a machine that was paired (and Memory, which keeps nothing, in a debug build or beside a memory vault), its settings drawn from the provider's schema, what few people change folded under
-  Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
+  of item where it has none; a search over titles and hosts; and a button that adds a vault of any type
+  on offer (one that keeps nothing, for demonstrations, only in a debug build or beside such a vault), its settings drawn
+  from the provider's schema, what few people change folded under Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
   or chosen from the open vaults.
 - **Middle:** the items, those directly in the folder chosen (or everything beneath it), or the unlock form in their
   place while the vault is locked (a password, the form a provider asks for next, a button that asks the system for
@@ -55,6 +55,8 @@ guacara.exe --config demo.toml
 - **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
   with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
   and Remove.
+- **Settings, Providers:** the types of vault on offer, and the provider libraries that add more. A library is added after
+  a warning, since its code runs inside the app; its type can be chosen at once, with nothing written for it here.
 - **Settings, General:** the theme, the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
   paired and Remove for each. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,

@@ -90,6 +90,13 @@ pub trait App: Send + Sync {
     /// Takes an instance out of the running library and of the configuration file.
     fn remove_instance(&self, name: &str) -> Result<Saved, ProviderError>;
 
+    /// Loads the provider library at `path`, a file or a folder of them, offers its providers at once and keeps it in
+    /// the configuration. Refused, and not kept, when nothing there offers a provider. Its code runs in this process.
+    fn add_library(&self, path: &str) -> Result<Saved, ProviderError>;
+
+    /// Takes `path` out of the configuration. What it loaded is offered until the app ends.
+    fn remove_library(&self, path: &str) -> Result<Saved, ProviderError>;
+
     /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
     /// person. Waits for nothing: an app asks again and again while the link is on.
     fn browsers(&self) -> Result<Browsers, ProviderError>;

@@ -311,3 +311,6 @@ All notable changes to this project are documented here. The format is based on
   `demonstration`) with `InstanceRow::relays`, and neither the kind nor the app compares a provider's id.
 - `guacara-secrets-bitwarden`: the SSH keys of a vault, as `private_key` and a public `public_key`, so they serve the SSH
   agent.
+- `guacara`: `Guacara::load_libraries` loads provider libraries into a running library. The desktop app's settings list the
+  types of vault, say which library did not load, and add or remove one (`add_library`, `remove_library`,
+  `Config::libraries`): its type can be chosen at once.

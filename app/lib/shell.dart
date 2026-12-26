@@ -9,6 +9,7 @@ import 'src/core/core.dart';
 import 'src/instance_dialog.dart';
 import 'src/item_dialog.dart';
 import 'src/machines.dart';
+import 'src/providers.dart';
 import 'src/questions.dart';
 import 'src/sharing.dart';
 import 'src/ssh_keys.dart';
@@ -78,6 +79,7 @@ class _ShellState extends State<Shell> {
             sharing: widget.sharing,
           ),
           SettingsPart.agents => AgentsPage(vault: vault),
+          SettingsPart.providers => ProvidersPage(vault: vault),
         },
       ),
     ),

@@ -208,7 +208,30 @@ class FakeCore implements Core {
   }
 
   @override
-  Future<Config> config() async => const Config(path: 'fake.toml', failed: []);
+  Future<Config> config() async =>
+      Config(path: 'fake.toml', libraries: libraries, failed: libraryFails);
+
+  /// The provider libraries kept, and those that did not load.
+  var libraries = <String>[];
+  var libraryFails = <String>[];
+
+  /// Why the next library is refused; null takes it, and `drawer` is offered from then on.
+  String? libraryRefused;
+
+  @override
+  Future<InstanceSaved> addLibrary(String path) async {
+    if (libraryRefused case final why?) {
+      return InstanceSaved(Outcome.refused, why: why);
+    }
+    libraries = [...libraries, path];
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<InstanceSaved> removeLibrary(String path) async {
+    libraries = [...libraries.where((each) => each != path)];
+    return const InstanceSaved(Outcome.done);
+  }
 
   static Object? _form(String name) => jsonDecode(
     File('../crates/guacara-app/describes/forms/$name.json').readAsStringSync(),
@@ -216,6 +239,8 @@ class FakeCore implements Core {
 
   @override
   Future<List<ProviderRow>> providers() async => [
+    if (libraries.isNotEmpty)
+      const ProviderRow(id: 'drawer', name: 'Drawer', available: true),
     ProviderRow(
       id: 'file',
       name: 'File',

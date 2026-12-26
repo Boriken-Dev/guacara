@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 3337296095,
+      "floor_hash": 1837408086,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -278,6 +278,36 @@
             "type": "value"
           },
           "doc": "Takes an instance out of the running library and of the configuration file."
+        },
+        {
+          "name": "add_library",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "path",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Loads the provider library at `path`, a file or a folder of them, offers its providers at once and keeps it in\nthe configuration. Refused, and not kept, when nothing there offers a provider. Its code runs in this process."
+        },
+        {
+          "name": "remove_library",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "path",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Takes `path` out of the configuration. What it loaded is offered until the app ends."
         },
         {
           "name": "browsers",

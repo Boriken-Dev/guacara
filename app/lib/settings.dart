@@ -130,7 +130,8 @@ enum SettingsPart {
   general('General', Icons.tune),
   sshKeys('SSH keys', Icons.vpn_key_outlined),
   machines('Other machines', Icons.devices_outlined),
-  agents('Agents', Icons.smart_toy_outlined);
+  agents('Agents', Icons.smart_toy_outlined),
+  providers('Providers', Icons.extension_outlined);
 
   const SettingsPart(this.label, this.icon);
 

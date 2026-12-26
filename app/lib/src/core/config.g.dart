@@ -10,6 +10,7 @@ final class Config {
   const Config({
     required this.path,
     this.problem,
+    required this.libraries,
     required this.failed,
   });
 
@@ -29,6 +30,7 @@ final class Config {
         path,
         g.nullable(g.readString),
       ),
+      libraries: g.required(map, 'libraries', path, g.listOf(g.readString)),
       failed: g.required(map, 'failed', path, g.listOf(g.readString)),
     );
   }
@@ -39,6 +41,9 @@ final class Config {
   /// Why it could not be read; while it is set nothing is written to it.
   final String? problem;
 
+  /// The files and folders provider libraries are loaded from, beside the providers built in.
+  final List<String> libraries;
+
   /// Provider libraries that failed to load, each with the reason.
   final List<String> failed;
 
@@ -46,6 +51,7 @@ final class Config {
   Map<String, Object?> toDart() => {
     'path': path,
     'problem': ?problem,
+    'libraries': libraries,
     'failed': failed,
   };
 
@@ -58,6 +64,7 @@ final class Config {
       other is Config &&
           g.equal(path, other.path) &&
           g.equal(problem, other.problem) &&
+          g.equal(libraries, other.libraries) &&
           g.equal(failed, other.failed);
 
   @override
@@ -65,6 +72,7 @@ final class Config {
     Config,
     path,
     problem,
+    libraries,
     failed,
   ]);
 
@@ -72,5 +80,6 @@ final class Config {
   String toString() =>
       'Config(path: $path, '
       'problem: $problem, '
+      'libraries: $libraries, '
       'failed: $failed)';
 }

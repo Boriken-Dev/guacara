@@ -3,12 +3,13 @@
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use guacara_api::guatiao::library::kind::LibraryParts;
 use guacara_api::guatiao::library::{
-    Host as LibraryHost, Offer, Order, Registry, ScanRules, SearchPath, scan_path,
+    Host as LibraryHost, LoadReport, Offer, Order, Registry, ScanRules, SearchPath, scan_path,
 };
 use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact, validate_map};
 use guacara_api::guatiao::{Alloc, Map, Text, TryAsMut, TryAsRef, Value};
@@ -567,6 +568,30 @@ impl Guacara {
         Ok(())
     }
 
+    /// Loads the provider libraries at `place`, a folder or a file, into the running library, and answers what that did.
+    /// Their providers are offered at once, on every handle; [`Guacara::report`] tells it on this one. The code of a
+    /// library runs in this process: load only what is trusted.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Loop`] when the configured instances need each other in a circle through what was loaded, which is then
+    /// not offered.
+    pub fn load_libraries(&mut self, place: &Path) -> Result<Report, Error> {
+        let found = scan(&mut self.registry(), &[place.to_owned()]);
+        let keys: Vec<String> = found.loaded.iter().map(|(_, key)| key.clone()).collect();
+        if let Err(error) = self.refuse_circles() {
+            let mut registry = self.registry();
+            for key in &keys {
+                let _ = registry.retire(key);
+            }
+            return Err(error);
+        }
+        let mut report = Report::default();
+        report.absorb(found);
+        Arc::make_mut(&mut self.report).join(report.clone());
+        Ok(report)
+    }
+
     /// Takes an instance away and answers its settings. An instance whose settings or `unlock_with` name it is
     /// left as it is, and answers [`Error::NotGiven`] when it needs it.
     ///
@@ -657,16 +682,7 @@ impl Builder {
             .filter_map(|(name, library)| register(&mut registry, &mut report, name, *library))
             .collect();
         if !self.settings.libraries.is_empty() {
-            let mut path = SearchPath::new();
-            for dir in &self.settings.libraries {
-                path.push(dir.clone());
-            }
-            let rules = ScanRules::parse(&[format!(
-                "kind={}",
-                <dyn SecretProvider as guacara_api::guatiao::library::Kind>::NAME
-            )])
-            .unwrap_or_default();
-            report.absorb(scan_path(&mut registry, &path, Order::Ascending, &rules));
+            report.absorb(scan(&mut registry, &self.settings.libraries));
         }
         let instances = self
             .settings
@@ -691,6 +707,20 @@ impl Builder {
         guacara.refuse_circles()?;
         Ok(guacara)
     }
+}
+
+/// Loads the libraries at `places`, each a folder or a file, that declare the kind of a provider of secrets.
+fn scan(registry: &mut Registry, places: &[PathBuf]) -> LoadReport {
+    let mut path = SearchPath::new();
+    for place in places {
+        path.push(place.clone());
+    }
+    let rules = ScanRules::parse(&[format!(
+        "kind={}",
+        <dyn SecretProvider as guacara_api::guatiao::library::Kind>::NAME
+    )])
+    .unwrap_or_default();
+    scan_path(registry, &path, Order::Ascending, &rules)
 }
 
 /// Registers a linked library and answers its id, or says in the report that it was skipped or failed.
