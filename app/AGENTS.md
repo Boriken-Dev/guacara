@@ -17,7 +17,6 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/detail.dart` | the item: fields, reveal, copy, one-time codes, actions, edit, remove |
 | `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing an instance and an item |
-| `lib/src/secret_marks.dart` | `secretsOnFields`: a secret container's mark pushed down to its fields before a form is built |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |
 | `integration_test/` | one walk over the real native file and a memory instance |
 
@@ -57,13 +56,11 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   by a placeholder, the form holds those paths (`FormModel(held:)`), and `value(placeholder:)` gives the placeholder
   back where the person left them, which the library puts back. An item's secret fields start empty and are written
   only when a new value is typed.
-- **Every form built from a served schema goes through `secretsOnFields`** (`lib/src/secret_marks.dart`): the
-  provider settings, the unlock form that asks for more, and action forms. guatiao_flutter's forms at the pinned
-  commit obscure a field only by its own `x-sensitive` / `writeOnly`, so an object, list or map marked secret as a
-  whole would have its fields drawn as plain text; the function marks every node under such a mark. The schemas
-  served today already mark each secret on the field. `test/secret_fields_test.dart` walks every served form
-  (`crates/guacara-app/describes/forms/`, kept current by `tests/describes.rs`) and schemas marked only as a whole,
-  and fails on any secret text field drawn unobscured; a new form the app draws belongs in that walk.
+- **A form obscures a secret field by the schema's mark**, on the field or on the object, list or map that holds it
+  (guatiao_flutter at the pinned commit pushes a container's mark down to what it draws).
+  `test/secret_fields_test.dart` walks every served form (`crates/guacara-app/describes/forms/`, kept current by
+  `tests/describes.rs`) and schemas marked only as a whole, and fails on any secret text field drawn unobscured; a new
+  form the app draws belongs in that walk.
 - Generated classes print `[sensitive]` for a sensitive field (`toString`); `Revealed` here does the same. Never
   log, `debugPrint` or put in a widget's key or semantics label a value read from the library.
 - Tests never touch a real store or the network: the widget tests use `FakeCore`, the integration test a memory
@@ -73,7 +70,5 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 
 `pubspec.yaml` pins caney and the three guatiao Dart packages (`guatiao`, `guatiao_flutter`, and `guatiao_intake` as
 an override) at commits. The Rust side of guatiao is the revision in the workspace `Cargo.toml`; the two speak the
-same C surface, so move them together, in one commit.
-
-At the next common move, take a guatiao commit whose forms push a container's secret mark down to the fields in it;
-then `secretsOnFields` and its uses can go, while `test/secret_fields_test.dart` stays.
+same C surface, so move them together. The Dart packages are at `5813912e`; the Rust stays at `db837c57`, which they
+speak to unchanged.

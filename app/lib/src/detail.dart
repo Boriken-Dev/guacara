@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'core/core.dart';
 import 'item_dialog.dart';
 import 'vault.dart';
-import 'secret_marks.dart';
 
 /// How long a revealed value stays on screen.
 const revealFor = Duration(seconds: 30);
@@ -334,7 +333,7 @@ class _ItemDetailState extends State<ItemDetail> {
     String title,
     Map<String, Object?> schema,
   ) async {
-    final model = FormModel(schema: secretsOnFields(schema));
+    final model = FormModel(schema: schema);
     try {
       return await showShellDialog<Map<String, Object?>>(
         context,

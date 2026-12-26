@@ -8,7 +8,6 @@ import 'dart:io';
 import 'package:caney/caney.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/main.dart';
-import 'package:guacara/src/secret_marks.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +15,6 @@ import 'fake_core.dart';
 import 'memory_store.dart';
 
 const _served = '../crates/guacara-app/describes/forms';
-const _models = '../crates/guacara-app/describes';
 
 Map<String, Object?> _read(String path) =>
     (jsonDecode(File(path).readAsStringSync()) as Map).cast<String, Object?>();
@@ -196,29 +194,12 @@ void main() {
     );
   });
 
-  test('every secret is marked on its own field once pushed down', () {
-    final all = {
-      ...served,
-      ..._wholes,
-      // What the item editor fills; drawn by hand, its values marked as each field.
-      'writing.schema.json': _read('$_models/writing.schema.json'),
-    };
-    for (final MapEntry(:key, :value) in all.entries) {
-      expect(_unmarked(secretsOnFields(value)), isEmpty, reason: key);
-    }
-  });
-
   test('the served schemas already mark each secret on the field', () {
     for (final MapEntry(:key, :value) in served.entries) {
       expect(_unmarked(value), isEmpty, reason: key);
     }
     // The walk sees a mark on a whole as unmarked fields.
     expect(_unmarked(_wholes['an object']!), ['login.user', 'login.key']);
-  });
-
-  test('pushing down changes nothing a schema did not mark', () {
-    final plain = _read('$_served/settings.system.json');
-    expect(secretsOnFields(plain), plain);
   });
 
   for (final MapEntry(key: name, value: schema) in {
@@ -231,10 +212,7 @@ void main() {
       tester.view.physicalSize = const Size(1000, 6000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final model = FormModel(
-        schema: secretsOnFields(schema),
-        value: _filled(schema),
-      );
+      final model = FormModel(schema: schema, value: _filled(schema));
       addTearDown(model.dispose);
       await tester.pumpWidget(
         MaterialApp(

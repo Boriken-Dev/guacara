@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'vault.dart';
-import 'secret_marks.dart';
 
 /// How long the window waits between two questions to an instance that the system is unlocking.
 const pollEvery = Duration(seconds: 1);
@@ -106,7 +105,7 @@ class _UnlockViewState extends State<UnlockView> {
         final schema = answer.form;
         _form?.dispose();
         _form = schema is Map
-            ? FormModel(schema: secretsOnFields(schema))
+            ? FormModel(schema: Map<String, Object?>.from(schema))
             : null;
         setState(
           () =>

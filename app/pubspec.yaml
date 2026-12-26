@@ -19,17 +19,17 @@ dependencies:
   material_ui: ^1.11.1
   path_provider: ^2.1.5
   # Values, the library's kind and the forms. Their Rust is the revision ../Cargo.toml pins (db837c57), which these
-  # Dart packages (52082f4f) speak to unchanged: the commits between the two change Dart and tests alone.
+  # Dart packages (5813912e) speak to unchanged: the commits between the two change Dart and tests alone.
   guatiao:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+      ref: 5813912ecee50ef2a0f5d2b85cb6250463045614
   guatiao_flutter:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_flutter
-      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+      ref: 5813912ecee50ef2a0f5d2b85cb6250463045614
 
 # guatiao_flutter names these two as released packages: all three are of one commit.
 dependency_overrides:
@@ -37,12 +37,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+      ref: 5813912ecee50ef2a0f5d2b85cb6250463045614
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: 52082f4f48a6c673d8d7f893a5e51380383d5086
+      ref: 5813912ecee50ef2a0f5d2b85cb6250463045614
 
 dev_dependencies:
   flutter_test:

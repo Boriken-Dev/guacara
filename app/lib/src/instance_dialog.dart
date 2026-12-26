@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'vault.dart';
-import 'secret_marks.dart';
 
 /// Asks for a new instance and keeps it.
 Future<void> addInstance(BuildContext context, Vault vault) =>
@@ -156,7 +155,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
     final same = stored != null && stored.provider == _provider;
     final value = same && stored.settings is Map ? stored.settings : null;
     _form = FormModel(
-      schema: secretsOnFields(schema),
+      schema: Map<String, Object?>.from(schema),
       value: value,
       held: same ? heldPaths(stored.settings, stored.placeholder) : const [],
     );
