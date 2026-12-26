@@ -105,3 +105,12 @@ All notable changes to this project are documented here. The format is based on
   file, offered when `create` is set), `add_password`, `change_password` and `remove_password` (never the last).
   Settings: `path`, `create`, `locks_after_secs`, `key`.
 - `guacara` feature `file` links the sealed-file provider in; `cli` turns it on.
+- `guacara`'s cache keeps an offline copy in a sealed file (`cache.file = { path, key }`, feature `file`): while
+  it is open every change to the entries is written to it, and opening it loads them, so they outlive the
+  process. It opens by `Guacara::cache_unlock` with a password, or by the key `cache.file.key` names (also by
+  itself on first use); `cache_state` says off, locked or open, `cache_lock` wipes memory and closes it, and
+  `cache_clear` forgets every entry. A lease read never lands in it and an entry never answers past its end; an
+  entry loaded from it answers when its provider is unreachable and `serve_when_unreachable` allows it, or
+  while fresh with `serve_fresh_from_file`. `cache.file_allowed = false` refuses it. New error `Error::Cache`.
+- `guacara cache state|unlock|lock|clear` on the command line; the password comes from standard input or a
+  prompt that does not echo.
