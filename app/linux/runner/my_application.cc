@@ -82,11 +82,19 @@ static gboolean my_application_local_command_line(GApplication* application,
 
 // Implements GApplication::startup.
 static void my_application_startup(GApplication* application) {
-  // MyApplication* self = MY_APPLICATION(object);
-
-  // Perform any actions required at application startup.
-
   G_APPLICATION_CLASS(my_application_parent_class)->startup(application);
+
+  // Every window has the app's icon, those Flutter makes among them. The icon
+  // theme is looked for beside the program as well, for a copy that was not
+  // installed.
+  g_autofree gchar* program = g_file_read_link("/proc/self/exe", nullptr);
+  if (program != nullptr) {
+    g_autofree gchar* folder = g_path_get_dirname(program);
+    g_autofree gchar* icons =
+        g_build_filename(folder, "share", "icons", nullptr);
+    gtk_icon_theme_append_search_path(gtk_icon_theme_get_default(), icons);
+  }
+  gtk_window_set_default_icon_name(APPLICATION_ID);
 }
 
 // Implements GApplication::shutdown.

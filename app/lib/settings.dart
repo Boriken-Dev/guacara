@@ -4,6 +4,7 @@ import 'package:caney/shell.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'src/about.dart';
 import 'src/browsers.dart';
 
 /// What the person may choose, as a JSON Schema: a property more here is a setting more on the page, checked and kept.
@@ -178,6 +179,8 @@ class SettingsPage extends StatelessWidget {
           ),
         ],
       ),
+      const SizedBox(height: 24),
+      const AboutGuacara(),
     ],
   );
 

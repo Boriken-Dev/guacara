@@ -4,6 +4,7 @@ import 'package:caney/caney.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'brand.dart';
 import 'core/core.dart';
 import 'vault.dart';
 
@@ -218,8 +219,8 @@ class _UnlockViewState extends State<UnlockView> {
     final form = _form;
     final create = _create;
     final waiting = _poll?.isActive ?? false;
-    return Center(
-      child: SingleChildScrollView(
+    return CaveBackdrop(
+      child: Center(child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 380),
@@ -227,7 +228,7 @@ class _UnlockViewState extends State<UnlockView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.lock_outline, size: 48, color: look.accent),
+              const Center(child: GuacaraMark(size: 80)),
               const SizedBox(height: 12),
               Text(
                 create != null
@@ -346,7 +347,7 @@ class _UnlockViewState extends State<UnlockView> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

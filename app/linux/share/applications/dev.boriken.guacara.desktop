@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Guácara
+GenericName=Secrets
+Comment=The secrets of every vault in one window
+Comment[es]=Los secretos de cada bóveda en una ventana
+Exec=guacara
+Icon=dev.boriken.guacara
+Terminal=false
+Categories=Utility;Security;
+Keywords=password;secret;vault;login;
+StartupNotify=true
+StartupWMClass=dev.boriken.guacara

@@ -60,8 +60,10 @@ Plain JavaScript modules, no dependency and no build step; Node 22 or later for 
 node tools/lint.mjs                 # syntax, forbidden calls, the manifest
 node --test "test/*.test.mjs"       # an installed Chrome, Chromium or Edge, headless, with a profile of its own
 node tools/build.mjs                # build/chrome and build/firefox
-node tools/icons.mjs                # the PNG icons from icons/icon.svg
 ```
+
+`icons/` is written by [`app/tool/brand.py`](https://github.com/Boriken-Dev/guacara/blob/main/app/tool/brand.py)
+from the drawings in `app/brand/`.
 
 `test/whole.test.mjs` goes the whole way, from the extension through the relay to the app's library, on Linux and macOS;
 its first lines say how to build what it needs. On Windows a browser finds the relay through the user's own registry

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -4 415 84">
+  <title>Guácara, the word</title>
+  <!-- Strokes of one width on circles and straight lines: no font is asked for. -->
+  <g fill="none" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path id="word" stroke="#F2F5F9" d="M66.5 17.8 A34.5 34.5 0 1 0 74.5 40 H48 M97.5 33.5 V54 A20.5 20.5 0 0 0 138.5 54 M138.5 33.5 V74.5 M198.5 54 A20.5 20.5 0 1 1 157.5 54 A20.5 20.5 0 1 1 198.5 54 M198.5 33.5 V74.5 M252.5 39.5 A20.5 20.5 0 1 0 252.5 68.5 M311.5 54 A20.5 20.5 0 1 1 270.5 54 A20.5 20.5 0 1 1 311.5 54 M311.5 33.5 V74.5 M331.5 33.5 V74.5 M331.5 54 A20.5 20.5 0 0 1 352 33.5 H354 M409.5 54 A20.5 20.5 0 1 1 368.5 54 A20.5 20.5 0 1 1 409.5 54 M409.5 33.5 V74.5"/>
+    <path id="accent" stroke="#FFC66B" d="M175 15 L186 3"/>
+  </g>
+</svg>

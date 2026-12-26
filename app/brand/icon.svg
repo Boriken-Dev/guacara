@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Guácara</title>
+  <!-- Written by app/tool/brand.py: change the drawing it is made from. -->
+  <defs>
+  <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1">
+  <stop offset="0" stop-color="#4A83BA"/>
+  <stop offset="1" stop-color="#2F5D8A"/>
+  </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="115" fill="url(#rock)"/>
+  <path fill="#0C1C2E" d="M72 432 C56 330 62 232 104 160 C116 140 130 124 146 112 L166 232 Q172 244 178 232 L194 89 C226 78 262 76 296 81 L308 138 Q313 148 318 138 L328 92 C336 95 344 99 351 103 L364 186 Q369 197 374 186 L386 130 C430 176 456 272 440 432 H414 L390 346 Q385 336 380 346 L354 432 Z"/>
+  <path fill="#FFC66B" d="M260 212 A62 62 0 0 1 294 326 C299 362 310 398 326 432 H194 C210 398 221 362 226 326 A62 62 0 0 1 260 212 Z"/>
+</svg>

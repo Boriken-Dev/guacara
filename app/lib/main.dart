@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'look.dart';
 import 'settings.dart';
 import 'shell.dart';
+import 'src/brand.dart';
 import 'src/browsers.dart';
 import 'src/core/core.dart';
 import 'src/vault.dart';
@@ -24,7 +25,11 @@ Future<void> main(List<String> arguments) async {
     App(
       open: open,
       start: () => NativeCore.start(config: config),
-      notifier: AppNotifier(appName: 'Guácara'),
+      notifier: AppNotifier(
+        appName: 'Guácara',
+        appId: appId,
+        appIcon: noticeIcon(),
+      ),
     ),
     // The macOS runner makes no window, so that the app can open more than one.
     mainWindow: defaultTargetPlatform == TargetPlatform.macOS

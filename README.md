@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="app/brand/banner.svg">
+  <img src="app/brand/banner-light.svg" alt="Guácara: a cave's mouth with a light inside in the shape of a keyhole, and the name">
+</picture>
+
 # guacara
 
 [![Version](https://img.shields.io/badge/version-planned-lightgrey.svg)](https://github.com/Boriken-Dev/guacara/blob/main/CHANGELOG.md#unreleased)

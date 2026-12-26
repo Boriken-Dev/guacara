@@ -2,6 +2,7 @@ import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'settings.dart';
+import 'src/brand.dart';
 import 'src/browsers.dart';
 import 'src/core/core.dart';
 import 'src/instance_dialog.dart';
@@ -195,6 +196,8 @@ class _ShellState extends State<Shell> {
                 ),
                 child: Row(
                   children: [
+                    const GuacaraMark(size: 20),
+                    const SizedBox(width: 8),
                     const Expanded(child: Text('Guácara')),
                     ToolButton(
                       icon: Icons.search,

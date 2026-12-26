@@ -20,6 +20,9 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/browsers.dart` | `BrowserLink` (follows the setting, asks the library twice a second what waits), the pairing and confirmation dialogs, the settings page's part |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
+| `lib/src/brand.dart`, `lib/src/about.dart` | the mark (`GuacaraMark`), the drawing behind a page with no secret on it (`CaveBackdrop`: unlock and first run only), the app's id and version; the settings page's About |
+| `brand/` | the drawings: `mark.svg`, `small.svg`, `wordmark.svg` and `background.svg` are drawn by hand, the rest is written |
+| `tool/brand.py` | writes every icon and image, the runners' and the extension's too; `--check` fails on a stale one |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |
 | `integration_test/` | one walk over the real native file and a memory instance |
 
@@ -90,6 +93,13 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   memory vault in a temporary configuration and a browser link at a place of its own, and both run with caney's `TestDesktopFiles` as the clipboard
   (`test/fake_clipboard.dart`; `test/flutter_test_config.dart` puts it in place for every test, the integration test
   does it itself). What a copy wrote is read from it.
+
+## Names
+
+- `CompanyName` and `ProductName` in `windows/runner/Runner.rc` name the settings' folder (`%APPDATA%\dev.boriken\guacara`,
+  from `path_provider`), as the application id does on Linux and the bundle id on macOS: changing one loses the settings.
+  What a person reads is `FileDescription`, `CFBundleDisplayName` and the `.desktop` file's `Name`.
+- The tray's icons (`brand/tray/`) are files alone: nothing draws a tray yet.
 
 ## Pins
 

@@ -66,6 +66,7 @@ guacara.exe --config demo.toml
 
 ```
 dart run tool/generate.dart                 # lib/src/core/*.g.dart from crates/guacara-app/describes
+python tool/brand.py                        # every icon and image from the drawings in brand/ (--check: are they current)
 flutter analyze
 flutter test                                # widget tests over a library in memory
 flutter test integration_test -d windows    # the real native file and a memory vault; opens a window
@@ -73,6 +74,11 @@ flutter test integration_test -d windows    # the real native file and a memory 
 
 After a change to the kind or its models in `crates/guacara-app`, write its documents again
 (`GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes`) and then generate.
+
+`tool/brand.py` needs `pip install resvg-py==0.6.0 pillow==13.0.0`, which the app does not. `--take <folder>` puts another
+mark in place of this one: that folder's `mark.svg` and `small.svg`, and everything written from them.
+
+A Linux build has `share/` beside the program: its `.desktop` file and icons, for a package to put under `/usr/share`.
 
 ## License
 

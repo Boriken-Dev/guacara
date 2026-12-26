@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Guácara, 24 px and below</title>
+  <!-- Edges sit on the sixteenths of the square, so that they are sharp at 16 px. -->
+  <path id="rock" fill="#3F76AC" d="M96 0 H416 A96 96 0 0 1 512 96 V416 A96 96 0 0 1 416 512 H96 A96 96 0 0 1 0 416 V96 A96 96 0 0 1 96 0 Z"/>
+  <path id="mouth" fill="#0C1C2E" d="M64 448 V256 C64 180 92 124 128 94 V160 L144 200 L160 160 V76 C220 58 300 58 352 78 V112 L368 144 L384 112 V98 C424 130 448 184 448 256 V448 Z"/>
+  <path id="light" fill="#FFC66B" d="M256 160 A68 68 0 0 1 288 288 V320 L344 448 H168 L224 320 V288 A68 68 0 0 1 256 160 Z"/>
+</svg>

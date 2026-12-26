@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice">
+  <title>Guácara, the drawing behind the unlock and first-run pages: looking out of the cave, one mouth inside another</title>
+  <!-- Four flat tones, from the rock to the deepest: the app replaces each by one of the theme's, on which its text is
+       read (`lib/src/brand.dart`). What is written stands on the deepest, in the middle. -->
+  <rect id="tone-0" fill="#2F5D8A" width="1600" height="1000"/>
+  <path id="tone-1" fill="#265079" d="M36 1000 C-10 720 40 430 200 236 C236 192 272 158 310 130 L338 236 Q345 254 352 236 L382 92 C470 48 548 26 630 18 L644 76 Q649 88 654 76 L670 15 C820 4 960 12 1084 46 L1108 142 Q1115 158 1122 142 L1144 68 C1230 104 1290 142 1340 192 L1360 268 Q1366 282 1372 268 L1384 240 C1540 430 1600 720 1566 1000 L1500 1000 L1462 866 Q1454 850 1446 866 L1412 1000 Z"/>
+  <path id="tone-2" fill="#18385A" d="M176 1000 C136 740 188 480 340 316 C376 278 414 248 456 222 L480 340 Q487 356 494 340 L520 188 C680 120 880 112 1040 172 L1064 296 Q1071 312 1078 296 L1098 198 C1300 306 1420 560 1428 820 C1430 884 1426 944 1420 1000 L1364 1000 L1340 920 Q1333 906 1326 920 L1302 1000 Z"/>
+  <path id="tone-3" fill="#0C1C2E" d="M322 1000 C290 770 336 550 470 424 C650 262 950 254 1118 404 C1246 520 1300 720 1288 900 C1286 936 1282 970 1278 1000 Z"/>
+</svg>
