@@ -242,7 +242,7 @@ mod tests {
             ("https://a.example.com/", "*.example.com"),
             ("https://a.example.co.uk/", "b.example.co.uk"),
             ("https://example.com:8443/", "example.com:9443"),
-            ("https://192.0.2.7:8443/", "192.0.2.7:9443"),
+            ("https://192.0.2.7:4443/", "192.0.2.7:9443"),
         ] {
             let judged = judge(&Site::parse(page).expect("a web page"), [saved]);
             assert_eq!(judged.fit, elsewhere(saved), "{page} for {saved}");
