@@ -30,7 +30,8 @@ pub const KINDS: &[guatiao::library::kind::Describe];  // both kinds, for kind_d
 **Generation 0 is frozen.** A kind grows only by appending slots with a default body and `#[guatiao(since = N)]`,
 and a model only by adding fields that default; any other change to a signature or a slot's place changes the floor
 hash and every built provider is refused at load. A later generation has a hash of its own (`Kind::GENERATIONS`),
-pinned by `tests/contract.rs`: `guacara_host` generation 1 (`fetch`) is 1691643206; `guacara_secrets` has none. A
+pinned by `tests/contract.rs`: `guacara_host` generation 1 (`fetch`) is 1691643206; `guacara_secrets` generation 1
+(`places`) is 599644807. A
 host or provider built before a generation runs that slot's default body. The hash covers the spelling of signatures, not the fields of the models; the
 models' required keys are pinned by `tests/contract.rs` too.
 
@@ -63,6 +64,8 @@ pub trait SecretProvider: Send + Sync {
     #[sensitive] fn write(&self, request: Writing, host: &dyn Host) -> Result<Value, ProviderError>;  // a Written; default: unsupported
     fn remove(&self, request: Removing, host: &dyn Host) -> Result<Written, ProviderError>;  // default: unsupported
     #[sensitive] fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError>;     // an Acted; default: unsupported
+    #[guatiao(since = 1)]
+    fn places(&self, request: Placing, host: &dyn Host) -> Result<Placed, ProviderError>; // default: unsupported
 }
 ```
 
@@ -107,7 +110,8 @@ pub struct Caller { pub who: String, pub on_behalf: Option<String>, pub purpose:
 Caller::new(who: impl Into<String>) -> Caller          // all of it is the host's claim
 
 pub struct ProviderInfo { pub title: String, pub description: Option<String>, pub can_list: bool, pub can_look: bool,
-                          pub can_write: bool, pub can_lock: bool, pub can_act: bool, pub write_options: Option<Value> }
+                          pub can_write: bool, pub can_lock: bool, pub can_act: bool, pub write_options: Option<Value>,
+                          pub can_place: bool /* places answers */, pub can_write_places: bool /* Writing::places taken */ }
 ProviderInfo::new(title: impl Into<String>) -> ProviderInfo      // reads only; write_options is the schema of Writing::options
 
 pub struct Lock { pub state: LockState /* required */, pub why: Option<String>, pub takes_secret: bool,
@@ -128,12 +132,31 @@ FieldInfo::new(name, kind) -> FieldInfo                // secret, not main
 pub struct ActionInfo { pub name: String, pub title: Option<String>, pub form: Option<Value>, pub needs_approval: bool }
 pub struct ItemInfo { pub id: String, pub title: Option<String>, pub kind: String, pub fields: Vec<FieldInfo>,
                       pub hosts: Vec<String>, pub revision: Option<String>, pub status: Option<String>,
-                      pub status_ends_in: Option<u64>, pub actions: Vec<ActionInfo>, pub foreign: bool }
+                      pub status_ends_in: Option<u64>, pub actions: Vec<ActionInfo>, pub foreign: bool,
+                      pub places: Vec<Place> /* none: the top; the first is the main one */ }
 ItemInfo::new(id, kind);  .with_title(Option<String>);  .with_fields(Vec<FieldInfo>, hosts: Vec<String>);
-.with_revision(impl Into<String>);  .with_status(Option<String>, ends_in: Option<u64>, Vec<ActionInfo>)
+.with_revision(impl Into<String>);  .with_status(Option<String>, ends_in: Option<u64>, Vec<ActionInfo>);
+.with_places(Vec<Place>);  .is_in(&self, under: &Place, deep: bool) -> bool   // no places sits at the top
+
+pub struct Place { pub segments: Vec<String> }        // Default (the top), Eq, Ord, Hash, Display
+Place::new(segments: impl IntoIterator<Item: Into<String>>) -> Place   // empty segments left out
+Place::top();  Place::parse(text: &str) -> Place      // for people: splits on `/`, `\/` a slash, `\\` a backslash
+.is_top();  .parent() -> Option<Place>;  .name() -> Option<&str>;  .holds(&Place) -> bool;  .admits(&Place, deep) -> bool
+Place::tidy(Vec<Place>) -> Vec<Place>                 // no empty segment, no repeat, no top: what a provider keeps
+pub struct PlaceInfo { pub place: Place, pub title: Option<String> /* when not the last segment */,
+                       pub kind: Option<String> /* folder, organisation, collection, ... */, pub writable: bool,
+                       pub items: Option<u64> /* directly in it, when cheap */ }
+PlaceInfo::new(place)
+pub struct Placing { pub under: Option<Place> /* absent: the top */, pub deep: bool, pub caller: Caller }   // Default
+Placing::new(caller);  .admits(&self, &Place) -> bool  // beneath `under`, never it; directly unless deep
+pub struct Placed  { pub outcome: Outcome, pub why: Option<String>, pub places: Vec<PlaceInfo>, pub needs_person: bool }
+Placed::of(Vec<PlaceInfo>);  Placed::not(outcome, why)
+Placed::gathered(&Placing, items: impl IntoIterator<Item = &[Place]>, known: impl IntoIterator<Item = Place>,
+                 writable: bool) -> Placed            // folders from items' places and empty ones, parents included
 
 pub struct Listing { pub query: Option<String>, pub host: Option<String>, pub after: Option<String>,
-                     pub limit: Option<u32>, pub caller: Caller }
+                     pub limit: Option<u32>, pub caller: Caller, pub under: Option<Place>, pub deep: bool }
+Listing::admits(&self, &ItemInfo) -> bool             // by place; any item when `under` is absent
 pub struct Listed  { pub outcome: Outcome, pub why: Option<String>, pub items: Vec<ItemInfo>,
                      pub next: Option<String>, pub needs_person: bool }
 pub struct Looking { pub item: String, pub caller: Caller }
@@ -150,7 +173,8 @@ Read::with_revision(self, revision, lease: Option<Secret<String>>, expires_in: O
 
 pub struct Writing { pub item: Option<String>, pub title: Option<String>, pub kind: Option<String>,
                      pub hosts: Option<Vec<String>>, pub options: Option<Value> /* sensitive */, pub fields: Vec<Field>,
-                     pub drop: Vec<String>, pub create_only: bool, pub expect: Option<String>, pub caller: Caller }
+                     pub drop: Vec<String>, pub create_only: bool, pub expect: Option<String>, pub caller: Caller,
+                     pub places: Option<Vec<Place>> /* absent leaves, empty: to the top */ }
 pub struct Removing { pub item: String, pub expect: Option<String>, pub caller: Caller }
 pub struct Written { pub outcome: Outcome, pub why: Option<String>, pub revision: Option<String>,
                      pub item: Option<String>, pub needs_person: bool }
@@ -200,6 +224,13 @@ read only when asked for by name), `key`, `file`. `encoding` is `base64` for byt
   name without regard to case, never a substring. `after` is the previous page's `next`; a provider may answer
   everything on one page.
 - `look`: one item by its id; `Looked::matches` holds ids when the outcome is `Ambiguous`.
+- Places: an item sits in places (`ItemInfo::places`), each a list of segments from the top (a Bitwarden folder
+  `Work/Servers` is `[Work, Servers]`, an organisation's collection `[Org, Collection]`); none is the top. Segments
+  are matched whole and exactly, case as stored, and never joined and split by the kind. `Listing::under` keeps the
+  items directly in a place (with `deep`, anywhere beneath it); absent lists every item. `Writing::places` absent
+  leaves an item's places, a list moves it, an empty list moves it to the top. `places` answers the places beneath
+  the one asked (never it), directly or with `deep` all of them, parents before what they hold. A reference names an
+  item by its id, never by its place.
 - `act`: `item` absent is an action of the provider itself, named in `Lock::actions`. `Waiting` when somebody else
   must act first, `NeedsInput` with `form` and `token` when the caller must give more. A check out answers
   `Acted::lease` and `lease_ends_in`; checking in with that lease is done, and done again once it is gone. A provider
@@ -269,9 +300,9 @@ pub const PROGRAM_SECRET: &str;
 pub struct SharedHost(pub Arc<dyn Host>);           // Clone, Debug; equal when the same host
 pub struct Setup { pub host: Option<SharedHost>, pub unlocks_without_secret: bool, pub password: Option<String>,
                    pub lendable: Option<String>, pub exclusive_leases: bool,
-                   pub provider_action: Option<(String, Option<Value>)> }   // non_exhaustive
+                   pub provider_action: Option<(String, Option<Value>)>, pub places: bool, pub writes_places: bool }   // non_exhaustive
 Setup::new();  .with_host(Arc<dyn Host>);  .with_unlock_without_secret();  .with_password(impl Into<String>);  .with_lendable(impl Into<String>);
-.with_exclusive_leases(bool);  .with_provider_action(name: impl Into<String>, input: Option<Value>)
+.with_exclusive_leases(bool);  .with_provider_action(name: impl Into<String>, input: Option<Value>);  .with_places(writes: bool)
 ```
 
 `Setup` says what the provider under test is: `host` is the host the suite lends it on every call (default
@@ -283,7 +314,8 @@ provider is still locked; `lendable` names an
 item that can be checked out (its first action leases it, the action it then offers gives it back; needed when
 `describe` says `can_act` and items offer actions); `exclusive_leases` (default true) says whether a check out is
 exclusive, so it changes the item's status, or many leases of one item stand at once; `provider_action` names an action of the provider itself, with
-its input, that is safe to run.
+its input, that is safe to run; `places` and `writes_places` (`with_places`) are what `describe` must say in
+`can_place` and `can_write_places`.
 
 `testing::suite` has one function per rule, each `fn(&dyn SecretProvider, &Setup)` that panics when broken (the last
 also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &Setup)` runs them all:
@@ -291,9 +323,9 @@ also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &S
 | Function | Asserts |
 | --- | --- |
 | `describe_is_stable` | the same description every call, with a title |
-| `capability_flags_agree_with_the_slots` | each `can_*` flag is true exactly when its slot does not answer unsupported |
+| `capability_flags_agree_with_the_slots` | each `can_*` flag is true exactly when its slot does not answer unsupported (`places` with `can_place`); `can_place` and `can_write_places` are what the setup says |
 | `an_unknown_item_reads_as_missing` | `Missing`, never an error, with no fields |
-| `a_locked_provider_answers_locked` | when `can_lock` and the setup names no system window: `Locked` from every slot, without `needs_person` for a provider that takes a secret; a wrong secret is `Refused` as data; no secret is not done; the right one opens it |
+| `a_locked_provider_answers_locked` | when `can_lock` and the setup names no system window: `Locked` from every slot (`places` too), without `needs_person` for a provider that takes a secret; a wrong secret is `Refused` as data; no secret is not done; the right one opens it |
 | `a_write_then_a_read_returns_the_fields` | fields in the order asked, the ones there are; an empty value is there; unnamed fields stay; `Written::item` |
 | `a_read_that_names_no_field_reads_the_main_field` | at most one main field, and an unnamed read gives exactly it |
 | `the_main_field_is_never_a_seed_or_a_key` | no main field of kind `totp_seed` or `key`, and an unnamed read never answers one |
@@ -311,6 +343,12 @@ also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &S
 | `a_listing_never_holds_a_value_and_pages` | pages through `next` hold each item once; a query keeps what holds it |
 | `a_listing_by_host_matches_the_whole_name_only` | case-insensitive equality; a longer or a sub host and a near miss do not match |
 | `look_answers_one_item_without_a_value` | the item by its id, `Missing` for one not there |
+| `items_are_listed_by_their_place` | an item written into a place is listed under it, not under a sibling or a sibling named with the same start (`Work`, `Workshop`); `deep` reaches beneath |
+| `places_answers_each_place_and_its_parents` | the item's place and each above it, each once; directly beneath without `deep`, all beneath with it, never the place asked |
+| `a_write_moves_an_item_between_places` | `places` absent leaves, a list moves, an empty list moves to the top |
+| `an_item_in_two_places_is_listed_under_both` | listed under each, both said, the main one first |
+| `a_segment_holding_a_slash_comes_back_whole` | a segment with `/` or `\` comes back whole and is one place |
+| `every_place_of_a_listed_item_is_a_place` | for any provider that keeps places: each place of a listed item and its parents are named by `places`, and the item is listed under it |
 | `an_action_in_a_listing_runs_and_changes_the_status` | the first action runs and answers a lease, a read under it works; exclusive: the status changes and checking in is done twice; not exclusive: two leases stand, the status stays, and one checked in leaves the other reading |
 | `a_provider_level_action_runs` | the action is named in `state().actions` and runs with no item |
 | `a_slot_the_provider_does_not_offer_answers_unsupported` | every slot a `can_*` flag denies answers unsupported |

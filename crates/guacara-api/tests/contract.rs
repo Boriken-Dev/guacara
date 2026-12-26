@@ -9,9 +9,9 @@ use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
-    ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome,
-    ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider, Stating, Unlocked, Unlocking,
-    Writing, Written,
+    ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place,
+    PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider,
+    Stating, Unlocked, Unlocking, Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -43,11 +43,12 @@ fn generations<K: ?Sized + Kind>() -> Vec<u32> {
     K::GENERATIONS.iter().map(|(_, hash)| *hash).collect()
 }
 
-/// Generation 1 of `guacara_host` added `fetch`.
+/// Generation 1 of `guacara_secrets` added `places`; generation 1 of `guacara_host` added `fetch`.
 const PINNED_GENERATIONS: [(&str, &[u32]); 2] = [
-    ("guacara_secrets", &[]),
+    ("guacara_secrets", &[GENERATION_1_OF_SECRETS]),
     ("guacara_host", &[GENERATION_1_OF_HOST]),
 ];
+const GENERATION_1_OF_SECRETS: u32 = 599_644_807;
 const GENERATION_1_OF_HOST: u32 = 1_691_643_206;
 
 #[test]
@@ -113,6 +114,10 @@ fn every_model_requires_the_keys_providers_send() {
         ("Header", required::<Header>()),
         ("Fetch", required::<Fetch>()),
         ("Fetched", required::<Fetched>()),
+        ("Place", required::<Place>()),
+        ("PlaceInfo", required::<PlaceInfo>()),
+        ("Placing", required::<Placing>()),
+        ("Placed", required::<Placed>()),
     ];
     let keys = |list: &[&str]| {
         list.iter()
@@ -148,6 +153,10 @@ fn every_model_requires_the_keys_providers_send() {
         ("Header", keys(&["name", "value"])),
         ("Fetch", keys(&[])),
         ("Fetched", keys(&["status"])),
+        ("Place", keys(&[])),
+        ("PlaceInfo", keys(&[])),
+        ("Placing", keys(&[])),
+        ("Placed", keys(&["outcome"])),
     ];
     assert_eq!(
         found, pinned,
@@ -221,6 +230,10 @@ fn schemas() -> String {
     schema::<Header>(&mut map, "Header");
     schema::<Fetch>(&mut map, "Fetch");
     schema::<Fetched>(&mut map, "Fetched");
+    schema::<Place>(&mut map, "Place");
+    schema::<PlaceInfo>(&mut map, "PlaceInfo");
+    schema::<Placing>(&mut map, "Placing");
+    schema::<Placed>(&mut map, "Placed");
     let mut text = json::to_string_pretty(&Value::from(map), Presentation::new()).expect("written");
     text.push('\n');
     text
@@ -261,6 +274,7 @@ fn an_answer_without_its_outcome_fails_to_decode() {
     assert!(Acted::from_value(&without).is_err());
     assert!(Unlocked::from_value(&without).is_err());
     assert!(Looked::from_value(&without).is_err());
+    assert!(Placed::from_value(&without).is_err());
     assert!(
         Lock::from_value(&without).is_err(),
         "a lock without its state fails to decode"
@@ -394,4 +408,136 @@ fn no_model_that_holds_a_secret_prints_it() {
         &run.env[0],
         &ran,
     ]);
+}
+
+/// A provider written against generation 0 only: no `places` of its own.
+struct Floor;
+
+impl SecretProvider for Floor {
+    fn describe(&self) -> Result<ProviderInfo, guacara_api::guatiao::library::ProviderError> {
+        Ok(ProviderInfo::new("floor"))
+    }
+    fn read(
+        &self,
+        _: Reading,
+        _: &dyn Host,
+    ) -> Result<Value, guacara_api::guatiao::library::ProviderError> {
+        guacara_api::Answer::to_answer(&Read::not(Outcome::Missing, "nothing here"))
+    }
+}
+
+struct Nowhere;
+
+impl Host for Nowhere {
+    fn run(&self, _: Run) -> Result<Value, guacara_api::guatiao::library::ProviderError> {
+        Err(guacara_api::error::unsupported("no program"))
+    }
+}
+
+#[test]
+fn a_provider_of_generation_0_answers_places_unsupported_and_says_it_keeps_none() {
+    let floor = Floor;
+    let error = floor
+        .places(Placing::new(Caller::new("contract")), &Nowhere)
+        .expect_err("a provider with no places of its own");
+    assert!(guacara_api::error::is_unsupported(&error));
+    let info = floor.describe().expect("described");
+    assert!(!info.can_place && !info.can_write_places);
+    let old = ProviderInfo::from_value(&map_of(&[("title", "old")]))
+        .expect("an older description decodes");
+    assert!(
+        !old.can_place && !old.can_write_places,
+        "a description without the flags keeps no places"
+    );
+    let listing =
+        Listing::from_value(&map_of(&[("query", "x")])).expect("an older listing decodes");
+    assert!(
+        listing.under.is_none() && !listing.deep,
+        "an older listing asks for items wherever they sit"
+    );
+    let writing = Writing::from_value(&map_of(&[("item", "x")])).expect("an older write decodes");
+    assert!(writing.places.is_none(), "an older write leaves places");
+    let item = ItemInfo::from_value(&map_of(&[("id", "x")])).expect("an older item decodes");
+    assert!(item.places.is_empty(), "an older item sits at the top");
+}
+
+#[test]
+fn a_place_is_written_for_people_and_read_back_whole() {
+    let place = Place::new(["Work", "a/b", "c\\d", ""]);
+    assert_eq!(place.segments, ["Work", "a/b", "c\\d"], "no empty segment");
+    let text = place.to_string();
+    assert_eq!(text, "Work/a\\/b/c\\\\d");
+    assert_eq!(Place::parse(&text), place);
+    assert_eq!(Place::parse("Work/Servers").segments, ["Work", "Servers"]);
+    assert_eq!(
+        Place::parse("/Work//Servers/").segments,
+        ["Work", "Servers"]
+    );
+    assert_eq!(
+        Place::parse("a\\b").segments,
+        ["a\\b"],
+        "another backslash stays"
+    );
+    assert!(Place::parse("").is_top() && Place::parse("/").is_top());
+    let value = place.to_value().expect("written");
+    assert_eq!(Place::from_value(&value).expect("read"), place);
+}
+
+#[test]
+fn a_place_matches_by_whole_segments_only() {
+    let work = Place::parse("Work");
+    let workshop = Place::parse("Workshop");
+    let servers = Place::parse("Work/Servers");
+    assert!(work.admits(&work, false) && !work.admits(&servers, false));
+    assert!(work.admits(&servers, true) && !work.admits(&workshop, true));
+    assert_eq!(servers.parent(), Some(work.clone()));
+    assert_eq!(work.parent(), Some(Place::top()));
+    assert_eq!(Place::top().parent(), None);
+    let at_top = ItemInfo::new("a", "login");
+    assert!(at_top.is_in(&Place::top(), false) && !at_top.is_in(&work, true));
+    let shared = ItemInfo::new("b", "login").with_places(vec![workshop.clone(), servers.clone()]);
+    assert!(
+        shared.is_in(&workshop, false) && shared.is_in(&work, true) && !shared.is_in(&work, false)
+    );
+    assert!(!shared.is_in(&Place::top(), false) && shared.is_in(&Place::top(), true));
+    assert_eq!(
+        Place::tidy(vec![
+            work.clone(),
+            Place::top(),
+            work.clone(),
+            Place::new(["", "x"])
+        ]),
+        [work.clone(), Place::parse("x")]
+    );
+    let mut asked = Placing::new(Caller::new("contract"));
+    let placed = Placed::gathered(
+        &asked,
+        [shared.places.as_slice()],
+        [Place::parse("Empty")],
+        true,
+    );
+    let names: Vec<String> = placed
+        .places
+        .iter()
+        .map(|info| info.place.to_string())
+        .collect();
+    assert_eq!(names, ["Empty", "Work", "Workshop"], "directly at the top");
+    asked.deep = true;
+    let placed = Placed::gathered(&asked, [shared.places.as_slice()], [], false);
+    let counts: Vec<(String, Option<u64>)> = placed
+        .places
+        .iter()
+        .map(|info| (info.place.to_string(), info.items))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            ("Work".to_owned(), Some(0)),
+            ("Work/Servers".to_owned(), Some(1)),
+            ("Workshop".to_owned(), Some(1))
+        ]
+    );
+    asked.under = Some(work);
+    let placed = Placed::gathered(&asked, [shared.places.as_slice()], [], false);
+    assert_eq!(placed.places.len(), 1, "never the place asked");
 }

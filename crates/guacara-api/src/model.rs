@@ -107,6 +107,10 @@ pub struct ProviderInfo {
     pub can_act: bool,
     /// The schema of [`Writing::options`], for a provider that takes options when it makes an item.
     pub write_options: Option<Value>,
+    /// Whether its items sit in places (folders, collections) and `places` answers.
+    pub can_place: bool,
+    /// Whether a write may say where an item sits ([`Writing::places`]).
+    pub can_write_places: bool,
 }
 
 impl ProviderInfo {
@@ -395,6 +399,160 @@ pub struct ActionInfo {
     pub needs_approval: bool,
 }
 
+/// Where something sits inside a provider: a folder, an organisation and its collection, a path, as names from the
+/// top. No segments is the top itself.
+///
+/// Segments are compared whole and exactly, case as stored. A segment may hold any character, `/` included, so the
+/// segments are never joined into one text and split again; [`Place::parse`] and `Display` are for people only.
+#[derive(
+    ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default,
+)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Place {
+    /// The names from the top, as the provider shows them; never an empty one.
+    pub segments: Vec<String>,
+}
+
+impl Place {
+    /// The place named by `segments` from the top; an empty segment is left out.
+    #[must_use]
+    pub fn new<S: Into<String>>(segments: impl IntoIterator<Item = S>) -> Self {
+        Self {
+            segments: segments
+                .into_iter()
+                .map(Into::into)
+                .filter(|segment| !segment.is_empty())
+                .collect(),
+        }
+    }
+
+    /// The top: no segments.
+    #[must_use]
+    pub fn top() -> Self {
+        Self::default()
+    }
+
+    /// The place a person wrote, segments split on `/`. `\/` is a slash inside a segment and `\\` a backslash; any
+    /// other backslash stays as it is. Empty segments are left out, so `""` and `"/"` are the top.
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        let mut segments = Vec::new();
+        let mut segment = String::new();
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '\\' if matches!(chars.peek(), Some('/' | '\\')) => {
+                    segment.extend(chars.next());
+                }
+                '/' => segments.push(core::mem::take(&mut segment)),
+                c => segment.push(c),
+            }
+        }
+        segments.push(segment);
+        Self::new(segments)
+    }
+
+    /// Whether this is the top.
+    #[must_use]
+    pub fn is_top(&self) -> bool {
+        self.segments.is_empty()
+    }
+
+    /// The place that holds this one; the top for a place one segment deep, and none for the top.
+    #[must_use]
+    pub fn parent(&self) -> Option<Self> {
+        let (_, rest) = self.segments.split_last()?;
+        Some(Self {
+            segments: rest.to_vec(),
+        })
+    }
+
+    /// The last segment: the place's own name. None for the top.
+    #[must_use]
+    pub fn name(&self) -> Option<&str> {
+        self.segments.last().map(String::as_str)
+    }
+
+    /// Whether `inner` is this place or sits anywhere beneath it, segment by whole segment.
+    #[must_use]
+    pub fn holds(&self, inner: &Place) -> bool {
+        inner.segments.starts_with(&self.segments)
+    }
+
+    /// Whether something at `inner` is in this place: exactly here, or anywhere beneath when `deep`.
+    #[must_use]
+    pub fn admits(&self, inner: &Place, deep: bool) -> bool {
+        if deep {
+            self.holds(inner)
+        } else {
+            *self == *inner
+        }
+    }
+
+    /// `places` with no empty segment, no repeat and no top among several: what a provider keeps for an item. A
+    /// list that held only the top is empty, which is the top.
+    #[must_use]
+    pub fn tidy(places: Vec<Place>) -> Vec<Place> {
+        let mut kept: Vec<Place> = Vec::new();
+        for place in places {
+            let place = Place::new(place.segments);
+            if !place.is_top() && !kept.contains(&place) {
+                kept.push(place);
+            }
+        }
+        kept
+    }
+}
+
+impl core::fmt::Display for Place {
+    /// The segments joined by `/`, a `/` or `\` inside a segment written with a backslash before it, so
+    /// [`Place::parse`] reads it back.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        for (at, segment) in self.segments.iter().enumerate() {
+            if at > 0 {
+                f.write_str("/")?;
+            }
+            for c in segment.chars() {
+                if matches!(c, '/' | '\\') {
+                    f.write_str("\\")?;
+                }
+                core::fmt::Write::write_char(f, c)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One place a provider knows, from [`SecretProvider::places`](crate::SecretProvider::places): enough to draw a
+/// tree, an empty folder included, without listing every item.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct PlaceInfo {
+    /// Where it is.
+    pub place: Place,
+    /// Its name for people, when it is not the last segment.
+    pub title: Option<String>,
+    /// What it is, as an open word: `folder`, `organisation`, `collection`, or the provider's own.
+    pub kind: Option<String>,
+    /// Whether an item may be written into it.
+    pub writable: bool,
+    /// How many items sit directly in it, when that is cheap to say.
+    pub items: Option<u64>,
+}
+
+impl PlaceInfo {
+    /// The place `place`, with nothing more said of it.
+    #[must_use]
+    pub fn new(place: Place) -> Self {
+        Self {
+            place,
+            ..Self::default()
+        }
+    }
+}
+
 /// What an item is and how it stands, without any value.
 ///
 /// The words of `kind`: `login`, `token`, `key`, `note`, `file`, and `session`: the logon of the process that uses
@@ -425,6 +583,9 @@ pub struct ItemInfo {
     pub actions: Vec<ActionInfo>,
     /// Whether another program made it: an entry of a store this provider shares.
     pub foreign: bool,
+    /// Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item
+    /// shared with several collections does).
+    pub places: Vec<Place>,
 }
 
 impl ItemInfo {
@@ -473,6 +634,23 @@ impl ItemInfo {
         self.actions = actions;
         self
     }
+
+    /// This, sitting in `places`.
+    #[must_use]
+    pub fn with_places(mut self, places: Vec<Place>) -> Self {
+        self.places = places;
+        self
+    }
+
+    /// Whether it sits in `under`: in it exactly, or anywhere beneath when `deep`. An item with no place sits at
+    /// the top.
+    #[must_use]
+    pub fn is_in(&self, under: &Place, deep: bool) -> bool {
+        if self.places.is_empty() {
+            return under.admits(&Place::top(), deep);
+        }
+        self.places.iter().any(|place| under.admits(place, deep))
+    }
 }
 
 /// What `list` is asked.
@@ -491,6 +669,20 @@ pub struct Listing {
     pub limit: Option<u32>,
     /// Who asks.
     pub caller: Caller,
+    /// Only the items in this place, matched by whole segments; absent for items wherever they sit.
+    pub under: Option<Place>,
+    /// With `under`: the items anywhere beneath it too, not only those directly in it.
+    pub deep: bool,
+}
+
+impl Listing {
+    /// Whether `item` is one this asks for by place: any item when `under` is absent.
+    #[must_use]
+    pub fn admits(&self, item: &ItemInfo) -> bool {
+        self.under
+            .as_ref()
+            .is_none_or(|under| item.is_in(under, self.deep))
+    }
 }
 
 /// A page of items.
@@ -591,6 +783,131 @@ impl Looked {
             matches: Vec::new(),
             needs_person: false,
         }
+    }
+}
+
+/// What `places` is asked.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Placing {
+    /// The place whose places are wanted; absent is the top.
+    pub under: Option<Place>,
+    /// Every place beneath it, not only those directly in it.
+    pub deep: bool,
+    /// Who asks.
+    pub caller: Caller,
+}
+
+impl Placing {
+    /// The places directly at the top, asked by `caller`.
+    #[must_use]
+    pub fn new(caller: Caller) -> Self {
+        Self {
+            caller,
+            ..Self::default()
+        }
+    }
+
+    /// Whether `place` is one this asks for: beneath `under` (never `under` itself), directly or, when `deep`, at
+    /// any depth.
+    #[must_use]
+    pub fn admits(&self, place: &Place) -> bool {
+        let under = self.under.clone().unwrap_or_default();
+        if place.segments.len() <= under.segments.len() || !under.holds(place) {
+            return false;
+        }
+        self.deep || place.segments.len() == under.segments.len() + 1
+    }
+}
+
+/// The places a provider knows, as `places` answered.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Placed {
+    /// How the call ended: done, locked, unavailable, unreachable or refused.
+    pub outcome: Outcome,
+    /// Why it was not done, in words that hold no value.
+    pub why: Option<String>,
+    /// The places, each once, parents before what they hold.
+    #[map(default)]
+    pub places: Vec<PlaceInfo>,
+    /// Whether only a person can do this: nothing the host could give would do. A locked provider that takes a
+    /// secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.
+    #[map(default)]
+    pub needs_person: bool,
+}
+
+impl Placed {
+    /// These places.
+    #[must_use]
+    pub fn of(places: Vec<PlaceInfo>) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            why: None,
+            places,
+            needs_person: false,
+        }
+    }
+
+    /// Not done, for `why`.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            why: Some(why.into()),
+            places: Vec::new(),
+            needs_person: false,
+        }
+    }
+
+    /// The places that hold `items` (each item's places) or are `known` as they are (an empty folder), with every
+    /// parent, as `request` asks: each a `folder`, `writable` as given, with the count of items directly in it.
+    /// Sorted by segments, so a parent comes before what it holds.
+    #[must_use]
+    pub fn gathered<'a>(
+        request: &Placing,
+        items: impl IntoIterator<Item = &'a [Place]>,
+        known: impl IntoIterator<Item = Place>,
+        writable: bool,
+    ) -> Self {
+        let mut counts: alloc::collections::BTreeMap<Place, u64> =
+            alloc::collections::BTreeMap::new();
+        let mut note = |place: Place, count: u64| {
+            let mut at = Some(place);
+            let mut first = true;
+            while let Some(place) = at {
+                if place.is_top() {
+                    break;
+                }
+                at = place.parent();
+                let entry = counts.entry(place).or_insert(0);
+                if first {
+                    *entry += count;
+                    first = false;
+                }
+            }
+        };
+        for places in items {
+            for place in Place::tidy(places.to_vec()) {
+                note(place, 1);
+            }
+        }
+        for place in known {
+            note(Place::new(place.segments), 0);
+        }
+        Self::of(
+            counts
+                .into_iter()
+                .filter(|(place, _)| request.admits(place))
+                .map(|(place, count)| PlaceInfo {
+                    kind: Some("folder".into()),
+                    writable,
+                    items: Some(count),
+                    ..PlaceInfo::new(place)
+                })
+                .collect(),
+        )
     }
 }
 
@@ -736,6 +1053,9 @@ pub struct Writing {
     pub expect: Option<String>,
     /// Who asks.
     pub caller: Caller,
+    /// Where the item sits: absent leaves its places, a list moves it there (the first its main place), and an
+    /// empty list moves it to the top. Taken by a provider whose `describe` says `can_write_places`.
+    pub places: Option<Vec<Place>>,
 }
 
 /// What `remove` is asked.

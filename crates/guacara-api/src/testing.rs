@@ -100,6 +100,10 @@ pub struct Setup {
     pub exclusive_leases: bool,
     /// An action of the provider itself, with the input it takes, that is safe to run and leaves it as it is.
     pub provider_action: Option<(String, Option<Value>)>,
+    /// Whether its items sit in places and `places` answers: what `describe` must say in `can_place`.
+    pub places: bool,
+    /// Whether a write says where an item sits: what `describe` must say in `can_write_places`.
+    pub writes_places: bool,
 }
 
 impl Default for Setup {
@@ -111,6 +115,8 @@ impl Default for Setup {
             lendable: None,
             exclusive_leases: true,
             provider_action: None,
+            places: false,
+            writes_places: false,
         }
     }
 }
@@ -160,6 +166,14 @@ impl Setup {
         self
     }
 
+    /// This, for a provider whose items sit in places, which a write may set when `writes` says so.
+    #[must_use]
+    pub fn with_places(mut self, writes: bool) -> Self {
+        self.places = true;
+        self.writes_places = writes;
+        self
+    }
+
     /// This, for a provider whose own action `name`, given `input`, is safe to run.
     #[must_use]
     pub fn with_provider_action(mut self, name: impl Into<String>, input: Option<Value>) -> Self {
@@ -190,8 +204,8 @@ pub mod suite {
     use crate::kinds::{Host, SecretProvider};
     use crate::model::{
         Acted, Acting, Caller, Field, ItemInfo, Listed, Listing, Lock, LockState, Locking, Looked,
-        Looking, Outcome, ProviderInfo, Read, Reading, Removing, Stating, Unlocked, Unlocking,
-        Writing, Written,
+        Looking, Outcome, Place, Placed, Placing, ProviderInfo, Read, Reading, Removing, Stating,
+        Unlocked, Unlocking, Writing, Written,
     };
 
     /// The provider under test, lent the setup's host in place of whatever host a call passes: every helper of the
@@ -241,6 +255,9 @@ pub mod suite {
         }
         fn act(&self, request: Acting, _: &dyn Host) -> Result<Value, ProviderError> {
             self.inner.act(request, &*self.host)
+        }
+        fn places(&self, request: Placing, _: &dyn Host) -> Result<Placed, ProviderError> {
+            self.inner.places(request, &*self.host)
         }
     }
 
@@ -293,6 +310,12 @@ pub mod suite {
         a_listing_never_holds_a_value_and_pages(provider, setup);
         a_listing_by_host_matches_the_whole_name_only(provider, setup);
         look_answers_one_item_without_a_value(provider, setup);
+        items_are_listed_by_their_place(provider, setup);
+        places_answers_each_place_and_its_parents(provider, setup);
+        a_write_moves_an_item_between_places(provider, setup);
+        an_item_in_two_places_is_listed_under_both(provider, setup);
+        a_segment_holding_a_slash_comes_back_whole(provider, setup);
+        every_place_of_a_listed_item_is_a_place(provider, setup);
         an_action_in_a_listing_runs_and_changes_the_status(provider, setup);
         a_provider_level_action_runs(provider, setup);
         a_slot_the_provider_does_not_offer_answers_unsupported(provider, setup);
@@ -482,6 +505,49 @@ pub mod suite {
         }
     }
 
+    fn places_of(provider: &dyn SecretProvider, under: Option<&Place>, deep: bool) -> Placed {
+        let request = Placing {
+            under: under.cloned(),
+            deep,
+            caller: caller(),
+        };
+        provider.places(request, &NoHost).expect("places answers")
+    }
+
+    fn listed_under(provider: &dyn SecretProvider, under: &Place, deep: bool) -> Vec<String> {
+        let base = Listing {
+            under: Some(under.clone()),
+            deep,
+            caller: caller(),
+            ..Listing::default()
+        };
+        listed_all(provider, &base, 100)
+            .into_iter()
+            .map(|item| item.id)
+            .collect()
+    }
+
+    /// A place of the suite's own, beneath a top segment no provider's own places use.
+    fn suite_place(segments: &[&str]) -> Place {
+        Place::new(core::iter::once("guacara-suite").chain(segments.iter().copied()))
+    }
+
+    fn put_in(provider: &dyn SecretProvider, item: &str, places: Vec<Place>) -> Written {
+        write_as(
+            provider,
+            Writing {
+                places: Some(places),
+                ..writing(item, &[("password", "suite-secret")])
+            },
+        )
+    }
+
+    /// Whether the suite asks this provider to keep places: it lists, writes, and says a write sets places.
+    fn writes_places(provider: &dyn SecretProvider) -> bool {
+        let info = provider.describe().expect("describe answers");
+        info.can_place && info.can_write_places && info.can_list && info.can_write
+    }
+
     /// How the provider says the item `item` stands, from a look or else a listing.
     fn item_info(provider: &dyn SecretProvider, item: &str) -> Option<ItemInfo> {
         let info = provider.describe().expect("describe answers");
@@ -570,6 +636,20 @@ pub mod suite {
         }
         let acted = provider.act(acting(Some(NOBODY), "check_out"), &NoHost);
         agrees(info.can_act, "act", acted.as_ref().err());
+        let placed = provider.places(Placing::new(caller()), &NoHost);
+        agrees(info.can_place, "places", placed.as_ref().err());
+        assert_eq!(
+            info.can_place, setup.places,
+            "describe says whether items sit in places as the setup does"
+        );
+        assert_eq!(
+            info.can_write_places, setup.writes_places,
+            "describe says whether a write sets places as the setup does"
+        );
+        assert!(
+            !info.can_write_places || (info.can_place && info.can_write),
+            "a provider that writes places keeps places and writes"
+        );
 
         // A provider the system locks need not offer `lock`: only the system closes its store.
         let locked = lock_with(provider, &NoHost);
@@ -666,6 +746,11 @@ pub mod suite {
         if info.can_act {
             let acted = act_as(provider, acting(Some(NOBODY), "check_out"));
             assert_eq!(acted.outcome, Outcome::Locked);
+        }
+        if info.can_place {
+            let placed = places_of(provider, None, true);
+            assert_eq!(placed.outcome, Outcome::Locked);
+            assert!(placed.places.is_empty(), "a locked provider names no place");
         }
 
         let wrong = unlock(provider, Some(&format!("{password}-wrong")));
@@ -1583,6 +1668,328 @@ pub mod suite {
         assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
     }
 
+    /// An item written into a place is listed under it, and not under a sibling, nor under a sibling whose name
+    /// begins with the same letters (`Work` and `Workshop`); `deep` reaches the items beneath, and without it only
+    /// those directly in the place are listed.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn items_are_listed_by_their_place(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
+        if !writes_places(provider) {
+            return;
+        }
+        open(provider, setup);
+        let work = suite_place(&["Work"]);
+        let workshop = suite_place(&["Workshop"]);
+        let servers = suite_place(&["Work", "Servers"]);
+        let made = [
+            ("guacara-suite/place/work", work.clone()),
+            ("guacara-suite/place/workshop", workshop.clone()),
+            ("guacara-suite/place/servers", servers.clone()),
+        ];
+        for (id, place) in &made {
+            assert_eq!(
+                put_in(provider, id, vec![place.clone()]).outcome,
+                Outcome::Done
+            );
+        }
+        let direct = listed_under(provider, &work, false);
+        assert!(
+            direct.iter().any(|id| id == made[0].0),
+            "an item is listed in its place"
+        );
+        assert!(
+            !direct.iter().any(|id| id == made[1].0),
+            "a sibling whose name begins the same is another place"
+        );
+        assert!(
+            !direct.iter().any(|id| id == made[2].0),
+            "without deep, an item beneath is not listed"
+        );
+        let deep = listed_under(provider, &work, true);
+        assert!(deep.iter().any(|id| id == made[0].0));
+        assert!(
+            deep.iter().any(|id| id == made[2].0),
+            "deep reaches the items beneath"
+        );
+        assert!(
+            !deep.iter().any(|id| id == made[1].0),
+            "deep stays inside the place"
+        );
+        let sibling = listed_under(provider, &workshop, true);
+        assert!(sibling.iter().any(|id| id == made[1].0));
+        assert!(!sibling.iter().any(|id| id == made[0].0));
+        let info = item_info(provider, made[2].0).expect("the item is there");
+        assert_eq!(info.places, [servers], "an item says where it sits");
+        let info = item_info(provider, made[0].0).expect("the item is there");
+        assert_eq!(info.places, [work]);
+        let top = listed_under(provider, &Place::top(), false);
+        assert!(
+            !top.iter().any(|id| id.starts_with("guacara-suite/place/")),
+            "an item in a place is not at the top"
+        );
+        for (id, _) in made {
+            assert_eq!(remove(provider, id, None).outcome, Outcome::Done);
+        }
+    }
+
+    /// `places` names the place an item was written into and every place above it; without `deep` only the places
+    /// directly beneath the one asked, with `deep` every one beneath it, and never the one asked itself.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn places_answers_each_place_and_its_parents(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
+        if !writes_places(provider) {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/places/deep";
+        let servers = suite_place(&["Work", "Servers"]);
+        let work = suite_place(&["Work"]);
+        let root = suite_place(&[]);
+        assert_eq!(
+            put_in(provider, item, vec![servers.clone()]).outcome,
+            Outcome::Done
+        );
+        let names = |placed: &Placed| -> Vec<Place> {
+            assert_eq!(
+                placed.outcome,
+                Outcome::Done,
+                "an unlocked provider answers its places"
+            );
+            placed
+                .places
+                .iter()
+                .map(|info| info.place.clone())
+                .collect()
+        };
+        let everything = names(&places_of(provider, None, true));
+        for place in [&root, &work, &servers] {
+            assert!(
+                everything.contains(place),
+                "every place above an item is a place"
+            );
+        }
+        let mut once = everything.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(once.len(), everything.len(), "each place is named once");
+        let top = names(&places_of(provider, None, false));
+        assert!(top.contains(&root), "the top's own places are named");
+        assert!(
+            !top.contains(&work),
+            "without deep, a place beneath is not named"
+        );
+        let beneath = names(&places_of(provider, Some(&root), false));
+        assert_eq!(
+            beneath,
+            core::slice::from_ref(&work),
+            "directly beneath, and never the place asked"
+        );
+        let all_beneath = names(&places_of(provider, Some(&root), true));
+        assert!(all_beneath.contains(&work) && all_beneath.contains(&servers));
+        assert!(!all_beneath.contains(&root), "never the place asked");
+        let placed = places_of(provider, Some(&work), false);
+        let info = placed
+            .places
+            .iter()
+            .find(|info| info.place == servers)
+            .expect("the item's place is named");
+        assert!(
+            info.writable,
+            "a provider that writes places writes into them"
+        );
+        if let Some(count) = info.items {
+            assert_eq!(count, 1, "a count is of the items directly in the place");
+        }
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// A write's `places` left out leaves where the item sits, a list moves it, and an empty list moves it to the
+    /// top.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_write_moves_an_item_between_places(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
+        if !writes_places(provider) {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/places/move";
+        let first = suite_place(&["First"]);
+        let second = suite_place(&["Second"]);
+        let places_now = || item_info(provider, item).expect("the item is there").places;
+        assert_eq!(
+            put_in(provider, item, vec![first.clone()]).outcome,
+            Outcome::Done
+        );
+        assert_eq!(places_now(), core::slice::from_ref(&first));
+        assert_eq!(
+            put(provider, item, &[("password", "suite-other")]).outcome,
+            Outcome::Done
+        );
+        assert_eq!(
+            places_now(),
+            core::slice::from_ref(&first),
+            "places left out leave the item where it is"
+        );
+        assert_eq!(
+            put_in(provider, item, vec![second.clone()]).outcome,
+            Outcome::Done
+        );
+        assert_eq!(
+            places_now(),
+            core::slice::from_ref(&second),
+            "a list moves it"
+        );
+        assert!(
+            !listed_under(provider, &first, false)
+                .iter()
+                .any(|id| id == item)
+        );
+        assert!(
+            listed_under(provider, &second, false)
+                .iter()
+                .any(|id| id == item)
+        );
+        assert_eq!(put_in(provider, item, Vec::new()).outcome, Outcome::Done);
+        assert!(places_now().is_empty(), "an empty list moves it to the top");
+        assert!(
+            listed_under(provider, &Place::top(), false)
+                .iter()
+                .any(|id| id == item),
+            "an item at the top is listed there"
+        );
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// An item written into two places is listed under each, and says both, the first first.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn an_item_in_two_places_is_listed_under_both(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        let provider = &Hosted::new(provider, setup);
+        if !writes_places(provider) {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/places/two";
+        let one = suite_place(&["One"]);
+        let other = suite_place(&["Other", "Deeper"]);
+        let written = put_in(provider, item, vec![one.clone(), other.clone()]);
+        assert_eq!(written.outcome, Outcome::Done);
+        assert!(
+            listed_under(provider, &one, false)
+                .iter()
+                .any(|id| id == item)
+        );
+        assert!(
+            listed_under(provider, &other, false)
+                .iter()
+                .any(|id| id == item)
+        );
+        assert_eq!(
+            item_info(provider, item).expect("the item is there").places,
+            [one, other],
+            "both places, the main one first"
+        );
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// A segment that holds `/` (or `\`) is one segment: it comes back whole and is listed under as one place.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn a_segment_holding_a_slash_comes_back_whole(
+        provider: &dyn SecretProvider,
+        setup: &Setup,
+    ) {
+        let provider = &Hosted::new(provider, setup);
+        if !writes_places(provider) {
+            return;
+        }
+        open(provider, setup);
+        let item = "guacara-suite/places/slash";
+        let place = suite_place(&["a/b", "c\\d"]);
+        assert_eq!(
+            put_in(provider, item, vec![place.clone()]).outcome,
+            Outcome::Done
+        );
+        assert_eq!(
+            item_info(provider, item).expect("the item is there").places,
+            core::slice::from_ref(&place),
+            "a segment comes back as it was written"
+        );
+        assert!(
+            listed_under(provider, &place, false)
+                .iter()
+                .any(|id| id == item)
+        );
+        assert!(
+            !listed_under(provider, &suite_place(&["a"]), true)
+                .iter()
+                .any(|id| id == item),
+            "a slash inside a segment does not divide it"
+        );
+        let named = places_of(provider, None, true);
+        assert!(named.places.iter().any(|info| info.place == place));
+        assert_eq!(remove(provider, item, None).outcome, Outcome::Done);
+    }
+
+    /// Whatever a provider that keeps places holds (one that does not write them included): each place a listed
+    /// item names, and each place above it, is among the places `places` answers, and the item is listed under it.
+    ///
+    /// # Panics
+    ///
+    /// When the provider breaks the contract.
+    pub fn every_place_of_a_listed_item_is_a_place(provider: &dyn SecretProvider, setup: &Setup) {
+        let provider = &Hosted::new(provider, setup);
+        let info = provider.describe().expect("describe answers");
+        if !info.can_place || !info.can_list {
+            return;
+        }
+        open(provider, setup);
+        let placed = places_of(provider, None, true);
+        assert_eq!(
+            placed.outcome,
+            Outcome::Done,
+            "an unlocked provider answers its places"
+        );
+        let known: Vec<&Place> = placed.places.iter().map(|info| &info.place).collect();
+        assert!(
+            !known.iter().any(|place| place.is_top()),
+            "the top is not one of the places"
+        );
+        for item in listed_all(provider, &Listing::default(), 100) {
+            for place in &item.places {
+                assert!(!place.is_top(), "an item at the top names no place");
+                let mut at = Some(place.clone());
+                while let Some(here) = at.filter(|here| !here.is_top()) {
+                    assert!(
+                        known.contains(&&here),
+                        "every place above an item is a place"
+                    );
+                    at = here.parent();
+                }
+                assert!(
+                    listed_under(provider, place, false).contains(&item.id),
+                    "an item is listed in each place it names"
+                );
+            }
+        }
+    }
+
     /// An action an item's listing names can be run and answers a lease, and a read under the lease works. When the
     /// check out is exclusive (`Setup::exclusive_leases`) it changes the item's status, and the action the item then
     /// offers, named with the lease, puts the status back and is done again for a lease already gone. When it is
@@ -1808,6 +2215,12 @@ pub mod suite {
                 )
                 .expect_err("it cannot act");
             assert!(is_unsupported(&error), "act is unsupported");
+        }
+        if !info.can_place {
+            let error = provider
+                .places(Placing::new(caller()), &NoHost)
+                .expect_err("it keeps no places");
+            assert!(is_unsupported(&error), "places is unsupported");
         }
     }
 

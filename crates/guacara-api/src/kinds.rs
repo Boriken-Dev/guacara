@@ -9,8 +9,8 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, ProviderInfo, Reading,
-    Removing, Run, Stating, Unlocking, Writing, Written,
+    Acting, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing, ProviderInfo,
+    Reading, Removing, Run, Stating, Unlocking, Writing, Written,
 };
 
 /// What a host lends a provider for the length of one call.
@@ -120,5 +120,14 @@ pub trait SecretProvider: Send + Sync {
     fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError> {
         let _ = (request, host);
         Err(unsupported("this provider offers no actions"))
+    }
+
+    /// The places its items sit in (folders, organisations, collections), beneath the one asked, each with what
+    /// it is and, when cheap, how many items sit directly in it: so an empty folder shows and a tree is drawn
+    /// without listing every item. The default: unsupported, for a provider whose items sit nowhere.
+    #[guatiao(since = 1)]
+    fn places(&self, request: Placing, host: &dyn Host) -> Result<Placed, ProviderError> {
+        let _ = (request, host);
+        Err(unsupported("this provider keeps no places"))
     }
 }

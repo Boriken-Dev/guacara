@@ -46,6 +46,16 @@ All notable changes to this project are documented here. The format is based on
   (`error::unreachable`, `timed_out`, `too_large`). A host built before it answers unsupported. The contract test
   pins the generation's hash beside the unchanged floor hash, and `NoisyHost::fetch` answers a server error made of
   `PROGRAM_SECRET`.
+- `guacara-api`: places, where an item sits inside a vault. `Place` is a list of segments from the top (a folder
+  path, an organisation and its collection), matched whole and exactly and never joined and split by the kind;
+  `Place::parse` and `Display` write one for people (`/` between segments, `\/` inside one). `ItemInfo::places` (none
+  is the top, the first the main one, several for an item in several), `Listing::under` and `deep`,
+  `Writing::places` (absent leaves, empty moves to the top) and `ProviderInfo::can_place` and `can_write_places`.
+  Generation 1 of `guacara_secrets` appends `SecretProvider::places` (`Placing`, `Placed`, `PlaceInfo`: each place's
+  kind, whether it is writable and how many items sit directly in it), which answers unsupported from a provider
+  built before it. The contract test pins the generation's hash beside the unchanged floor hash, and the suite holds
+  a provider that keeps places to listing by place, `deep`, moves, an item in two places, segments holding `/`, and
+  `places` naming every place above an item. A reference still names an item by its id.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that

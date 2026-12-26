@@ -135,6 +135,16 @@
       },
       "write_options": {
         "description": "The schema of [`Writing::options`], for a provider that takes options when it makes an item."
+      },
+      "can_place": {
+        "type": "boolean",
+        "description": "Whether its items sit in places (folders, collections) and `places` answers.",
+        "default": false
+      },
+      "can_write_places": {
+        "type": "boolean",
+        "description": "Whether a write may say where an item sits ([`Writing::places`]).",
+        "default": false
       }
     },
     "additionalProperties": false
@@ -794,6 +804,25 @@
         "type": "boolean",
         "description": "Whether another program made it: an entry of a store this provider shares.",
         "default": false
+      },
+      "places": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The names from the top, as the provider shows them; never an empty one.",
+              "default": []
+            }
+          },
+          "additionalProperties": false
+        },
+        "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
+        "default": []
       }
     },
     "additionalProperties": false
@@ -884,6 +913,29 @@
           "who": "",
           "attended": false
         }
+      },
+      "under": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names from the top, as the provider shows them; never an empty one.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "description": "Only the items in this place, matched by whole segments; absent for items wherever they sit."
+      },
+      "deep": {
+        "type": "boolean",
+        "description": "With `under`: the items anywhere beneath it too, not only those directly in it.",
+        "default": false
       }
     },
     "additionalProperties": false
@@ -1053,6 +1105,25 @@
               "type": "boolean",
               "description": "Whether another program made it: an entry of a store this provider shares.",
               "default": false
+            },
+            "places": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "segments": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The names from the top, as the provider shows them; never an empty one.",
+                    "default": []
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
+              "default": []
             }
           },
           "additionalProperties": false
@@ -1309,6 +1380,25 @@
             "type": "boolean",
             "description": "Whether another program made it: an entry of a store this provider shares.",
             "default": false
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names from the top, as the provider shows them; never an empty one.",
+                  "default": []
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -1729,6 +1819,27 @@
           "who": "",
           "attended": false
         }
+      },
+      "places": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "The names from the top, as the provider shows them; never an empty one.",
+              "default": []
+            }
+          },
+          "additionalProperties": false
+        },
+        "description": "Where the item sits: absent leaves its places, a list moves it there (the first its main place), and an empty list moves it to the top. Taken by a provider whose `describe` says `can_write_places`."
       }
     },
     "additionalProperties": false
@@ -2130,6 +2241,25 @@
             "type": "boolean",
             "description": "Whether another program made it: an entry of a store this provider shares.",
             "default": false
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names from the top, as the provider shows them; never an empty one.",
+                  "default": []
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "Where it sits: none is the top, the first is its main place, and several mean it sits in each (as an item shared with several collections does).",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -2448,6 +2578,264 @@
     "additionalProperties": false,
     "required": [
       "status"
+    ]
+  },
+  "Place": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "segments": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The names from the top, as the provider shows them; never an empty one.",
+        "default": []
+      }
+    },
+    "additionalProperties": false
+  },
+  "PlaceInfo": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "place": {
+        "type": "object",
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names from the top, as the provider shows them; never an empty one.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "description": "Where it is.",
+        "default": {
+          "segments": []
+        }
+      },
+      "title": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Its name for people, when it is not the last segment."
+      },
+      "kind": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "What it is, as an open word: `folder`, `organisation`, `collection`, or the provider's own."
+      },
+      "writable": {
+        "type": "boolean",
+        "description": "Whether an item may be written into it.",
+        "default": false
+      },
+      "items": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 18446744073709551615,
+        "description": "How many items sit directly in it, when that is cheap to say."
+      }
+    },
+    "additionalProperties": false
+  },
+  "Placing": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "under": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names from the top, as the provider shows them; never an empty one.",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "description": "The place whose places are wanted; absent is the top."
+      },
+      "deep": {
+        "type": "boolean",
+        "description": "Every place beneath it, not only those directly in it.",
+        "default": false
+      },
+      "caller": {
+        "type": "object",
+        "properties": {
+          "who": {
+            "type": "string",
+            "description": "Who asks: a program, a service, a person's session. Empty when the host does not say.",
+            "default": ""
+          },
+          "on_behalf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person or the job the program acts for, apart from the program in `who`."
+          },
+          "purpose": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it is for, in the host's words."
+          },
+          "seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "description": "How many seconds the caller means to use what it gets."
+          },
+          "deadline_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 18446744073709551615,
+            "description": "The latest moment the answer is any use, in milliseconds from now; a provider that cannot answer by then says so instead of working on."
+          },
+          "attended": {
+            "type": "boolean",
+            "description": "Whether a person is there to be asked. A provider never waits for one inside a call; it uses this to say whether its own window may be shown (see `unlock`).",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "description": "Who asks.",
+        "default": {
+          "who": "",
+          "attended": false
+        }
+      }
+    },
+    "additionalProperties": false
+  },
+  "Placed": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "examples": [
+          "done",
+          "missing",
+          "locked",
+          "unavailable",
+          "unreachable",
+          "waiting",
+          "refused",
+          "conflict",
+          "needs_input",
+          "ambiguous"
+        ],
+        "x-enum-labels": {
+          "done": "It was done: the fields were read, the item was kept, the action took effect.",
+          "missing": "No such item.",
+          "locked": "The provider holds it and will answer once it is unlocked.",
+          "unavailable": "The provider is not on this system and unlocking would not change that: no store is there, a program it needs is missing.",
+          "unreachable": "The provider cannot be reached just now (a server that does not answer, nobody logged in): worth another try later.",
+          "waiting": "It was asked and somebody else must act first (an approval, a check out by another): ask again later.",
+          "refused": "The provider's own rules say no to this caller, or a secret it was given is not the right one.",
+          "conflict": "The item changed since the revision the caller named, or it is there and the caller said it must not be.",
+          "needs_input": "The action needs more from the caller first: its answer holds a form and a token to go on with.",
+          "ambiguous": "Several items answer the name given: the ids are in `matches`."
+        },
+        "description": "How the call ended: done, locked, unavailable, unreachable or refused."
+      },
+      "why": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Why it was not done, in words that hold no value."
+      },
+      "places": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "place": {
+              "type": "object",
+              "properties": {
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names from the top, as the provider shows them; never an empty one.",
+                  "default": []
+                }
+              },
+              "additionalProperties": false,
+              "description": "Where it is.",
+              "default": {
+                "segments": []
+              }
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Its name for people, when it is not the last segment."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What it is, as an open word: `folder`, `organisation`, `collection`, or the provider's own."
+            },
+            "writable": {
+              "type": "boolean",
+              "description": "Whether an item may be written into it.",
+              "default": false
+            },
+            "items": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 18446744073709551615,
+              "description": "How many items sit directly in it, when that is cheap to say."
+            }
+          },
+          "additionalProperties": false
+        },
+        "description": "The places, each once, parents before what they hold.",
+        "default": []
+      },
+      "needs_person": {
+        "type": "boolean",
+        "description": "Whether only a person can do this: nothing the host could give would do. A locked provider that takes a secret (`Lock::takes_secret`) does not set it, because the host can supply the secret.",
+        "default": false
+      }
+    },
+    "additionalProperties": false,
+    "required": [
+      "outcome"
     ]
   }
 }

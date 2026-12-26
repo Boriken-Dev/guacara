@@ -23,8 +23,9 @@ pub use answer::Answer;
 pub use kinds::{Host, SecretProvider};
 pub use model::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, ItemInfo,
-    Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, ProviderInfo, Ran, Read,
-    Reading, Removing, Run, Stating, Unlocked, Unlocking, Writing, Written,
+    Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place, PlaceInfo, Placed,
+    Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, Stating, Unlocked, Unlocking,
+    Writing, Written,
 };
 pub use reference::{Reference, ReferenceError};
 
