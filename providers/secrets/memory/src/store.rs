@@ -1,6 +1,7 @@
 //! What an instance holds and the rules that act on it, as plain Rust with no kind in sight.
 
 use alloc::collections::BTreeMap;
+use core::convert::Infallible;
 use core::ops::Bound;
 use core::time::Duration;
 use std::hash::RandomState;
@@ -9,11 +10,10 @@ use std::time::Instant;
 use guacara_api::error::{bad_value, unsupported};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Schema, Secret};
-use guacara_api::model::USERNAME;
+use guacara_api::kept::{KeptField, KeptItem, check_write, remove_conflict, write_conflict};
 use guacara_api::{
-    Acted, Acting, ActionInfo, Field, FieldInfo, ItemInfo, Listed, Listing, Lock, Looked, Looking,
-    Outcome, Place, Placed, Placing, Read, Reading, Removing, Unlocked, Unlocking, Writing,
-    Written,
+    Acted, Acting, ActionInfo, Field, ItemInfo, Listed, Listing, Lock, Looked, Looking, Outcome,
+    Place, Placed, Placing, Read, Reading, Removing, Unlocked, Unlocking, Writing, Written,
 };
 
 use crate::settings::MemorySettings;
@@ -27,11 +27,6 @@ pub const CHECKED_OUT: &str = "checked_out";
 /// The action of the provider itself that changes its password.
 pub const SET_PASSWORD: &str = "set_password";
 
-/// The most items one page holds when the caller names no limit.
-const PAGE: usize = 100;
-/// The most items one page holds.
-const MOST: usize = 1000;
-
 /// What `set_password` is given.
 #[derive(FromValue, Schema)]
 #[map(crate = ::guacara_api::guatiao)]
@@ -43,23 +38,9 @@ struct NewPassword {
 
 #[derive(Debug)]
 struct Stored {
-    title: Option<String>,
-    kind: String,
-    fields: Vec<StoredField>,
-    hosts: Vec<String>,
-    places: Vec<Place>,
-    revision: u64,
+    kept: KeptItem,
     lendable: bool,
     leases: Vec<Lent>,
-}
-
-#[derive(Debug)]
-struct StoredField {
-    name: String,
-    value: Secret<String>,
-    kind: String,
-    public: bool,
-    encoding: Option<String>,
 }
 
 #[derive(Debug)]
@@ -119,39 +100,28 @@ impl Store {
             if store.items.contains_key(&seed.id) {
                 return Err(bad_value("two items have the same id"));
             }
-            let mut fields = Vec::new();
-            for field in seed.fields {
-                if field.name.is_empty() {
+            store.revisions += 1;
+            let mut kept = KeptItem::new(store.revisions);
+            kept.title = seed.title;
+            if !seed.kind.is_empty() {
+                kept.kind = seed.kind;
+            }
+            kept.hosts = seed.hosts;
+            kept.places = Place::tidy(seed.places.iter().map(|text| Place::parse(text)).collect());
+            for seeded in seed.fields {
+                if seeded.name.is_empty() {
                     return Err(bad_value("a field needs a name"));
                 }
-                fields.push(StoredField {
-                    kind: if field.kind.is_empty() {
-                        field_kind(&field.name)
-                    } else {
-                        field.kind
-                    },
-                    name: field.name,
-                    value: field.value,
-                    public: field.public,
-                    encoding: None,
-                });
+                let mut field = Field::new(seeded.name, "");
+                field.value = seeded.value;
+                field.kind = Some(seeded.kind).filter(|kind| !kind.is_empty());
+                field.public = seeded.public;
+                kept.fields.push(KeptField::from(&field));
             }
-            store.revisions += 1;
             store.items.insert(
                 seed.id,
                 Stored {
-                    title: seed.title,
-                    kind: if seed.kind.is_empty() {
-                        "login".to_owned()
-                    } else {
-                        seed.kind
-                    },
-                    fields,
-                    hosts: seed.hosts,
-                    places: Place::tidy(
-                        seed.places.iter().map(|text| Place::parse(text)).collect(),
-                    ),
-                    revision: store.revisions,
+                    kept,
                     lendable: seed.lendable,
                     leases: Vec::new(),
                 },
@@ -237,27 +207,10 @@ impl Store {
         if request.lease.is_some() && held.is_none() {
             return Read::not(Outcome::Refused, "the lease is not current");
         }
-        let revision = item.revision.to_string();
-        let lease = held.map(|lent| Secret::new(lent.lease.clone()));
-        let expires_in = held.map(|lent| seconds_until(lent.until));
-        if request.unless_revision.as_deref() == Some(revision.as_str()) {
-            return Read::unchanged(revision.as_str()).with_revision(revision, lease, expires_in);
-        }
-        let main = main_field(item);
-        let mut fields = Vec::new();
-        if request.fields.is_empty() {
-            if let Some(stored) = main.and_then(|name| item.fields.iter().find(|f| f.name == name))
-            {
-                fields.push(field_of(stored));
-            }
-        } else {
-            for name in &request.fields {
-                if let Some(stored) = item.fields.iter().find(|stored| &stored.name == name) {
-                    fields.push(field_of(stored));
-                }
-            }
-        }
-        Read::of(fields).with_revision(revision, lease, expires_in)
+        let mut read = item.kept.read(request);
+        read.lease = held.map(|lent| Secret::new(lent.lease.clone()));
+        read.expires_in = held.map(|lent| seconds_until(lent.until));
+        read
     }
 
     /// A page of what it holds.
@@ -266,28 +219,14 @@ impl Store {
             return Listed::not(Outcome::Locked, "locked");
         }
         self.expire();
-        let limit = request
-            .limit
-            .map_or(PAGE, |limit| usize::try_from(limit).unwrap_or(MOST))
-            .clamp(1, MOST);
         let start = match &request.after {
             Some(after) => Bound::Excluded(after.as_str()),
             None => Bound::Unbounded,
         };
-        let mut items: Vec<ItemInfo> = Vec::new();
-        let mut next = None;
-        for (id, item) in self.items.range::<str, _>((start, Bound::Unbounded)) {
-            let info = info(id, item, self.exclusive);
-            if !request.admits(&info) {
-                continue;
-            }
-            if items.len() == limit {
-                next = items.last().map(|last| last.id.clone());
-                break;
-            }
-            items.push(info);
-        }
-        Listed::of(items, next)
+        let items = self.items.range::<str, _>((start, Bound::Unbounded));
+        let infos = items.map(|(id, item)| Ok(info(id, item, self.exclusive)));
+        let Ok(page) = Listed::page::<Infallible>(request, infos);
+        page
     }
 
     /// The places its items sit in, beneath the one asked: folders made by the items in them, each writable.
@@ -295,7 +234,7 @@ impl Store {
         if self.locked {
             return Placed::not(Outcome::Locked, "locked");
         }
-        let items = self.items.values().map(|item| item.places.as_slice());
+        let items = self.items.values().map(|item| item.kept.places.as_slice());
         Placed::gathered(request, items, [], true)
     }
 
@@ -316,94 +255,28 @@ impl Store {
     /// # Errors
     ///
     /// A bad value for an empty item id, a field with no name, or options, which it does not take.
-    pub fn write(&mut self, request: Writing) -> Result<Written, ProviderError> {
+    pub fn write(&mut self, mut request: Writing) -> Result<Written, ProviderError> {
         if self.locked {
             return Ok(Written::not(Outcome::Locked, "locked", None));
         }
-        if request.item.as_deref() == Some("") {
-            return Err(bad_value("an item needs an id"));
-        }
-        if request.fields.iter().any(|field| field.name.is_empty()) {
-            return Err(bad_value("a field needs a name"));
-        }
-        if request.options.is_some() {
-            return Err(bad_value("this provider takes no options"));
-        }
+        check_write(&request)?;
         self.expire();
-        let id = match request.item {
+        let id = match request.item.take() {
             Some(id) => id,
             None => self.fresh_id(),
         };
-        let current = self.items.get(&id).map(|item| item.revision);
-        if request.create_only && current.is_some() {
-            return Ok(Written::not(
-                Outcome::Conflict,
-                "the item is already there",
-                current.map(|revision| revision.to_string()),
-            ));
-        }
-        if let Some(expect) = &request.expect
-            && current.map(|revision| revision.to_string()).as_deref() != Some(expect.as_str())
-        {
-            return Ok(Written::not(
-                Outcome::Conflict,
-                "the item is not at the revision named",
-                current.map(|revision| revision.to_string()),
-            ));
+        let current = self.items.get(&id).map(|item| item.kept.revision);
+        if let Some(conflict) = write_conflict(&request, current) {
+            return Ok(conflict);
         }
         self.revisions += 1;
         let revision = self.revisions;
         let item = self.items.entry(id.clone()).or_insert_with(|| Stored {
-            title: None,
-            kind: "login".to_owned(),
-            fields: Vec::new(),
-            hosts: Vec::new(),
-            places: Vec::new(),
-            revision,
+            kept: KeptItem::new(revision),
             lendable: false,
             leases: Vec::new(),
         });
-        item.revision = revision;
-        if request.title.is_some() {
-            item.title = request.title;
-        }
-        if let Some(kind) = request.kind {
-            item.kind = kind;
-        }
-        if let Some(hosts) = request.hosts {
-            item.hosts = hosts;
-        }
-        if let Some(places) = request.places {
-            item.places = Place::tidy(places);
-        }
-        item.fields
-            .retain(|field| !request.drop.contains(&field.name));
-        for field in request.fields {
-            let Field {
-                name,
-                value,
-                kind,
-                public,
-                encoding,
-                ..
-            } = field;
-            let kind = kind.unwrap_or_else(|| field_kind(&name));
-            match item.fields.iter_mut().find(|stored| stored.name == name) {
-                Some(stored) => {
-                    stored.value = value;
-                    stored.kind = kind;
-                    stored.public = public;
-                    stored.encoding = encoding;
-                }
-                None => item.fields.push(StoredField {
-                    name,
-                    value,
-                    kind,
-                    public,
-                    encoding,
-                }),
-            }
-        }
+        item.kept.apply(&request, revision);
         Ok(Written::done(Some(id), Some(revision.to_string())))
     }
 
@@ -415,14 +288,8 @@ impl Store {
         let Some(item) = self.items.get(&request.item) else {
             return Written::not(Outcome::Missing, "no such item", None);
         };
-        if let Some(expect) = &request.expect
-            && item.revision.to_string() != *expect
-        {
-            return Written::not(
-                Outcome::Conflict,
-                "the item is not at the revision named",
-                Some(item.revision.to_string()),
-            );
+        if let Some(conflict) = remove_conflict(request, item.kept.revision) {
+            return conflict;
         }
         self.items.remove(&request.item);
         Written::done(Some(request.item.clone()), None)
@@ -547,62 +414,7 @@ impl Store {
     }
 }
 
-fn field_kind(name: &str) -> String {
-    match name {
-        "password" => "password",
-        "url" => "url",
-        "totp" => "totp",
-        "totp_seed" => "totp_seed",
-        "private_key" => "key",
-        _ => "text",
-    }
-    .to_owned()
-}
-
-/// The field a read that names none reads: the password, else the first secret field that is no seed or key.
-fn main_field(item: &Stored) -> Option<&str> {
-    item.fields
-        .iter()
-        .find(|field| field.name == "password" && may_be_main(field))
-        .or_else(|| {
-            item.fields
-                .iter()
-                .find(|field| !field.public && may_be_main(field))
-        })
-        .map(|field| field.name.as_str())
-}
-
-/// Whether a read that names no field may answer `field`: never a seed or a private key.
-fn may_be_main(field: &StoredField) -> bool {
-    field.kind != "totp_seed" && field.kind != "key"
-}
-
-fn field_of(stored: &StoredField) -> Field {
-    let mut field = Field::new(stored.name.as_str(), stored.value.expose().as_str());
-    field.kind = Some(stored.kind.clone());
-    field.public = stored.public;
-    field.encoding.clone_from(&stored.encoding);
-    field
-}
-
 fn info(id: &str, item: &Stored, exclusive: bool) -> ItemInfo {
-    let username = item
-        .fields
-        .iter()
-        .find(|field| field.public && field.name == USERNAME)
-        .map(|field| field.value.expose().clone());
-    let main = main_field(item);
-    let fields = item
-        .fields
-        .iter()
-        .map(|field| {
-            let mut info = FieldInfo::new(field.name.as_str(), field.kind.as_str());
-            info.public = field.public;
-            info.main = main == Some(field.name.as_str());
-            info.encoding.clone_from(&field.encoding);
-            info
-        })
-        .collect();
     let action = |name: &str, title: &str| {
         let mut action = ActionInfo::default();
         name.clone_into(&mut action.name);
@@ -627,13 +439,7 @@ fn info(id: &str, item: &Stored, exclusive: bool) -> ItemInfo {
             None => (None, None, vec![action(CHECK_OUT, "Check out")]),
         }
     };
-    ItemInfo::new(id, item.kind.as_str())
-        .with_title(item.title.clone())
-        .with_username(username)
-        .with_fields(fields, item.hosts.clone())
-        .with_revision(item.revision.to_string())
-        .with_status(status, ends_in, actions)
-        .with_places(item.places.clone())
+    item.kept.info(id).with_status(status, ends_in, actions)
 }
 
 /// Whole seconds from now to `end`, rounded up.

@@ -13,8 +13,8 @@ use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Provider, Schema, Secret, Value};
 use guacara_api::{
-    Answer, Field, Host, ItemInfo, Listed, Listing, Lock, Locking, Looked, Looking, Outcome, Place,
-    Placed, Placing, ProviderInfo, Read, Reading, SecretProvider, Stating, Unlocked, Unlocking,
+    Answer, Field, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome, Place, Placed,
+    Placing, ProviderInfo, Read, Reading, SecretProvider, Stating, Unlocked, Unlocking,
 };
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
@@ -34,10 +34,6 @@ use item::{Item, TOTP, host_of, is_item_id};
 use places::Directory;
 use totp::Totp;
 
-/// The most items one page holds when the caller names no limit.
-const PAGE: usize = 100;
-/// The most items one page holds.
-const MOST: usize = 1000;
 /// The server when the settings name none.
 const DEFAULT_SERVER: &str = "https://vault.bitwarden.com";
 /// A second step not finished within this is forgotten.
@@ -872,10 +868,6 @@ impl Bitwarden {
     }
 
     fn list_items(&self, host: &dyn Host, request: &Listing) -> Result<Listed, Fail> {
-        let limit = request
-            .limit
-            .map_or(PAGE, |limit| usize::try_from(limit).unwrap_or(MOST))
-            .clamp(1, MOST);
         self.with_vault(host, |vault, keys, login| {
             let directory = Directory::of(vault, keys, login)?;
             let mut ciphers: Vec<&Cipher> = vault
@@ -891,27 +883,16 @@ impl Bitwarden {
                 })
                 .collect();
             ciphers.sort_by(|a, b| a.id.cmp(&b.id));
-            let mut listed: Vec<ItemInfo> = Vec::new();
-            let mut next = None;
-            for cipher in ciphers {
-                let Some(key) = keys.of_item(vault, login, cipher)? else {
-                    continue;
+            let infos = ciphers.into_iter().filter_map(|cipher| {
+                let info = |key| {
+                    let info = Item::new(cipher, key).info().map_err(item_fault)?;
+                    Ok(info.with_places(directory.places_of(cipher)))
                 };
-                let item = Item::new(cipher, key);
-                let info = item
-                    .info()
-                    .map_err(item_fault)?
-                    .with_places(directory.places_of(cipher));
-                if !request.admits(&info) {
-                    continue;
-                }
-                if listed.len() == limit {
-                    next = listed.last().map(|last| last.id.clone());
-                    break;
-                }
-                listed.push(info);
-            }
-            Ok(Listed::of(listed, next))
+                keys.of_item(vault, login, cipher)
+                    .and_then(|key| key.map(info).transpose())
+                    .transpose()
+            });
+            Listed::page(request, infos)
         })
     }
 }

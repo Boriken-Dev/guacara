@@ -279,6 +279,27 @@ pub trait Answer: ToValue + FromValue + Sized {
 A provider returns `model.to_answer()` from a sensitive slot; a host reads the `Value` with `from_answer`. A request
 needs no helper: it is passed as its model.
 
+## Items a provider keeps itself (`guacara_api::kept`)
+
+```rust
+pub struct KeptField { pub name: String, pub value: Secret<String>, pub kind: String, pub public: bool, pub encoding: Option<String> }
+pub struct KeptItem { pub title: Option<String>, pub kind: String, pub hosts: Vec<String>, pub fields: Vec<KeptField>, pub revision: u64, pub places: Vec<Place> }
+// both: ToValue, FromValue, Debug, Clone, non_exhaustive.  From<&Field> for KeptField;  From<&KeptField> for Field
+KeptItem::new(revision: u64) -> KeptItem                      // a login with no field
+KeptItem::main(&self) -> Option<&KeptField>                   // the password, else the first secret field; never a seed or a key
+KeptItem::read(&self, request: &Reading) -> Read              // looks at `fields` and `unless_revision`; a lease is the provider's
+KeptItem::info(&self, id: &str) -> ItemInfo
+KeptItem::apply(&mut self, request: &Writing, revision: u64)  // after the two checks below
+pub fn check_write(request: &Writing) -> Result<(), ProviderError>   // bad value: an empty id, a field with no name, any options
+pub fn write_conflict(request: &Writing, current: Option<u64>) -> Option<Written>    // create_only, expect
+pub fn remove_conflict(request: &Removing, current: u64) -> Option<Written>
+```
+
+For a provider that is the store. Where the items are, their ids, the counter their revisions come from and the lock
+between two writers stay the provider's: the check and the write are one step it holds together. The names of the fields
+of both structs are what stores hold: they never change, and one added defaults. `Listed::page(&request, infos)` makes the
+page a `Listing` asks for from infos in the order of their ids, starting after `request.after`.
+
 ## What a provider says of its settings (`guacara_api::SettingUse`)
 
 ```rust

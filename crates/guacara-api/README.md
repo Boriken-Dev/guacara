@@ -78,6 +78,7 @@ assert_eq!(format!("{:?}", read.fields[0]).contains("correct horse"), false);
 | `answer` | `Answer`: a model to and from the `Value` a sensitive slot answers |
 | `reference` | `Reference`, the text form of where a secret is |
 | `error` | the faults a provider answers: unsupported, bad value, internal |
+| `kept` | one item as a provider that is the store keeps it, and the rules of its reads, writes and listings |
 | `testing` | (feature `testing`) `NoHost`, `NoisyHost` and the contract suite |
 
 ## Development

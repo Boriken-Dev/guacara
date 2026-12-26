@@ -10,6 +10,7 @@ extern crate std;
 
 pub mod answer;
 pub mod error;
+pub mod kept;
 pub mod kinds;
 pub mod model;
 pub mod question;

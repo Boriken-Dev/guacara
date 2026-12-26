@@ -753,6 +753,32 @@ impl Listed {
         }
     }
 
+    /// The page `request` asks for of `items`, which come in the order of their ids and start after `request.after`: those
+    /// it admits, as many as it takes, at most 1000 and 100 when it names no limit. The first error met ends it.
+    ///
+    /// # Errors
+    ///
+    /// The error an item came as.
+    pub fn page<E>(
+        request: &Listing,
+        items: impl IntoIterator<Item = Result<ItemInfo, E>>,
+    ) -> Result<Self, E> {
+        let limit = request.limit.unwrap_or(100).clamp(1, 1000) as usize;
+        let mut page: Vec<ItemInfo> = Vec::new();
+        for item in items {
+            let item = item?;
+            if !request.admits(&item) {
+                continue;
+            }
+            if page.len() == limit {
+                let next = page.last().map(|last| last.id.clone());
+                return Ok(Self::of(page, next));
+            }
+            page.push(item);
+        }
+        Ok(Self::of(page, None))
+    }
+
     /// Not done, for `why`.
     #[must_use]
     pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {

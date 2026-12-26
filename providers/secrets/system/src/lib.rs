@@ -11,13 +11,13 @@ use std::collections::hash_map::RandomState;
 use guacara_api::error::{bad_value, internal, unsupported};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
+use guacara_api::kept::{KeptItem, check_write, remove_conflict, write_conflict};
 use guacara_api::{
     Answer, Host, Listed, Listing, Lock, Looked, Looking, Outcome, ProviderInfo, Read, Reading,
     Removing, SecretProvider, Stating, Unlocked, Unlocking, Writing, Written,
 };
 use percent_encoding::utf8_percent_encode;
 
-mod items;
 mod keep;
 mod lock;
 mod platform;
@@ -42,16 +42,10 @@ pub use settings::SystemSettings;
 
 use keep::{Keep, SAFE, id_fits};
 use real::Real;
-use record::Record;
 use vault::{Fault, Requested, Standing};
 
 /// The most of a service's escaped form: the store limits how long an entry's name may be.
 const LONGEST_SERVICE: usize = 64;
-/// The most items one page holds when the caller names no limit.
-const PAGE: usize = 100;
-/// The most items one page holds.
-const MOST: usize = 1000;
-
 /// What a caller is told when the store is locked: only a person at the system can open it.
 const LOCKED: &str = "the system's store is locked: open it in the system";
 /// What a caller is told when the system asked the person and got no way in.
@@ -229,28 +223,10 @@ impl System {
                 });
             }
         };
-        let Some((head, record)) = found else {
-            return Ok(Read::not(Outcome::Missing, "no such item"));
-        };
-        let revision = head.revision.to_string();
-        if request.unless_revision.as_deref() == Some(revision.as_str()) {
-            return Ok(Read::unchanged(revision.as_str()).with_revision(revision, None, None));
-        }
-        let mut fields = Vec::new();
-        if request.fields.is_empty() {
-            if let Some(stored) = items::main_field(&record)
-                .and_then(|name| record.fields.iter().find(|field| field.name == name))
-            {
-                fields.push(items::field_of(stored));
-            }
-        } else {
-            for name in &request.fields {
-                if let Some(stored) = record.fields.iter().find(|field| &field.name == name) {
-                    fields.push(items::field_of(stored));
-                }
-            }
-        }
-        Ok(Read::of(fields).with_revision(revision, None, None))
+        Ok(match found {
+            Some((_, item)) => item.read(request),
+            None => Read::not(Outcome::Missing, "no such item"),
+        })
     }
 
     fn list_items(&self, request: &Listing) -> Result<Listed, ProviderError> {
@@ -262,49 +238,23 @@ impl System {
             Ok(ids) => ids,
             Err(fault) => return not_listed(fault),
         };
-        let limit = request
-            .limit
-            .map_or(PAGE, |limit| usize::try_from(limit).unwrap_or(MOST))
-            .clamp(1, MOST);
-        let mut listed: Vec<guacara_api::ItemInfo> = Vec::new();
-        let mut next = None;
-        for id in ids.iter().filter(|id| {
-            request
-                .after
-                .as_deref()
-                .is_none_or(|after| id.as_str() > after)
-        }) {
-            let (head, record) = match self.keep.read(id) {
-                Ok(Some(found)) => found,
+        let after = request.after.as_deref();
+        let infos = ids
+            .iter()
+            .filter(|id| after.is_none_or(|after| id.as_str() > after))
+            .filter_map(|id| match self.keep.read(id) {
+                Ok(Some((_, item))) => Some(Ok(item.info(id))),
                 // Taken away since the names were listed, or not an item this provider wrote.
-                Ok(None) | Err(Fault::Damaged(_)) => continue,
-                Err(fault) => return not_listed(fault),
-            };
-            let info = items::info(id, &record, head.revision);
-            if !request.admits(&info) {
-                continue;
-            }
-            if listed.len() == limit {
-                next = listed.last().map(|last| last.id.clone());
-                break;
-            }
-            listed.push(info);
-        }
-        Ok(Listed::of(listed, next))
+                Ok(None) | Err(Fault::Damaged(_)) => None,
+                Err(fault) => Some(Err(fault)),
+            });
+        Listed::page(request, infos).or_else(not_listed)
     }
 
     fn write_item(&self, request: Writing) -> Result<Written, ProviderError> {
-        if request.item.as_deref() == Some("") {
-            return Err(bad_value("an item needs an id"));
-        }
+        check_write(&request)?;
         if request.item.as_deref().is_some_and(|id| !id_fits(id)) {
             return Err(bad_value("an item's id is too long for the store"));
-        }
-        if request.fields.iter().any(|field| field.name.is_empty()) {
-            return Err(bad_value("a field needs a name"));
-        }
-        if request.options.is_some() {
-            return Err(bad_value("this provider takes no options"));
         }
         let outcome = (|| {
             let _held = self.keep.locked()?;
@@ -318,51 +268,16 @@ impl System {
                 },
             };
             let before = self.keep.read(&id)?;
-            let current = before.as_ref().map(|(head, _)| head.revision.to_string());
-            if request.create_only && current.is_some() {
-                return Ok(Written::not(
-                    Outcome::Conflict,
-                    "the item is already there",
-                    current,
-                ));
+            let current = before.as_ref().map(|(head, _)| head.revision);
+            if let Some(conflict) = write_conflict(&request, current) {
+                return Ok(conflict);
             }
-            if let Some(expect) = &request.expect
-                && current.as_deref() != Some(expect.as_str())
-            {
-                return Ok(Written::not(
-                    Outcome::Conflict,
-                    "the item is not at the revision named",
-                    current,
-                ));
-            }
-            let (head, mut record) = match before {
-                Some((head, record)) => (Some(head), record),
-                None => (None, Record::new()),
+            let (head, mut item) = match before {
+                Some((head, item)) => (Some(head), item),
+                None => (None, KeptItem::new(0)),
             };
-            if request.title.is_some() {
-                record.title.clone_from(&request.title);
-            }
-            if let Some(kind) = &request.kind {
-                record.kind.clone_from(kind);
-            }
-            if let Some(hosts) = &request.hosts {
-                record.hosts.clone_from(hosts);
-            }
-            record
-                .fields
-                .retain(|field| !request.drop.contains(&field.name));
-            for field in request.fields.iter().cloned() {
-                let stored = items::stored_of(field);
-                match record
-                    .fields
-                    .iter_mut()
-                    .find(|kept| kept.name == stored.name)
-                {
-                    Some(kept) => *kept = stored,
-                    None => record.fields.push(stored),
-                }
-            }
-            let revision = self.keep.store(&id, &record, head)?;
+            item.apply(&request, 0);
+            let revision = self.keep.store(&id, &item, head)?;
             Ok(Written::done(Some(id), Some(revision.to_string())))
         })();
         settle(outcome, |outcome, why, person| {
@@ -378,14 +293,8 @@ impl System {
             let Some(head) = self.keep.head(&request.item)? else {
                 return Ok(Written::not(Outcome::Missing, "no such item", None));
             };
-            if let Some(expect) = &request.expect
-                && head.revision.to_string() != *expect
-            {
-                return Ok(Written::not(
-                    Outcome::Conflict,
-                    "the item is not at the revision named",
-                    Some(head.revision.to_string()),
-                ));
+            if let Some(conflict) = remove_conflict(request, head.revision) {
+                return Ok(conflict);
             }
             self.keep.erase(&request.item, head)?;
             Ok(Written::done(Some(request.item.clone()), None))
@@ -470,9 +379,7 @@ impl SecretProvider for System {
 
     fn look(&self, request: Looking, _host: &dyn Host) -> Result<Looked, ProviderError> {
         Ok(match self.keep.read(&request.item) {
-            Ok(Some((head, record))) => {
-                Looked::of(items::info(&request.item, &record, head.revision))
-            }
+            Ok(Some((_, item))) => Looked::of(item.info(&request.item)),
             Ok(None) => Looked::not(Outcome::Missing, "no such item"),
             Err(fault) => {
                 let (outcome, why, person) = trouble(fault)?;

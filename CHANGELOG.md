@@ -324,6 +324,9 @@ All notable changes to this project are documented here. The format is based on
   goes on. The command does so on a terminal, for at most two minutes, where it ended with `waiting` before.
 - `guacara`: two programs on one cache file keep each other's entries: a write takes over what the other added, changed and
   forgot, where the last writer's entries were all the file kept.
+- `guacara-api`: `kept` (`KeptItem`, `KeptField`, `check_write`, `write_conflict`, `remove_conflict`) and `Listed::page`, the
+  rules of a provider that keeps items of its own, which the providers `memory`, `file` and `system` had each written out.
+  What their stores hold is unchanged.
 - `guacara-secrets-system`: on macOS a window of the Keychain that the person closes, or gives another password, answers
   `refused` at once; it came up four times before the call ended with `unreachable`.
 - The desktop app clears a copied secret from the clipboard after 30 seconds, as a vault is locked and as the app is closed,

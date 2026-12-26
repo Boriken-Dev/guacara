@@ -9,11 +9,12 @@
 use alloc::sync::Arc;
 use std::path::Path;
 
+use guacara_api::kept::KeptItem;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use zeroize::Zeroizing;
 
 use crate::lock::{Held, ServiceLock};
-use crate::record::{CHUNK, Head, Record};
+use crate::record::{self, CHUNK, Head};
 use crate::vault::{Fault, Requested, Standing, Vault};
 
 /// What stays unescaped in the name of an entry, a service or a lock file: letters, digits, `-` and `_`. A `.` or a
@@ -89,8 +90,8 @@ impl Keep {
         }
     }
 
-    /// An item: its head and its record, put together from the chunks.
-    pub(crate) fn read(&self, id: &str) -> Result<Option<(Head, Record)>, Fault> {
+    /// An item: its head and what it holds, put together from the chunks.
+    pub(crate) fn read(&self, id: &str) -> Result<Option<(Head, KeptItem)>, Fault> {
         'again: for _ in 0..ATTEMPTS {
             let Some(head) = self.head(id)? else {
                 return Ok(None);
@@ -107,9 +108,9 @@ impl Keep {
             if u64::try_from(whole.len()).ok() != Some(head.len) {
                 return Err(Fault::Damaged("an item in the store is the wrong length"));
             }
-            let record = Record::decode(&whole)
+            let item = record::decode(&whole, head.revision)
                 .ok_or(Fault::Damaged("an item in the store is not one of ours"))?;
-            return Ok(Some((head, record)));
+            return Ok(Some((head, item)));
         }
         Err(Fault::Damaged("an item in the store lost a chunk"))
     }
@@ -129,17 +130,15 @@ impl Keep {
         Ok(ids)
     }
 
-    /// Keeps `record` as item `id` under a new revision, which it answers. The caller holds the lock; `before` is the
+    /// Keeps `item` as `id` under a new revision, which it answers and which is not the one `item` says. The caller holds the lock; `before` is the
     /// head the item had, whose chunks go once the new copy is current.
     pub(crate) fn store(
         &self,
         id: &str,
-        record: &Record,
+        item: &KeptItem,
         before: Option<Head>,
     ) -> Result<u64, Fault> {
-        let bytes = record
-            .encode()
-            .ok_or(Fault::Damaged("an item could not be encoded"))?;
+        let bytes = record::encode(item).ok_or(Fault::Damaged("an item could not be encoded"))?;
         let revision = self.next_revision()?;
         let chunks: Vec<&[u8]> = bytes.chunks(CHUNK).collect();
         let count = chunks.len() as u64;
