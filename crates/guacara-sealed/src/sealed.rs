@@ -452,8 +452,8 @@ impl fmt::Debug for Plaintext {
 
 /// A sealed file open: its master key is held, in memory that is wiped when this is dropped.
 ///
-/// Every write takes the file's lock, checks that the file is still the one last read or written here
-/// ([`Error::Changed`] otherwise), and replaces it whole.
+/// Every write takes the file's lock, checks that the file is still the one last read or written here (same counter
+/// and same header code; [`Error::Changed`] otherwise), and replaces it whole.
 pub struct Sealed {
     path: PathBuf,
     env: Env,
@@ -525,8 +525,8 @@ impl Sealed {
     ///
     /// # Errors
     ///
-    /// [`Error::TooLarge`] past [`crate::MAX_PAYLOAD`]; [`Error::Changed`] when another writer wrote the file since
-    /// it was last read or written here; [`Error::Replaced`]; [`Error::Io`].
+    /// [`Error::TooLarge`] past [`crate::MAX_PAYLOAD`]; [`Error::Changed`] when the file on disk is not the one last
+    /// read or written here (another writer wrote it, at whatever counter); [`Error::Replaced`]; [`Error::Io`].
     pub fn write(&mut self, plain: &[u8]) -> Result<(), Error> {
         if plain.len() > MAX_PAYLOAD {
             return Err(Error::TooLarge);
@@ -668,7 +668,9 @@ impl Sealed {
         if disk.file_id != self.header.file_id {
             return Err(Error::Replaced);
         }
-        if disk.counter != self.header.counter {
+        // Two copies that began from one file reach the same counter with different contents; the code covers
+        // the counter and the payload's preamble, so it tells them apart.
+        if disk.counter != self.header.counter || disk.mac != self.header.mac {
             return Err(Error::Changed);
         }
         let mut master = self.master.clone();

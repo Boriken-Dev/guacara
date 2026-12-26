@@ -1,5 +1,6 @@
 //! Writers at once: one at a time through the lock, and a write over a file another changed answers `Changed`.
 
+use std::fs;
 use std::sync::Barrier;
 use std::thread;
 
@@ -104,4 +105,34 @@ fn writers_that_read_again_on_changed_lose_no_update() {
         sealed.counter(),
         2 + u64::try_from(WRITERS * EACH).expect("fits")
     );
+}
+
+#[test]
+fn a_copy_that_began_from_the_same_file_and_was_written_elsewhere_is_changed() {
+    let scratch = Scratch::new("copies");
+    let (path_a, path_b) = (scratch.file("a.sealed"), scratch.file("b.sealed"));
+    drop(two_slots(&path_a, b"start"));
+    fs::copy(&path_a, &path_b).expect("copied");
+    let (mut a, mut b) = (holder(&path_a), holder(&path_b));
+    a.write(b"from a").expect("written");
+    fs::copy(&path_a, &path_b).expect("a's file put over b's");
+    assert!(matches!(b.write(b"from b"), Err(Error::Changed)));
+    assert_eq!(b.read().expect("read").as_slice(), b"from a");
+    b.write(b"from b").expect("written after reading");
+}
+
+#[test]
+fn a_file_at_the_same_counter_with_other_contents_is_changed() {
+    let scratch = Scratch::new("same-counter");
+    let path = scratch.file("store.sealed");
+    drop(two_slots(&path, b"start"));
+    let original = fs::read(&path).expect("read");
+    let (mut first, mut second) = (holder(&path), holder(&path));
+    first.write(b"first").expect("written");
+    // The file goes back to what it was, and the other handle writes other contents: both reach one counter.
+    fs::write(&path, &original).expect("restored");
+    second.write(b"second").expect("written");
+    assert_eq!(first.counter(), second.counter());
+    assert!(matches!(first.write(b"lost"), Err(Error::Changed)));
+    assert_eq!(first.read().expect("read").as_slice(), b"second");
 }
