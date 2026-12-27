@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its name here."
+    },
+    "id": {
+      "type": "string",
+      "description": "Its id, proved by its key."
+    },
+    "path": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Where it ran from when the person was asked about it."
+    },
+    "access": {
+      "type": "string",
+      "enum": [
+        "none",
+        "read",
+        "modify",
+        "full"
+      ],
+      "x-enum-labels": {
+        "none": "Nothing.",
+        "read": "See and read the items, but no private key.",
+        "modify": "Add items and change them as well.",
+        "full": "Everything: remove items, read private keys and sign with them."
+      },
+      "description": "What it may do with every vault. One that may do nothing, here and by the lists, was refused and is not asked about again."
+    },
+    "secrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every item, now and later."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ]
+      },
+      "description": "The secrets it may read besides."
+    },
+    "write": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every item, now and later."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ]
+      },
+      "description": "Where it may add and change besides."
+    },
+    "ask": {
+      "type": "boolean",
+      "description": "Whether the person is asked at every use."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "id",
+    "access",
+    "secrets",
+    "write",
+    "ask"
+  ]
+}

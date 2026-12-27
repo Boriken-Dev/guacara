@@ -9,7 +9,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coqui_transport_pipe::{PipeName, Stream};
+use guacara::Access;
+use guacara_api::{Read, Reading};
 use guacara_app::*;
+use guacara_link::{Error, Identity, Link, door};
 use guatiao::{FromValue, Map, Secret, Value};
 use signature::Verifier as _;
 use ssh_agent_lib::proto::{PublicCredential, Request as Message, Response, SignRequest};
@@ -27,6 +30,8 @@ struct Computer {
     app: AppProvider,
     config: PathBuf,
     endpoint: PathBuf,
+    /// Where other programs ask, as the settings name it.
+    door: String,
     key: PrivateKey,
 }
 
@@ -69,6 +74,11 @@ impl Computer {
     fn new(name: &str) -> Self {
         let folder = folder(name);
         let endpoint = endpoint(name);
+        let door = if cfg!(windows) {
+            format!("pipe:guacara-app-door-{name}-{}", std::process::id())
+        } else {
+            format!("unix:{}", endpoint.with_file_name("d").display())
+        };
         let key = PrivateKey::random(&mut UnwrapErr(SysRng), Algorithm::Ed25519).expect("a key");
         let (private, public) = (
             key.to_openssh(LineEnding::LF).expect("text"),
@@ -82,6 +92,7 @@ endpoint = '{endpoint}'
 
 [serve]
 identity = "identity.pem"
+door = '{door}'
 
 [instances.home]
 provider = "guacara_secrets_memory"
@@ -106,6 +117,7 @@ fields = [{{ name = "password", value = "{SEEDED}", kind = "password" }}]
             app: open(&config),
             config,
             endpoint,
+            door,
             key,
         }
     }
@@ -161,6 +173,27 @@ fields = [{{ name = "password", value = "{SEEDED}", kind = "password" }}]
                 _ => false,
             };
             let _ = tell.send(signed);
+        });
+        told
+    }
+
+    /// Has the program that holds `tool` read the login, on a thread of its own.
+    fn read_by(&self, tool: &Identity) -> Receiver<Result<Read, Error>> {
+        let (tell, told) = channel();
+        let here = self.app.machines().expect("answers").id.expect("an id");
+        let (door, tool) = (self.door.clone(), tool.clone());
+        thread::spawn(move || {
+            let read = door::named(&door)
+                .map_err(|error| Error::Unreachable {
+                    why: error.to_string(),
+                })
+                .and_then(|door| Link::knock(&door, &tool, here.parse().expect("an id")))
+                .and_then(|link| {
+                    let mut reading = Reading::default();
+                    reading.item = "home/mail".to_owned();
+                    link.read(reading, None)
+                });
+            let _ = tell.send(read);
         });
         told
     }
@@ -566,4 +599,105 @@ fn what_agents_may_do_is_kept_and_nothing_is_allowed_at_first() {
     assert_eq!(kept.programs, ["git"]);
     assert_eq!(kept.reveal, [grant("mail")]);
     assert_eq!(kept.run, Running::Allowlist);
+}
+
+#[test]
+fn a_program_gets_what_the_person_allowed_and_is_asked_about_once() {
+    let computer = Computer::unlocked("programs");
+    let on = computer.app.serve_programs(true).expect("answers");
+    assert_eq!(on.outcome, Outcome::Done);
+    let served = computer.sharing().programs;
+    assert!(served.on && served.at.is_some(), "{served:?}");
+
+    let tool = Identity::generate().expect("a key");
+    let read = computer.read_by(&tool);
+    let question = computer.question();
+    assert_eq!(question.wants, Wants::Allow);
+    assert_eq!(question.program_id, Some(tool.peer_id().to_string()));
+    let this = std::env::current_exe().expect("a path");
+    let path = question.program.clone().expect("where it runs from");
+    assert_eq!(Path::new(&path).file_name(), this.file_name());
+    // Another that comes meanwhile is not queued behind it.
+    let other = Identity::generate().expect("a key");
+    assert!(
+        computer
+            .read_by(&other)
+            .recv_timeout(WAIT)
+            .expect("ends")
+            .is_err()
+    );
+    computer
+        .app
+        .answer_request(question.id, true)
+        .expect("answers");
+    assert!(
+        computer.sharing().question.is_some(),
+        "a yes alone allows nothing"
+    );
+    let allowed = computer.app.allow_program(question.id, Access::Read, false);
+    assert_eq!(allowed.expect("answers").question, None);
+    let answer = read.recv_timeout(WAIT).expect("ends").expect("answered");
+    assert_eq!(answer.outcome, guacara_api::Outcome::Done);
+    assert_eq!(answer.fields[0].value.expose(), SEEDED);
+
+    let held = computer.app.programs().expect("answers").programs;
+    assert_eq!(held.len(), 1);
+    assert_eq!((held[0].access, held[0].ask), (Access::Read, false));
+    assert_eq!(held[0].path.as_deref(), Some(path.as_str()));
+    let again = computer.read_by(&tool).recv_timeout(WAIT).expect("ends");
+    assert_eq!(again.expect("answered").outcome, guacara_api::Outcome::Done);
+
+    // A no is kept: the next request is refused with no question.
+    let refused = computer.read_by(&other);
+    computer.answer(false);
+    assert!(refused.recv_timeout(WAIT).expect("ends").is_err());
+    assert!(
+        computer
+            .read_by(&other)
+            .recv_timeout(WAIT)
+            .expect("ends")
+            .is_err()
+    );
+    assert_eq!(computer.sharing().question, None);
+    assert_eq!(computer.app.programs().expect("answers").programs.len(), 2);
+
+    // What a locked vault holds is not there, whatever was allowed.
+    computer.app.lock("home").expect("answers");
+    let locked = computer.read_by(&tool).recv_timeout(WAIT).expect("ends");
+    assert_eq!(
+        locked.expect("answered").outcome,
+        guacara_api::Outcome::Locked
+    );
+    computer.unlock();
+
+    let mut none = held[0].clone();
+    none.access = Access::None;
+    assert_eq!(
+        computer.app.save_program(none).expect("answers").outcome,
+        Outcome::Done
+    );
+    assert!(
+        computer
+            .read_by(&tool)
+            .recv_timeout(WAIT)
+            .expect("ends")
+            .is_err()
+    );
+
+    // A forgotten one is new again.
+    let gone = computer.app.remove_program(&held[0].name).expect("answers");
+    assert_eq!(gone.outcome, Outcome::Done);
+    let asked = computer.read_by(&tool);
+    assert_eq!(computer.answer(false).wants, Wants::Allow);
+    assert!(asked.recv_timeout(WAIT).expect("ends").is_err());
+
+    let off = computer.app.serve_programs(false).expect("answers");
+    assert_eq!(off.outcome, Outcome::Done);
+    assert!(
+        computer
+            .read_by(&tool)
+            .recv_timeout(WAIT)
+            .expect("ends")
+            .is_err()
+    );
 }

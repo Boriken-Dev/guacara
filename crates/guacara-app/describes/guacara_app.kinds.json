@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 1042230095,
+      "floor_hash": 1020205878,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -621,6 +621,86 @@
             "type": "value"
           },
           "doc": "Answers a browser's save question with the index of a vault, or of an update counted after the vaults.\n`answer_browser` with no cancels it."
+        },
+        {
+          "name": "serve_programs",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "on",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Lets other programs of this user ask for the vaults open here, or stops, now and when the app next starts. As with\n[`App::serve_keys`], why it does not is in [`App::sharing`]."
+        },
+        {
+          "name": "allow_program",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "u32"
+            },
+            {
+              "name": "access",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "ask",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Allows the program whose request `request` is shown and asks to be allowed, and keeps what it may use. With\n`Access::None` it is refused for good; `answer_request` with no does the same."
+        },
+        {
+          "name": "programs",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "The programs that asked, each with what it may use."
+        },
+        {
+          "name": "save_program",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Keeps what a program may use and whether the person is asked. Its name, id and path stay. What is taken away counts\nat once."
+        },
+        {
+          "name": "remove_program",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "name",
+              "type": "str"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Forgets a program: the person is asked about it when it next asks."
         }
       ]
     }

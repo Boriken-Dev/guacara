@@ -215,6 +215,11 @@ pub struct ServeSettings {
     pub identity: Option<PathBuf>,
     /// Whether the desktop app lets paired machines in while it is open. `guacara serve` runs whatever this says.
     pub in_app: bool,
+    /// Whether the desktop app lets other programs of this user ask for the vaults open in it, each once the person allowed
+    /// it.
+    pub programs_in_app: bool,
+    /// Where those programs find it: `pipe:NAME`, or `unix:PATH` where there are sockets. Absent, this user's own.
+    pub door: Option<String>,
 }
 
 /// Where the cache's offline copy is kept and what opens it.

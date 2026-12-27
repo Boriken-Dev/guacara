@@ -7,7 +7,8 @@ use core::time::Duration;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use crate::model::Request;
+use crate::model::{Request, Wants};
+use crate::serving::Given;
 
 /// How long a request waits. The other machine gives up later than this (`guacara_link::ANSWER_WITHIN`), so a yes is
 /// never given to nobody.
@@ -21,6 +22,8 @@ const MOST: usize = 16;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
     Yes,
+    /// To a program that asked to be allowed, with what it was given.
+    Allowed(Given),
     No,
     TimedOut,
     /// What it was asked under no longer stands, or too many wait.
@@ -29,12 +32,16 @@ pub(crate) enum Verdict {
 
 struct Waiting {
     request: Request,
-    verdict: Option<bool>,
+    verdict: Option<Verdict>,
 }
 
 /// Who asks: a request's machine or program.
 fn source(request: &Request) -> (Option<&str>, Option<&str>) {
-    (request.machine_id.as_deref(), request.program.as_deref())
+    let id = request
+        .machine_id
+        .as_deref()
+        .or(request.program_id.as_deref());
+    (id, request.program.as_deref())
 }
 
 #[derive(Default)]
@@ -71,7 +78,8 @@ impl Inner {
                 .map(|each| &each.request);
             self.shown = next.map(|request| request.id);
             if let Some(request) = next {
-                self.turn = Some((request.machine_id.clone(), request.program.clone()));
+                let (id, program) = source(request);
+                self.turn = Some((id.map(String::from), program.map(String::from)));
             }
         }
         self.waiting
@@ -113,15 +121,26 @@ impl Requests {
         Some((request, behind, same))
     }
 
-    /// Gives the person's answer. It counts only for the request that is shown: no other can have been read.
+    /// Gives the person's answer. It counts only for the request that is shown: no other can have been read. A program is
+    /// not allowed by it: that says what it may use ([`Requests::allow`]).
     pub(crate) fn answer(&self, id: u32, yes: bool) {
+        let verdict = if yes { Verdict::Yes } else { Verdict::No };
+        self.say(id, verdict, |wants| !yes || wants != Wants::Allow);
+    }
+
+    /// Allows the program whose request is shown.
+    pub(crate) fn allow(&self, id: u32, given: Given) {
+        self.say(id, Verdict::Allowed(given), |wants| wants == Wants::Allow);
+    }
+
+    fn say(&self, id: u32, verdict: Verdict, answers: impl Fn(Wants) -> bool) {
         let mut inner = self.inner();
         if inner.shown != Some(id) {
             return;
         }
         for each in &mut inner.waiting {
-            if each.request.id == id && each.verdict.is_none() {
-                each.verdict = Some(yes);
+            if each.request.id == id && each.verdict.is_none() && answers(each.request.wants) {
+                each.verdict = Some(verdict);
             }
         }
         self.changed.notify_all();
@@ -140,7 +159,7 @@ impl Requests {
         };
         for each in &mut inner.waiting {
             if each.verdict.is_none() && source(&each.request) == source(&of) {
-                each.verdict = Some(false);
+                each.verdict = Some(Verdict::No);
             }
         }
         self.changed.notify_all();
@@ -189,8 +208,7 @@ impl Requests {
                 .and_then(|each| each.verdict);
             match said {
                 _ if !stands => break Verdict::Withdrawn,
-                Some(true) => break Verdict::Yes,
-                Some(false) => break Verdict::No,
+                Some(verdict) => break verdict,
                 None => {}
             }
             let Some(left) = wait.checked_sub(started.elapsed()) else {
@@ -214,8 +232,9 @@ mod tests {
     use core::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
 
+    use guacara::Access;
+
     use super::*;
-    use crate::model::Wants;
 
     fn from(machine: &str) -> Request {
         Request {
@@ -224,6 +243,7 @@ mod tests {
             machine: Some(machine.to_string()),
             machine_id: Some(format!("sha256:{machine}")),
             program: None,
+            program_id: None,
             vault: "vault".to_string(),
             item: "key".to_string(),
             title: None,
@@ -313,6 +333,35 @@ mod tests {
                 assert_eq!(asked.join().unwrap(), Verdict::No);
             }
             assert!(requests.shown().is_none());
+        });
+    }
+
+    #[test]
+    fn a_program_is_allowed_only_with_what_it_may_use() {
+        let requests = Requests::default();
+        let asks = Request {
+            wants: Wants::Allow,
+            ..from("tool")
+        };
+        let given = Given {
+            access: Access::Read,
+            confirm: false,
+        };
+        thread::scope(|scope| {
+            let program = scope.spawn(|| requests.ask(asks, WAIT, &|| true));
+            waiting(&requests, 1);
+            assert_eq!(requests.shown().unwrap().0.id, 1);
+            requests.answer(1, true);
+            assert!(requests.shown().is_some(), "a yes alone allows nothing");
+            requests.allow(1, given);
+            assert_eq!(program.join().unwrap(), Verdict::Allowed(given));
+            let read = scope.spawn(|| requests.ask(from("laptop"), WAIT, &|| true));
+            waiting(&requests, 1);
+            assert_eq!(requests.shown().unwrap().0.id, 2);
+            requests.allow(2, given);
+            assert!(requests.shown().is_some(), "it did not ask to be allowed");
+            requests.answer(2, false);
+            assert_eq!(read.join().unwrap(), Verdict::No);
         });
     }
 

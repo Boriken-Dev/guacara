@@ -1,5 +1,5 @@
-//! What the app lets others use while it runs: the SSH agent for this computer's programs, and paired machines, each on
-//! threads of its own, over the same library the window uses.
+//! What the app lets others use while it runs: the SSH agent and the open vaults for this computer's programs, and paired
+//! machines, each on threads of its own, over the same library the window uses.
 //!
 //! Nothing served opens a vault: what a locked one holds is not there. A request that needs the person waits in
 //! [`Requests`], on the thread that serves it, holding no lock of the library.
@@ -19,11 +19,12 @@ use std::time::Instant;
 use guacara::peers::{Peers, fields_in_question, reads_private_key, sites_in_question};
 use guacara::ssh_agent::{self, SshAgent};
 use guacara::{
-    Access, Ask, Asked, Asker, Guacara, InstanceSettings, PeerSettings, ServeSettings, Settings,
+    Access, Ask, Asked, Asker, Guacara, InstanceSettings, PeerSettings, ProgramSettings,
+    ServeSettings, Settings,
 };
 use guacara_api::{Caller, ItemInfo, Looking, Outcome};
 use guacara_link::{
-    Asking, Identity, PeerId, Protocol, Serving as Answers, pair_answer, pair_join,
+    Asking, Identity, PeerId, Protocol, Serving as Answers, door, pair_answer, pair_join,
 };
 use guatiao::{Map, Secret, TryAsRef, Value};
 
@@ -35,6 +36,8 @@ use crate::requests::{Requests, Verdict, WAIT};
 pub const KEYS_CALLER: &str = "guacara-app-ssh-agent";
 /// Who the library is asked for when a paired machine uses something.
 pub const MACHINES_CALLER: &str = "guacara-app-machines";
+/// Who the library is asked for when another program of this computer uses something.
+pub const PROGRAMS_CALLER: &str = "guacara-app-programs";
 
 /// How long turning something off waits for what it was serving.
 const STOPPED_WITHIN: Duration = Duration::from_secs(2);
@@ -67,6 +70,7 @@ struct Asks {
     wants: Wants,
     machine: Option<(String, PeerId)>,
     program: Option<String>,
+    program_id: Option<PeerId>,
     fields: Vec<String>,
     /// The fields a change removes.
     dropped: Vec<String>,
@@ -85,6 +89,7 @@ impl Asks {
             wants,
             machine: None,
             program: None,
+            program_id: None,
             fields: Vec::new(),
             dropped: Vec::new(),
             kind: None,
@@ -183,6 +188,7 @@ impl Asker for Person {
             machine: self.asks.machine.as_ref().map(|(name, _)| name.clone()),
             machine_id: self.asks.machine.as_ref().map(|(_, id)| id.to_string()),
             program: self.asks.program.clone(),
+            program_id: self.asks.program_id.map(|id| id.to_string()),
             private_key,
             title,
             renamed,
@@ -209,7 +215,7 @@ impl Asker for Person {
         };
         match self.requests.ask(request, WAIT, &stands) {
             Verdict::Yes => Asked::Answered(Value::from(true)),
-            Verdict::No => Asked::Declined,
+            Verdict::No | Verdict::Allowed(_) => Asked::Declined,
             Verdict::TimedOut => Asked::TimedOut,
             Verdict::Withdrawn => Asked::Cancelled,
         }
@@ -313,21 +319,217 @@ impl Answers for Machines {
     }
 }
 
+/// Where the process `id` runs from, as the system says.
+fn runs_from(id: u32) -> Option<String> {
+    let id = sysinfo::Pid::from_u32(id);
+    let mut system = sysinfo::System::new();
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::Some(&[id]),
+        true,
+        sysinfo::ProcessRefreshKind::nothing().with_exe(sysinfo::UpdateKind::Always),
+    );
+    Some(system.process(id)?.exe()?.display().to_string())
+}
+
+/// A name for a program that runs from `path`, one `settings` do not have yet.
+fn name_for(settings: &Settings, path: Option<&str>) -> String {
+    let stem = path
+        .and_then(|path| std::path::Path::new(path).file_stem())
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let plain: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .take(48)
+        .collect();
+    let plain = plain.trim_matches('-');
+    let plain = if plain.is_empty() { "program" } else { plain };
+    let taken = |name: &String| settings.programs.contains_key(name);
+    core::iter::once(plain.to_owned())
+        .chain((2_u32..).map(|number| format!("{plain}-{number}")))
+        .find(|name| !taken(name))
+        .unwrap_or_default()
+}
+
+/// The program `settings` know by `id`.
+fn known(settings: &Settings, id: &PeerId) -> Option<(String, ProgramSettings)> {
+    settings
+        .programs
+        .iter()
+        .find(|(_, held)| held.id.parse::<PeerId>().is_ok_and(|held| held == *id))
+        .map(|(name, held)| (name.clone(), held.clone()))
+}
+
+/// Answers one connection of another program of this user, each request over a handle of its own.
+struct Programs {
+    library: Library,
+    requests: Arc<Requests>,
+    stop: Arc<AtomicBool>,
+    /// Where the program at the other end runs from, looked up as it connected.
+    path: Option<String>,
+    process: Option<u32>,
+    /// Raised while the person is asked whether to allow a program: one is asked about at a time, so that a program that
+    /// comes with new keys fills no queue.
+    asking: Arc<AtomicBool>,
+}
+
+/// Lowers a flag when it is dropped.
+struct Lowered<'a>(&'a AtomicBool);
+
+impl Drop for Lowered<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl Programs {
+    fn answers(&self, id: &PeerId, asks: Asks) -> Peers {
+        let (guacara, settings) = handle(&self.library);
+        let now = {
+            let library = Arc::clone(&self.library);
+            move || opened(&library).settings.programs.clone()
+        };
+        let guacara = match known(&settings, id) {
+            None => guacara,
+            Some((name, held)) => {
+                let person = Person {
+                    requests: Arc::clone(&self.requests),
+                    library: Arc::clone(&self.library),
+                    looks: guacara.clone(),
+                    caller: caller(PROGRAMS_CALLER),
+                    asks: Asks {
+                        program: Some(name.clone()),
+                        program_id: Some(*id),
+                        ..asks
+                    },
+                    vaults: settings.instances,
+                    allowed: Box::new(move |now| now.programs.get(&name) == Some(&held)),
+                    stop: Arc::clone(&self.stop),
+                };
+                guacara.with_asker(person)
+            }
+        };
+        Peers::programs(Arc::new(guacara), caller(PROGRAMS_CALLER), now)
+    }
+
+    /// Asks the person about a program nobody was asked about yet, and keeps what they say. Whether it is known now.
+    fn introduce(&self, id: &PeerId) -> bool {
+        if self.asking.swap(true, Ordering::SeqCst) {
+            return false;
+        }
+        let _lowered = Lowered(&self.asking);
+        // It may have been answered on another connection since it was looked for.
+        if known(&opened(&self.library).settings, id).is_some() {
+            return true;
+        }
+        let request = Request {
+            id: 0,
+            wants: Wants::Allow,
+            machine: None,
+            machine_id: None,
+            program: self
+                .path
+                .clone()
+                .or_else(|| self.process.map(|process| format!("process {process}"))),
+            program_id: Some(id.to_string()),
+            private_key: false,
+            title: None,
+            renamed: None,
+            sites: None,
+            becomes: None,
+            kind: None,
+            fields: Vec::new(),
+            dropped: Vec::new(),
+            vault: String::new(),
+            item: String::new(),
+        };
+        let stands = || {
+            !self.stop.load(Ordering::SeqCst)
+                && known(&opened(&self.library).settings, id).is_none()
+        };
+        let given = match self.requests.ask(request, WAIT, &stands) {
+            Verdict::Allowed(given) => given,
+            Verdict::No => Given {
+                access: Access::None,
+                confirm: true,
+            },
+            Verdict::Yes | Verdict::TimedOut | Verdict::Withdrawn => return false,
+        };
+        let program = ProgramSettings {
+            id: id.to_string(),
+            path: self.path.clone(),
+            access: given.access,
+            confirm: given.confirm,
+            ..ProgramSettings::default()
+        };
+        let mut opened = self.library.write().unwrap_or_else(PoisonError::into_inner);
+        let kept = opened.change(|settings| {
+            let name = name_for(settings, program.path.as_deref());
+            settings.programs.insert(name, program);
+            Ok(())
+        });
+        if let Err((_, why)) = kept {
+            tracing::warn!("what a program may use was not kept, so it is refused: {why}");
+            return false;
+        }
+        true
+    }
+}
+
+impl Answers for Programs {
+    /// Every program of this user may connect: what it may ask is decided for each request, and the first one of a
+    /// program nobody knows is put to the person.
+    fn admits(&self, _: &PeerId) -> bool {
+        true
+    }
+
+    fn grants(&self, id: &PeerId, protocol: Protocol) -> bool {
+        if known(&opened(&self.library).settings, id).is_none() {
+            return protocol == Protocol::Secrets;
+        }
+        self.answers(id, Asks::plain(Wants::Read))
+            .grants(id, protocol)
+    }
+
+    fn ssh_agent(&self, id: &PeerId, request: &[u8]) -> Vec<u8> {
+        self.answers(id, Asks::plain(Wants::Sign))
+            .ssh_agent(id, request)
+    }
+
+    fn secrets(&self, id: &PeerId, asking: Asking) -> Option<Value> {
+        let unknown = known(&opened(&self.library).settings, id).is_none();
+        if unknown && !self.introduce(id) {
+            return None;
+        }
+        let answers = self.answers(id, Asks::of(&asking));
+        // One that was refused just now gets no answer, as it gets none from here on.
+        answers
+            .grants(id, Protocol::Secrets)
+            .then(|| answers.secrets(id, asking))?
+    }
+}
+
 /// A thread that serves until it is told to stop.
 struct Thread {
     stop: Arc<AtomicBool>,
     handle: JoinHandle<()>,
 }
 
-/// One of the two things served.
+/// One of the things served.
 #[derive(Default)]
 struct Service {
     told: Served,
     thread: Option<Thread>,
 }
 
-/// What a machine is given as it is paired.
-#[derive(Debug, Clone, Copy)]
+/// What a machine is given as it is paired, or a program as it is allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Given {
     pub(crate) access: Access,
     /// Whether the person is asked at every use.
@@ -515,6 +717,7 @@ pub(crate) struct Sharer {
     shared: Arc<Shared>,
     agent: Mutex<Service>,
     machines: Mutex<Service>,
+    programs: Mutex<Service>,
     /// Threads that were told to stop and had not ended yet, and the ones of pairings.
     ending: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -542,6 +745,7 @@ impl Sharer {
             }),
             agent: Mutex::default(),
             machines: Mutex::default(),
+            programs: Mutex::default(),
             ending: Mutex::default(),
         }
     }
@@ -551,6 +755,58 @@ impl Sharer {
         let settings = opened(&self.shared.library).settings.clone();
         self.run_agent(&settings);
         self.run_machines(&settings);
+        self.run_programs(&settings);
+    }
+
+    pub(crate) fn run_programs(&self, settings: &Settings) {
+        self.stop(&self.programs, false);
+        let mut service = lock(&self.programs);
+        service.told.on = settings.serve.programs_in_app;
+        if !service.told.on {
+            return;
+        }
+        let begun = (|| {
+            let (identity, _) = identity(&settings.serve)?;
+            let name = match settings.serve.door.as_deref() {
+                Some(named) => door::named(named),
+                None => door::name("programs"),
+            };
+            let listener = name
+                .and_then(|name| door::listen(&name))
+                .map_err(|error| error.to_string())?;
+            Ok::<_, String>((listener, identity))
+        })();
+        let (listener, identity) = match begun {
+            Ok(begun) => begun,
+            Err(why) => {
+                service.told.why = Some(why);
+                return;
+            }
+        };
+        service.told.at = Some(listener.name().path().display().to_string());
+        let stop = Arc::<AtomicBool>::default();
+        let (library, requests, raised) = (
+            Arc::clone(&self.shared.library),
+            Arc::clone(&self.shared.requests),
+            Arc::clone(&stop),
+        );
+        let asking = Arc::<AtomicBool>::default();
+        service.thread = Some(Thread {
+            stop,
+            handle: std::thread::spawn(move || {
+                let answers = |process: Option<u32>| -> Arc<dyn Answers> {
+                    Arc::new(Programs {
+                        library: Arc::clone(&library),
+                        requests: Arc::clone(&requests),
+                        stop: Arc::clone(&raised),
+                        path: process.and_then(runs_from),
+                        process,
+                        asking: Arc::clone(&asking),
+                    })
+                };
+                guacara_link::serve_door(&listener, &identity, &answers, &raised);
+            }),
+        });
     }
 
     pub(crate) fn run_agent(&self, settings: &Settings) {
@@ -665,6 +921,7 @@ impl Sharer {
         Sharing {
             keys: lock(&self.agent).told.clone(),
             machines: lock(&self.machines).told.clone(),
+            programs: lock(&self.programs).told.clone(),
             question,
             behind,
             same,
@@ -673,6 +930,10 @@ impl Sharer {
 
     pub(crate) fn answer(&self, request: u32, yes: bool) {
         self.shared.requests.answer(request, yes);
+    }
+
+    pub(crate) fn allow(&self, request: u32, given: Given) {
+        self.shared.requests.allow(request, given);
     }
 
     pub(crate) fn refuse_all(&self, request: u32) {
@@ -770,6 +1031,7 @@ impl Drop for Sharer {
         self.stop_pairing();
         self.stop(&self.agent, false);
         self.stop(&self.machines, true);
+        self.stop(&self.programs, false);
         for thread in lock(&self.ending).drain(..) {
             let _ = thread.join();
         }

@@ -65,6 +65,8 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("ssh_keys.schema.json", &schema::<SshKeys>());
     held("machines.schema.json", &schema::<Machines>());
     held("machine.schema.json", &schema::<Machine>());
+    held("programs.schema.json", &schema::<Programs>());
+    held("program.schema.json", &schema::<Program>());
     held("pairing_request.schema.json", &schema::<PairingRequest>());
     held("pairing.schema.json", &schema::<Pairing>());
     held("agents.schema.json", &schema::<Agents>());

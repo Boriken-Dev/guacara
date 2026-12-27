@@ -58,6 +58,34 @@
       ],
       "description": "The listener for paired machines."
     },
+    "programs": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "description": "Whether the person turned it on."
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not."
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it does not, when it was turned on."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on"
+      ],
+      "description": "The door other programs of this user ask at."
+    },
     "question": {
       "type": [
         "object",
@@ -77,14 +105,16 @@
             "read",
             "add",
             "change",
-            "remove"
+            "remove",
+            "allow"
           ],
           "x-enum-labels": {
             "sign": "One signature by an SSH key.",
             "read": "The value of a secret.",
             "add": "To add an item.",
             "change": "To change an item.",
-            "remove": "To remove an item."
+            "remove": "To remove an item.",
+            "allow": "To be allowed at all: a program that is not known yet. [`App::allow_program`](crate::App::allow_program) says yes."
           },
           "description": "What it asks for."
         },
@@ -107,7 +137,14 @@
             "string",
             "null"
           ],
-          "description": "The program of this computer that asks, as far as it is known."
+          "description": "The program of this computer that asks, as far as it is known: by its name here, or, of one that asks to be allowed, where it runs from."
+        },
+        "program_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The id of a program that proved one."
         },
         "vault": {
           "type": "string",
@@ -203,6 +240,7 @@
   "required": [
     "keys",
     "machines",
+    "programs",
     "behind",
     "same"
   ]

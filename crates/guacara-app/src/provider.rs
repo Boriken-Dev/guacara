@@ -9,7 +9,7 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use guacara::{Error, Guacara, InstanceSettings, Settings};
+use guacara::{Access, Error, Guacara, InstanceSettings, Settings};
 use guacara_api::{
     ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
     SettingUse,
@@ -25,9 +25,9 @@ use crate::kinds::App;
 use crate::model::{
     Acted, Acting, Action, Agents, AppSettings, BrowserSetup, Browsers, Config, FieldRow,
     Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked,
-    Machine, MachineSettings, Machines, Outcome, PairingRequest, PlaceRow, Places, ProviderRow,
-    Providers, PublicField, Removing, Revealed, Saved, SavingInstance, Sharing, Spot, SshKeys,
-    State, Unlocked, Unlocking, Writing, Written,
+    Machine, MachineSettings, Machines, Outcome, PairingRequest, PlaceRow, Places, Program,
+    Programs, ProviderRow, Providers, PublicField, Removing, Revealed, Saved, SavingInstance,
+    Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
 };
 use crate::registering::Registering;
 use crate::serving::{Given, Sharer, machine_id};
@@ -1286,6 +1286,67 @@ impl App for AppProvider {
         Ok(ended(opened.change(|settings| {
             settings.peers.remove(name);
             Ok(())
+        })))
+    }
+
+    fn serve_programs(&self, on: bool) -> Result<Saved, ProviderError> {
+        let changed = self.write_opened().change(|settings| {
+            settings.serve.programs_in_app = on;
+            Ok(())
+        });
+        if changed.is_ok() {
+            let settings = self.read().settings.clone();
+            self.sharer.run_programs(&settings);
+        }
+        Ok(ended(changed))
+    }
+
+    fn allow_program(
+        &self,
+        request: u32,
+        access: Access,
+        ask: bool,
+    ) -> Result<Sharing, ProviderError> {
+        let given = Given {
+            access,
+            confirm: ask,
+        };
+        self.sharer.allow(request, given);
+        Ok(self.sharer.sharing())
+    }
+
+    fn programs(&self) -> Result<Programs, ProviderError> {
+        let opened = self.read();
+        let programs = opened.settings.programs.iter();
+        Ok(Programs {
+            programs: programs
+                .map(|(name, program)| grants::program(name, program))
+                .collect(),
+        })
+    }
+
+    fn save_program(&self, request: Program) -> Result<Saved, ProviderError> {
+        let changed = self.write_opened().change(|settings| {
+            let program = settings
+                .programs
+                .get_mut(&request.name)
+                .ok_or_else(|| format!("no program named {:?} is known", request.name))?;
+            program.secrets = grants::entries(&request.secrets)?;
+            program.write = grants::entries(&request.write)?;
+            program.access = request.access;
+            program.confirm = request.ask;
+            Ok(())
+        });
+        Ok(ended(changed))
+    }
+
+    fn remove_program(&self, name: &str) -> Result<Saved, ProviderError> {
+        Ok(ended(self.write_opened().change(|settings| {
+            settings
+                .programs
+                .remove(name)
+                .map(|_| ())
+                .ok_or_else(|| format!("no program named {name:?} is known"))
         })))
     }
 

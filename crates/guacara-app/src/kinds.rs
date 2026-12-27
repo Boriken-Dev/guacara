@@ -4,14 +4,16 @@
 #[allow(unused_imports)]
 use alloc::string::ToString;
 
+use guacara::Access;
 use guatiao::Value;
 use guatiao::library::ProviderError;
 use guatiao::library::kind::{Describe, Kind};
 
 use crate::model::{
     Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
-    Instances, Items, Listing, Looked, Machine, Machines, PairingRequest, Places, Providers,
-    Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Writing, Written,
+    Instances, Items, Listing, Looked, Machine, Machines, PairingRequest, Places, Program,
+    Programs, Providers, Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Writing,
+    Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -177,4 +179,27 @@ pub trait App: Send + Sync {
         let _ = (question, choice);
         self.browsers()
     }
+
+    /// Lets other programs of this user ask for the vaults open here, or stops, now and when the app next starts. As with
+    /// [`App::serve_keys`], why it does not is in [`App::sharing`].
+    fn serve_programs(&self, on: bool) -> Result<Saved, ProviderError>;
+
+    /// Allows the program whose request `request` is shown and asks to be allowed, and keeps what it may use. With
+    /// `Access::None` it is refused for good; `answer_request` with no does the same.
+    fn allow_program(
+        &self,
+        request: u32,
+        access: Access,
+        ask: bool,
+    ) -> Result<Sharing, ProviderError>;
+
+    /// The programs that asked, each with what it may use.
+    fn programs(&self) -> Result<Programs, ProviderError>;
+
+    /// Keeps what a program may use and whether the person is asked. Its name, id and path stay. What is taken away counts
+    /// at once.
+    fn save_program(&self, request: Program) -> Result<Saved, ProviderError>;
+
+    /// Forgets a program: the person is asked about it when it next asks.
+    fn remove_program(&self, name: &str) -> Result<Saved, ProviderError>;
 }

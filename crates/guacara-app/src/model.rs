@@ -678,6 +678,8 @@ pub struct Sharing {
     pub keys: Served,
     /// The listener for paired machines.
     pub machines: Served,
+    /// The door other programs of this user ask at.
+    pub programs: Served,
     /// The request to put to the person now. It stays the same one until it is answered or withdrawn.
     pub question: Option<Request>,
     /// How many more wait behind it.
@@ -711,6 +713,8 @@ pub enum Wants {
     Change,
     /// To remove an item.
     Remove,
+    /// To be allowed at all: a program that is not known yet. [`App::allow_program`](crate::App::allow_program) says yes.
+    Allow,
 }
 
 /// A request that waits for the person. Its texts are what a vault or another machine wrote: show them as such.
@@ -724,8 +728,11 @@ pub struct Request {
     pub machine: Option<String>,
     /// That machine's id.
     pub machine_id: Option<String>,
-    /// The program of this computer that asks, as far as it is known.
+    /// The program of this computer that asks, as far as it is known: by its name here, or, of one that asks to be
+    /// allowed, where it runs from.
     pub program: Option<String>,
+    /// The id of a program that proved one.
+    pub program_id: Option<String>,
     /// The vault.
     pub vault: String,
     /// The item's id; empty for one that has none yet.
@@ -805,6 +812,33 @@ pub struct Machine {
     pub access: Access,
     /// The SSH keys it may sign with besides.
     pub keys: Vec<Grant>,
+    /// The secrets it may read besides.
+    pub secrets: Vec<Grant>,
+    /// Where it may add and change besides.
+    pub write: Vec<Grant>,
+    /// Whether the person is asked at every use.
+    pub ask: bool,
+}
+
+/// The programs of this computer that asked for the vaults open in the app.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Programs {
+    /// By name.
+    pub programs: Vec<Program>,
+}
+
+/// A program of this computer, and what it may use of the vaults open in the app.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Program {
+    /// Its name here.
+    pub name: String,
+    /// Its id, proved by its key.
+    pub id: String,
+    /// Where it ran from when the person was asked about it.
+    pub path: Option<String>,
+    /// What it may do with every vault. One that may do nothing, here and by the lists, was refused and is not asked
+    /// about again.
+    pub access: Access,
     /// The secrets it may read besides.
     pub secrets: Vec<Grant>,
     /// Where it may add and change besides.

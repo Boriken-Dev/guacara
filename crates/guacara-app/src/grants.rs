@@ -5,9 +5,11 @@ use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use guacara::{AgentSettings, PeerSettings, RunPolicy, Settings, SshAgentSettings};
+use guacara::{
+    AgentSettings, PeerSettings, ProgramSettings, RunPolicy, Settings, SshAgentSettings,
+};
 
-use crate::model::{Agents, Grant, Machine, OfferedKey, Running, SshKeys};
+use crate::model::{Agents, Grant, Machine, OfferedKey, Program, Running, SshKeys};
 
 /// The vault and the item a line names.
 fn split(entry: &str) -> (&str, Option<&str>) {
@@ -123,6 +125,18 @@ pub(crate) fn machine(name: &str, peer: &PeerSettings) -> Machine {
     }
 }
 
+pub(crate) fn program(name: &str, program: &ProgramSettings) -> Program {
+    Program {
+        name: name.to_owned(),
+        id: program.id.clone(),
+        path: program.path.clone(),
+        access: program.access,
+        secrets: grants(&program.secrets),
+        write: grants(&program.write),
+        ask: program.confirm,
+    }
+}
+
 pub(crate) fn agents(settings: &AgentSettings) -> Agents {
     Agents {
         reveal: grants(&settings.reveal),
@@ -180,7 +194,11 @@ pub(crate) fn moved(settings: &mut Settings, from: &str, to: Option<&str>) {
         .peers
         .values_mut()
         .flat_map(|peer| [&mut peer.keys, &mut peer.secrets, &mut peer.write]);
-    for list in lists.into_iter().chain(peers) {
+    let programs = settings
+        .programs
+        .values_mut()
+        .flat_map(|program| [&mut program.secrets, &mut program.write]);
+    for list in lists.into_iter().chain(peers).chain(programs) {
         list.retain_mut(|line| {
             let (vault, item) = split(line);
             if vault != from {

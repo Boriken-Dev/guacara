@@ -22,9 +22,12 @@ cabuya = { workspace = true }
 guacara-link = { workspace = true }
 # The kind, its models and the provider derive.
 guatiao = { workspace = true }
+# Where the program that asks to be allowed runs from.
+sysinfo = { workspace = true }
 # A generated password's randomness, and wiping what held it.
 getrandom = { workspace = true }
 zeroize = { workspace = true }
+tracing = { workspace = true }
 
 [dev-dependencies]
 guacara-api = { workspace = true, features = ["testing"] }
