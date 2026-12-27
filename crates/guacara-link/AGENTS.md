@@ -5,7 +5,7 @@ the crate can be used without reading its source. It ships inside the package an
 documentation lives with the source at <https://github.com/Boriken-Dev/guacara>.
 
 No Cargo features. MSRV 1.89, edition 2024. Depends on `guacara-api`, `cabuya` (feature `sealed`), `coqui-transport`,
-`coqui-peer`, `anycfg`, `tracing` and `zeroize`. The crate forbids `unsafe`; there are no public modules. Every call
+`coqui-transport-pipe`, `coqui-peer`, `anycfg`, `tracing` and `zeroize`. The crate forbids `unsafe`; its one public module is `door`. Every call
 blocks its thread.
 
 ```rust
@@ -28,6 +28,7 @@ Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Rem
 
 pub struct Link;                                                      // Debug; closes on drop
 Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only
+Link::knock(&door::PipeName, &Identity, peer: PeerId) -> Result<Link, Error>  // at a door of this computer
 Link::over(Wire, &Identity, peer: PeerId) -> Result<Link, Error>
 Link::is_up(&self) -> bool
 Link::request(&self, Protocol, &[u8], within: Option<Duration>) -> Result<Zeroizing<Vec<u8>>, Error>
@@ -46,11 +47,12 @@ pub trait Serving: Send + Sync {
     fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read or Written as a value; None: no answer
 }
 pub fn serve(&TcpListener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)
+pub fn serve_door(&door::Listener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)   // blocks, as `serve`
 pub fn serve_link(Wire, source: Option<SocketAddr>, &Identity, &Arc<dyn Serving>, stop: &AtomicBool) -> Result<(), Error>
 pub type Wire = Box<dyn coqui_transport::Channel>;
 pub fn pipe() -> Result<(Wire, Wire), Error>
 
-pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; ANSWER_WITHIN = 150 s;
+pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; MAX_AT_A_DOOR = 48; ANSWER_WITHIN = 150 s;
 pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
 #[non_exhaustive] pub enum Error { Identity { why }, Unreachable { why }, NotProven { why }, Refused { why }, TimedOut,
                                    Message { why }, Pairing { why } }   // Clone, Eq; never a secret, a key or a PIN
@@ -60,6 +62,21 @@ pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
   streams. Each request is a stream of its own opened under the protocol's name: one message, one answer. An answer of
   `guacara-secrets/1` is the `Listed`, `Looked`, `Read` or `Written` asked for, in Guatiao's wire format; an `Asking` with no part
   this build knows is answered refused by `guacara::peers`. An item there is named `<instance>/<item>`.
+- **A door** (`guacara_link::door`) is a named pipe (Windows) or a socket (elsewhere) that only this user can open, for the
+  programs of one computer:
+
+  ```rust
+  pub use coqui_transport_pipe::{Listener, PipeName, Stream};
+  door::name(purpose: &str) -> Result<PipeName, DoorError>      // this user's own for that purpose: guacara-<purpose>-<user>
+  door::named(text: &str) -> Result<PipeName, DoorError>        // "pipe:NAME", or "unix:PATH" where there are sockets
+  door::listen(&PipeName) -> Result<Listener, DoorError>
+  door::knock(&PipeName) -> Result<Stream, DoorError>           // a connection, once the system says it is this user's
+  door::is_ours(&Stream) -> bool                                // not being told counts as no
+  pub enum DoorError { NotRunning, NotOurs, Taken, Failed(String) }   // non_exhaustive
+  ```
+
+  Both ends look who the system says is at the other: nothing is sent to another user's program, nor answered. It says
+  nothing of which program it is; that is the proven key, as over TCP.
 - **Who asks is the proven key.** `peer` in `Serving` is never read from a message. `admits` is asked in the handshake,
   and `admits` and `grants` at every request and once a second while one runs: a no ends the request or the link.
 - `pair_answer` pairs one machine. A PIN is good for one guess: after a wrong one `show` is called again with another

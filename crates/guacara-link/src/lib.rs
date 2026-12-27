@@ -5,6 +5,7 @@ extern crate alloc;
 
 mod client;
 mod dialer;
+pub mod door;
 mod error;
 mod identity;
 mod lobby;
@@ -19,7 +20,7 @@ pub use error::Error;
 pub use identity::Identity;
 pub use message::Asking;
 pub use pair::{Shown, pair_answer, pair_join};
-pub use server::{Serving, serve, serve_link};
+pub use server::{Serving, serve, serve_door, serve_link};
 pub use wire::{Wire, pipe};
 
 pub use coqui_peer::PeerId;
@@ -43,6 +44,8 @@ pub const MAX_UNPROVEN_OF_A_SOURCE: usize = 4;
 pub const MAX_LINKS_OF_A_PEER: usize = 4;
 /// The most PINs one pairing shows, each good for one guess: a wrong one spends it.
 pub const MAX_PINS: u32 = 3;
+/// The most connections a door holds at once, proven or not.
+pub const MAX_AT_A_DOOR: usize = MAX_LINKS + MAX_UNPROVEN;
 /// How long an answer may take: a person may have to be asked at the other end.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(150);
 

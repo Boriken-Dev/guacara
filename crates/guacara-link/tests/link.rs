@@ -13,8 +13,8 @@ use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, MAX_LINKS_OF_A_PEER, PeerId, Protocol, Serving, pair_answer,
-    pair_join, serve,
+    Asking, Error, Identity, Link, MAX_LINKS_OF_A_PEER, PeerId, Protocol, Serving, door,
+    pair_answer, pair_join, serve, serve_door,
 };
 
 fn work(name: &str) -> PathBuf {
@@ -258,4 +258,32 @@ fn an_identity_is_kept_and_nothing_prints_its_key() {
         Err(Error::Identity { .. })
     ));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_door_answers_an_admitted_program_of_this_user_and_no_other_key() {
+    let name = door::named(&format!("pipe:guacara-link-door-{}", std::process::id())).unwrap();
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let stranger = Identity::generate().unwrap();
+    assert!(matches!(
+        Link::knock(&name, &there, here.peer_id()),
+        Err(Error::Unreachable { .. })
+    ));
+    let listener = door::listen(&name).unwrap();
+    assert!(matches!(door::listen(&name), Err(door::DoorError::Taken)));
+    let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| serve_door(&listener, &here, &serving, &stop));
+        // Nothing asserts before the listener is told to stop, or a failure would leave the scope waiting for it.
+        let said = Link::knock(&name, &there, here.peer_id())
+            .and_then(|link| link.request(Protocol::SshAgent, b"hello", None));
+        let refused = Link::knock(&name, &stranger, here.peer_id())
+            .and_then(|link| link.request(Protocol::SshAgent, b"hello", None));
+        let other = Link::knock(&name, &there, stranger.peer_id());
+        stop.store(true, Ordering::SeqCst);
+        assert_eq!(said.unwrap().as_slice(), b"hello");
+        assert!(refused.is_err());
+        assert!(matches!(other, Err(Error::NotProven { .. })));
+    });
 }

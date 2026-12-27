@@ -10,8 +10,9 @@ use guacara_api::guatiao::FromValue;
 use guacara_api::{Listed, Listing, Looked, Looking, Read, Reading, Removing, Writing, Written};
 use zeroize::Zeroizing;
 
+use crate::door;
 use crate::message::{read, written};
-use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, Wire, connect, limits, unreachable};
+use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, Wire, connect, limits, unreachable, within};
 use crate::{ANSWER_WITHIN, Asking, Error, Identity, MAX_REQUEST, Protocol};
 
 /// A link to one peer whose key was proven. Dropping it closes the connection; one that ended does not come back, so
@@ -38,6 +39,21 @@ impl Link {
     /// [`Error::Unreachable`] and [`Error::NotProven`].
     pub fn dial(address: &str, identity: &Identity, peer: PeerId) -> Result<Self, Error> {
         Self::over(connect(address)?, identity, peer)
+    }
+
+    /// The same to `peer` at a [`door`] of this computer. What listens there and is not this user's is sent nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unreachable`] and [`Error::NotProven`].
+    pub fn knock(name: &door::PipeName, identity: &Identity, peer: PeerId) -> Result<Self, Error> {
+        let stream = door::knock(name).map_err(|error| match error {
+            door::DoorError::NotOurs => Error::NotProven {
+                why: error.to_string(),
+            },
+            error => unreachable(error.to_string()),
+        })?;
+        Self::over(within(stream)?, identity, peer)
     }
 
     /// The same over a connection already made.

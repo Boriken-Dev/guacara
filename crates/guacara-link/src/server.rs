@@ -3,7 +3,7 @@
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::net::SocketAddr;
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
 use std::net::TcpListener;
 use std::sync::{Mutex, PoisonError};
@@ -14,13 +14,17 @@ use cabuya::mux::{LinkStream, Side};
 use cabuya::peers::{Event, Events, PeerRecord, PeerStore};
 use coqui_peer::PeerId;
 use coqui_transport::Channel as _;
+use coqui_transport_pipe::Error as PipeError;
 use guacara_api::guatiao::Value;
 use zeroize::Zeroizing;
 
+use crate::door::{self, Listener};
 use crate::lobby::{Lobby, Seated};
 use crate::message::{encoded, read};
-use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, PROVEN_WITHIN, Wire, limits, over};
-use crate::{Asking, Error, Identity, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_REQUEST, Protocol};
+use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, PROVEN_WITHIN, Wire, limits, over, within};
+use crate::{
+    Asking, Error, Identity, MAX_AT_A_DOOR, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_REQUEST, Protocol,
+};
 
 /// What a machine answers its peers with. `peer` is always the key the link proved, never a name in a message.
 ///
@@ -295,6 +299,49 @@ pub fn serve(
                 if let Err(error) = answered {
                     tracing::warn!("a connection was refused: {error}");
                 }
+            });
+        }
+    });
+}
+
+/// As [`serve`], for the programs of this user that knock at a [`door`]: at most [`MAX_AT_A_DOOR`] at once. The system
+/// lets nobody else in, and a connection it does not say is this user's is closed unanswered.
+pub fn serve_door(
+    listener: &Listener,
+    identity: &Identity,
+    serving: &Arc<dyn Serving>,
+    stop: &AtomicBool,
+) {
+    let standing = Standing::default();
+    let running = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        while !stop.load(Ordering::SeqCst) {
+            let stream = match listener.accept_timeout(Some(POLL)) {
+                Ok(stream) => stream,
+                Err(PipeError::TimedOut) => continue,
+                Err(error) => {
+                    tracing::warn!("a connection was not accepted: {error}");
+                    std::thread::sleep(POLL);
+                    continue;
+                }
+            };
+            if !door::is_ours(&stream) {
+                tracing::warn!("a connection of another user was closed");
+                continue;
+            }
+            if running.load(Ordering::SeqCst) >= MAX_AT_A_DOOR {
+                tracing::warn!("a connection was closed: too many at once");
+                continue;
+            }
+            running.fetch_add(1, Ordering::SeqCst);
+            let (standing, running) = (&standing, &running);
+            scope.spawn(move || {
+                let answered = within(stream)
+                    .and_then(|wire| link(wire, None, identity, serving, stop, standing, None));
+                if let Err(error) = answered {
+                    tracing::warn!("a connection was refused: {error}");
+                }
+                running.fetch_sub(1, Ordering::SeqCst);
             });
         }
     });

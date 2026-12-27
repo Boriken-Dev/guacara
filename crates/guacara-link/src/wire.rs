@@ -1,4 +1,4 @@
-//! What a link runs over: messages under a length prefix, on TCP or in memory.
+//! What a link runs over: messages under a length prefix, on TCP, at a door of this computer or in memory.
 
 use core::net::SocketAddr;
 use core::time::Duration;
@@ -38,6 +38,17 @@ fn unusable(_: impl core::fmt::Debug) -> Error {
 
 pub(crate) fn over(stream: TcpStream) -> Result<Wire, Error> {
     let _ = stream.set_nodelay(true);
+    let channel = StreamChannelBuilder::new()
+        .codec(LengthPrefix::u32_le())
+        .max_message(RECORD)
+        .stream(stream)
+        .build()
+        .map_err(unusable)?;
+    Ok(Box::new(channel))
+}
+
+/// The same over a connection at a [`door`](crate::door).
+pub(crate) fn within(stream: crate::door::Stream) -> Result<Wire, Error> {
     let channel = StreamChannelBuilder::new()
         .codec(LengthPrefix::u32_le())
         .max_message(RECORD)

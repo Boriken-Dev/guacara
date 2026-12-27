@@ -14,6 +14,7 @@ exclude = [".*", "*.local.*"]
 guacara-api = { workspace = true }
 cabuya = { workspace = true }
 coqui-transport = { workspace = true }
+coqui-transport-pipe = { workspace = true }
 coqui-peer = { workspace = true }
 anycfg = { workspace = true }
 tracing = { workspace = true }
