@@ -84,7 +84,7 @@ impl Computer {
             key.to_openssh(LineEnding::LF).expect("text"),
             key.public_key().to_openssh().expect("text"),
         );
-        let config = folder.join("guacara.toml");
+        let config = folder.join("guacara.cfg");
         let text = format!(
             r#"
 [ssh_agent]

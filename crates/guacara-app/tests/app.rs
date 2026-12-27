@@ -27,7 +27,7 @@ fn dir(name: &str) -> PathBuf {
 
 /// A configuration with one locked memory instance holding a login and a lendable token.
 fn config(dir: &Path) -> PathBuf {
-    let path = dir.join("guacara.toml");
+    let path = dir.join("guacara.cfg");
     std::fs::write(
         &path,
         format!(
@@ -453,7 +453,7 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
 #[test]
 fn a_file_that_does_not_read_is_told_and_never_written() {
     let dir = dir("broken");
-    let path = dir.join("guacara.toml");
+    let path = dir.join("guacara.cfg");
     std::fs::write(&path, "this is [ not toml").unwrap();
     let app = open(&path);
     assert!(app.config().unwrap().problem.is_some());
@@ -473,7 +473,7 @@ fn a_file_that_does_not_read_is_told_and_never_written() {
     );
 
     // A file that is not there is no instances, and the first save makes it.
-    let fresh = dir.join("fresh").join("guacara.toml");
+    let fresh = dir.join("fresh").join("guacara.cfg");
     let app = open(&fresh);
     assert!(app.config().unwrap().problem.is_none());
     let saved = save(

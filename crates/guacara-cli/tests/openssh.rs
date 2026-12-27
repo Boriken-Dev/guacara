@@ -150,7 +150,7 @@ fn configured(scratch: &Scratch, keygen: &Path, offered: &[&str], more: &str) ->
              [[instances.vault.settings.items.fields]]\nname = \"private_key\"\nvalue = '''\n{private}'''\n"
         ));
     }
-    let path = scratch.path("guacara.toml");
+    let path = scratch.path("guacara.cfg");
     std::fs::write(&path, config).expect("written");
     path
 }

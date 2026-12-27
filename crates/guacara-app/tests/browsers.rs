@@ -35,7 +35,7 @@ fn folder(name: &str) -> PathBuf {
 
 /// Two vaults with a password each, the second one's kept in the first.
 fn config(folder: &Path) -> PathBuf {
-    let path = folder.join("guacara.toml");
+    let path = folder.join("guacara.cfg");
     let text = format!(
         r#"
 [instances.home]
@@ -288,7 +288,7 @@ fn it_is_off_until_it_is_turned_on_and_off_again_after() {
     assert!(door::knock(&door).is_ok());
 
     // Another window of the same person says so, and is not broken by it.
-    let other = open(&folder.join("guacara.toml"), &link);
+    let other = open(&folder.join("guacara.cfg"), &link);
     let taken = other.serve_browsers(true).expect("answers");
     assert!(!taken.on && taken.why.is_some_and(|why| why.contains("another")));
 
@@ -371,7 +371,7 @@ fn paired_in_the_app_filled_from_an_open_vault_and_forgotten() {
     // The pairing outlives the app; a value and a key are in no file it keeps.
     drop(browser);
     drop(app);
-    let app = open(&folder.join("guacara.toml"), &link);
+    let app = open(&folder.join("guacara.cfg"), &link);
     app.serve_browsers(true).expect("answers");
     unlock(&app);
     let mut browser = Browser::new(&link);

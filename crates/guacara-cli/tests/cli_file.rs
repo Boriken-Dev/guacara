@@ -59,7 +59,7 @@ path = "notes.sealed"
 "#
         );
         // The provider's path is the process's: the runs start in this directory.
-        std::fs::write(dir.join("guacara.toml"), text).expect("written");
+        std::fs::write(dir.join("guacara.cfg"), text).expect("written");
         Self { dir }
     }
 
@@ -72,7 +72,7 @@ path = "notes.sealed"
         command
             .current_dir(&self.dir)
             .arg("--config")
-            .arg(self.dir.join("guacara.toml"))
+            .arg(self.dir.join("guacara.cfg"))
             .args(args)
             .env_remove("GUACARA_LOG")
             .env_remove("GUACARA_CONFIG")

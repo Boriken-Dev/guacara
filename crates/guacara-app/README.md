@@ -35,7 +35,7 @@ generator, and adding, changing and removing instances in the configuration file
 ```rust
 use guacara_app::{App, AppProvider, AppSettings, Listing};
 
-let app = AppProvider::try_from(AppSettings { config: Some("guacara.toml".into()), ..AppSettings::default() })?;
+let app = AppProvider::try_from(AppSettings { config: Some("guacara.cfg".into()), ..AppSettings::default() })?;
 for row in app.instances()?.instances {
     println!("{} ({}): {:?}", row.name, row.provider_name, row.state);
 }

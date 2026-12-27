@@ -7,7 +7,7 @@
         "string",
         "null"
       ],
-      "description": "The configuration file to read and to write. Absent: the person's own (`%APPDATA%\\guacara.toml`, `$XDG_CONFIG_HOME/guacara.toml`)."
+      "description": "The configuration file to read and to write. Absent: the person's own (`%APPDATA%\\guacara\\guacara.cfg`, `$XDG_CONFIG_HOME/guacara/guacara.cfg`)."
     },
     "link": {
       "type": [

@@ -86,7 +86,7 @@ export function exercise({ skip, start, prepare }) {
     folder = mkdtempSync(join(tmpdir(), "guacara-whole-"));
     const profile = join(folder, "profile");
     const extension = join(folder, "extension");
-    const config = join(folder, "guacara.toml");
+    const config = join(folder, "guacara.cfg");
     writeFileSync(config, CONFIG, { mode: 0o600 });
     prepare(extension);
     // Opening the popup as a tab does not grant activeTab. Give only the test copy access to the loopback site.

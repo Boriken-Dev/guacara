@@ -359,3 +359,5 @@ All notable changes to this project are documented here. The format is based on
 - `guacara-sealed`: on Windows a vault's file is read and written while another program replaces it or has it open for a moment;
   it was answered as a file that could not be read. Two writers through a symbolic link always share one lock.
 - `guacara` and `guacara-browser`: so are the configuration file and the list of paired browsers.
+- The configuration file is `guacara/guacara.cfg` in the platform's configuration directory; it was `guacara.toml` beside that folder.
+  A first line may name its format (`#!json`), and without one it is TOML. The app and `guacara peers` keep the format a file has.

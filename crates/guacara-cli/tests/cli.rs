@@ -18,7 +18,7 @@ fn config() -> PathBuf {
 fn write_config() -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("guacara-cli");
     std::fs::create_dir_all(&dir).expect("a directory");
-    let path = dir.join("guacara.toml");
+    let path = dir.join("guacara.cfg");
     let text = format!(
         r#"
 [instances.vault]
@@ -310,7 +310,7 @@ fn a_wrong_invocation_is_status_two_and_help_is_zero() {
 #[test]
 fn a_missing_or_misspelled_configuration_is_a_failure_that_quotes_nothing() {
     let missing = Command::new(env!("CARGO_BIN_EXE_guacara"))
-        .args(["--config", "/no/such/guacara.toml", "providers"])
+        .args(["--config", "/no/such/guacara.cfg", "providers"])
         .output()
         .expect("runs");
     assert_eq!(missing.status.code(), Some(1));

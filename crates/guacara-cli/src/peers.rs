@@ -155,9 +155,11 @@ fn is_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-fn is_json(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+/// The file's name, which with its first line says its format.
+fn file_name(path: &Path) -> &str {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("guacara.cfg")
 }
 
 fn by_hand(path: &Path, what: &str) -> Fail {
@@ -179,7 +181,7 @@ fn current(path: &Path) -> Result<(Settings, String), Fail> {
 /// Writes `text` once it is known to say exactly `wanted`, so an edit of lines never changes anything else.
 fn write(path: &Path, text: &str, wanted: &Settings, name: &str) -> Result<(), Fail> {
     let dir = path.parent().unwrap_or(Path::new(""));
-    let mut read = Settings::from_slice(text.as_bytes(), "guacara.toml")?;
+    let mut read = Settings::from_slice(text.as_bytes(), file_name(path))?;
     read.make_absolute(dir);
     if read != *wanted {
         return Err(by_hand(
@@ -195,7 +197,7 @@ fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
     let (mut settings, mut text) = current(path)?;
     let (id, address, access) = (peer.id.clone(), peer.address.clone(), peer.access);
     settings.peers.insert(name.to_owned(), peer);
-    if is_json(path) {
+    if !guacara::is_toml(text.as_bytes(), file_name(path))? {
         return Ok(settings.write_file(path)?);
     }
     if !text.is_empty() && !text.ends_with('\n') {
@@ -240,10 +242,10 @@ fn remove(context: &mut Context<'_>, name: &str) -> Run {
             format!("no machine named {name:?} is paired"),
         ));
     };
-    if is_json(&path) {
-        settings.write_file(&path)?;
-    } else {
+    if guacara::is_toml(text.as_bytes(), file_name(&path))? {
         write(&path, &without(&text, name), &settings, name)?;
+    } else {
+        settings.write_file(&path)?;
     }
     let out = PeerOut::of(name, &peer);
     print(context, &out, |w| writeln!(w, "removed {name}"))?;

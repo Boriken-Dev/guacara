@@ -132,7 +132,7 @@ fn settings_written_to_a_file_read_back_the_same_in_both_formats() {
 
 #[test]
 fn a_file_is_read_while_it_is_replaced() {
-    let path = dir("replaced").join("guacara.toml");
+    let path = dir("replaced").join("guacara.cfg");
     let mut settings = Settings::default();
     settings.cache.enabled = true;
     settings.write_file(&path).unwrap();
@@ -149,4 +149,38 @@ fn a_file_is_read_while_it_is_replaced() {
         done.store(true, Ordering::Relaxed);
         assert!(written.iter().all(Result::is_ok), "{written:?}");
     });
+}
+
+#[test]
+fn a_file_keeps_the_format_its_first_line_names() {
+    let path = dir("first-line").join("guacara.cfg");
+    let mut settings = Settings::default();
+    settings.cache.enabled = true;
+    for (held, first) in [
+        ("#!json\n{}\n", "#!json\n{"),
+        ("#!/usr/bin/env json\r\n{}\r\n", "#!/usr/bin/env json\n{"),
+        ("#!toml\n", "#!toml\n"),
+        ("", ""),
+    ] {
+        std::fs::write(&path, held).unwrap();
+        assert_eq!(Settings::from_file(&path).unwrap(), Settings::default());
+        settings.write_file(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with(first), "{text}");
+        assert_eq!(text.starts_with("#!"), held.starts_with("#!"), "{text}");
+        let toml = guacara::is_toml(text.as_bytes(), "guacara.cfg").unwrap();
+        assert_eq!(toml, !held.contains("json"));
+        assert_eq!(Settings::from_file(&path).unwrap(), settings);
+    }
+    // One that cannot be read is not written over.
+    std::fs::write(&path, "#!ini\nmine\n").unwrap();
+    assert!(settings.write_file(&path).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "#!ini\nmine\n");
+}
+
+#[test]
+fn the_file_is_in_a_folder_of_its_own() {
+    if let Ok(path) = Settings::default_path() {
+        assert!(path.ends_with("guacara/guacara.cfg"), "{}", path.display());
+    }
 }

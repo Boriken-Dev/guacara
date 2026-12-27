@@ -82,7 +82,8 @@ an argument. A reference is secret:<instance>/<item>#<field>; with no field it n
 #[derive(Debug, Parser)]
 #[command(name = "guacara", version, about = "Obtain secrets from many providers", after_help = AFTER_HELP)]
 pub struct Cli {
-    /// The configuration file (TOML or JSON). Without it, `guacara.toml` in the platform's configuration directory.
+    /// The configuration file. Without it, `guacara/guacara.cfg` in the platform's configuration directory. Its first line may
+    /// name its format (`#!json`); without one it is TOML.
     #[arg(long, global = true, env = "GUACARA_CONFIG", value_name = "PATH")]
     pub config: Option<PathBuf>,
     /// How results are written. `json` never holds a value unless `get --show` asks for one.

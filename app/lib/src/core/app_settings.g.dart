@@ -45,7 +45,7 @@ final class AppSettings {
     );
   }
 
-  /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara.toml`, `$XDG_CONFIG_HOME/guacara.toml`).
+  /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara\guacara.cfg`, `$XDG_CONFIG_HOME/guacara/guacara.cfg`).
   final String? config;
 
   /// The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one `GUACARA_LINK` names.

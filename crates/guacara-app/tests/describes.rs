@@ -79,7 +79,7 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
     let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("guacara-app-forms");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a directory");
-    let config = dir.join("guacara.toml");
+    let config = dir.join("guacara.cfg");
     let libraries = dir.join("libraries");
     std::fs::create_dir_all(&libraries).expect("a folder");
     let built = guacara_api::testing::plugin_library("guacara-test-stranger");

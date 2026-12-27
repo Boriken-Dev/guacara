@@ -13,8 +13,8 @@ use guatiao::{FromValue, Schema, Secret, ToValue, Value};
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
 #[map(default, deny_unknown_fields)]
 pub struct AppSettings {
-    /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara.toml`,
-    /// `$XDG_CONFIG_HOME/guacara.toml`).
+    /// The configuration file to read and to write. Absent: the person's own (`%APPDATA%\guacara\guacara.cfg`,
+    /// `$XDG_CONFIG_HOME/guacara/guacara.cfg`).
     pub config: Option<String>,
     /// The pipe or socket browsers reach the app at (`pipe:NAME`, `unix:PATH`). Absent: this user's own, or the one
     /// `GUACARA_LINK` names.

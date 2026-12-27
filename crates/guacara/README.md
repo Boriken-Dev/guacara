@@ -52,7 +52,7 @@ cargo add guacara --git https://github.com/Boriken-Dev/guacara
 | --- | --- | --- | --- |
 | `cache-file` | the cache's offline copy in a sealed file (`cache.file`) | cache entries across restarts | off |
 | `http` | `ProcessHost::fetch`: HTTP exchanges for providers, through the system's proxy and certificate verifier (`ureq` with `coqui-syshttp`) | a host whose providers talk to servers | off |
-| `config-file` | `Settings::from_file`, `from_slice`, `default_path` (TOML and JSON, through anycfg) | reading a configuration file | off |
+| `config-file` | `Settings::from_file`, `from_slice`, `default_path` (`guacara.cfg`: TOML, or JSON where its first line says `#!json`; through anycfg) | reading a configuration file | off |
 | `sign` | `Guacara::sign` with the SSH key an item holds, and `Guacara::public_keys` | a host that signs | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys; implies `sign` | a host that serves an SSH agent | off |
 | `peers` | `guacara::peers`: that agent, reads and changes for paired machines; implies `ssh-agent` | a host that serves other machines | off |

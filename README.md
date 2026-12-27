@@ -68,7 +68,7 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | `guacara-providers/<name>` | a provider built in: `file`, `system`, `bitwarden`, `remote`, `memory` | a host that does not load it from a file |
 | `guacara/ssh-agent` | an SSH agent over the keys the instances hold | serving SSH keys |
 | `guacara/peers` | the agent, reads and changes for paired machines | serving other machines |
-| `guacara/config-file` | `Settings::from_file` (TOML, JSON) | reading a configuration file |
+| `guacara/config-file` | `Settings::from_file` (`guacara.cfg`: TOML, or JSON by a first line `#!json`) | reading a configuration file |
 
 ## Quick start
 

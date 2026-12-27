@@ -27,7 +27,7 @@ void main() {
       addTearDown(removeClipboard);
       final folder = Directory.systemTemp.createTempSync('guacara-app-');
       addTearDown(() => folder.deleteSync(recursive: true));
-      final config = File('${folder.path}/guacara.toml')
+      final config = File('${folder.path}/guacara.cfg')
         ..writeAsStringSync('''
 [instances.vault]
 provider = "guacara_secrets_memory"

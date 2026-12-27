@@ -69,7 +69,7 @@ impl Machine {
     }
 
     fn config(&self) -> PathBuf {
-        self.0.join("guacara.toml")
+        self.0.join("guacara.cfg")
     }
 
     fn command(&self, args: &[&str]) -> Command {

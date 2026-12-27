@@ -29,7 +29,7 @@ fn config(test: &str) -> PathBuf {
     std::fs::create_dir_all(&libraries).expect("a folder");
     let built = guacara_api::testing::plugin_library("guacara-test-stranger");
     std::fs::copy(&built, libraries.join(built.file_name().expect("a name"))).expect("copied");
-    let path = dir.join("guacara.toml");
+    let path = dir.join("guacara.cfg");
     std::fs::write(&path, "libraries = [\"libraries\"]\n").expect("written");
     path
 }

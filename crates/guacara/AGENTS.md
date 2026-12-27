@@ -288,12 +288,14 @@ AgentSettings::check_write(&self, instance: &str, item: Option<&str>) -> Result<
 AgentSettings::check_hosts(&self) -> Result<(), Denied>
 pub struct Denied { pub why: String }                 // names the setting that would allow it; never a value
 // feature config-file
-Settings::default_path() -> Result<PathBuf, Error>        // %APPDATA%\guacara.toml; $XDG_CONFIG_HOME/guacara.toml, else ~/.config/
-Settings::from_file(&Path) -> Result<Settings, Error>     // .toml or .json, or a first line #!json; relative `libraries`,
+Settings::default_path() -> Result<PathBuf, Error>        // guacara/guacara.cfg in %APPDATA%; $XDG_CONFIG_HOME, else ~/.config
+Settings::from_file(&Path) -> Result<Settings, Error>     // .cfg: TOML, or what a first line names (#!json); .toml; .json. Relative `libraries`,
                                                           // `cache.file.path` and `serve.identity` are made relative to the file's directory
-Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name`'s extension chooses the format; default TOML
+Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name` is the file's: its extension and the first line choose the format
 Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
-Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames
+Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames; keeps the
+                                                                     // format of the file there and the first line that names it
+is_toml(&[u8], name: &str) -> Result<bool, Error>                    // whether a file can be edited a line at a time
 ```
 
 `InstanceSettings::settings` is the provider's own settings: they are checked against the provider's schema before it

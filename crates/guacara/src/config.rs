@@ -1,4 +1,5 @@
-//! The configuration file: TOML or JSON, found by the platform's convention or named by the caller.
+//! The configuration file, found by the platform's convention or named by the caller. Its first line may name its format
+//! (`#!json`); without one it is TOML.
 
 use core::time::Duration;
 use std::io;
@@ -15,8 +16,10 @@ use guatiao_serde::Presentation;
 use crate::error::Error;
 use crate::settings::Settings;
 
-/// The file's name below the platform's configuration directory.
-pub const FILE_NAME: &str = "guacara.toml";
+/// The file's name, below a folder of its own in the platform's configuration directory.
+pub const FILE_NAME: &str = "guacara.cfg";
+const FOLDER: &str = "guacara";
+const TOML: &str = "toml";
 
 fn formats() -> &'static Formats<Value> {
     static FORMATS: OnceLock<Formats<Value>> = OnceLock::new();
@@ -26,6 +29,30 @@ fn formats() -> &'static Formats<Value> {
         assert!(registered.is_ok(), "the configuration formats register");
         formats
     })
+}
+
+/// The format of configuration text and the first line that names it, if one does: `name` says the format by an extension
+/// such as `.json`, and for any other the first line.
+fn detect<'a>(bytes: &'a [u8], name: &str) -> Result<(&'static str, Option<&'a str>), Error> {
+    let options = anycfg::Options::new().name(name).default_format(TOML);
+    let found = formats()
+        .detect(bytes, options)
+        .map_err(|error| config(error.to_string()))?;
+    // YAML, in a build that reads it, is written as JSON, which it includes.
+    let format = if found.format == TOML { TOML } else { "json" };
+    let line = (found.lines_removed == 1)
+        .then(|| core::str::from_utf8(bytes).ok()?.lines().next())
+        .flatten();
+    Ok((format, line.map(|line| line.trim_start_matches('\u{feff}'))))
+}
+
+/// Whether configuration text is TOML, which can be edited a line at a time. `name` is the file's.
+///
+/// # Errors
+///
+/// [`Error::Config`] when its first line or the extension names no format that is read.
+pub fn is_toml(bytes: &[u8], name: &str) -> Result<bool, Error> {
+    Ok(detect(bytes, name)?.0 == TOML)
 }
 
 fn config(why: impl Into<String>) -> Error {
@@ -52,18 +79,19 @@ fn unless_held<T>(mut step: impl FnMut() -> io::Result<T>) -> io::Result<T> {
 }
 
 impl Settings {
-    /// Where the person's configuration file is by default: `%APPDATA%\guacara.toml` on Windows,
-    /// `$XDG_CONFIG_HOME/guacara.toml` (else `~/.config/guacara.toml`) elsewhere.
+    /// Where the person's configuration file is by default: `%APPDATA%\guacara\guacara.cfg` on Windows,
+    /// `$XDG_CONFIG_HOME/guacara/guacara.cfg` (else `~/.config/guacara/guacara.cfg`) elsewhere.
     ///
     /// # Errors
     ///
     /// [`Error::Config`] when no home directory can be found.
     pub fn default_path() -> Result<PathBuf, Error> {
-        anycfg::user_config_path(Some(Path::new(FILE_NAME)))
+        anycfg::user_config_path(Some(&Path::new(FOLDER).join(FILE_NAME)))
             .map_err(|_| config("no configuration directory found: name the file"))
     }
 
-    /// Reads a configuration file: TOML (`.toml`), JSON (`.json`) or either named by a first line (`#!json`).
+    /// Reads a configuration file: a `.cfg` in the format its first line names (`#!json`, `#!toml`), TOML without one; a
+    /// `.toml` or `.json` in that format.
     /// The values are checked against [`Settings`]'s schema, and an unknown key is refused. A relative path in
     /// `libraries`, `cache.file.path`, `serve.identity` or `serve.door` is made relative to the file's directory.
     ///
@@ -105,7 +133,7 @@ impl Settings {
         }
     }
 
-    /// Reads configuration text held in memory; `name` says the format by its extension.
+    /// Reads configuration text held in memory; `name` is its file's, which says the format as in [`Settings::from_file`].
     ///
     /// # Errors
     ///
@@ -114,7 +142,7 @@ impl Settings {
         let value = formats()
             .from_slice(
                 bytes,
-                anycfg::Options::new().name(name).default_format("toml"),
+                anycfg::Options::new().name(name).default_format(TOML),
             )
             .map_err(|error| config(error.to_string()))?;
         let schema =
@@ -132,38 +160,50 @@ impl Settings {
     ///
     /// [`Error::Config`] when a value has no spelling in the format; the message quotes no value.
     pub fn to_text(&self, name: &str) -> Result<String, Error> {
+        self.to_text_like(&[], name)
+    }
+
+    /// [`Settings::to_text`] in the format of `held`, what the file `name` holds now, below the first line that names it.
+    fn to_text_like(&self, held: &[u8], name: &str) -> Result<String, Error> {
+        let (format, line) = detect(held, name)?;
         let value = self
             .to_value()
             .map_err(|_| config("the settings could not be written out"))?;
         let how = Presentation::new();
-        let json = Path::new(name)
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("json"));
-        let mut text = if json {
-            guatiao_serde::text::json::to_string_pretty(&value, how)
-        } else {
+        let mut text = if format == TOML {
             guatiao_serde::text::toml::to_string(&value, how)
+        } else {
+            guatiao_serde::text::json::to_string_pretty(&value, how)
         }
         .map_err(|error| config(format!("the settings could not be written out: {error}")))?;
+        if let Some(line) = line {
+            text.insert_str(0, &format!("{line}\n"));
+        }
         if !text.ends_with('\n') {
             text.push('\n');
         }
         Ok(text)
     }
 
-    /// Writes the settings to `path` in the format its name says (see [`Settings::to_text`]), replacing the file
-    /// whole: the text is written beside it and renamed into place, so a reader sees the old file or the new one.
+    /// Writes the settings to `path` in the format of the file there, else the one its name says (see
+    /// [`Settings::to_text`]), replacing the file whole: the text is written beside it and renamed into place, so a reader sees the old file or the new one.
     /// The folder is made when it is not there. A relative path in `libraries` is written as it is held.
     ///
     /// # Errors
     ///
-    /// [`Error::Config`] with the path and what failed.
+    /// [`Error::Config`] with the path and what failed; what was there stays.
     pub fn write_file(&self, path: &Path) -> Result<(), Error> {
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or(FILE_NAME);
-        replace_file(path, &self.to_text(name)?)
+        let held = match unless_held(|| std::fs::read(path)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+            held => {
+                held.map_err(|error| config(format!("{}: {}", path.display(), error.kind())))?
+            }
+        };
+        replace_file(path, &self.to_text_like(&held, name)?)
     }
 }
 

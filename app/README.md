@@ -17,8 +17,8 @@ flutter run -d windows                      # or macos, linux
 flutter build windows --release             # build\windows\<arch>\runner\Release\guacara.exe
 ```
 
-The app opens the configuration the library always reads (`%APPDATA%\guacara.toml`,
-`$XDG_CONFIG_HOME/guacara.toml`), or another named by `--config <file>` or `GUACARA_CONFIG`. A file to try it with,
+The app opens the configuration the library always reads (`%APPDATA%\guacara\guacara.cfg`,
+`$XDG_CONFIG_HOME/guacara/guacara.cfg`), or another named by `--config <file>` or `GUACARA_CONFIG`. A file to try it with,
 whose vault unlocks with `demo`:
 
 ```toml
