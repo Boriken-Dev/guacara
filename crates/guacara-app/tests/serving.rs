@@ -180,22 +180,34 @@ fields = [{{ name = "password", value = "{SEEDED}", kind = "password" }}]
     /// Has the program that holds `tool` read the login, on a thread of its own.
     fn read_by(&self, tool: &Identity) -> Receiver<Result<Read, Error>> {
         let (tell, told) = channel();
-        let here = self.app.machines().expect("answers").id.expect("an id");
-        let (door, tool) = (self.door.clone(), tool.clone());
+        let knock = self.knock(tool);
         thread::spawn(move || {
-            let read = door::named(&door)
-                .map_err(|error| Error::Unreachable {
-                    why: error.to_string(),
-                })
-                .and_then(|door| Link::knock(&door, &tool, here.parse().expect("an id")))
-                .and_then(|link| {
-                    let mut reading = Reading::default();
-                    reading.item = "home/mail".to_owned();
-                    link.read(reading, None)
-                });
+            let read = knock().and_then(|link| {
+                let mut reading = Reading::default();
+                reading.item = "home/mail".to_owned();
+                link.read(reading, None)
+            });
             let _ = tell.send(read);
         });
         told
+    }
+
+    /// Links the program that holds `tool`, when it is called.
+    fn knock(&self, tool: &Identity) -> impl Fn() -> Result<Link, Error> + Send + use<> {
+        let here = self.app.machines().expect("answers").id.expect("an id");
+        let (door, tool) = (self.door.clone(), tool.clone());
+        move || {
+            let door = door::named(&door).map_err(|error| Error::Unreachable {
+                why: error.to_string(),
+            })?;
+            Link::knock(&door, &tool, here.parse().expect("an id"))
+        }
+    }
+
+    /// Makes the configuration file one that cannot be written.
+    fn block_file(&self) {
+        std::fs::remove_file(&self.config).expect("removed");
+        std::fs::create_dir_all(self.config.join("in the way")).expect("a folder");
     }
 
     fn listed(&self) -> usize {
@@ -617,6 +629,7 @@ fn a_program_gets_what_the_person_allowed_and_is_asked_about_once() {
     let this = std::env::current_exe().expect("a path");
     let path = question.program.clone().expect("where it runs from");
     assert_eq!(Path::new(&path).file_name(), this.file_name());
+    assert_eq!(question.program_path.as_ref(), Some(&path));
     // Another that comes meanwhile is not queued behind it.
     let other = Identity::generate().expect("a key");
     assert!(
@@ -647,6 +660,16 @@ fn a_program_gets_what_the_person_allowed_and_is_asked_about_once() {
     let again = computer.read_by(&tool).recv_timeout(WAIT).expect("ends");
     assert_eq!(again.expect("answered").outcome, guacara_api::Outcome::Done);
 
+    // A listing goes on from one request to the next.
+    let link = computer.knock(&tool)().expect("a link");
+    let mut listing = guacara_api::Listing::default();
+    listing.limit = Some(1);
+    let first = link.list(listing.clone(), None).expect("answered");
+    listing.after = Some(first.next.expect("another page"));
+    let second = link.list(listing, None).expect("answered");
+    assert_eq!(second.outcome, guacara_api::Outcome::Done);
+    assert_ne!(first.items[0].id, second.items[0].id);
+
     // A no is kept: the next request is refused with no question.
     let refused = computer.read_by(&other);
     computer.answer(false);
@@ -658,6 +681,10 @@ fn a_program_gets_what_the_person_allowed_and_is_asked_about_once() {
             .expect("ends")
             .is_err()
     );
+    // Neither does another key get one asked: it runs from where the refused one does.
+    let fresh = Identity::generate().expect("a key");
+    let refused = computer.read_by(&fresh).recv_timeout(WAIT).expect("ends");
+    assert!(refused.is_err());
     assert_eq!(computer.sharing().question, None);
     assert_eq!(computer.app.programs().expect("answers").programs.len(), 2);
 
@@ -700,4 +727,57 @@ fn a_program_gets_what_the_person_allowed_and_is_asked_about_once() {
             .expect("ends")
             .is_err()
     );
+}
+
+#[test]
+fn what_is_taken_away_is_gone_also_when_it_cannot_be_written() {
+    let computer = Computer::unlocked("unwritten");
+    done(computer.app.serve_programs(true));
+    done(computer.app.serve_keys(true));
+    let tool = Identity::generate().expect("a key");
+    let read = computer.read_by(&tool);
+    let question = computer.question();
+    let allowed = computer.app.allow_program(question.id, Access::Read, true);
+    allowed.expect("answers");
+    let asked = computer.answer(true);
+    assert_eq!(
+        (asked.wants, asked.program_path),
+        (Wants::Read, question.program)
+    );
+    assert!(read.recv_timeout(WAIT).expect("ends").is_ok());
+
+    computer.block_file();
+    let told = |saved: Result<Saved, _>| {
+        let saved: Saved = saved.unwrap_or_else(|_| panic!("answers"));
+        assert_eq!(saved.outcome, Outcome::Unavailable);
+        assert!(saved.why.expect("why").contains("until the app is closed"));
+    };
+    let name = computer.app.programs().expect("answers").programs[0].clone();
+    told(computer.app.save_program(Program {
+        access: Access::None,
+        ..name.clone()
+    }));
+    let refused = computer.read_by(&tool).recv_timeout(WAIT).expect("ends");
+    assert!(refused.is_err());
+    told(computer.app.remove_program(&name.name));
+    assert!(
+        computer
+            .app
+            .programs()
+            .expect("answers")
+            .programs
+            .is_empty()
+    );
+    told(computer.app.serve_programs(false));
+    assert!(computer.knock(&tool)().is_err());
+    told(computer.app.serve_keys(false));
+    assert!(asked_nothing(&computer.endpoint));
+    // Nothing is turned on that could not be kept.
+    let on = computer.app.serve_programs(true).expect("answers");
+    assert_eq!(on.outcome, Outcome::Unavailable);
+    assert!(!computer.sharing().programs.on);
+}
+
+fn asked_nothing(endpoint: &Path) -> bool {
+    asked(endpoint, &Message::RequestIdentities).is_none()
 }

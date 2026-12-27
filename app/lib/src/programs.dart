@@ -135,7 +135,8 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
           title: 'Let other programs ask',
           description:
               'Programs of yours on this computer can use the vaults that are open here, so you unlock them once. You are '
-              'asked about each program the first time. They get nothing from a vault that is locked.',
+              'asked about each program the first time. They get nothing from a vault that is locked. One '
+              'you refused waits before it can ask again.',
           value: on,
           onChanged: served == null ? null : _serve,
         ),
@@ -269,9 +270,9 @@ class ProgramView extends StatelessWidget {
             onChanged: (ask) => _change(ask: ask),
           ),
           SettingsRow(
-            title: 'Where it ran from',
+            title: 'Where it ran from, as the system said',
             content: SelectableText(
-              oneLine(program.path ?? 'Not known', most: 400),
+              endOf(program.path ?? 'Not known', most: 1000),
               style: monospace(context),
             ),
           ),

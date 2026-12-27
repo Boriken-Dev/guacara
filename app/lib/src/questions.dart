@@ -357,7 +357,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     yes: 'Allow',
     no: 'Do not allow',
     body: [
-      Fact('Program', [oneLine(question.program ?? 'not known', most: 200)]),
+      ..._program(question.programPath ?? question.program),
       if (question.programId case final id?) Fact('Its id', [oneLine(id)]),
       const SizedBox(height: 12),
       AccessChoice(
@@ -400,7 +400,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       no: 'Cancel',
       yes: (_choice ?? -1) >= vaults.length ? 'Update password' : 'Save',
       body: [
-        Fact('Site', [siteEnd(question.site ?? '')], whole: true),
+        Fact('Site', [endOf(question.site ?? '')], whole: true),
         Fact('User name', [oneLine(question.username ?? 'None supplied')]),
         Fact('Calls itself', [oneLine(question.browser)]),
         DropdownButton<int>(
@@ -425,6 +425,16 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     );
   }
 }
+
+/// Where a program runs from, over as many lines as it takes: its name comes last.
+List<Widget> _program(String? path) => [
+  Fact(
+    'Runs from',
+    [endOf(path ?? 'not known', most: 240)],
+    note: path == null ? null : 'as the system says',
+    whole: true,
+  ),
+];
 
 _Words _pair(BuildContext context, BrowsersQuestion question) => _Words(
   title: 'Pair this browser?',
@@ -475,7 +485,7 @@ _Words _fill(BrowsersQuestion question) {
       if (exposed) 'The page is not encrypted (http): anyone on the way can read what is filled in.',
     ],
     body: [
-      Fact('Page', [siteEnd(question.site ?? '')], whole: true),
+      Fact('Page', [endOf(question.site ?? '')], whole: true),
       Fact('Login', [oneLine(question.title ?? '')]),
       Fact('Vault', [oneLine(question.vault ?? '')]),
       Fact(
@@ -582,7 +592,7 @@ _Words _request(SharingQuestion question) {
       if (sites != null)
         Fact(
           'Sites',
-          [for (final site in sites.take(_mostSites)) siteEnd(site)],
+          [for (final site in sites.take(_mostSites)) endOf(site)],
           note: sites.isEmpty
               ? 'none from now on'
               : sites.length > _mostSites
@@ -593,7 +603,13 @@ _Words _request(SharingQuestion question) {
       if (machine != null)
         Fact('Machine', [oneLine(machine)])
       else
+      // One that proved no key is told only by where it runs from.
+      if (question.programId == null)
+        ..._program(question.program)
+      else ...[
         Fact('Program', [oneLine(question.program ?? 'not known')]),
+        ..._program(question.programPath),
+      ],
       if (question.machineId ?? question.programId case final id?)
         Fact('Its id', [oneLine(id)]),
     ],

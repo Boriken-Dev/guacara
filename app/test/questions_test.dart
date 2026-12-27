@@ -400,6 +400,48 @@ void main() {
     expect(core.allowed, hasLength(2));
   });
 
+  testWidgets('a long path keeps the name of the program', (tester) async {
+    await start(tester, size: const Size(640, 480));
+    final path = '/home/${'a nice folder/' * 60}not-what-you-think';
+    core.sharedWith(
+      question: SharingQuestion(
+        id: 7,
+        wants: SharingQuestionWants.allow,
+        program: path,
+        programId: 'sha256:${'b2' * 32}',
+        programPath: path,
+        vault: '',
+        item: '',
+      ),
+    );
+    await polled(tester);
+    await settled(tester);
+    expect(find.textContaining('not-what-you-think'), findsOneWidget);
+    expect(find.text('as the system says'), findsOneWidget);
+    expect(find.text('Do not allow').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('a program that uses a secret is told by its name and place', (
+    tester,
+  ) async {
+    await start(tester);
+    core.sharedWith(
+      question: SharingQuestion(
+        id: 8,
+        wants: SharingQuestionWants.read,
+        program: 'guacara',
+        programId: 'sha256:${'b2' * 32}',
+        programPath: '/tmp/elsewhere/guacara',
+        vault: 'home',
+        item: 'mail',
+      ),
+    );
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('guacara'), findsOneWidget);
+    expect(find.text('/tmp/elsewhere/guacara'), findsOneWidget);
+  });
+
   testWidgets('a browser and a machine take turns, one dialog at a time', (
     tester,
   ) async {
@@ -616,6 +658,6 @@ void main() {
     expect(oneLine('a\r\n\u2029b\u202e c\u200b'), 'a b c');
     expect(oneLine('x' * 500, most: 10), '${'x' * 10}…');
     expect(oneLine('ñandú 👩‍🌾'), 'ñandú 👩‍🌾');
-    expect(siteEnd('https://${'a.' * 200}evil.test', most: 9), '…evil.test');
+    expect(endOf('https://${'a.' * 200}evil.test', most: 9), '…evil.test');
   });
 }

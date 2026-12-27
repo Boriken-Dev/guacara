@@ -244,6 +244,7 @@ mod tests {
             machine_id: Some(format!("sha256:{machine}")),
             program: None,
             program_id: None,
+            program_path: None,
             vault: "vault".to_string(),
             item: "key".to_string(),
             title: None,

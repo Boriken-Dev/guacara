@@ -95,6 +95,28 @@ impl Opened {
     }
 }
 
+impl Opened {
+    /// [`Opened::change`] for what the person decides about others: it holds here from now on, also when the file cannot be
+    /// written, so that what they take away is taken away.
+    pub(crate) fn decide(
+        &mut self,
+        change: impl FnOnce(&mut Settings) -> Result<(), String>,
+    ) -> Result<(), (Outcome, String)> {
+        let mut next = self.settings.clone();
+        change(&mut next).map_err(|why| (Outcome::Refused, why))?;
+        self.settings = next;
+        self.writable()
+            .and_then(|()| {
+                let written = self.settings.write_file(&self.path);
+                written.map_err(|error| error.to_string())
+            })
+            .map_err(|why| {
+                let why = format!("this holds until the app is closed, and was not kept: {why}");
+                (Outcome::Unavailable, why)
+            })
+    }
+}
+
 /// What a provider handed back that the app must not hold: a second step's token, a lease. Kept until used, until
 /// the instance is locked, or until it changes.
 #[derive(Default)]
@@ -319,6 +341,20 @@ fn parse(reference: &str) -> Result<Reference, ProviderError> {
 impl AppProvider {
     fn read(&self) -> RwLockReadGuard<'_, Opened> {
         self.opened.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Turns something served on as [`Opened::change`] does, and off as [`Opened::decide`].
+    fn switch(
+        &self,
+        on: bool,
+        change: impl FnOnce(&mut Settings) -> Result<(), String>,
+    ) -> Result<(), (Outcome, String)> {
+        let mut opened = self.write_opened();
+        if on {
+            opened.change(change)
+        } else {
+            opened.decide(change)
+        }
     }
 
     fn write_opened(&self) -> RwLockWriteGuard<'_, Opened> {
@@ -1162,11 +1198,11 @@ impl App for AppProvider {
     }
 
     fn serve_keys(&self, on: bool) -> Result<Saved, ProviderError> {
-        let changed = self.write_opened().change(|settings| {
+        let changed = self.switch(on, |settings| {
             settings.ssh_agent.in_app = on;
             Ok(())
         });
-        if changed.is_ok() {
+        if changed.is_ok() || !on {
             let settings = self.read().settings.clone();
             self.sharer.run_agent(&settings);
         }
@@ -1181,14 +1217,14 @@ impl App for AppProvider {
     }
 
     fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError> {
-        Ok(ended(self.write_opened().change(|settings| {
+        Ok(ended(self.write_opened().decide(|settings| {
             grants::offer(&mut settings.ssh_agent, &request)
         })))
     }
 
     fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError> {
         let listen = listen.trim();
-        let changed = self.write_opened().change(|settings| {
+        let changed = self.switch(on, |settings| {
             if !listen.is_empty() {
                 settings.serve.listen = Some(listen.to_owned());
             } else if on && settings.serve.listen.is_none() {
@@ -1197,7 +1233,7 @@ impl App for AppProvider {
             settings.serve.in_app = on;
             Ok(())
         });
-        if changed.is_ok() {
+        if changed.is_ok() || !on {
             let settings = self.read().settings.clone();
             self.sharer.run_machines(&settings);
         }
@@ -1256,7 +1292,7 @@ impl App for AppProvider {
                 })
             })
             .collect();
-        let changed = opened.change(|settings| {
+        let grant = |settings: &mut Settings| {
             if let Some(peer) = settings.peers.get_mut(&request.name) {
                 peer.keys = grants::entries(&request.keys)?;
                 peer.secrets = grants::entries(&request.secrets)?;
@@ -1267,7 +1303,13 @@ impl App for AppProvider {
             }
             settings.instances.extend(moved.iter().cloned());
             Ok(())
-        });
+        };
+        // An instance's settings are the file's: with those to change, nothing changes unless it is written.
+        let changed = if moved.is_empty() {
+            opened.decide(grant)
+        } else {
+            opened.change(grant)
+        };
         if changed.is_ok() {
             for (name, held) in moved {
                 if let Err(error) = opened.guacara.set_instance(&name, held) {
@@ -1283,21 +1325,21 @@ impl App for AppProvider {
         if !opened.settings.peers.contains_key(name) {
             return Ok(not_paired(name));
         }
-        Ok(ended(opened.change(|settings| {
+        Ok(ended(opened.decide(|settings| {
             settings.peers.remove(name);
             Ok(())
         })))
     }
 
     fn serve_programs(&self, on: bool) -> Result<Saved, ProviderError> {
-        let changed = self.write_opened().change(|settings| {
+        let changed = self.switch(on, |settings| {
             settings.serve.programs_in_app = on;
             if on {
                 settings.serve.programs_id = Some(own_id(&settings.serve)?);
             }
             Ok(())
         });
-        if changed.is_ok() {
+        if changed.is_ok() || !on {
             let settings = self.read().settings.clone();
             self.sharer.run_programs(&settings);
         }
@@ -1329,7 +1371,7 @@ impl App for AppProvider {
     }
 
     fn save_program(&self, request: Program) -> Result<Saved, ProviderError> {
-        let changed = self.write_opened().change(|settings| {
+        let changed = self.write_opened().decide(|settings| {
             let program = settings
                 .programs
                 .get_mut(&request.name)
@@ -1344,13 +1386,18 @@ impl App for AppProvider {
     }
 
     fn remove_program(&self, name: &str) -> Result<Saved, ProviderError> {
-        Ok(ended(self.write_opened().change(|settings| {
-            settings
-                .programs
-                .remove(name)
-                .map(|_| ())
-                .ok_or_else(|| format!("no program named {name:?} is known"))
-        })))
+        let mut held = None;
+        let removed = self.write_opened().decide(|settings| {
+            held = settings.programs.remove(name);
+            match held {
+                Some(_) => Ok(()),
+                None => Err(format!("no program named {name:?} is known")),
+            }
+        });
+        if let Some(held) = held {
+            self.sharer.forget_program(held.path.as_deref());
+        }
+        Ok(ended(removed))
     }
 
     fn pair_machine(&self, request: PairingRequest) -> Result<Value, ProviderError> {

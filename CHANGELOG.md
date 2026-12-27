@@ -346,7 +346,11 @@ All notable changes to this project are documented here. The format is based on
   `guacara_link::door`; for a program that asks, the feature `share` with `Builder::shares` and `Guacara::without_sharing`). The
   `guacara` command asks too, except where it serves others itself (`serve`, `ssh-agent`, `mcp`). It is off
   until it is turned on, the person is asked about each program once and says what it may do, and a page of the settings
-  lists them. It does not protect against harmful software that runs as the same user.
+  lists them. A question shows where the program runs from, and a program that was refused waits before it can ask again. What
+  is turned off, forgotten or granted in the app holds at once, also when the file cannot be written. It does not protect against
+  harmful software that runs as the same user.
+- The desktop app answers the next page of a listing to a paired machine, and after three questions in a row without a yes it
+  refuses that machine unasked for a while (`guacara::peers::Memory`).
 - What a paired machine may do is chosen as it is paired: none, read, modify or full, over every instance (`Access`,
   `peers.<name>.access`, `guacara peers pair --access`, and the app's dialog and page of the machine). A paired machine can
   now add, change and remove items where it is let (`Asking::write`, `Asking::remove`; the provider `remote` writes and

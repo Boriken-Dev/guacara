@@ -306,6 +306,7 @@ final class SharingQuestion {
     this.machineId,
     this.program,
     this.programId,
+    this.programPath,
     required this.vault,
     required this.item,
     this.title,
@@ -350,6 +351,12 @@ final class SharingQuestion {
       programId: g.optional<String?>(
         map,
         'program_id',
+        path,
+        g.nullable(g.readString),
+      ),
+      programPath: g.optional<String?>(
+        map,
+        'program_path',
         path,
         g.nullable(g.readString),
       ),
@@ -399,6 +406,9 @@ final class SharingQuestion {
   /// The id of a program that proved one.
   final String? programId;
 
+  /// Where that program runs from now, as the system says.
+  final String? programPath;
+
   /// The vault.
   final String vault;
 
@@ -437,6 +447,7 @@ final class SharingQuestion {
     'machine_id': ?machineId,
     'program': ?program,
     'program_id': ?programId,
+    'program_path': ?programPath,
     'vault': vault,
     'item': item,
     'title': ?title,
@@ -462,6 +473,7 @@ final class SharingQuestion {
           g.equal(machineId, other.machineId) &&
           g.equal(program, other.program) &&
           g.equal(programId, other.programId) &&
+          g.equal(programPath, other.programPath) &&
           g.equal(vault, other.vault) &&
           g.equal(item, other.item) &&
           g.equal(title, other.title) &&
@@ -482,6 +494,7 @@ final class SharingQuestion {
     machineId,
     program,
     programId,
+    programPath,
     vault,
     item,
     title,
@@ -502,6 +515,7 @@ final class SharingQuestion {
       'machineId: $machineId, '
       'program: $program, '
       'programId: $programId, '
+      'programPath: $programPath, '
       'vault: $vault, '
       'item: $item, '
       'title: $title, '

@@ -733,6 +733,8 @@ pub struct Request {
     pub program: Option<String>,
     /// The id of a program that proved one.
     pub program_id: Option<String>,
+    /// Where that program runs from now, as the system says.
+    pub program_path: Option<String>,
     /// The vault.
     pub vault: String,
     /// The item's id; empty for one that has none yet.

@@ -16,7 +16,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use guacara::peers::{Peers, fields_in_question, reads_private_key, sites_in_question};
+use guacara::peers::{Memory, Peers, fields_in_question, reads_private_key, sites_in_question};
 use guacara::ssh_agent::{self, SshAgent};
 use guacara::{
     Access, Ask, Asked, Asker, Guacara, InstanceSettings, PeerSettings, ProgramSettings,
@@ -28,6 +28,7 @@ use guacara_link::{
 };
 use guatiao::{Map, Secret, TryAsRef, Value};
 
+use crate::introductions::Introductions;
 use crate::model::{Pairing, PairingStep, Request, Served, Sharing, Wants};
 use crate::provider::Opened;
 use crate::requests::{Requests, Verdict, WAIT};
@@ -71,6 +72,7 @@ struct Asks {
     machine: Option<(String, PeerId)>,
     program: Option<String>,
     program_id: Option<PeerId>,
+    program_path: Option<String>,
     fields: Vec<String>,
     /// The fields a change removes.
     dropped: Vec<String>,
@@ -90,6 +92,7 @@ impl Asks {
             machine: None,
             program: None,
             program_id: None,
+            program_path: None,
             fields: Vec::new(),
             dropped: Vec::new(),
             kind: None,
@@ -189,6 +192,7 @@ impl Asker for Person {
             machine_id: self.asks.machine.as_ref().map(|(_, id)| id.to_string()),
             program: self.asks.program.clone(),
             program_id: self.asks.program_id.map(|id| id.to_string()),
+            program_path: self.asks.program_path.clone(),
             private_key,
             title,
             renamed,
@@ -256,6 +260,7 @@ fn sign(
 struct Machines {
     library: Library,
     requests: Arc<Requests>,
+    memory: Memory,
     stop: Arc<AtomicBool>,
 }
 
@@ -295,7 +300,7 @@ impl Machines {
                 guacara.with_asker(person)
             }
         };
-        Peers::new(Arc::new(guacara), caller(MACHINES_CALLER), now)
+        Peers::new(Arc::new(guacara), caller(MACHINES_CALLER), now).remembering(&self.memory)
     }
 }
 
@@ -370,22 +375,27 @@ fn known(settings: &Settings, id: &PeerId) -> Option<(String, ProgramSettings)> 
 struct Programs {
     library: Library,
     requests: Arc<Requests>,
+    memory: Memory,
     stop: Arc<AtomicBool>,
     /// Where the program at the other end runs from, looked up as it connected.
     path: Option<String>,
     process: Option<u32>,
-    /// Raised while the person is asked whether to allow a program: one is asked about at a time, so that a program that
-    /// comes with new keys fills no queue.
-    asking: Arc<AtomicBool>,
+    introductions: Arc<Introductions>,
 }
 
-/// Lowers a flag when it is dropped.
-struct Lowered<'a>(&'a AtomicBool);
+/// The most refused programs kept of one place they run from. One past that is refused all the same, and asks again once
+/// [`Introductions`] lets it.
+const MOST_REFUSED: usize = 8;
 
-impl Drop for Lowered<'_> {
-    fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
-    }
+/// Whether as many programs that ran from `path` as are kept were refused.
+fn refused_enough(settings: &Settings, path: Option<&str>) -> bool {
+    let refused = settings.programs.values().filter(|held| {
+        held.path.as_deref() == path
+            && held.access == Access::None
+            && held.secrets.is_empty()
+            && held.write.is_empty()
+    });
+    refused.count() >= MOST_REFUSED
 }
 
 impl Programs {
@@ -406,6 +416,7 @@ impl Programs {
                     asks: Asks {
                         program: Some(name.clone()),
                         program_id: Some(*id),
+                        program_path: self.path.clone(),
                         ..asks
                     },
                     vaults: settings.instances,
@@ -415,15 +426,14 @@ impl Programs {
                 guacara.with_asker(person)
             }
         };
-        Peers::programs(Arc::new(guacara), caller(PROGRAMS_CALLER), now)
+        Peers::programs(Arc::new(guacara), caller(PROGRAMS_CALLER), now).remembering(&self.memory)
     }
 
     /// Asks the person about a program nobody was asked about yet, and keeps what they say. Whether it is known now.
     fn introduce(&self, id: &PeerId) -> bool {
-        if self.asking.swap(true, Ordering::SeqCst) {
+        let Some(turn) = self.introductions.begin(self.path.as_deref()) else {
             return false;
-        }
-        let _lowered = Lowered(&self.asking);
+        };
         // It may have been answered on another connection since it was looked for.
         if known(&opened(&self.library).settings, id).is_some() {
             return true;
@@ -438,6 +448,7 @@ impl Programs {
                 .clone()
                 .or_else(|| self.process.map(|process| format!("process {process}"))),
             program_id: Some(id.to_string()),
+            program_path: self.path.clone(),
             private_key: false,
             title: None,
             renamed: None,
@@ -459,8 +470,20 @@ impl Programs {
                 access: Access::None,
                 confirm: true,
             },
-            Verdict::Yes | Verdict::TimedOut | Verdict::Withdrawn => return false,
+            Verdict::TimedOut => {
+                turn.refused();
+                return false;
+            }
+            Verdict::Yes | Verdict::Withdrawn => return false,
         };
+        if given.access == Access::None {
+            turn.refused();
+            if refused_enough(&opened(&self.library).settings, self.path.as_deref()) {
+                return false;
+            }
+        } else {
+            turn.allowed();
+        }
         let program = ProgramSettings {
             id: id.to_string(),
             path: self.path.clone(),
@@ -487,6 +510,10 @@ impl Answers for Programs {
     /// program nobody knows is put to the person.
     fn admits(&self, _: &PeerId) -> bool {
         true
+    }
+
+    fn knows(&self, id: &PeerId) -> bool {
+        known(&opened(&self.library).settings, id).is_some()
     }
 
     fn grants(&self, id: &PeerId, protocol: Protocol) -> bool {
@@ -548,6 +575,10 @@ struct Shared {
     library: Library,
     requests: Arc<Requests>,
     pairing: Mutex<Paired>,
+    /// What the services remember of machines and of programs from one request to the next.
+    machines: Memory,
+    programs: Memory,
+    introductions: Arc<Introductions>,
     /// Raised to end the links that stand, so that the listener shows a PIN or stops.
     pause: Arc<AtomicBool>,
     showing: Mutex<Option<Showing>>,
@@ -665,6 +696,7 @@ impl Shared {
             let machines: Arc<dyn Answers> = Arc::new(Machines {
                 library: Arc::clone(&self.library),
                 requests: Arc::clone(&self.requests),
+                memory: self.machines.clone(),
                 stop: Arc::clone(&self.pause),
             });
             guacara_link::serve(listener, identity, &machines, &self.pause);
@@ -739,6 +771,9 @@ impl Sharer {
             shared: Arc::new(Shared {
                 library: Arc::clone(library),
                 requests: Arc::default(),
+                machines: Memory::queueing(),
+                programs: Memory::queueing(),
+                introductions: Arc::default(),
                 pairing: Mutex::new(Paired {
                     now: pairing(PairingStep::None),
                     ends: None,
@@ -795,7 +830,8 @@ impl Sharer {
             Arc::clone(&self.shared.requests),
             Arc::clone(&stop),
         );
-        let asking = Arc::<AtomicBool>::default();
+        let memory = self.shared.programs.clone();
+        let introductions = Arc::clone(&self.shared.introductions);
         service.thread = Some(Thread {
             stop,
             handle: std::thread::spawn(move || {
@@ -806,7 +842,8 @@ impl Sharer {
                         stop: Arc::clone(&raised),
                         path: process.and_then(runs_from),
                         process,
-                        asking: Arc::clone(&asking),
+                        memory: memory.clone(),
+                        introductions: Arc::clone(&introductions),
                     })
                 };
                 guacara_link::serve_door(&listener, &identity, &answers, &raised);
@@ -939,6 +976,11 @@ impl Sharer {
 
     pub(crate) fn allow(&self, request: u32, given: Given) {
         self.shared.requests.allow(request, given);
+    }
+
+    /// Has the person asked again about programs that run from `path`.
+    pub(crate) fn forget_program(&self, path: Option<&str>) {
+        self.shared.introductions.forget(path);
     }
 
     pub(crate) fn refuse_all(&self, request: u32) {

@@ -129,7 +129,8 @@ pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32 }
 pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
 pub enum Wants { Sign, Read, Add, Change, Remove }
-pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program: Option<String>, pub vault, pub item: String,
+pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program, pub program_id,
+    pub program_path: Option<String> /* where it runs from now */, pub vault, pub item: String,
     pub title, pub renamed: Option<String>, pub sites: Option<Vec<String>>, pub kind: Option<String>,
     pub fields: Vec<String> /* read or set; [] of a read: the main one */, pub dropped: Vec<String>,
     pub becomes: Option<String> /* another kind */, pub private_key: bool }
@@ -171,9 +172,13 @@ served from the moment the provider is made until it is dropped, on threads of i
 - `serve_programs` answers other programs of this user at `serve.door` or this user's own door
   (`guacara_link::door`), as `PROGRAMS_CALLER`, by what `programs` in the file says. A program that proves a key the file
   does not name is a `Request` that wants `allow`: `allow_program` keeps it with what it may use, a no keeps it with
-  `Access::None`, and either way it is not asked about again until `remove_program`. One such question waits at a time.
+  `Access::None`, and either way it is not asked about again until `remove_program`. A program can come with another key at any
+  time, so one question waits for each place programs run from, four in all, and after a no or no answer that place waits a minute,
+  five times longer after each that follows, at most a day; `remove_program` ends the wait. Eight refused ones of a place are kept.
   `program` is where the process that knocked ran from, as the system says it; it is shown and kept, and proves nothing: a
   program is known by its key, and software that runs as this user can read that key.
+- What is turned off, forgotten or granted holds at once, also when the file cannot be written: the answer is then
+  `unavailable` and says that it holds until the app is closed. Nothing is turned on that could not be written.
 - Nothing served opens a vault: a locked one offers no key, and a read of it answers `locked`.
 - A use that needs the person's yes waits on the thread that serves it, at most 120 s, holding no lock of the library.
   `Sharing::question` is the one to show and stays the same until it ends; the next is of another machine or program when

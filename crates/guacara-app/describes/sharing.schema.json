@@ -146,6 +146,13 @@
           ],
           "description": "The id of a program that proved one."
         },
+        "program_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where that program runs from now, as the system says."
+        },
         "vault": {
           "type": "string",
           "description": "The vault."
