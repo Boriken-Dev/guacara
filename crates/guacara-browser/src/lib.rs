@@ -14,7 +14,7 @@ pub mod relay;
 pub mod service;
 pub mod site;
 
-pub use asking::{Asking, Question, Subject};
+pub use asking::{Asking, Question, Subject, UpdateLogin};
 pub use host::Host;
 pub use message::{Answer, Filled, Login, Match, Outcome, Pairing, Request, Want};
 pub use service::{Paired, Service, Standing, Vaults};

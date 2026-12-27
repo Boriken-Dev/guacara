@@ -41,6 +41,15 @@ pub enum Request {
     },
     /// Bring the app's window forward, for a person who has something to unlock there.
     Show {},
+    /// Save a login from the tab, with the person's approval in the app.
+    Save {
+        /// The origin of the tab, as the browser reports it.
+        url: String,
+        /// The user name typed in the page, if any.
+        username: Option<String>,
+        /// The password typed in the page.
+        password: Secret<String>,
+    },
 }
 
 /// A value of a login.

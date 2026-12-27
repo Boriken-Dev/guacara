@@ -41,6 +41,32 @@ pub enum Subject {
         /// Whether the page is plain `http`, which anyone on the way can read.
         exposed: bool,
     },
+    /// Where to save a login brought from a page.
+    Save {
+        /// What the paired browser calls itself.
+        browser: String,
+        /// The page, as the browser reports it.
+        site: String,
+        /// The user name, when there is one.
+        username: Option<String>,
+        /// Open, writable vaults, in choice order.
+        vaults: Vec<String>,
+        /// Logins offered after the vault choices.
+        updates: Vec<UpdateLogin>,
+        /// The preferred new-login choice, if there is one.
+        default_choice: Option<u32>,
+    },
+}
+
+/// A login that can be updated, as shown to the person.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateLogin {
+    /// The vault's name.
+    pub vault: String,
+    /// The item's id.
+    pub item: String,
+    /// The item's title.
+    pub title: String,
 }
 
 /// A question that waits for the person.
@@ -59,6 +85,8 @@ pub struct Question {
 pub enum Verdict {
     /// The person said yes.
     Yes,
+    /// The zero-based save choice.
+    Save(u32),
     /// The person said no.
     No,
     /// Nobody answered in time.
@@ -73,7 +101,7 @@ pub enum Verdict {
 struct Inner {
     last: u32,
     waiting: Option<Question>,
-    verdict: Option<bool>,
+    verdict: Option<Verdict>,
     shows: u32,
     closed: bool,
 }
@@ -98,10 +126,27 @@ impl Asking {
 
     /// Gives the person's answer. False when that question no longer waits.
     pub fn answer(&self, id: u32, yes: bool) -> bool {
+        self.give(id, if yes { Verdict::Yes } else { Verdict::No })
+    }
+
+    /// Answers a save question. The choice indexes the vaults followed by the updates. None cancels.
+    pub fn answer_save(&self, id: u32, choice: Option<u32>) -> bool {
+        self.give(id, choice.map_or(Verdict::No, Verdict::Save))
+    }
+
+    fn give(&self, id: u32, verdict: Verdict) -> bool {
         let mut inner = self.inner();
-        let waits = inner.verdict.is_none() && inner.waiting.as_ref().is_some_and(|q| q.id == id);
+        let waits = inner.verdict.is_none()
+            && inner.waiting.as_ref().is_some_and(|question| {
+                question.id == id
+                    && match verdict {
+                        Verdict::Save(_) => matches!(question.subject, Subject::Save { .. }),
+                        Verdict::Yes => !matches!(question.subject, Subject::Save { .. }),
+                        _ => true,
+                    }
+            });
         if waits {
-            inner.verdict = Some(yes);
+            inner.verdict = Some(verdict);
             self.changed.notify_all();
         }
         waits
@@ -138,10 +183,8 @@ impl Asking {
             if inner.closed || gone() {
                 break Verdict::Gone;
             }
-            match inner.verdict {
-                Some(true) => break Verdict::Yes,
-                Some(false) => break Verdict::No,
-                None => {}
+            if let Some(verdict) = inner.verdict {
+                break verdict;
             }
             let Some(left) = wait.checked_sub(started.elapsed()) else {
                 break Verdict::TimedOut;

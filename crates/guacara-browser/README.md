@@ -5,8 +5,8 @@
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
 
 **The link between a browser's extension and the running Guácara app.** A browser the person paired may ask which
-logins match the site in front, and for one of them to fill. It cannot ask for the vault, and the app decides every
-request on its own.
+logins match the site in front, for one of them to fill, and for a login typed into a page to be saved. It cannot ask
+for the vault, and the app decides every request on its own.
 
 ```text
 extension ──JSON, 32-bit length──▶ guacara native-host ──cabuya over a pipe or socket──▶ the app
@@ -21,6 +21,8 @@ extension ──JSON, 32-bit length──▶ guacara native-host ──cabuya ov
 - **Decided at every request.** Paired at this moment, the vault open, the login's hosts against the site: a link
   that is up is no permission, and a browser removed in the app is refused on the link it already has.
 - **One rule for sites**, in Rust and tested against near misses (below).
+- **A save is always asked.** The app shows the site, the user name and the vaults that can take it, or the login of
+  that very site and user name whose password can be replaced. The question never holds the password.
 - **Questions do not hold anything up.** Each request has a stream of its own; one that waits for the person leaves the
   others and the app's window alone.
 - **The relay decides nothing** and keeps nothing on disk. It refuses a pipe or socket that is not this user's and an
@@ -49,6 +51,8 @@ under a suffix the list does not know (`a.lan`, `b.lan`) have nothing in common.
   claim any address and is given the login saved for it, one at a time.
 - **A program running as you.** It can read the browser's profile, with the key the extension proves itself by, and
   the app's own files. Pairing keeps out other users of the computer and other extensions, not such a program.
+- **What is saved is what the page held.** A script of the page can change a field before you save it; the question
+  shows the site and the user name, never the password.
 - **The page itself.** Once a field is filled, every script of that page can read it.
 - **Memory of the browser.** This crate wipes what it encodes; the link's own buffers and the browser's strings are not
   wiped.

@@ -17,7 +17,7 @@ use cabuya::peers::{MemoryPeers, PeerRecord, PeerStore};
 use coqui_transport::frame::LengthPrefix;
 use coqui_transport::memory::{Stream, pipe};
 use coqui_transport::{Channel, Failure, StreamChannel, StreamChannelBuilder};
-use guacara_api::{Field, FieldInfo, ItemInfo, Looked, Outcome as Kept, Read};
+use guacara_api::{Field, FieldInfo, ItemInfo, Looked, Outcome as Kept, Read, Writing};
 use guacara_browser::door::DoorError;
 use guacara_browser::message::{LOGINS, MAX_MESSAGE, PAIR};
 use guacara_browser::relay::{self, FromBrowser, Open, Pair, ToBrowser};
@@ -38,6 +38,7 @@ const CODE: &str = "123456";
 struct Fake {
     locked: AtomicBool,
     reads: AtomicU32,
+    writes: AtomicU32,
 }
 
 fn login(id: &str, title: &str, hosts: &[&str]) -> ItemInfo {
@@ -50,6 +51,7 @@ fn login(id: &str, title: &str, hosts: &[&str]) -> ItemInfo {
         vec![],
     );
     info.title = Some(title.into());
+    info.revision = Some("revision".into());
     info.hosts = hosts.iter().map(ToString::to_string).collect();
     info
 }
@@ -131,6 +133,39 @@ impl Vaults for Fake {
             read
         });
         Read::of(read.collect())
+    }
+
+    fn writable(&self) -> Vec<String> {
+        if self.locked.load(Ordering::SeqCst) {
+            vec![]
+        } else {
+            vec!["home".into()]
+        }
+    }
+
+    fn write(&self, vault: &str, writing: Writing) -> Kept {
+        assert_eq!(vault, "home");
+        if self.locked.load(Ordering::SeqCst) {
+            return Kept::Locked;
+        }
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        assert!(!format!("{writing:?}").contains(PASSWORD));
+        if writing.item.is_some() {
+            assert_eq!(writing.item.as_deref(), Some("main"));
+            assert_eq!(writing.expect.as_deref(), Some("revision"));
+            assert_eq!(writing.fields.len(), 1);
+            assert_eq!(writing.fields[0].name, "password");
+            assert!(writing.title.is_none() && writing.hosts.is_none() && writing.kind.is_none());
+            return Kept::Conflict;
+        }
+        assert!(writing.create_only);
+        assert_eq!(writing.title.as_deref(), Some("example.com"));
+        assert_eq!(writing.kind.as_deref(), Some("login"));
+        assert_eq!(writing.hosts.unwrap(), ["example.com:8443"]);
+        assert!(writing.fields[0].public && !writing.fields[1].public);
+        assert_eq!(writing.fields[0].value.expose(), "alice");
+        assert!(writing.fields[1].value.expose() == PASSWORD);
+        Kept::Done
     }
 }
 
@@ -338,6 +373,16 @@ fn fill(url: &str, item: &str, want: &[Want]) -> Request {
     }
 }
 
+const SAVE_SITE: &str = "https://example.com:8443";
+
+fn save(username: &str, password: &str) -> Request {
+    Request::Save {
+        url: SAVE_SITE.into(),
+        username: Some(username.into()),
+        password: Secret::new(password.into()),
+    }
+}
+
 const ALL: &[Want] = &[Want::Username, Want::Password, Want::Code];
 
 #[test]
@@ -417,6 +462,7 @@ fn an_unpaired_browser_gets_nothing() {
         Request::Show {},
         logins("https://example.com"),
         fill("https://example.com", "secret:home/main", ALL),
+        save("alice", PASSWORD),
     ] {
         let answer = browser.ask(ask);
         assert_eq!(answer.outcome, Outcome::Unpaired);
@@ -425,6 +471,97 @@ fn an_unpaired_browser_gets_nothing() {
     }
     assert_eq!(app.reads(), 0);
     assert_eq!(app.service.asking().shows(), 0);
+}
+
+#[test]
+fn save_bounds_are_refused_over_the_wire_before_a_question() {
+    let app = App::new();
+    let mut browser = app.paired(1);
+    for request in [
+        save("alice", ""),
+        save("alice", &"é".repeat(1025)),
+        save(&"é".repeat(1025), PASSWORD),
+        save("alice\nbob", PASSWORD),
+    ] {
+        assert!(!format!("{request:?}").contains(PASSWORD));
+        let answer = browser.ask(request);
+        assert_eq!(answer.outcome, Outcome::Refused);
+        assert!(!format!("{answer:?}").contains(PASSWORD));
+        assert!(app.service.asking().question().is_none());
+    }
+    let boundary = browser.start(save(&"é".repeat(1024), &"é".repeat(1024)));
+    let question = app.question();
+    assert!(app.service.asking().answer_save(question.id, None));
+    assert_eq!(browser.answer(boundary).outcome, Outcome::Refused);
+}
+
+#[test]
+fn save_always_asks_and_uses_only_the_offered_choices() {
+    let app = App::new();
+    let mut browser = app.paired(1);
+    let mut second = app.paired(2);
+    for (choice, outcome, writes) in [
+        (None, Outcome::Refused, 0),
+        (Some(2), Outcome::Refused, 0),
+        (Some(0), Outcome::Done, 1),
+        (Some(1), Outcome::Refused, 2),
+    ] {
+        let id = browser.start(save("alice", PASSWORD));
+        let question = app.question();
+        assert!(!format!("{question:?}").contains(PASSWORD));
+        let Subject::Save {
+            site,
+            username,
+            vaults,
+            updates,
+            default_choice,
+            ..
+        } = question.subject
+        else {
+            panic!("expected a save question");
+        };
+        assert_eq!(site, SAVE_SITE);
+        assert_eq!(username.as_deref(), Some("alice"));
+        assert_eq!(vaults, ["home"]);
+        assert_eq!(default_choice, Some(0));
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].item, "main");
+        assert!(!app.service.asking().answer(question.id, true));
+        assert_eq!(second.ask(save("alice", PASSWORD)).outcome, Outcome::Busy);
+        assert!(app.service.asking().answer_save(question.id, choice));
+        let answer = browser.answer(id);
+        assert_eq!(answer.outcome, outcome);
+        assert!(answer.filled.is_none() && !format!("{answer:?}").contains(PASSWORD));
+        if choice == Some(1) {
+            assert!(answer.why.unwrap().contains("changed"));
+        }
+        assert_eq!(app.vaults.writes.load(Ordering::SeqCst), writes);
+    }
+}
+
+#[test]
+fn saving_never_opens_a_vault_and_a_gone_browser_withdraws_its_question() {
+    let app = App::new();
+    let mut browser = app.paired(1);
+    app.vaults.locked.store(true, Ordering::SeqCst);
+    assert_eq!(
+        browser.ask(save("alice", PASSWORD)).outcome,
+        Outcome::Locked
+    );
+    assert!(app.service.asking().question().is_none());
+    app.vaults.locked.store(false, Ordering::SeqCst);
+    let id = browser.start(save("alice", PASSWORD));
+    let question = app.question();
+    app.vaults.locked.store(true, Ordering::SeqCst);
+    assert!(app.service.asking().answer_save(question.id, Some(0)));
+    assert_eq!(browser.answer(id).outcome, Outcome::Locked);
+    app.vaults.locked.store(false, Ordering::SeqCst);
+    browser.start(save("alice", PASSWORD));
+    let question = app.question();
+    browser.close();
+    until(|| app.service.asking().question().is_none().then_some(()));
+    assert!(!app.service.asking().answer_save(question.id, Some(0)));
+    assert_eq!(app.vaults.writes.load(Ordering::SeqCst), 0);
 }
 
 #[test]
@@ -740,6 +877,40 @@ fn raw(app: &App, key: u8) -> Mux<'static, Sealed<'static, StreamChannel>> {
     let proven = prove_out(&proof, &channel, WAIT, record).unwrap();
     let sealed = Sealed::owning(channel, proven.session);
     Mux::start(sealed, Side::Dialed, Limits::default(), None)
+}
+
+/// One message of any shape on a stream of the logins' protocol, and the answer to it.
+fn exchange(mux: &Mux<'_, Sealed<'static, StreamChannel>>, request: &impl guatiao::Walk) -> Answer {
+    let stream = mux.open(LOGINS).unwrap();
+    let mut bytes = zeroize::Zeroizing::new(Vec::with_capacity(4096));
+    wire::encode_of(request, &mut bytes).unwrap();
+    stream.send(&bytes).unwrap();
+    stream.finish().unwrap();
+    let answer = stream.receive(Some(WAIT)).unwrap().unwrap();
+    wire::decode_as::<Answer>(&answer).unwrap()
+}
+
+#[test]
+fn an_unknown_wire_op_is_refused_and_the_same_connection_goes_on() {
+    #[derive(guatiao::ToValue)]
+    #[map(tag = "op", rename_all = "snake_case")]
+    enum FutureRequest {
+        FutureSave { password: Secret<String> },
+    }
+
+    let app = App::new();
+    app.pair(1);
+    let mux = raw(&app, 1);
+    let answer = exchange(
+        &mux,
+        &FutureRequest::FutureSave {
+            password: Secret::new(PASSWORD.into()),
+        },
+    );
+    assert_eq!(answer.outcome, Outcome::Failed);
+    assert!(!format!("{answer:?}").contains(PASSWORD));
+    assert!(app.service.asking().question().is_none());
+    assert_eq!(exchange(&mux, &Request::Status {}).outcome, Outcome::Done);
 }
 
 #[test]

@@ -11,7 +11,7 @@
 //! page over plain `http`, unless the login is saved for `http://` there.
 
 use alloc::borrow::ToOwned;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use core::fmt;
 
 use url::{Host, Url};
@@ -46,6 +46,19 @@ impl Site {
     pub const fn is_secure(&self) -> bool {
         self.secure
     }
+
+    pub(crate) fn host(&self) -> String {
+        self.host.to_string()
+    }
+
+    pub(crate) fn saved_host(&self) -> String {
+        let usual = if self.secure { 443 } else { 80 };
+        if self.port == usual {
+            self.host()
+        } else {
+            alloc::format!("{}:{}", self.host, self.port)
+        }
+    }
 }
 
 impl fmt::Display for Site {
@@ -73,26 +86,33 @@ struct Saved {
 impl Saved {
     fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
-        let (plain, url) = if text.contains("://") {
+        let (plain, url, port) = if text.contains("://") {
             let url = Url::parse(text).ok()?;
-            match url.scheme() {
-                "https" => (false, url),
-                "http" => (true, url),
+            let plain = match url.scheme() {
+                "https" => false,
+                "http" => true,
                 _ => return None,
-            }
+            };
+            let port = url.port();
+            (plain, url, port)
         } else if text.parse::<core::net::Ipv6Addr>().is_ok() {
             (
                 false,
                 Url::parse(&alloc::format!("https://[{text}]/")).ok()?,
+                None,
             )
         } else {
-            // Under `http`, whose usual port nobody writes, so that `:443` is still read as a port.
-            (false, Url::parse(&alloc::format!("http://{text}")).ok()?)
+            // A bare host can explicitly name either scheme's default port.
+            let url = Url::parse(&alloc::format!("http://{text}")).ok()?;
+            let port = url
+                .port()
+                .or_else(|| Url::parse(&alloc::format!("https://{text}")).ok()?.port());
+            (false, url, port)
         };
         Some(Self {
             plain,
             host: url.host()?.to_owned(),
-            port: url.port(),
+            port,
         })
     }
 }
@@ -242,6 +262,7 @@ mod tests {
             ("https://a.example.com/", "*.example.com"),
             ("https://a.example.co.uk/", "b.example.co.uk"),
             ("https://example.com:8443/", "example.com:9443"),
+            ("https://example.com/", "example.com:80"),
             ("https://192.0.2.7:4443/", "192.0.2.7:9443"),
         ] {
             let judged = judge(&Site::parse(page).expect("a web page"), [saved]);

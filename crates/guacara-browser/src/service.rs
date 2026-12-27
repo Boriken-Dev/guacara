@@ -10,6 +10,7 @@ use alloc::{format, vec};
 use core::fmt;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cabuya::auth::{Identity, Method, Proof, Sealed, Session, Trust, prove};
@@ -18,7 +19,7 @@ use cabuya::mux::{LinkStream, Side, StreamLife};
 use cabuya::peers::{NoEvents, PeerRecord, PeerStore};
 use coqui_transport::Channel;
 use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain};
-use guacara_api::{ItemInfo, Looked, Read, Reference};
+use guacara_api::{ItemInfo, Looked, Read, Reference, Writing};
 use guatiao::{FromWalk, Walk, value::wire};
 use zeroize::Zeroizing;
 
@@ -75,6 +76,16 @@ pub trait Vaults: Send + Sync {
 
     /// Some of one item's fields.
     fn read(&self, vault: &str, item: &str, fields: Vec<String>) -> Read;
+
+    /// The names of open, writable vaults.
+    fn writable(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Writes to an open, writable vault, checking both again before writing.
+    fn write(&self, _vault: &str, _writing: Writing) -> guacara_api::Outcome {
+        guacara_api::Outcome::Refused
+    }
 }
 
 /// A browser the person paired.
@@ -104,6 +115,7 @@ struct Shared {
     vaults: Arc<dyn Vaults>,
     peers: Arc<dyn PeerStore>,
     asking: Asking,
+    last_vault: Mutex<Option<String>>,
     stopped: AtomicBool,
     app: String,
 }
@@ -156,6 +168,7 @@ impl Service {
                 vaults,
                 peers,
                 asking: Asking::default(),
+                last_vault: Mutex::default(),
                 stopped: AtomicBool::new(false),
                 app,
             }),
@@ -282,7 +295,20 @@ impl Shared {
 
     fn logins_stream(&self, stream: &dyn LinkStream, peer: &str) {
         let answer = match receive::<Request>(stream, REQUEST_WAIT) {
-            Some(request) => self.answer(peer, &request, &|| stream.life() == StreamLife::Gone),
+            Some(request) => {
+                let answer = self.answer(peer, &request, &|| stream.life() == StreamLife::Gone);
+                if matches!(request, Request::Save { .. }) {
+                    tracing::info!(
+                        target: "guacara::served",
+                        peer,
+                        request = "save",
+                        outcome = ?answer.outcome,
+                        why = answer.why.as_deref().unwrap_or_default(),
+                        "a browser's request"
+                    );
+                }
+                answer
+            }
             None => Answer::not(Outcome::Failed, "not a request this app knows"),
         };
         if send(stream, &answer) {
@@ -332,9 +358,9 @@ impl Shared {
         subject: Subject,
         wait: Duration,
         gone: &dyn Fn() -> bool,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Verdict, Refusal> {
         match self.asking.ask(subject, wait, gone) {
-            Verdict::Yes => Ok(()),
+            accepted @ (Verdict::Yes | Verdict::Save(_)) => Ok(accepted),
             Verdict::No => Err(Refusal::new(Outcome::Refused, "refused in Guácara")),
             Verdict::TimedOut => Err(Refusal::new(
                 Outcome::TimedOut,
@@ -371,6 +397,13 @@ impl Shared {
             }
             Request::Logins { url } => self.logins(url),
             Request::Fill { url, item, want } => self.fill(&paired, url, item, want, gone),
+            Request::Save {
+                url,
+                username,
+                password,
+            } => self
+                .save(&paired, url, username.as_deref(), password, FILL_WAIT, gone)
+                .map_or_else(Answer::from, |()| Answer::done()),
         }
     }
 
@@ -401,7 +434,9 @@ impl Shared {
         answer.logins = found
             .into_iter()
             .map(|(mut login, item)| {
-                login.username = self.public_username(&login.vault, &item);
+                login.username = self
+                    .public_username(&login.vault, &item)
+                    .map(|username| plain(&username, MAX_TEXT));
                 login
             })
             .collect();
@@ -411,13 +446,14 @@ impl Shared {
     /// The user name, when the item keeps it as public.
     fn public_username(&self, vault: &str, item: &ItemInfo) -> Option<String> {
         if let Some(username) = &item.username {
-            return Some(plain(username, MAX_TEXT));
+            return Some(username.clone());
         }
         let field = login::username(item).filter(|field| field.public)?;
         let read = self.vaults.read(vault, &item.id, vec![field.name.clone()]);
         let value = read.fields.into_iter().find(|f| f.name == field.name)?;
         // The read says public too, or it is not shown.
-        value.public.then(|| plain(value.value.expose(), MAX_TEXT))
+        (read.outcome.is_done() && value.public && value.encoding.is_none())
+            .then(|| value.value.expose().to_owned())
     }
 
     fn fill(
@@ -567,3 +603,6 @@ fn ended(outcome: &guacara_api::Outcome) -> Answer {
         _ => Answer::not(Outcome::Failed, "the vault could not answer"),
     }
 }
+
+#[path = "save.rs"]
+mod save;
