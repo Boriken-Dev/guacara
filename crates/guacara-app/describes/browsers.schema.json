@@ -179,7 +179,7 @@
           ],
           "minimum": 0,
           "maximum": 4294967295,
-          "description": "The preferred new-login choice."
+          "description": "The preferred new-login choice: none beside a login to update."
         }
       },
       "additionalProperties": false,

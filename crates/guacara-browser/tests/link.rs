@@ -523,7 +523,7 @@ fn save_always_asks_and_uses_only_the_offered_choices() {
         assert_eq!(site, SAVE_SITE);
         assert_eq!(username.as_deref(), Some("alice"));
         assert_eq!(vaults, ["home"]);
-        assert_eq!(default_choice, Some(0));
+        assert_eq!(default_choice, None, "there is a login to update");
         assert_eq!(updates.len(), 1);
         assert_eq!(updates[0].item, "main");
         assert!(!app.service.asking().answer(question.id, true));

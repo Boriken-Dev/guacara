@@ -98,12 +98,14 @@ impl Shared {
             vaults.swap(MAX_LOGINS - 1, index);
         }
         vaults.truncate(MAX_LOGINS);
+        let updates = username.map_or_else(Vec::new, |name| self.updates(&site, &vaults, name));
+        // Beside a login to update nothing is chosen beforehand: one way makes a second login, the other ends a password.
         let default_choice = last
             .as_ref()
             .and_then(|last| vaults.iter().position(|vault| vault == last))
             .or_else(|| (vaults.len() == 1).then_some(0))
+            .filter(|_| updates.is_empty())
             .and_then(|index| u32::try_from(index).ok());
-        let updates = username.map_or_else(Vec::new, |name| self.updates(&site, &vaults, name));
         let subject = Subject::Save {
             browser: plain(&paired.name, MAX_NAME),
             site: plain(&site.to_string(), MAX_SITE),

@@ -53,7 +53,7 @@ pub enum Subject {
         vaults: Vec<String>,
         /// Logins offered after the vault choices.
         updates: Vec<UpdateLogin>,
-        /// The preferred new-login choice, if there is one.
+        /// The preferred new-login choice: none beside a login to update.
         default_choice: Option<u32>,
     },
 }

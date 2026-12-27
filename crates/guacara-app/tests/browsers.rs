@@ -256,7 +256,7 @@ fn a_paired_browser_can_create_and_update_a_login_with_approval() {
 
     browser.send(None, None, Some(save(NEW)));
     let asked = question(&app);
-    assert_eq!(asked.default_choice, Some(0));
+    assert_eq!(asked.default_choice, None);
     assert_eq!(asked.updates.len(), 1);
     assert_eq!(asked.updates[0].item, item.id);
     assert!(!format!("{asked:?}").contains(NEW));

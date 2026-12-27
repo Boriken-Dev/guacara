@@ -60,7 +60,7 @@ when some vault is locked, else `refused`. A password that is empty or over 1,02
 or with a control character, are `refused` before anybody is asked; an empty user name is none.
 
 - A choice indexes `vaults` (at most `MAX_LOGINS`) and then `updates`; the service holds it to the question it asked.
-  `default_choice` is the vault last saved to, kept in memory, or the only one.
+  `default_choice` is the vault last saved to, kept in memory, or the only one; none while `updates` has any.
 - `updates` (at most `MAX_LISTED`) are logins of a writable vault saved for this very site (`Fit::Here`) with exactly this
   user name, public, a secret password field and a revision. With no user name there is none.
 - A new login is written `create_only` with no item id: kind `login`, the site's host as title, `host` or `host:port`

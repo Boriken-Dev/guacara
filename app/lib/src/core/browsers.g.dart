@@ -271,7 +271,7 @@ final class BrowsersQuestion {
   /// Logins which can be updated, numbered after the vaults.
   final List<BrowsersQuestionUpdatesItem>? updates;
 
-  /// The preferred new-login choice.
+  /// The preferred new-login choice: none beside a login to update.
   final int? defaultChoice;
 
   /// This as plain Dart: a map of what is written.

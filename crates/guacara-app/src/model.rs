@@ -126,7 +126,7 @@ pub struct BrowserQuestion {
     /// Logins which can be updated, numbered after the vaults.
     #[map(default)]
     pub updates: Vec<BrowserUpdate>,
-    /// The preferred new-login choice.
+    /// The preferred new-login choice: none beside a login to update.
     pub default_choice: Option<u32>,
 }
 
