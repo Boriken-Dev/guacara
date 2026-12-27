@@ -22,6 +22,16 @@ pub enum Shelf {
     Lower,
 }
 
+/// A drawer below the shelves. Nothing says which field names one.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct Drawer {
+    /// What is in it.
+    pub holds: String,
+    /// The key of its lock.
+    pub key: Option<Secret<String>>,
+}
+
 /// Which cupboard. Unknown keys are refused.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
@@ -35,6 +45,8 @@ pub struct CupboardSettings {
     /// The key of its door, kept in another vault.
     #[schema(title = "Door key")]
     pub door_key: Option<Secret<String>>,
+    /// Its drawers.
+    pub drawers: Vec<Drawer>,
 }
 
 /// What the second step asks.

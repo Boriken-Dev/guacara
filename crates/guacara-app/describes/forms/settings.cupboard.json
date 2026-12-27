@@ -32,6 +32,31 @@
       "x-sensitive": true,
       "title": "Door key",
       "description": "The key of its door, kept in another vault."
+    },
+    "drawers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "holds": {
+            "type": "string",
+            "description": "What is in it.",
+            "default": ""
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "writeOnly": true,
+            "x-sensitive": true,
+            "description": "The key of its lock."
+          }
+        },
+        "additionalProperties": false
+      },
+      "description": "Its drawers.",
+      "default": []
     }
   },
   "additionalProperties": false

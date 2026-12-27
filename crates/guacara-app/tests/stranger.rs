@@ -7,7 +7,7 @@ use guacara_app::{
     Acted, Acting, App, AppProvider, AppSettings, Listing, Outcome, PLACEHOLDER, Revealed, Saved,
     SavingInstance, State, Unlocked, Unlocking,
 };
-use guatiao::{FromValue, Map, Secret, Value};
+use guatiao::{FromValue, List, Map, Secret, Value};
 
 fn map(entries: &[(&str, Value)]) -> Value {
     let mut map = Map::new();
@@ -217,4 +217,38 @@ fn a_secret_written_in_the_file_does_not_follow_a_changed_address() {
     assert_eq!(why("cellar"), moved);
     // Unmoved it is put back, and refused for being a value: the app writes references only.
     assert_ne!(why("kitchen"), moved);
+}
+
+#[test]
+fn an_entry_of_a_list_is_not_given_the_secret_of_the_one_beside_it() {
+    let config = config("drawers");
+    let mut file = std::fs::read_to_string(&config).expect("read");
+    file.push_str(
+        "[instances.kitchen]\nprovider = \"cupboard\"\n[instances.kitchen.settings]\nroom = \"kitchen\"\n\
+         [[instances.kitchen.settings.drawers]]\nholds = \"spoons\"\nkey = \"first-marker\"\n\
+         [[instances.kitchen.settings.drawers]]\nholds = \"spoons\"\nkey = \"second-marker\"\n",
+    );
+    std::fs::write(&config, file).expect("written");
+    let app = AppProvider::try_from(AppSettings {
+        config: Some(config.display().to_string()),
+        ..AppSettings::default()
+    })
+    .expect("opens");
+    // One of two that look the same was taken out: nobody can tell whose key is meant.
+    let left = map(&[("holds", text("spoons")), ("key", text(PLACEHOLDER))]);
+    let request = SavingInstance {
+        name: "kitchen".to_owned(),
+        previous: Some("kitchen".to_owned()),
+        provider: "cupboard".to_owned(),
+        settings: Some(map(&[
+            ("room", text("kitchen")),
+            ("drawers", Value::from([left].into_iter().collect::<List>())),
+        ])),
+        unlock_with: None,
+    };
+    let saved = Saved::from_value(&app.save_instance(request).expect("answers")).expect("a Saved");
+    assert_eq!(saved.outcome, Outcome::Refused);
+    let why = saved.why.expect("why");
+    assert!(why.starts_with("type these again: "), "{why}");
+    assert!(!why.contains("marker"), "{why}");
 }

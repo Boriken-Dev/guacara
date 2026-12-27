@@ -150,4 +150,4 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 
 `pubspec.yaml` pins caney and the three guatiao Dart packages (`guatiao`, `guatiao_flutter`, and `guatiao_intake` as
 an override) at commits. The Rust side of guatiao is the revision in the workspace `Cargo.toml`; the two speak the
-same C surface, so move them together. Both are at one revision.
+same C surface, so move them together, to commits with the same Rust sources.

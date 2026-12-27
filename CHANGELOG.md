@@ -349,6 +349,8 @@ All notable changes to this project are documented here. The format is based on
   lists them. A question shows where the program runs from, and a program that was refused waits before it can ask again. What
   is turned off, forgotten or granted in the app holds at once, also when the file cannot be written. It does not protect against
   harmful software that runs as the same user.
+- Saving a provider's settings never gives an entry of a list the secret of the one beside it: where the entries do not tell whose
+  it is, the secret is to be typed again. It happened with a provider from a file whose list marks no field as an entry's name.
 - A secret that is selected in the desktop app and copied by keys or by the menu is marked private and cleared after 30 seconds, as
   with the Copy button; it was copied as any text. In a form drawn from a provider's settings this holds for the keys alone.
 - The desktop app has looks to choose from, each light and dark, apart from the choice of light, dark or the system's. A mode
