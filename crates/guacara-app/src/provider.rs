@@ -1110,6 +1110,11 @@ impl App for AppProvider {
         Ok(self.link.browsers())
     }
 
+    fn answer_browser_save(&self, question: u32, choice: u32) -> Result<Browsers, ProviderError> {
+        self.link.answer_save(question, choice);
+        Ok(self.link.browsers())
+    }
+
     fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError> {
         self.link
             .forget(peer)

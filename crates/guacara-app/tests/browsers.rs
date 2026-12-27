@@ -13,7 +13,7 @@ use base64::engine::general_purpose::STANDARD;
 use coqui_transport::frame::LengthPrefix;
 use coqui_transport::memory::{Stream, pipe};
 use coqui_transport::{Channel, StreamChannel, StreamChannelBuilder};
-use guacara_app::{App, AppProvider, AppSettings, Asked, BrowserQuestion, Unlocking};
+use guacara_app::{App, AppProvider, AppSettings, Asked, BrowserQuestion, Listing, Unlocking};
 use guacara_browser::relay::{self, FromBrowser, Open, Pair, ToBrowser};
 use guacara_browser::{Answer, Outcome, Request, Want, door};
 use guatiao::Secret;
@@ -194,6 +194,78 @@ fn fill(url: &str, item: &str) -> Request {
         item: item.to_owned(),
         want: vec![Want::Username, Want::Password],
     }
+}
+
+#[test]
+fn a_paired_browser_can_create_and_update_a_login_with_approval() {
+    const MARKER: &str = "browser-save-marker";
+    const NEW: &str = "browser-update-marker";
+    let folder = folder("save");
+    let link = link(&folder, "save");
+    let app = open(&config(&folder), &link);
+    app.serve_browsers(true).unwrap();
+    let mut browser = Browser::new(&link);
+    browser.send(
+        None,
+        Some(Pair {
+            key: key(),
+            name: "Test browser".into(),
+        }),
+        None,
+    );
+    assert!(browser.next().code.is_some());
+    app.answer_browser(question(&app).id, true).unwrap();
+    assert_eq!(browser.next().answer.unwrap().outcome, Outcome::Done);
+
+    let save = |password: &str| Request::Save {
+        url: "https://accounts.example.test:8443/signup?step=2".into(),
+        username: Some("Ana".into()),
+        password: Secret::new(password.into()),
+    };
+    assert_eq!(browser.ask(save(MARKER)).outcome, Outcome::Locked);
+    unlock(&app);
+    browser.send(None, None, Some(save(MARKER)));
+    let asked = question(&app);
+    assert_eq!(asked.kind, Asked::Save);
+    assert_eq!(
+        asked.site.as_deref(),
+        Some("https://accounts.example.test:8443")
+    );
+    assert_eq!(asked.username.as_deref(), Some("Ana"));
+    assert_eq!(asked.browser, "Test browser");
+    assert_eq!(asked.vaults, ["home"]);
+    assert_eq!(asked.default_choice, Some(0));
+    assert!(asked.updates.is_empty());
+    assert!(!format!("{asked:?}").contains(MARKER));
+    app.answer_browser_save(asked.id, 0).unwrap();
+    assert_eq!(browser.next().answer.unwrap().outcome, Outcome::Done);
+
+    let item = app
+        .list("home", Listing::default())
+        .unwrap()
+        .items
+        .into_iter()
+        .find(|item| item.title.as_deref() == Some("accounts.example.test"))
+        .unwrap();
+    assert_eq!(item.kind, "login");
+    assert_eq!(item.hosts, ["accounts.example.test:8443"]);
+    assert_eq!(item.username.as_deref(), Some("Ana"));
+    let address = "https://accounts.example.test:8443";
+    let filled = browser.ask(fill(address, &item.reference)).filled.unwrap();
+    assert!(filled.password.unwrap().expose() == MARKER);
+
+    browser.send(None, None, Some(save(NEW)));
+    let asked = question(&app);
+    assert_eq!(asked.default_choice, Some(0));
+    assert_eq!(asked.updates.len(), 1);
+    assert_eq!(asked.updates[0].item, item.id);
+    assert!(!format!("{asked:?}").contains(NEW));
+    app.answer_browser_save(asked.id, 1).unwrap();
+    assert_eq!(browser.next().answer.unwrap().outcome, Outcome::Done);
+    let filled = browser.ask(fill(address, &item.reference)).filled.unwrap();
+    assert!(filled.password.unwrap().expose() == NEW);
+    assert_eq!(filled.username.unwrap().expose(), "Ana");
+    assert_eq!(browser.ask(Request::Status {}).locked_vaults, 1);
 }
 
 #[test]

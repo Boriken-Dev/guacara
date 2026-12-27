@@ -83,6 +83,8 @@ pub enum Asked {
     Pair,
     /// Whether to give a login to a page it does not plainly belong to.
     Fill,
+    /// Where to save a login brought from a page.
+    Save,
     /// Something this build has no words for: refuse it.
     Unknown,
 }
@@ -116,6 +118,27 @@ pub struct BrowserQuestion {
     /// Of a login: whether the page is plain `http`, which anyone on the way can read.
     #[map(default)]
     pub exposed: bool,
+    /// The user name supplied for a save.
+    pub username: Option<String>,
+    /// Vaults in which a new login can be saved.
+    #[map(default)]
+    pub vaults: Vec<String>,
+    /// Logins which can be updated, numbered after the vaults.
+    #[map(default)]
+    pub updates: Vec<BrowserUpdate>,
+    /// The preferred new-login choice.
+    pub default_choice: Option<u32>,
+}
+
+/// The displayed identity of a login the browser can update.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct BrowserUpdate {
+    /// The vault's name.
+    pub vault: String,
+    /// The login's id.
+    pub item: String,
+    /// The login's title.
+    pub title: String,
 }
 
 /// How a call ended, when it did not fail. The words of the library's own outcome, and `unknown` for one this build

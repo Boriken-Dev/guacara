@@ -55,6 +55,7 @@ pub trait App: Send + Sync {
     #[sensitive] fn stop_pairing(&self) -> Result<Value, ProviderError>;                                // a Pairing
     fn agents(&self) -> Result<Agents, ProviderError>;
     fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError>;           // `arguments` is not looked at
+    fn answer_browser_save(&self, question: u32, choice: u32) -> Result<Browsers, ProviderError>;   // has a default
 }
 pub const KINDS: &[Describe];   // the kind's description, for the committed document
 ```
@@ -79,9 +80,11 @@ pub struct BrowserSetup { pub command: Option<String> /* when it is there */, pu
 pub struct RegisteredBrowser { pub browser: String, pub program: Option<String>, pub works, pub own: bool }
 pub struct Browsers { pub on: bool, pub why: Option<String>, pub paired: Vec<PairedBrowser>, pub question: Option<BrowserQuestion>, pub shows: u32 }
 pub struct PairedBrowser { pub peer, pub name: String, pub paired_at: Option<u64> }
-pub enum Asked { Pair, Fill, Unknown }
+pub enum Asked { Pair, Fill, Save, Unknown }
 pub struct BrowserQuestion { pub id: u32, pub kind: Asked, pub browser: String, pub code, pub title, pub vault, pub site: Option<String>,
-    pub saved_for: Vec<String> /* the first five */, pub more_hosts: u32 /* how many beside those */, pub related: bool, pub exposed: bool }
+    pub saved_for: Vec<String> /* the first five */, pub more_hosts: u32 /* how many beside those */, pub related: bool, pub exposed: bool,
+    pub username: Option<String>, pub vaults: Vec<String>, pub updates: Vec<BrowserUpdate>, pub default_choice: Option<u32> }   // of a save
+pub struct BrowserUpdate { pub vault, pub item, pub title: String }
 pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Refused, Conflict, NeedsInput, Ambiguous, Unknown }
 pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
 pub struct Config { pub path: String, pub problem: Option<String>, pub libraries: Vec<String>, pub failed: Vec<String> }
@@ -152,7 +155,9 @@ pub struct Agents { pub reveal: Vec<Grant>, pub run: Running, pub programs: Vec<
 provider is dropped; the four slots answer at once and never wait for a person. A question stays in `question` until
 `answer_browser` or until it is withdrawn (it ran out of time, or the browser went). `browser` and `site` are what the
 browser says. A browser gets logins of vaults that are unlocked at that moment: its request never unlocks one, not
-even one that `unlock_with` would open. Its reads are made as the caller `guacara-browser`. `<configuration without
+even one that `unlock_with` would open. Its reads and writes are made as the caller `guacara-browser`, unattended.
+A save question is answered with `answer_browser_save`, the index of one of `vaults` or, counted after them, of
+`updates`; `answer_browser` with `false` cancels it, and with `true` does nothing. `<configuration without
 its extension>.browsers/` holds `app.key` (the app's own key) and `paired.json` (public ids, names, dates).
 
 ## Keys and machines

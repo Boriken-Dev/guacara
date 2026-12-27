@@ -12,11 +12,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::PeerStore;
 use guacara::Guacara;
-use guacara_api::{Caller, ItemInfo, LockState, Looked, Looking, Outcome, Read, Reading};
+use guacara_api::{Caller, ItemInfo, LockState, Looked, Looking, Outcome, Read, Reading, Writing};
 use guacara_browser::pairings::Pairings;
 use guacara_browser::{Host, Service, Standing, Subject, Vaults, door};
 
-use crate::model::{Asked, BrowserQuestion, Browsers, PairedBrowser};
+use crate::model::{Asked, BrowserQuestion, BrowserUpdate, Browsers, PairedBrowser};
 use crate::provider::{Opened, PAGE, PAGES};
 
 /// Who every call for a browser is made for: apart from the window's own, and never attended, so that nothing a
@@ -115,6 +115,40 @@ impl Vaults for Shared {
             .read(vault, reading)
             .unwrap_or_else(|error| Read::not(Outcome::Unavailable, error.to_string()))
     }
+
+    fn writable(&self) -> Vec<String> {
+        let guacara = self.library();
+        let caller = caller();
+        guacara
+            .instances(&caller)
+            .into_iter()
+            .filter(|info| info.state == Some(LockState::Unlocked))
+            .filter(|info| {
+                guacara
+                    .describe(&info.name, &caller)
+                    .is_ok_and(|provider| provider.can_write)
+            })
+            .map(|info| info.name)
+            .collect()
+    }
+
+    fn write(&self, vault: &str, mut writing: Writing) -> Outcome {
+        let guacara = self.library();
+        if !Self::is_open(&guacara, vault) {
+            return Outcome::Locked;
+        }
+        writing.caller = caller();
+        writing.caller.purpose = Some("save a login from a web page".to_owned());
+        if !guacara
+            .describe(vault, &writing.caller)
+            .is_ok_and(|provider| provider.can_write)
+        {
+            return Outcome::Refused;
+        }
+        guacara
+            .write(vault, writing)
+            .map_or(Outcome::Unavailable, |written| written.outcome)
+    }
 }
 
 /// The link, on or off, and what outlives it: the browsers that were paired.
@@ -199,6 +233,12 @@ impl Link {
         }
     }
 
+    pub(crate) fn answer_save(&self, question: u32, choice: u32) {
+        if let Some(host) = &self.running().host {
+            host.service().asking().answer_save(question, Some(choice));
+        }
+    }
+
     pub(crate) fn forget(&self, peer: &str) -> Result<(), cabuya::Error> {
         self.pairings.remove(peer)
     }
@@ -243,6 +283,10 @@ fn asked(id: u32, subject: Subject) -> BrowserQuestion {
         more_hosts: 0,
         related: false,
         exposed: false,
+        username: None,
+        vaults: Vec::new(),
+        updates: Vec::new(),
+        default_choice: None,
     };
     match subject {
         Subject::Pair { browser, code } => BrowserQuestion {
@@ -270,6 +314,30 @@ fn asked(id: u32, subject: Subject) -> BrowserQuestion {
             more_hosts,
             related,
             exposed,
+            ..blank
+        },
+        Subject::Save {
+            browser,
+            site,
+            username,
+            vaults,
+            updates,
+            default_choice,
+        } => BrowserQuestion {
+            kind: Asked::Save,
+            browser,
+            site: Some(site),
+            username,
+            vaults,
+            updates: updates
+                .into_iter()
+                .map(|update| BrowserUpdate {
+                    vault: update.vault,
+                    item: update.item,
+                    title: update.title,
+                })
+                .collect(),
+            default_choice,
             ..blank
         },
         _ => blank,

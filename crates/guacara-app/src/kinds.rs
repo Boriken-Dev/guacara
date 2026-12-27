@@ -170,4 +170,11 @@ pub trait App: Send + Sync {
 
     /// Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with.
     fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError>;
+
+    /// Answers a browser's save question with the index of a vault, or of an update counted after the vaults.
+    /// `answer_browser` with no cancels it.
+    fn answer_browser_save(&self, question: u32, choice: u32) -> Result<Browsers, ProviderError> {
+        let _ = (question, choice);
+        self.browsers()
+    }
 }

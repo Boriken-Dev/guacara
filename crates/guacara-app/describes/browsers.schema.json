@@ -61,11 +61,13 @@
           "enum": [
             "pair",
             "fill",
+            "save",
             "unknown"
           ],
           "x-enum-labels": {
             "pair": "Whether to pair it, by the code both sides show.",
             "fill": "Whether to give a login to a page it does not plainly belong to.",
+            "save": "Where to save a login brought from a page.",
             "unknown": "Something this build has no words for: refuse it."
           },
           "description": "What it is about."
@@ -126,6 +128,58 @@
           "type": "boolean",
           "description": "Of a login: whether the page is plain `http`, which anyone on the way can read.",
           "default": false
+        },
+        "username": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The user name supplied for a save."
+        },
+        "vaults": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Vaults in which a new login can be saved.",
+          "default": []
+        },
+        "updates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "vault": {
+                "type": "string",
+                "description": "The vault's name."
+              },
+              "item": {
+                "type": "string",
+                "description": "The login's id."
+              },
+              "title": {
+                "type": "string",
+                "description": "The login's title."
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "vault",
+              "item",
+              "title"
+            ]
+          },
+          "description": "Logins which can be updated, numbered after the vaults.",
+          "default": []
+        },
+        "default_choice": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The preferred new-login choice."
         }
       },
       "additionalProperties": false,
