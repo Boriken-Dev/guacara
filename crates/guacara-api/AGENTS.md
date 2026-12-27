@@ -316,7 +316,9 @@ items themselves (it keeps nothing: for demonstrations, which a release does not
 drawn from its schema like any other.
 
 A provider whose settings hold a secret marks each setting that decides who receives it, and whether it goes in the
-clear, `#[schema(destination)]`: a host then does not put a hidden secret back into a form that changed one of them.
+clear, `#[schema(destination)]`: a host then does not put a hidden secret back into a form that changed one of them. In a list whose
+entries hold secrets, mark the setting that names an entry `#[schema(identity)]`: without it a hidden secret goes back by
+place, so removing the first entry gives its secret to the second.
 
 ## References (`guacara_api::reference`)
 

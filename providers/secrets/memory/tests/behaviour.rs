@@ -3,7 +3,8 @@
 use core::time::Duration;
 use std::thread::sleep;
 
-use guacara_api::guatiao::{FromValue, Map, Secret, ToValue, Value};
+use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact, unredact};
+use guacara_api::guatiao::{FromValue, Map, Schema as _, Secret, ToValue, Value};
 use guacara_api::testing::NoHost;
 use guacara_api::{
     Acted, Acting, Answer, Caller, Listing, LockState, Locking, Looking, Outcome, Place, Placing,
@@ -514,4 +515,38 @@ fn a_locked_instance_names_no_place() {
         .places(Placing::new(Caller::new("test")), &NoHost)
         .expect("answers");
     assert_eq!(placed.outcome, Outcome::Locked);
+}
+
+/// A form shows a placeholder for each secret; what is put back goes by an entry's name and not by its place.
+#[test]
+fn an_item_keeps_its_own_secret_when_the_one_before_it_is_removed() {
+    let field = |name: &str, value: &str| SeedField {
+        name: name.to_owned(),
+        value: value.to_owned().into(),
+        ..SeedField::default()
+    };
+    let item = |id: &str| SeedItem {
+        id: id.to_owned(),
+        fields: vec![
+            field("password", &format!("{id}-password")),
+            field("pin", &format!("{id}-pin")),
+        ],
+        ..SeedItem::default()
+    };
+    let stored = MemorySettings {
+        items: vec![item("first"), item("second")],
+        ..MemorySettings::default()
+    };
+    let schema = inline_refs(&MemorySettings::schema().expect("a schema")).expect("inlined");
+    let schema = SchemaRef::new(&schema).expect("readable");
+    let kept = stored.to_value().expect("a value");
+    let shown = redact(schema, &kept, "(kept)").expect("redacted");
+    let mut form = MemorySettings::from_value(&shown).expect("settings");
+    form.items.remove(0);
+    form.items[0].fields.remove(0);
+    let form = form.to_value().expect("a value");
+    let saved = unredact(schema, &form, &kept, "(kept)").expect("put back");
+    let saved = MemorySettings::from_value(&saved).expect("settings");
+    assert_eq!(saved.items.len(), 1);
+    assert_eq!(saved.items[0].fields[0].value.expose(), "second-pin");
 }

@@ -8,6 +8,7 @@ use guacara_api::guatiao::{FromValue, Schema, Secret, ToValue};
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct SeedField {
     /// Its name within the item (`password`, `username`).
+    #[schema(identity)]
     pub name: String,
     /// Its value.
     pub value: Secret<String>,
@@ -23,6 +24,7 @@ pub struct SeedField {
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct SeedItem {
     /// What every request names it by.
+    #[schema(identity)]
     pub id: String,
     /// Its name for people.
     pub title: Option<String>,
