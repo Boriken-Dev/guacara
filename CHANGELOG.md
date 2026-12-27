@@ -108,6 +108,12 @@ All notable changes to this project are documented here. The format is based on
   app's calls, off until it is turned on, with the question that waits for the person as data.
 - `guacara native install|uninstall|status` registers the command with this user's Chrome, Chromium, Edge and Firefox,
   and `guacara native-host` is what the browser then starts for the extension.
+- A login typed into a page can be saved from the browser. The extension shows **Save this login** when a password is
+  typed, and reads it only at that press. The desktop app always asks: a new login in a writable open vault, or the new
+  password into the login of the same site and user name. No vault is unlocked for it. `guacara-browser`: the request
+  `save`, `Subject::Save`, `Asking::answer_save`, `Vaults::writable` and `Vaults::write`. `guacara-app`:
+  `answer_browser_save`, `Asked::Save` and `BrowserQuestion`'s `username`, `vaults`, `updates` and `default_choice`.
+  A login saved for `host:80` is of that port alone.
 - Places in the providers: `memory` keeps an item's places (seeded as paths people write) and `file` keeps them in
   its payload, a defaulted field so a file written before reads its items at the top; both list by place and answer
   the folders their items make, writable, with counts (an empty folder is not kept: no action makes one).

@@ -9,7 +9,7 @@ the repository fits together and how to work in it.
 | `crates/guacara/AGENTS.md` | the library: settings, instances, the resolver, unlocking, the cache |
 | `crates/guacara-providers/AGENTS.md` | the list of the providers built in |
 | `crates/guacara-cli/AGENTS.md` | the `guacara` command: its subcommands, exit statuses and variables |
-| `crates/guacara-browser/AGENTS.md` | the link a browser's extension asks for a login over: pairing, the site rule, the relay, its registration |
+| `crates/guacara-browser/AGENTS.md` | the link a browser's extension asks for a login, or to save one, over: pairing, the site rule, the relay, its registration |
 | `crates/guacara-sealed/AGENTS.md` | the sealed file: one master key under password and key slots, its layout |
 | `providers/secrets/memory/AGENTS.md` | the memory provider and its settings |
 | `providers/secrets/memory/plugin/AGENTS.md` | the memory provider's plugin library |

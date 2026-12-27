@@ -40,14 +40,15 @@ nobody at the screen can go on instead of waiting.
   machines: pairing by a PIN, proven keys, and signing, reading and writing over it. What a paired machine may do is
   chosen as it is paired: none, read, modify or full.
 - **[`guacara-browser`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-browser)**: the link a browser's
-  extension asks the running desktop app for a login over: paired once in the app, every request decided there.
+  extension asks the running desktop app for a login, or to save one, over: paired once in the app, every request
+  decided there.
 - **[`guacara-sealed`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-sealed)**: the encrypted file
   itself, one master key under password and key slots, with nothing of Guácara in it.
 - **[`guacara-app`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-app)** and
   **[`guacara-native`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-native)**: what the desktop
   app asks of the library, as one Guatiao kind, and the native file the app ships it in.
 - **[`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser)**: the browser extension that
-  fills logins from the running desktop app, for Chrome and Edge.
+  fills logins from the running desktop app and saves them into it, for Chrome and Edge.
 - **[`app/`](https://github.com/Boriken-Dev/guacara/tree/main/app)**: the desktop app (Windows, macOS, Linux) on
   caney: the instances and their locks, the items of each, and one item at a time, a secret read only when it is
   revealed or copied.
