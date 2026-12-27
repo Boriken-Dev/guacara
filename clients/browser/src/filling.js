@@ -22,21 +22,21 @@ export async function frontTab(browser) {
  * The frame to fill: the page itself, else a frame of the page's own origin. A frame of any other origin is never
  * chosen, whatever it holds.
  */
-export function chooseFrame(results, site) {
+export function chooseFrame(results, site, saving = false) {
   const own = results
     .filter(({ result }) => result && result.origin === site)
     .sort((a, b) => (a.frameId === 0 ? -1 : 0) - (b.frameId === 0 ? -1 : 0));
   const best = (name) => own.find(({ result }) => result.has.includes(name));
-  const frame = best("password") ?? best("code") ?? best("username");
+  const frame = saving ? own.find(({ result }) => result.typed) : best("password") ?? best("code") ?? best("username");
   return { frame, choosing: own.some(({ result }) => result.choosing) };
 }
 
-const target = (browser, tabId, frame) =>
+const target = (tabId, frame) =>
   // The document itself where the browser can name it, so that a page loaded meanwhile is another one.
   frame.documentId ? { tabId, documentIds: [frame.documentId] } : { tabId, frameIds: [frame.frameId] };
 
 /** Which fields of the tab can be filled. */
-export async function lookAt(browser, tab) {
+export async function lookAt(browser, tab, saving = false) {
   if (!tab.site) return { frame: undefined, choosing: false };
   const everywhere = { tabId: tab.id, allFrames: true };
   await browser.scripting.executeScript({ target: everywhere, files: ["src/page.js"] });
@@ -44,7 +44,44 @@ export async function lookAt(browser, tab) {
     target: everywhere,
     func: () => globalThis.guacaraPage?.look(),
   });
-  return chooseFrame(results, tab.site);
+  return chooseFrame(results, tab.site, saving);
+}
+
+const changed = () => not("refused", "The page has changed since you asked.");
+
+// The app takes 1,024 characters, at most two code units each. A much longer value would end the native host.
+const MOST_UNITS = 2048;
+
+async function stillThere(browser, tab) {
+  const now = await browser.tabs.get(tab.id).catch(() => null);
+  return now && siteOf(now.url ?? "") === tab.site;
+}
+
+/** Takes a login to the app after a Save click. Only the outcome comes back to the popup. */
+export async function saveTab(browser, link, expected) {
+  const tab = await frontTab(browser);
+  if (!tab.site || tab.id !== expected?.id || tab.site !== expected.site) return changed();
+  let values;
+  try {
+    const { frame } = await lookAt(browser, tab, true);
+    if (!(await stillThere(browser, tab))) return changed();
+    if (!frame) return not("nothing", "There is no password typed on this page.");
+    const [{ result }] = await browser.scripting.executeScript({
+      target: target(tab.id, frame),
+      func: (origin) => globalThis.guacaraPage?.save(origin),
+      args: [tab.site],
+    });
+    if (!result?.password || !(await stillThere(browser, tab))) return changed();
+    values = result;
+  } catch {
+    return changed();
+  }
+  const { username, password } = values;
+  if (password.length > MOST_UNITS || (username?.length ?? 0) > MOST_UNITS) {
+    return not("refused", "The user name or the password is too long to be saved.");
+  }
+  const { outcome, why } = await link.ask({ op: "save", url: tab.site, username, password });
+  return { outcome, why };
 }
 
 /** Fills `item` into the tab in front. The answer names what was filled and holds no value. */
@@ -65,12 +102,11 @@ export async function fillTab(browser, link, item) {
   const answer = await link.ask({ op: "fill", url: tab.site, item, want: page.frame.result.has });
   if (answer.outcome !== "done" || !answer.filled) return not(answer.outcome, answer.why);
   // The person may have taken a while in the app, and the tab may show something else by now.
-  const now = await browser.tabs.get(tab.id).catch(() => null);
-  if (!now || siteOf(now.url ?? "") !== tab.site) return not("refused", "The page has changed since you asked.");
+  if (!(await stillThere(browser, tab))) return changed();
   const { username, password, code } = answer.filled;
   try {
     const [{ result }] = await browser.scripting.executeScript({
-      target: target(browser, tab.id, page.frame),
+      target: target(tab.id, page.frame),
       func: (origin, values) => globalThis.guacaraPage.fill(origin, values),
       args: [tab.site, { username: username ?? null, password: password ?? null, code: code ?? null }],
     });

@@ -1,6 +1,6 @@
 # Guácara for the browser
 
-Fills the logins of the [Guácara](https://github.com/Boriken-Dev/guacara) app that runs on the same computer. For
+Fills and saves the logins of the [Guácara](https://github.com/Boriken-Dev/guacara) app that runs on the same computer. For
 Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the same source and has not been run.
 
 ## What it does
@@ -11,12 +11,16 @@ Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the s
   a yes in the app's own window.
 - It fills only the page itself or a frame of the same origin, and only fields that can be seen. A form that asks for a
   new password is left alone.
+- **Save this login**, shown when the page has a password typed into it. The app asks in its own window: the site, the
+  user name, and which vault, or whether to put the new password in the login of that site and user name. Nothing is
+  offered or read until you click, and the password is read only when you press the button. With no hint from the
+  page, the last password typed is the one saved.
 - **Copy user name**, and **One-time code** for a login that has one: shown and copied. When it runs out it leaves the
   popup; the clipboard keeps it until something else is copied.
 
 ## Set it up
 
-1. In the app, under **Settings, General, Browser extension**, turn on **Fill logins in a browser** and choose **Set up**: it
+1. In the app, under **Settings, General, Browser extension**, turn on **Fill and save logins in a browser** and choose **Set up**: it
    tells your browsers where the `guacara` command beside the app is. The app must stay where it was; after moving it,
    choose **Set up** again. The macOS app does not bring the command yet: build it and run it once, and leave it there:
 
@@ -41,7 +45,7 @@ Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox*
 | --- | --- |
 | `nativeMessaging` | to start `guacara native-host`, the way to the app |
 | `activeTab` | the address and the page of the tab in front, only after your click or shortcut there |
-| `scripting` | to look for the fields and fill them in that tab |
+| `scripting` | to look for the fields in that tab, fill them, and read them when you press **Save this login** |
 | `storage` | its own key and the app's public id; no login, no password |
 
 It asks for no site: it cannot read a page you did not click it on.
@@ -52,6 +56,7 @@ It asks for no site: it cannot read a page you did not click it on.
   is given the login saved for the site it names.
 - A program that runs as you can read the browser's profile, with the key this extension proves itself by.
 - Once a field is filled, the page's own scripts can read it.
+- What you save is what the page's fields hold then, which its scripts can change.
 - A page can hide a field in ways that are not looked for, such as text of the background's colour. Fields that are
   invisible, tiny, off the screen or covered by something else are not filled.
 

@@ -67,7 +67,9 @@ function piped(profile) {
 
 test("a tab and its page are the extension's only after a click", { skip, timeout: 60_000 }, async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "guacara-click-"));
-  const server = createServer((_, answer) => answer.setHeader("content-type", "text/html").end("<title>In</title>"));
+  const server = createServer((_, answer) => answer.setHeader("content-type", "text/html").end(
+    '<title>In</title><input type="password" value="PAGE-MARKER">',
+  ));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const browser = piped(join(folder, "profile"));
   try {
@@ -105,6 +107,16 @@ test("a tab and its page are the extension's only after a click", { skip, timeou
     assert.equal(await reached(), true);
     const shown = () => browser.run(popup.targetId, "document.getElementById('site')?.textContent");
     assert.equal(await until(shown, "the site"), new URL(address).host);
+    const save = await until(() => browser.run(popup.targetId,
+      'document.querySelector("#save:not([hidden])")?.textContent'), "the save button");
+    assert.equal(save, "Save this login");
+    assert.ok(!(await browser.run(popup.targetId, "document.body.innerText")).includes("PAGE-MARKER"));
+    // Pressed by a browser that is not paired: the page is read and the worker's answer comes back.
+    await browser.run(popup.targetId, "document.getElementById('save').click()");
+    const said = () => browser.run(popup.targetId,
+      "[document.getElementById('said').textContent].find((text) => text && text !== 'Answer in Guácara.')");
+    assert.equal(await until(said, "the answer to a save"), "this browser is not paired with Guácara");
+    assert.ok(!(await browser.run(popup.targetId, "document.body.innerText")).includes("PAGE-MARKER"));
   } finally {
     await browser.stop();
     server.close();

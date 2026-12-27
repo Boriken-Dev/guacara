@@ -9,8 +9,8 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | `src/background.js` | the worker: the only part that talks to the app or reads a tab's address |
 | `src/link.js` | one native host at a time, requests and answers by id |
 | `src/pairing.js` | what is stored: this browser's key, the app's id, the name |
-| `src/filling.js` | the tab in front, the frame, and the filling |
-| `src/page.js` | put into the page after a click: which fields there are, and the values into them |
+| `src/filling.js` | the tab in front, the frame, the filling and the saving |
+| `src/page.js` | put into the page after a click: which fields there are, values into them, and a login out of them |
 | `ui/` | the popup, the settings page, their words and look |
 | `test/click.test.mjs`, `test/whole.test.mjs` | what a click on the button gives, with the manifest as it ships; the whole way to the app's library |
 | `test/browser.mjs` | an installed browser with a temporary profile, over its DevTools protocol |
@@ -21,8 +21,11 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
   half is not kept, and a store gives the extension an id of its own (`guacara native install --extension <id>`).
 - The site is `tab.url` in the worker, never a word from the page. The worker does not decide whether a login fits:
   it sends the site and the app answers.
-- A password is in one local variable of `fillTab` between the app's answer and the page. It is not stored, logged, put in
-  an error, or sent to the popup. The popup gets a one-time code only when the person asks to see it.
+- A password is in one local variable of `fillTab` between the app's answer and the page, or of `saveTab` between the page
+  and the app. It is not stored, logged, put in an error, or sent to the popup. The popup gets a one-time code only when
+  the person asks to see it.
+- `look` says that a password is typed, never what it is. A value is read only by `save`, at the press of the button, in
+  the frame `chooseFrame` picks and while the tab is on the same site.
 - `src/page.js` runs in the isolated world, where the page's scripts cannot reach it, and sends no message.
 - Every text of a login or a page is put in with `textContent`. The lint refuses `innerHTML`, `eval` and `console`.
 - A new permission needs its line and its reason in `README.md`; a host permission is not to be added.

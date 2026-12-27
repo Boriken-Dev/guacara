@@ -67,6 +67,7 @@ async function page(body, { path = "/" } = {}) {
     await run(`${script};0`);
     return {
       look: () => run("guacaraPage.look()"),
+      save: (from = origin) => run(`guacaraPage.save(${JSON.stringify(from)})`),
       fill: (values = VALUES, from = origin) =>
         run(`guacaraPage.fill(${JSON.stringify(from)}, ${JSON.stringify(values)})`),
     };
@@ -85,10 +86,51 @@ async function page(body, { path = "/" } = {}) {
 
 test("a sign-in form is filled, told of it, and not sent", { skip }, async () => {
   const at = await page(form());
-  assert.deepEqual(await at.look(), { origin, has: ["username", "password"], choosing: false });
+  assert.deepEqual(await at.look(), { origin, has: ["username", "password"], choosing: false, typed: false });
   assert.deepEqual(await at.fill(), { filled: ["username", "password"], covered: false });
   assert.deepEqual(await at.values(), { user: "ana", pass: "MARKER-PASSWORD" });
   assert.deepEqual(await at.heard(), ["input", "change", "input", "change"]);
+});
+
+test("look reports a typed password and save reads the sign-up form on demand", { skip }, async () => {
+  const at = await page('<form><input autocomplete="email" value="ana@example.test">' +
+    '<input type="password" autocomplete="new-password" value="MARKER">' +
+    '<input type="password" autocomplete="new-password" value="MARKER"></form>');
+  const looked = await at.look();
+  assert.equal(looked.typed, true);
+  assert.ok(!JSON.stringify(looked).includes("MARKER"));
+  assert.equal(await at.save("https://other.test"), null);
+  assert.deepEqual(await at.save(), { username: "ana@example.test", password: "MARKER" });
+  assert.deepEqual(await at.heard(), []);
+});
+
+test("a change of password is saved as the new one, with or without hints", { skip }, async () => {
+  for (const hints of [['current-password', 'new-password', 'new-password'], ['off', 'off', 'off']]) {
+    const at = await page(`<form><input name="user" value="ana">
+      <input type="password" autocomplete="${hints[0]}" value="old">
+      <input type="password" autocomplete="${hints[1]}" value="next">
+      <input type="password" autocomplete="${hints[2]}" value="next"></form>`);
+    assert.deepEqual(await at.save(), { username: "ana", password: "next" });
+  }
+});
+
+test("the page's replacement value getter is outside the isolated read", { skip }, async () => {
+  const at = await page(form());
+  await tab.run(() => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    document.querySelector('[name="user"]').value = "ana";
+    document.querySelector('[name="pass"]').value = "typed";
+    Object.defineProperty(HTMLInputElement.prototype, "value", {
+      ...descriptor,
+      get() {
+        window.heard.push("getter");
+        return "OVERRIDE";
+      },
+    });
+  });
+  assert.equal((await at.look()).typed, true);
+  assert.deepEqual(await at.save(), { username: "ana", password: "typed" });
+  assert.deepEqual(await at.heard(), []);
 });
 
 test("only the values that are given are filled", { skip }, async () => {
@@ -153,7 +195,7 @@ test("a form that chooses a password is not filled", { skip }, async () => {
     '<input name="a" type="password" autocomplete="new-password">',
   ]) {
     const at = await page(`<form><input name="email" type="email">${passwords}</form>`);
-    assert.deepEqual(await at.look(), { origin, has: [], choosing: true });
+    assert.deepEqual(await at.look(), { origin, has: [], choosing: true, typed: false });
     assert.deepEqual((await at.fill()).filled, []);
   }
 });
@@ -210,7 +252,7 @@ test("a frame of the page's origin can be filled, unless it is hidden", { skip }
   const seen = await page('<iframe src="/inner" width="500" height="300"></iframe>');
   assert.deepEqual((await seen.look()).has, []);
   const inner = await seen.frame();
-  assert.deepEqual(await inner.look(), { origin, has: ["username", "password"], choosing: false });
+  assert.deepEqual(await inner.look(), { origin, has: ["username", "password"], choosing: false, typed: false });
   assert.deepEqual((await inner.fill()).filled, ["username", "password"]);
 
   const hiding = await page('<iframe src="/inner" width="500" height="300" style="opacity:0"></iframe>');
@@ -230,6 +272,6 @@ test("a frame of another origin says so, and a frame inside one is not filled", 
   const other = origin.replace("127.0.0.1", "localhost");
   const nested = await page(`<iframe src="${other}/around" width="500" height="300"></iframe>`);
   const form = await nested.innermost();
-  assert.deepEqual(await form.look(), { origin, has: [], choosing: false });
+  assert.deepEqual(await form.look(), { origin, has: [], choosing: false, typed: false });
   assert.deepEqual((await form.fill()).filled, []);
 });

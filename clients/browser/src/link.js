@@ -93,7 +93,7 @@ export class Link {
   #send(message, code) {
     const id = this.#next++;
     return new Promise((answer) => {
-      this.#waiting.set(id, { answer, code });
+      this.#waiting.set(id, { answer, code, saves: message.ask?.op === "save" });
       clearTimeout(this.#timer);
       try {
         this.#connect().postMessage({ id, ...message });
@@ -105,12 +105,22 @@ export class Link {
   }
 
   #told(message) {
+    // A relay that cannot read a message answers it under id 0; of what is sent here, only a save can be new to one.
+    if (message?.id === 0) {
+      const tooOld = not("failed", "This Guácara is too old to save a login. Update it.");
+      for (const [id, each] of this.#waiting) if (each.saves) this.#answer(id, tooOld);
+      return;
+    }
     const waiting = this.#waiting.get(message?.id);
     if (!waiting) return;
     if (message.code) waiting.code?.(message.code);
-    if (!message.answer) return;
-    this.#waiting.delete(message.id);
-    waiting.answer(message.answer);
+    if (message.answer) this.#answer(message.id, message.answer);
+  }
+
+  #answer(id, answer) {
+    const waiting = this.#waiting.get(id);
+    this.#waiting.delete(id);
+    waiting.answer(answer);
     if (this.#waiting.size === 0) {
       clearTimeout(this.#timer);
       this.#timer = setTimeout(() => this.close(), this.#idle);

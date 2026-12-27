@@ -1,7 +1,7 @@
 // The extension's worker: the only part that talks to the app and reads the tab's address. The popup and the settings
 // page ask it by message; a web page and its scripts cannot.
 
-import { fillTab, frontTab } from "./filling.js";
+import { fillTab, frontTab, lookAt, saveTab } from "./filling.js";
 import { Link, not } from "./link.js";
 import { forget, identity, keep, newKey } from "./pairing.js";
 
@@ -9,10 +9,13 @@ const browser = globalThis.browser ?? globalThis.chrome;
 const link = new Link(browser.runtime, identity);
 
 /** What the popup draws first: the site, and the logins for it or why there are none. */
-async function show() {
+async function show(inspect = false) {
   const tab = await frontTab(browser);
-  const answer = tab.site ? await link.ask({ op: "logins", url: tab.site }) : await link.ask({ op: "status" });
-  return { site: tab.site, answer };
+  const [answer, page] = await Promise.all([
+    tab.site ? link.ask({ op: "logins", url: tab.site }) : link.ask({ op: "status" }),
+    inspect ? lookAt(browser, tab, true).catch(() => null) : null,
+  ]);
+  return { site: tab.site, answer, save: page?.frame ? tab : null };
 }
 
 /** The one-time code of a login of this site, for the popup to show and copy. */
@@ -24,12 +27,12 @@ async function code(item) {
   return { outcome: "done", code: answer.filled?.code, endsIn: answer.filled?.code_ends_in };
 }
 
-/** Says on the button how a filling ended that no popup is there to show. */
-function mark(answer) {
+/** Says on the button how a filling or a saving ended that no popup is there to show. */
+function mark(answer, undone = "not filled") {
   const good = answer.outcome === "done";
   browser.action.setBadgeBackgroundColor({ color: good ? "#2f5d8a" : "#a33" });
   browser.action.setBadgeText({ text: good ? "\u2713" : "!" });
-  browser.action.setTitle({ title: good ? "Guácara" : `Guácara: ${answer.why ?? "not filled"}` });
+  browser.action.setTitle({ title: good ? "Guácara" : `Guácara: ${answer.why ?? undone}` });
   setTimeout(() => {
     browser.action.setBadgeText({ text: "" });
     browser.action.setTitle({ title: "Guácara" });
@@ -37,7 +40,12 @@ function mark(answer) {
 }
 
 const asked = {
-  show,
+  show: () => show(true),
+  async save({ tab }) {
+    const answer = await saveTab(browser, link, tab);
+    mark(answer, "not saved");
+    return answer;
+  },
   code: ({ item }) => code(item),
   raise: () => link.ask({ op: "show" }),
   async fill({ item }) {

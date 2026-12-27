@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { chooseFrame, fillTab, siteOf } from "../src/filling.js";
+import { chooseFrame, fillTab, saveTab, siteOf } from "../src/filling.js";
 import { manifestFor } from "../tools/build.mjs";
 import { stateOf } from "../ui/states.js";
 
@@ -67,6 +67,63 @@ test("the app is asked for what the page has, and only that document gets it", a
   assert.deepEqual(last.target, { tabId: 3, documentIds: ["d0"] });
   assert.equal(last.args[0], SITE);
   assert.deepEqual(answer, { outcome: "done", filled: ["password"] }, "and the answer holds no value");
+});
+
+const typed = (frameId, origin) => {
+  const frame = seen(frameId, origin, []);
+  frame.result.typed = true;
+  return frame;
+};
+
+test("save reads one document of the tab's origin and sends the worker's site", async () => {
+  const login = { username: "ana", password: "MARKER", url: "https://unrelated.test" };
+  for (const [frames, chosen] of [
+    [[typed(4, SITE), typed(0, SITE)], "d0"],
+    [[seen(0, SITE, ["password"]), typed(4, SITE), typed(2, "https://ads.test")], "d4"],
+  ]) {
+    const fake = browser(frames, { fills: login });
+    const link = answering({ outcome: "done", filled: login });
+    const answer = await saveTab(fake, link, { id: 3, site: SITE });
+    assert.deepEqual(fake.injected.at(-1).target, { tabId: 3, documentIds: [chosen] });
+    assert.deepEqual(fake.injected.at(-1).args, [SITE]);
+    assert.deepEqual(link.asked, [{ op: "save", url: SITE, username: "ana", password: "MARKER" }]);
+    assert.equal(answer.outcome, "done");
+    assert.ok(!JSON.stringify(answer).includes("MARKER"));
+  }
+});
+
+test("save gives nothing from another site or a tab that changed before or during the read", async () => {
+  const login = { password: "MARKER" };
+  const link = answering({ outcome: "done" });
+  const expected = { id: 3, site: SITE };
+  const elsewhere = browser([typed(0, "https://other.test")], { fills: login });
+  assert.equal((await saveTab(elsewhere, link, expected)).outcome, "nothing");
+  assert.ok(!elsewhere.injected.some((call) => call.args));
+  elsewhere.url = "https://other.test/";
+  assert.equal((await saveTab(elsewhere, link, expected)).outcome, "refused");
+  assert.ok(!elsewhere.injected.some((call) => call.args));
+
+  for (const during of ["look", "read"]) {
+    const fake = browser([typed(0, SITE)], { fills: login });
+    const execute = fake.scripting.executeScript;
+    fake.scripting.executeScript = async (call) => {
+      if (!call.files && (!!call.args === (during === "read"))) fake.url = "https://other.test/";
+      return execute(call);
+    };
+    assert.equal((await saveTab(fake, link, expected)).outcome, "refused");
+    assert.equal(fake.injected.some((call) => call.args), during === "read");
+  }
+  assert.deepEqual(link.asked, []);
+});
+
+test("a value too long for the app is not sent at all", async () => {
+  const long = "x".repeat(2049);
+  for (const login of [{ password: long }, { username: long, password: "MARKER" }]) {
+    const link = answering({ outcome: "done" });
+    const answer = await saveTab(browser([typed(0, SITE)], { fills: login }), link, { id: 3, site: SITE });
+    assert.equal(answer.outcome, "refused");
+    assert.deepEqual(link.asked, []);
+  }
 });
 
 test("where the browser cannot name a document, its frame is named", async () => {

@@ -70,13 +70,26 @@ function row(login) {
 }
 
 function lock(busy) {
+  at("save").disabled = busy;
   for (const button of at("logins").querySelectorAll("button")) button.disabled = busy;
 }
 
 async function draw() {
   say("");
-  const { site, answer } = await ask({ op: "show" });
+  const { site, answer, save } = await ask({ op: "show" });
   at("site").textContent = site ? new URL(site).host : "";
+  const button = at("save");
+  button.hidden = !save;
+  button.onclick = save ? async () => {
+    lock(true);
+    say("Answer in Guácara.");
+    try {
+      const answer = await ask({ op: "save", tab: save });
+      say(answer.outcome === "done" ? "Login saved." : answer.why ?? "The login was not saved.");
+    } finally {
+      lock(false);
+    }
+  } : null;
   const logins = answer.logins ?? [];
   at("logins").replaceChildren(...(answer.outcome === "done" ? logins : []).map(row));
 

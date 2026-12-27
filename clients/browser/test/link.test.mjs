@@ -125,6 +125,20 @@ test("a native host that ends answers what was waiting", async () => {
   assert.equal((await waiting).outcome, "not_running");
 });
 
+test("a relay too old to read a save ends it as not done, and the link goes on", async () => {
+  const fake = runtime((message, say) => {
+    if (message.ask?.op !== "save") return agrees(message, say);
+    say({ id: 0, answer: { outcome: "failed", why: "not a message the relay knows" } });
+  });
+  const link = new Link(fake, paired);
+  const answer = await link.ask({ op: "save", url: "https://example.com", password: "MARKER" });
+  assert.equal(answer.outcome, "failed");
+  assert.ok(!JSON.stringify(answer).includes("MARKER"));
+  assert.equal((await link.ask({ op: "status" })).outcome, "done");
+  assert.equal(fake.opened, 1);
+  link.close();
+});
+
 test("a link nobody uses is let go of", async () => {
   const fake = runtime(agrees);
   const link = new Link(fake, paired, { idle: 20 });
