@@ -13,7 +13,8 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
 | `sign` | `Guacara::sign` with the key an item holds, `Guacara::public_keys`, `KeyInfo` (`ssh-key`, `rsa`) | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
-| `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` | off |
+| `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` and `share` | off |
+| `share` | `Builder::shares`: an instance that is locked here is read through the desktop app of this user (`guacara-link`) | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
 forbids `unsafe`.
@@ -36,6 +37,7 @@ Builder::settings(self, Settings) -> Self
 Builder::host(self, impl Host + 'static) -> Self // default: ProcessHost
 Builder::asker(self, impl Asker + 'static) -> Self   // optional
 Builder::waits_for_window(self, Duration, impl Fn(&str) + Send + Sync + 'static) -> Self  // see 3. of a locked answer; without it nothing waits
+Builder::shares(self, identity: impl Into<PathBuf>) -> Self   // feature `share`; see "Other programs of this computer"
 Builder::clock(self, impl Fn() -> Instant + Send + Sync + 'static) -> Self  // what the cache counts with; for tests
 Builder::build(self) -> Result<Guacara, Error>   // Error::Loop only
 ```
@@ -263,7 +265,8 @@ pub struct ProgramSettings { pub id: String, pub path: Option<String>, pub acces
                              pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */,
-                           pub programs_in_app: bool /* false */, pub door: Option<String> }
+                           pub programs_in_app: bool /* false */, pub door: Option<String>,
+                           pub programs_id: Option<String> /* the app's id, written by the app */ }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
                               pub endpoint: Option<PathBuf>, pub in_app: bool /* false */ }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
@@ -434,6 +437,21 @@ key its link proved; two entries with one id are refused both.
 `serve.programs_in_app` (off) has the desktop app answer programs, at `serve.door` (`pipe:NAME`, or `unix:PATH` where there
 are sockets; absent, this user's own). It keeps the programs of one user from having to unlock the same vaults each for
 itself. It is no wall between programs of one user: any of them can read another's key.
+
+### Other programs of this computer (feature `share`)
+
+A program built with `Builder::shares(IDENTITY)` asks the app for what is locked here, before `unlock_with`, the `Asker` or
+a window of the system. IDENTITY is the file with the program's own key, made on first use. The first time, the app asks the person about the
+program, and the call waits for the answer.
+
+- Only `read`, `look` and `list` go there, and only for an attended caller. A read with a lease does not, nor does an instance with `/`
+  in its name. A write, an action or a signature opens the vault here, as without it.
+- It knocks only where `serve.programs_in_app` is on, and speaks only with the key `serve.programs_id` names. The app writes that
+  id when the person turns this on; an app that is closed or says no leaves everything as it was, and is asked again after 5 s.
+- A page of `list` from the app may be short or empty and have a `next`, which only the app can go on with: once it is closed the
+  answer is `Unavailable`, and the listing starts again.
+- `Guacara::without_sharing(self) -> Self` is a handle that never asks the app. `Peers::new` uses one: what the app gave this program is
+  not given to a paired machine. A program that serves others in another way does the same.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 

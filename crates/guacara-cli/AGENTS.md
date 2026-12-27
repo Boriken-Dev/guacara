@@ -77,6 +77,9 @@ PLACE]... [--no-place] [--show]`,
   unlock` checks the password (or with `--key` the key) and makes the file when it is not there, and the next run
   finds it locked; `cache lock` wipes only that run's memory; `cache clear` opens it first. A run that reads
   secrets uses the file only when `cache.file.key` opens it.
+- A command with a person at the terminal has what is locked read through the desktop app where `serve.programs_in_app` is on
+  and the person allowed `guacara`, before it asks for a password. Its key for that is `program.pem` beside the
+  configuration file. `serve`, `ssh-agent` and `mcp` never do.
 - `ssh-agent` serves the keys `ssh_agent.keys` names until it is interrupted, and prints one line first,
   `SSH_AUTH_SOCK=<endpoint>` (`endpoint` in the JSON document). A key in `ssh_agent.confirm` is asked about on the
   terminal: `y` or `yes` and Enter, one question at a time, keys pressed before it was shown thrown away, and refused by

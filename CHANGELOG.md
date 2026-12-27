@@ -342,7 +342,9 @@ All notable changes to this project are documented here. The format is based on
   only while it is what is there; and it locks the vaults while the person is away: as the screen locks, as the computer
   sleeps, and after 15 minutes without a touch or the time chosen in the settings.
 - Other programs of the same user can use the vaults that are open in the desktop app, so a vault is unlocked once
-  (`programs.<name>`, `serve.programs_in_app`, `serve.door`, `guacara::peers::Peers::programs`, `guacara_link::door`). It is off
+  (`programs.<name>`, `serve.programs_in_app`, `serve.door`, `serve.programs_id`, `guacara::peers::Peers::programs`,
+  `guacara_link::door`; for a program that asks, the feature `share` with `Builder::shares` and `Guacara::without_sharing`). The
+  `guacara` command asks too, except where it serves others itself (`serve`, `ssh-agent`, `mcp`). It is off
   until it is turned on, the person is asked about each program once and says what it may do, and a page of the settings
   lists them. It does not protect against harmful software that runs as the same user.
 - What a paired machine may do is chosen as it is paired: none, read, modify or full, over every instance (`Access`,
