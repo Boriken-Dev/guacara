@@ -1,8 +1,10 @@
 #include <flutter/dart_project.h>
-#include <flutter/flutter_view_controller.h>
+#include <flutter/flutter_engine.h>
 #include <windows.h>
 
-#include "flutter_window.h"
+#include <memory>
+
+#include "flutter/generated_plugin_registrant.h"
 #include "utils.h"
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -24,13 +26,13 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(L"Gu\u00E1cara", origin, size)) {
+  // The engine alone: the app makes its main window in Dart, and ends the
+  // process itself.
+  auto engine = std::make_shared<flutter::FlutterEngine>(project);
+  RegisterPlugins(engine.get());
+  if (!engine->Run()) {
     return EXIT_FAILURE;
   }
-  window.SetQuitOnClose(true);
 
   ::MSG msg;
   while (::GetMessage(&msg, nullptr, 0, 0)) {

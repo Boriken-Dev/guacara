@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:caney/shell.dart';
+import 'package:caney/caney.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -237,6 +237,22 @@ class SettingsPage extends StatelessWidget {
       ),
       const SizedBox(height: 24),
       const SettingsGroup(
+        title: 'With the window closed',
+        children: [
+          SettingsRow(
+            title: 'Guácara goes on',
+            description:
+                'Its icon in the tray opens it again, and browsers, programs and machines are answered meanwhile. The '
+                'vaults stay as they are until they lock. Where the desktop has no tray the window is minimised.',
+            control: OutlinedButton(
+              onPressed: quitApp,
+              child: Text('Quit Guácara'),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      const SettingsGroup(
         title: 'Secrets on this screen',
         children: [
           SettingsRow(
@@ -249,7 +265,7 @@ class SettingsPage extends StatelessWidget {
             title: 'Copying',
             description:
                 'A copied secret is marked private, so the clipboard history and the cloud clipboard skip it. '
-                'It is cleared after 30 seconds, and as a vault locks or Guácara is closed, unless you copied something '
+                'It is cleared after 30 seconds, and as a vault locks or you quit Guácara, unless you copied something '
                 'else meanwhile. If Guácara crashes or is ended by force, it stays.',
           ),
         ],

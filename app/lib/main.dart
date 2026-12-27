@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:caney/caney.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'look.dart';
@@ -12,16 +11,33 @@ import 'src/brand.dart';
 import 'src/browsers.dart';
 import 'src/core/core.dart';
 import 'src/sharing.dart';
+import 'src/start.dart';
 import 'src/vault.dart';
 import 'store.dart';
 
 /// Starts the library on the configuration a command line's `--config <file>` names, else `GUACARA_CONFIG`, else
-/// the person's own.
+/// the person's own. A later start on the same one brings the window of the first to the front, and ends.
 Future<void> main(List<String> arguments) async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final open = await openStores();
   final config =
       configFrom(arguments) ?? Platform.environment['GUACARA_CONFIG'];
+  final Stream<SecondStart>? starts;
+  switch (await OneApp.claim(app: appId, key: placeOf(config))) {
+    case OneAppHandedOver():
+      exit(0);
+    case OneAppNotAnswering(:final why):
+      return WindowsHost.run(
+        CannotStart(why),
+        mainWindow: const MainWindow(size: Size(640, 400), title: 'Guácara'),
+      );
+    case OneAppFirst(starts: final later):
+      starts = later;
+    case OneAppUnguarded(:final why):
+      debugPrint('Nobody can tell whether Guácara runs already: $why');
+      starts = null;
+  }
+  WidgetsFlutterBinding.ensureInitialized();
+  final open = await openStores();
+  Future<void> Function()? end;
   WindowsHost.run(
     App(
       open: open,
@@ -31,25 +47,17 @@ Future<void> main(List<String> arguments) async {
         appId: appId,
         appIcon: noticeIcon(),
       ),
+      starts: starts,
+      atEnd: (work) => end = work,
     ),
-    // The macOS runner makes no window, so that the app can open more than one.
-    mainWindow: defaultTargetPlatform == TargetPlatform.macOS
-        ? const MainWindow(size: Size(1280, 800), title: 'Guácara')
-        : null,
+    mainWindow: MainWindow(
+      size: const Size(1280, 800),
+      title: 'Guácara',
+      closing: MainClosing.hides,
+      lastWork: () async => end?.call(),
+    ),
+    places: WindowPlaces(open('windows')),
   );
-}
-
-/// The file after `--config`, or in `--config=<file>`.
-String? configFrom(List<String> arguments) {
-  for (final (index, argument) in arguments.indexed) {
-    if (argument.startsWith('--config=')) {
-      return argument.substring('--config='.length);
-    }
-    if (argument == '--config' && index + 1 < arguments.length) {
-      return arguments[index + 1];
-    }
-  }
-  return null;
 }
 
 class App extends StatefulWidget {
@@ -58,6 +66,8 @@ class App extends StatefulWidget {
     required this.open,
     required this.start,
     this.notifier,
+    this.starts,
+    this.atEnd,
   });
 
   final OpenStore open;
@@ -68,6 +78,12 @@ class App extends StatefulWidget {
   /// Tells the person, while no window is looked at, that something waits for them. The app disposes it. Null tells
   /// nothing outside the window.
   final AppNotifier? notifier;
+
+  /// Later starts of the app, each of which wants this one's window.
+  final Stream<SecondStart>? starts;
+
+  /// Takes what is to be done before the app ends: the vaults are locked and the library is closed.
+  final ValueSetter<Future<void> Function()>? atEnd;
 
   @override
   State<App> createState() => _AppState();
@@ -90,6 +106,7 @@ class _AppState extends State<App> {
   final _opened = ValueNotifier<(_Library?, String?)>((null, null));
 
   NotifyWhenAway? _notices;
+  StreamSubscription<SecondStart>? _starts;
   late final ShellRoutes _routes = ShellRoutes(
     home: (context) => ValueListenableBuilder(
       valueListenable: _opened,
@@ -108,6 +125,10 @@ class _AppState extends State<App> {
             title: 'The library could not be opened',
             body: failed,
             problem: true,
+            // Closing the window does not end the app.
+            actions: const [
+              FilledButton(onPressed: quitApp, child: Text('Quit Guácara')),
+            ],
           ),
         ),
         _ => const Material(child: Center(child: CircularProgressIndicator())),
@@ -118,8 +139,24 @@ class _AppState extends State<App> {
   @override
   void initState() {
     super.initState();
+    widget.atEnd?.call(_end);
+    _starts = widget.starts?.listen(_startedAgain);
     unawaited(_begin());
   }
+
+  Future<void> _startedAgain(SecondStart start) async {
+    if (await start.take()) await _raise();
+  }
+
+  /// Brings the window to the front; false when the system kept it behind, or there is none that could be.
+  Future<bool> _raise() async =>
+      mounted && await (AppWindows.of(context).main?.raise() ?? false);
+
+  // A call that waits for another machine's person can last minutes. Nobody waits for that here.
+  Future<void> _end() async => _opened.value.$1?.vault.core.close().timeout(
+    const Duration(seconds: 3),
+    onTimeout: () {},
+  );
 
   Future<void> _begin() async {
     try {
@@ -135,7 +172,12 @@ class _AppState extends State<App> {
           attended: AppWindows.of(context).attended,
         );
       }
-      final link = BrowserLink(core, _settings, notices: _notices);
+      final link = BrowserLink(
+        core,
+        _settings,
+        notices: _notices,
+        raise: _raise,
+      );
       final sharing = SharingLink(core, notices: _notices);
       _opened.value = (_Library(vault, link, sharing), null);
       await vault.refresh();
@@ -154,6 +196,7 @@ class _AppState extends State<App> {
 
   @override
   void dispose() {
+    unawaited(_starts?.cancel());
     if (_opened.value case (
       _Library(:final vault, :final link, :final sharing)?,
       _,

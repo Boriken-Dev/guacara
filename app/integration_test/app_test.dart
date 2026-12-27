@@ -25,6 +25,9 @@ void main() {
       // The system's clipboard is a person's: the walk never reaches it.
       installClipboard();
       addTearDown(removeClipboard);
+      // The test's window is not one the engine has, so typing stays with the test as well.
+      tester.testTextInput.register();
+      addTearDown(tester.testTextInput.unregister);
       final folder = Directory.systemTemp.createTempSync('guacara-app-');
       addTearDown(() => folder.deleteSync(recursive: true));
       final config = File('${folder.path}/guacara.cfg')
@@ -52,16 +55,19 @@ fields = [{ name = "password", value = "forge-secret" }]
       final link = Platform.isWindows
           ? 'pipe:guacara-app-walk-$pid'
           : 'unix:${folder.path}/link';
-      await tester.pumpWidget(
-        WindowsHost.wrap(
-          App(
-            open: (name) => MemoryStore(kept, name),
-            start: () async => core = await NativeCore.start(
-              config: config.path,
-              link: link,
-              browserProfile: '${folder.path}/profile',
-            ),
+      // As the app itself starts: its runner makes no window.
+      WindowsHost.run(
+        App(
+          open: (name) => MemoryStore(kept, name),
+          start: () async => core = await NativeCore.start(
+            config: config.path,
+            link: link,
+            browserProfile: '${folder.path}/profile',
           ),
+        ),
+        mainWindow: const MainWindow(
+          size: Size(1280, 800),
+          title: 'Guácara walk',
         ),
       );
       Future<void> until(Finder finder) async {

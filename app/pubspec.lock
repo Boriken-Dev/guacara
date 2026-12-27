@@ -29,8 +29,8 @@ packages:
     dependency: transitive
     description:
       path: "bindings/dart/cabuya"
-      ref: "75a62bcd19df197c3bc3e3b485baf80ffbb0ecaf"
-      resolved-ref: "75a62bcd19df197c3bc3e3b485baf80ffbb0ecaf"
+      ref: "0596853f416c178d3c600ae243554953e91d9f27"
+      resolved-ref: "0596853f416c178d3c600ae243554953e91d9f27"
       url: "https://github.com/Boriken-Dev/cabuya.git"
     source: git
     version: "0.0.0-alpha.0"
@@ -38,8 +38,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: ed716f2f7ef7ede7724804f6826cedd8bdb4dd5f
-      resolved-ref: ed716f2f7ef7ede7724804f6826cedd8bdb4dd5f
+      ref: "6fcb13661073ecfd08431a8c764854b855080c89"
+      resolved-ref: "6fcb13661073ecfd08431a8c764854b855080c89"
       url: "https://github.com/Boriken-Dev/caney.git"
     source: git
     version: "0.0.0-alpha.0"

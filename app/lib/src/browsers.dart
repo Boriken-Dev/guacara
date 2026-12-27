@@ -9,7 +9,7 @@ import 'core/core.dart';
 /// The link the browser extension reaches the app over: on while the settings say so, asked again and again for what
 /// waits for the person.
 class BrowserLink extends ChangeNotifier {
-  BrowserLink(this._core, this._settings, {this._notices}) {
+  BrowserLink(this._core, this._settings, {this._notices, this._raise}) {
     _settings.addListener(_follow);
     unawaited(_begin());
   }
@@ -25,6 +25,10 @@ class BrowserLink extends ChangeNotifier {
 
   /// Shows what waits while no window of the app is looked at; null shows nothing.
   final NotifyWhenAway? _notices;
+
+  /// Brings the window to the front and says whether it is there. What a browser of this computer asks for, the person did
+  /// a moment ago; nothing else brings the window over what they are at.
+  final Future<bool> Function()? _raise;
 
   Browsers? _now;
   String? _failed;
@@ -126,12 +130,11 @@ class BrowserLink extends ChangeNotifier {
   }
 
   void _tell(Browsers? before, Browsers now) {
-    final notices = _notices;
-    if (notices == null || before == null) return;
+    if (before == null) return;
     if (now.question case final question?
         when question.id != before.question?.id) {
       unawaited(
-        notices.show(
+        _call(
           AppNotice(
             id: _questionNotice,
             title: switch (question.kind) {
@@ -145,7 +148,7 @@ class BrowserLink extends ChangeNotifier {
       );
     } else if (now.shows > before.shows) {
       unawaited(
-        notices.show(
+        _call(
           const AppNotice(
             id: _showNotice,
             title: 'Open Guácara',
@@ -155,6 +158,11 @@ class BrowserLink extends ChangeNotifier {
         ),
       );
     }
+  }
+
+  Future<void> _call(AppNotice notice) async {
+    if (await _raise?.call() ?? false) return;
+    if (!_over) await _notices?.show(notice);
   }
 
   @override

@@ -27,6 +27,9 @@ void main() {
     (tester) async {
       installClipboard();
       addTearDown(removeClipboard);
+      // The test's window is not one the engine has, so typing stays with the test as well.
+      tester.testTextInput.register();
+      addTearDown(tester.testTextInput.unregister);
       final folder = Directory.systemTemp.createTempSync('guacara-share-');
       final path = folder.path.replaceAll(r'\', '/');
       final endpoint = Platform.isWindows
@@ -83,15 +86,18 @@ identity = "laptop.pem"
 
       final kept = <String, String>{};
       late final NativeCore desk;
-      await tester.pumpWidget(
-        WindowsHost.wrap(
-          App(
-            open: (name) => MemoryStore(kept, name),
-            start: () async => desk = await NativeCore.start(
-              config: '$path/desk.toml',
-              link: link('desk'),
-            ),
+      // As the app itself starts: its runner makes no window.
+      WindowsHost.run(
+        App(
+          open: (name) => MemoryStore(kept, name),
+          start: () async => desk = await NativeCore.start(
+            config: '$path/desk.toml',
+            link: link('desk'),
           ),
+        ),
+        mainWindow: const MainWindow(
+          size: Size(1280, 800),
+          title: 'Guácara sharing',
         ),
       );
       final laptop = await NativeCore.start(
@@ -229,7 +235,10 @@ identity = "laptop.pem"
       expect(removed.outcome, Outcome.refused);
 
       await laptop.close();
-      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        const ViewCollection(views: []),
+        wrapWithView: false,
+      );
       // The app closes its library by itself; the folder is its own until then.
       for (var i = 0; i < 100 && folder.existsSync(); i++) {
         await tester.pump(const Duration(milliseconds: 100));

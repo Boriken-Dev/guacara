@@ -14,6 +14,7 @@ import 'src/providers.dart';
 import 'src/questions.dart';
 import 'src/sharing.dart';
 import 'src/ssh_keys.dart';
+import 'src/tray.dart';
 import 'src/vault.dart';
 
 /// The app's window: the vaults and their items, the settings, the shortcuts and the command palette.
@@ -193,6 +194,11 @@ class _ShellState extends State<Shell> {
           icon: Icons.settings_outlined,
           run: () => _go('settings'),
         ),
+        const CommandItem(
+          label: 'Quit Guácara',
+          icon: Icons.power_settings_new,
+          run: quitApp,
+        ),
         for (final page in SettingsPart.values.skip(1))
           CommandItem(
             label: 'Settings: ${page.label}',
@@ -224,36 +230,43 @@ class _ShellState extends State<Shell> {
           link: widget.link,
           sharing: widget.sharing,
           vault: vault,
-          child: ShellFrame(
-            controller: _frame,
-            layout: widget.layout,
-            // Two sections: the narrow rail at every width leaves the room to the vaults.
-            breakpoints: const ShellBreakpoints(
-              compact: 600,
-              wide: double.infinity,
-            ),
-            sections: _sections,
-            section: _section,
-            onSection: _go,
-            topBar: Material(
-              color: ShellLook.of(context).bar,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
-                ),
-                child: Row(
-                  children: [
-                    const GuacaraMark(size: 20),
-                    const SizedBox(width: 8),
-                    const Expanded(child: Text('Guácara')),
-                    ToolButton(
-                      icon: Icons.search,
-                      tooltip: 'Find a command',
-                      keys: shortcuts.keys('find'),
-                      onPressed: _find,
-                    ),
-                  ],
+          child: TrayIcon(
+            vault: vault,
+            link: widget.link,
+            sharing: widget.sharing,
+            onSearch: _focusSearch,
+            onSettings: () => _go('settings'),
+            child: ShellFrame(
+              controller: _frame,
+              layout: widget.layout,
+              // Two sections: the narrow rail at every width leaves the room to the vaults.
+              breakpoints: const ShellBreakpoints(
+                compact: 600,
+                wide: double.infinity,
+              ),
+              sections: _sections,
+              section: _section,
+              onSection: _go,
+              topBar: Material(
+                color: ShellLook.of(context).bar,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      const GuacaraMark(size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(child: Text('Guácara')),
+                      ToolButton(
+                        icon: Icons.search,
+                        tooltip: 'Find a command',
+                        keys: shortcuts.keys('find'),
+                        onPressed: _find,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

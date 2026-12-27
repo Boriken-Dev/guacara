@@ -196,6 +196,8 @@ def outputs() -> dict[Path, bytes]:
         BRAND / "mark-light.svg": square(mark.body(ROCK)),
         BRAND / "mono.svg": mono(mark, "#000000"),
         BRAND / "mono-small.svg": mono(small, "#000000"),
+        # The cave without its light: the tray's icon while a vault is open.
+        BRAND / "mono-small-open.svg": mono(Drawing(small.paths[:2]), "#000000"),
         BRAND / "lockup.svg": svg(652, 160, signature(mark, light=False)),
         BRAND / "lockup-light.svg": svg(652, 160, signature(mark, light=True)),
         BRAND / "banner.svg": banner(mark, 320, light=False, scale=1.05, above=150, corner=24),
@@ -207,21 +209,11 @@ def outputs() -> dict[Path, bytes]:
         BRAND / "notice.png": raster(little, 64),
     }
 
-    # The macOS menu bar takes black and its transparency, 18 points; Windows and Linux a light or a dark one.
-    tray = BRAND / "tray"
-    pictures[tray / "macosTemplate.png"] = raster(inset(mono(small, "#000000"), 18, 16), 18)
-    pictures[tray / "macosTemplate@2x.png"] = raster(inset(mono(small, "#000000"), 18, 16), 36)
-    icons = {}
-    for ground_, ink in (("dark", "#FFFFFF"), ("light", "#101820")):
-        drawn = mono(small, ink)
-        texts[tray / f"on-{ground_}.svg"] = drawn
-        for px in (22, 44):
-            pictures[tray / f"on-{ground_}-{px}.png"] = raster(drawn, px)
-        icons[tray / f"on-{ground_}.ico"] = [raster(drawn, px) for px in (16, 20, 24, 32, 48)]
-
-    icons[APP / "windows/runner/resources/app_icon.ico"] = [
-        raster(at(px), px) for px in (16, 20, 24, 32, 40, 48, 64, 256)
-    ]
+    icons = {
+        APP / "windows/runner/resources/app_icon.ico": [
+            raster(at(px), px) for px in (16, 20, 24, 32, 40, 48, 64, 256)
+        ]
+    }
 
     # Apple's grid: a tile of 824 in a square of 1024. At 32 px that leaves 26 for the tile.
     for px in (16, 32, 64, 128, 256, 512, 1024):
