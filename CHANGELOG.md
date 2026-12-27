@@ -341,6 +341,10 @@ All notable changes to this project are documented here. The format is based on
 - The desktop app clears a copied secret from the clipboard after 30 seconds, as a vault is locked and as the app is closed,
   only while it is what is there; and it locks the vaults while the person is away: as the screen locks, as the computer
   sleeps, and after 15 minutes without a touch or the time chosen in the settings.
+- Other programs of the same user can use the vaults that are open in the desktop app, so a vault is unlocked once
+  (`programs.<name>`, `serve.programs_in_app`, `serve.door`, `guacara::peers::Peers::programs`, `guacara_link::door`). It is off
+  until it is turned on, the person is asked about each program once and says what it may do, and a page of the settings
+  lists them. It does not protect against harmful software that runs as the same user.
 - What a paired machine may do is chosen as it is paired: none, read, modify or full, over every instance (`Access`,
   `peers.<name>.access`, `guacara peers pair --access`, and the app's dialog and page of the machine). A paired machine can
   now add, change and remove items where it is let (`Asking::write`, `Asking::remove`; the provider `remote` writes and

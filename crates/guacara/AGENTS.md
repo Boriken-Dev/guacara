@@ -262,7 +262,8 @@ pub struct PeerSettings { pub id: String, pub address: Option<String>, pub acces
 pub struct ProgramSettings { pub id: String, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
                              pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
-                           pub in_app: bool /* false */ }
+                           pub in_app: bool /* false */,
+                           pub programs_in_app: bool /* false */, pub door: Option<String> }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
                               pub endpoint: Option<PathBuf>, pub in_app: bool /* false */ }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
@@ -395,7 +396,7 @@ called for every request and once a second while one runs, so it should answer f
 key its link proved; two entries with one id are refused both.
 
 - `Peers::programs` is the same for other programs of this user, over `guacara_link::serve_door`: one set of rules decides both,
-  and a program signs with no key. An entry that may use nothing is one that was refused.
+  and a program signs only with `Full`. An entry that may use nothing is one that was refused.
 - `access` is over every instance, those added later too. `Read`: list, look and read, but no private key. `Modify`: add
   and change items as well. `Full`: remove items, read private keys and sign with them as well. `keys`, `secrets` and
   `write` give more, each where it names; a removal needs `Full`.
@@ -429,6 +430,10 @@ key its link proved; two entries with one id are refused both.
 - A peer sees an item as `<instance>/<item>`, without actions. A page of `list` may be short or empty and have a `next`: a
   number that counts for that peer only, for its last 32 pages and as long as this `Peers` lives.
 - Every request leaves an event at `info`, target `guacara::served`: `peer`, `request`, `item`, `outcome`, `why`.
+
+`serve.programs_in_app` (off) has the desktop app answer programs, at `serve.door` (`pipe:NAME`, or `unix:PATH` where there
+are sockets; absent, this user's own). It keeps the programs of one user from having to unlock the same vaults each for
+itself. It is no wall between programs of one user: any of them can read another's key.
 
 ## Asking a person (`guacara::{Asker, Ask, Asked}`)
 

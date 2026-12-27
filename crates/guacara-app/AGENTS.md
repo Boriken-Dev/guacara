@@ -160,7 +160,7 @@ A save question is answered with `answer_browser_save`, the index of one of `vau
 `updates`; `answer_browser` with `false` cancels it, and with `true` does nothing. `<configuration without
 its extension>.browsers/` holds `app.key` (the app's own key) and `paired.json` (public ids, names, dates).
 
-## Keys and machines
+## Keys, machines and programs
 
 What is on, and what is granted, is in the configuration file (`ssh_agent`, `serve`, `peers`, `agents`), and what is on is
 served from the moment the provider is made until it is dropped, on threads of its own. Dropping waits for them.
@@ -168,6 +168,12 @@ served from the moment the provider is made until it is dropped, on threads of i
 - `serve_keys` runs `guacara::ssh_agent` at `ssh_agent.endpoint` or the library's default; `Served::at` says where. Calls are
   made as `KEYS_CALLER`. `serve_machines` listens for paired machines at `serve.listen` and answers through
   `guacara::peers`, as `MACHINES_CALLER`.
+- `serve_programs` answers other programs of this user at `serve.door` or this user's own door
+  (`guacara_link::door`), as `PROGRAMS_CALLER`, by what `programs` in the file says. A program that proves a key the file
+  does not name is a `Request` that wants `allow`: `allow_program` keeps it with what it may use, a no keeps it with
+  `Access::None`, and either way it is not asked about again until `remove_program`. One such question waits at a time.
+  `program` is where the process that knocked ran from, as the system says it; it is shown and kept, and proves nothing: a
+  program is known by its key, and software that runs as this user can read that key.
 - Nothing served opens a vault: a locked one offers no key, and a read of it answers `locked`.
 - A use that needs the person's yes waits on the thread that serves it, at most 120 s, holding no lock of the library.
   `Sharing::question` is the one to show and stays the same until it ends; the next is of another machine or program when

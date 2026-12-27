@@ -18,12 +18,12 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/detail.dart` | the item: where it sits (a link per folder), fields, reveal, copy, one-time codes, actions, edit, remove |
 | `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items; the Create form of a store not made yet (`set_up`) |
 | `lib/src/browsers.dart` | `BrowserLink` (follows the setting, asks the library twice a second what waits), the settings page's part and its Set up (which program the browsers start) |
-| `lib/src/sharing.dart` | `SharingLink`: what programs and paired machines may use, asked twice a second while something is on |
+| `lib/src/sharing.dart` | `SharingLink`: what programs and paired machines may use, and what each asks, asked twice a second while something is on |
 | `lib/src/questions.dart` | `Questions`: the dialog for whatever waits for the person, a browser, a program or a machine, one at a time |
 | `lib/src/plain_text.dart` | `oneLine`, `siteEnd`, `Fact`, `Warnings`, `choices`: text of somebody else in a dialog, and its two ways out |
 | `lib/src/settings_page.dart` | `LoadedPageState`: a settings page over what the library keeps; `keep` says why a change was refused |
-| `lib/src/access.dart` | what a paired machine may do (none, read, modify, full), chosen as it is paired and on its page |
-| `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's own page |
+| `lib/src/access.dart` | what a paired machine or a program may do (none, read, modify, full), chosen as it is let in and on its page |
+| `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/programs.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's and a program's own page |
 | `lib/src/pairing_dialog.dart` | pairing a machine by a PIN shown or typed here |
 | `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), and the picker of a vault's items (`pickGrant`) |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
@@ -67,8 +67,8 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   action `set_up` in its state: the locked pane draws that action's form and a Create button in place of "Unlock with
   the system".
 
-- **The browser link, the SSH agent and the paired machines** are served on threads of the library's own; the app only
-  turns them on and asks how they stand. Whether the browser link is on is the app's setting; whether the other two are,
+- **The browser link, the SSH agent, the paired machines and the programs** are served on threads of the library's own; the app only
+  turns them on and asks how they stand. Whether the browser link is on is the app's setting; whether the others are,
   and everything granted, is in the library's file and only read from it.
 - **A question** (`questions.dart`) is a dialog that comes by itself, so: one at a time, whoever asks; no key and no press
   for its first 0.7 seconds, nor from a key held since before; the focus on the refusing button; a refusal when dismissed;
