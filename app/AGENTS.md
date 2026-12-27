@@ -34,6 +34,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `lib/src/brand.dart`, `lib/src/about.dart` | the mark (`GuacaraMark`), the drawing behind a page with no secret on it (`CaveBackdrop`: unlock and first run only), the app's id and version; the settings page's About |
 | `command.cmake` | builds the `guacara` command with cargo and installs it as `bin/guacara` in the bundle; `windows/` and `linux/` include it |
+| `macos/command.sh` | the same for macOS, a build phase of Runner: every processor type in one file, signed, in `Contents/MacOS/bin/` |
 | `brand/` | the drawings: `mark.svg`, `small.svg`, `wordmark.svg` and `background.svg` are drawn by hand, the rest is written |
 | `tool/brand.py` | writes every icon and image, the runners' and the extension's too; `--check` fails on a stale one |
 | `test/` | widget tests over `FakeCore` (`test/fake_core.dart`) |
@@ -145,6 +146,11 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   machine marks the icon and gives a notice, so that none can take the keyboard from the person.
 - The icon, its tooltip and its menu name no vault, item, machine or site: anybody at the screen reads them.
 - The Windows and macOS runners start the engine with no window (`dart run caney runner` wrote them); `main` makes it.
+
+## On macOS
+
+- The app is in no sandbox. In one it could not read the configuration the command reads, open the door other programs come
+  through, write what a browser looks up to start the command, or load a provider the person chose.
 
 ## Pins
 

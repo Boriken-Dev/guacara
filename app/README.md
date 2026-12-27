@@ -9,8 +9,9 @@ workspace around this folder, built into one native file, `crates/guacara-native
 ## Build and run
 
 Flutter at the revision caney names (`tool/flutter.lock` in caney), and Rust ([rustup](https://rustup.rs)): a run, a
-build and a test build the native file from source, so the first takes minutes. On Windows and Linux they also build the
-`guacara` command, into `bin/` beside the app (`command.cmake`).
+build and a test build the native file from source, so the first takes minutes. They also build the `guacara` command, into
+`bin/` beside the app (`command.cmake`; `macos/command.sh`, into `Contents/MacOS/bin/`). A release build for macOS is for
+both processor types and needs both Rust targets: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 
 ```
 flutter run -d windows                      # or macos, linux
