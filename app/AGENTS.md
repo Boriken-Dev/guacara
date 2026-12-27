@@ -7,7 +7,9 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 
 | Path | What it holds |
 | --- | --- |
-| `lib/main.dart` | the start: `--config`, `GUACARA_CONFIG`, the library opened, the theme |
+| `lib/main.dart` | the start: one app for a configuration, the main window, the library opened and closed, the theme |
+| `lib/src/start.dart` | which configuration a command line names, and the window of a start that cannot take over from the one that runs |
+| `lib/src/tray.dart` | `TrayIcon`: the icon in the tray and its menu, and what is revealed hidden as the window goes |
 | `lib/shell.dart` | the frame: the vaults section with its side pane, settings, shortcuts, command palette |
 | `lib/settings.dart` | the theme and the keys, kept in the app's support folder; the settings' pages (`SettingsPart`) and the words about secrets on screen |
 | `lib/src/core/core.dart` | `Core` (what the app asks), `NativeCore` (an isolate that owns the library and one for what waits for the person), `CoreFailure` |
@@ -126,7 +128,17 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 - `CompanyName` and `ProductName` in `windows/runner/Runner.rc` name the settings' folder (`%APPDATA%\dev.boriken\guacara`,
   from `path_provider`), as the application id does on Linux and the bundle id on macOS: changing one loses the settings.
   What a person reads is `FileDescription`, `CFBundleDisplayName` and the `.desktop` file's `Name`.
-- The tray's icons (`brand/tray/`) are files alone: nothing draws a tray yet.
+- The tray's icon is painted from `brand/mono-small.svg` and `brand/mono-small-open.svg` in the colour the bar takes.
+
+## With no window
+
+- Closing the window hides it (`MainClosing.hides`), so nothing that must happen as the person leaves may hang on a closing: what
+  is revealed is hidden as `MainWindowHandle.shown` turns false, and the vaults lock by `WhenAway`. Only `quitApp` ends the app, and
+  the library is closed in `MainWindow.lastWork` (`App.atEnd`), within 3 seconds.
+- **Only what a browser of this computer asks brings the window to the front**: the person did it a moment ago. A program or a
+  machine marks the icon and gives a notice, so that none can take the keyboard from the person.
+- The icon, its tooltip and its menu name no vault, item, machine or site: anybody at the screen reads them.
+- The Windows and macOS runners start the engine with no window (`dart run caney runner` wrote them); `main` makes it.
 
 ## Pins
 

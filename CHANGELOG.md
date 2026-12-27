@@ -349,6 +349,10 @@ All notable changes to this project are documented here. The format is based on
   lists them. A question shows where the program runs from, and a program that was refused waits before it can ask again. What
   is turned off, forgotten or granted in the app holds at once, also when the file cannot be written. It does not protect against
   harmful software that runs as the same user.
+- The desktop app goes on as its window is closed, with an icon in the tray (the menu bar on macOS) that opens it again, locks every
+  vault and quits it, and shows whether a vault is open and whether a question waits. A browser that asks brings the window; a
+  program or a machine marks the icon and gives a notice. One app runs for each configuration, and the window comes back where
+  it was.
 - The desktop app answers the next page of a listing to a paired machine, and after three questions in a row without a yes it
   refuses that machine unasked for a while (`guacara::peers::Memory`).
 - What a paired machine may do is chosen as it is paired: none, read, modify or full, over every instance (`Access`,

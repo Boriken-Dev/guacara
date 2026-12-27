@@ -55,14 +55,14 @@ guacara.exe --config demo.toml
   its own window, or the password that creates a file vault not made yet).
 - **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
   with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
-  and Remove. A copy is cleared from the clipboard after 30 seconds, and as a vault locks or the app is closed.
+  and Remove. A copy is cleared from the clipboard after 30 seconds, and as a vault locks or you quit the app.
 - **Settings, Providers:** the types of vault on offer, and the provider libraries that add more. A library is added after
   a warning, since its code runs inside the app; its type can be chosen at once, with nothing written for it here.
 - **Settings, General:** the theme, when the vaults lock by themselves (as the screen locks, the computer sleeps, or after
   15 minutes without a touch, unless you choose otherwise), the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
   paired and Remove for each, and Set up, which has your browsers start the `guacara` command beside the app. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,
-  for a login of another site, or to save a login, opens a dialog here; with the window out of sight a system notice says so.
+  for a login of another site, or to save a login, opens a dialog here and brings the window; where the system keeps that behind, a notice says so.
 - **Settings, SSH keys:** off until it is turned on; then the app is an SSH agent while it is open, for the keys named
   there and no other. Each use is asked about unless that is turned off for the key.
 - **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is
@@ -70,6 +70,11 @@ guacara.exe --config demo.toml
   full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides. You are asked
   at each use unless you turn that off.
 - **Settings, Agents:** what an agent may do through `guacara mcp`, all off at first, and the command to register.
+- **The tray:** closing the window does not end the app: it goes on beside its icon in the tray (the menu bar on macOS), and
+  answers browsers, programs and machines. A click opens the window; the menu has Open, Search, Lock all, Settings and Quit. The
+  icon is a cave with a keyhole while everything is locked, a cave alone while a vault is open, and has a dot while a question
+  waits. Quit is in the settings and among the commands too. Where the desktop has no tray (GNOME without its extension), closing
+  minimises the window. One app runs for each configuration: starting it again opens the window of the first.
 - **A question** (a page that is not the login's, a program that signs in, a machine that asks) is a dialog; Enter refuses.
   Requests that come together wait behind one another, and those of one machine or program can be refused together.
 - **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the vault shown, Ctrl+N adds an item, Enter opens
