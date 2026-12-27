@@ -79,7 +79,7 @@ All notable changes to this project are documented here. The format is based on
 - `guacara` features `peers` and `remote`, and the commands `guacara serve`, `guacara peers list|pair|remove` and
   `guacara ssh-agent --from <peer>`: a paired machine signs with the keys and reads the secrets `[peers.<name>]` grants
   it, nothing by default, with a person asked at every use unless `confirm` is off. Each request is decided from the
-  proven key and the file as it is then, and recorded; nothing of a third machine and no session is served.
+  proven key and the file as it is then, and recorded; nothing of a third machine, no session and no item whose vault does not say its kind is served.
 - `guacara-secrets-remote`, with its plugin library: the provider `remote`, over what a paired machine lets this one read.
 - `guacara-api`: places, where an item sits inside a vault. `Place` is a list of segments from the top (a folder
   path, an organisation and its collection), matched whole and exactly and never joined and split by the kind;

@@ -756,10 +756,12 @@ fn no_level_reaches_a_session_or_what_a_third_machine_keeps() {
         assert_ne!(write(&link, item).outcome, Outcome::Done, "{item}");
         assert_ne!(remove(&link, item), Outcome::Done, "{item}");
     }
-    let mut session = writing(Some("vault/fresh"), "password");
-    session.kind = Some("session".to_owned());
-    let answer = link.write(session, None).unwrap();
-    assert_eq!(answer.outcome, Outcome::Refused);
+    for kind in ["session", ""] {
+        let mut session = writing(Some("vault/fresh"), "password");
+        session.kind = Some(kind.to_owned());
+        let answer = link.write(session, None).unwrap();
+        assert_eq!(answer.outcome, Outcome::Refused, "{kind:?}");
+    }
     let mut moved = writing(Some("vault/github"), "password");
     moved.places = Some(Vec::new());
     let answer = link.write(moved, None).unwrap();
@@ -768,6 +770,25 @@ fn no_level_reaches_a_session_or_what_a_third_machine_keeps() {
     options.options = Some(Map::new().into());
     let answer = link.write(options, None).unwrap();
     assert_eq!(answer.outcome, Outcome::Refused);
+}
+
+#[test]
+fn an_item_whose_vault_does_not_say_its_kind_is_neither_listed_nor_given() {
+    let two = Two::at(Access::Full, false);
+    let link = two.link();
+    assert!(ids(&link).contains(&"vault/github".to_owned()));
+    let mut unsaid = writing(Some("github"), "password");
+    unsaid.kind = Some(String::new());
+    let written = two.guacara.write("vault", unsaid).unwrap();
+    assert_eq!(written.outcome, Outcome::Done);
+    assert!(!ids(&link).contains(&"vault/github".to_owned()));
+    assert_ne!(look(&link, "vault/github"), Outcome::Done);
+    assert_eq!(
+        read(&link, "vault/github").unwrap().outcome,
+        Outcome::Refused
+    );
+    assert_ne!(write(&link, "vault/github").outcome, Outcome::Done);
+    assert_ne!(remove(&link, "vault/github"), Outcome::Done);
 }
 
 #[test]
