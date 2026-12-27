@@ -156,7 +156,7 @@ fn making_a_file_waits_for_the_lock_too_and_makes_nothing_when_it_gives_up() {
 }
 
 /// Makes `link` a symbolic link to `target`; `false` when this system does not let the test make one.
-fn link(target: &std::path::Path, link: &std::path::Path) -> bool {
+pub(super) fn link(target: &std::path::Path, link: &std::path::Path) -> bool {
     #[cfg(unix)]
     let made = std::os::unix::fs::symlink(target, link);
     #[cfg(windows)]

@@ -346,3 +346,5 @@ All notable changes to this project are documented here. The format is based on
   now add, change and remove items where it is let (`Asking::write`, `Asking::remove`; the provider `remote` writes and
   removes), with a grant by name in `peers.<name>.write`. The person is asked about each change and removal, with its new
   name and the sites of a login, and a private key is read only with full access or where its item is granted by name.
+- `guacara-sealed`: on Windows a vault's file is read and written while another program replaces it or has it open for a moment;
+  it was answered as a file that could not be read. Two writers through a symbolic link always share one lock.

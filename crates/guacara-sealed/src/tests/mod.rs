@@ -11,6 +11,7 @@ use crate::sealed::{
     CEILING, DEFAULT_LOCK_TIMEOUT, Env, Locked, NewSlot, Sealed, create_with, open_with,
 };
 
+mod held;
 mod known;
 mod limits;
 mod slots;

@@ -86,8 +86,10 @@ Plaintext::as_slice(&self) -> &[u8]
   writer wrote since this one last read or wrote: `read`, then change again), applies the change, adds one to the counter,
   computes the header code and replaces the file: a temporary file `<path>.<random>.tmp` in the same directory,
   flushed to disk and renamed over it. What the `Sealed` holds changes only when the file did. A symbolic link at the
-  path is resolved first (`std::fs::canonicalize`, on Windows too): the file it leads to is replaced, the link stays,
+  path is followed first, by name: the file it leads to is replaced, or made when it is not there yet, the link stays,
   and the lock file sits beside that file; a path with nothing at it is written as given.
+- On Windows a file that another program has open, or is replacing, is tried again for up to a second before it is
+  `Error::Io`; so one this user may not touch takes that long to be refused.
 - `write` encrypts under a fresh payload key and nonce; `Error::TooLarge` past `MAX_PAYLOAD`.
 - `add_password`, `add_key`, `remove_slot` and `change_password` rewrite the header only: the payload's bytes on disk
   stay as they were. A new slot's id is one more than the highest (an id freed by removing the highest slot may be
