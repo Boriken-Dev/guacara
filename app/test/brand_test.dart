@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:caney/appearance.dart';
 import 'package:caney/sign_in.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -44,20 +45,22 @@ void main() {
 
   for (final brightness in Brightness.values) {
     test('text is read on every tone of the cave, $brightness', () {
-      final scheme = lookOf(brightness).colorScheme;
-      for (final MapEntry(key: tone, value: colour)
-          in CaveBackdrop.tones.entries) {
-        for (final (name, text) in [
-          ('text', scheme.onSurface),
-          ('muted', scheme.onSurfaceVariant),
-          ('danger', scheme.error),
-          ('accent', scheme.primary),
-        ]) {
-          expect(
-            contrastRatio(text, colour(scheme)),
-            greaterThanOrEqualTo(4.5),
-            reason: '$name on $tone',
-          );
+      for (final look in looks) {
+        final scheme = look.theme(brightness).colorScheme;
+        for (final MapEntry(key: tone, value: colour)
+            in CaveBackdrop.tones.entries) {
+          for (final (name, text) in [
+            ('text', scheme.onSurface),
+            ('muted', scheme.onSurfaceVariant),
+            ('danger', scheme.error),
+            ('accent', scheme.primary),
+          ]) {
+            expect(
+              contrastRatio(text, colour(scheme)),
+              greaterThanOrEqualTo(look == BasicLooks.contrast ? 7 : 4.5),
+              reason: '$name on $tone in ${look.id}',
+            );
+          }
         }
       }
     });
@@ -67,7 +70,7 @@ void main() {
         final key = GlobalKey();
         await tester.pumpWidget(
           MaterialApp(
-            theme: lookOf(brightness),
+            theme: guacaraLook.theme(brightness),
             home: MediaQuery(
               data: MediaQueryData(highContrast: highContrast),
               child: Center(
@@ -100,7 +103,11 @@ void main() {
       const light = 0xFFC66BFF, night = 0x0C1C2EFF;
       expect(await painted(96), containsAll([light, night]));
       expect(await painted(20), containsAll([light, night]));
-      final ink = lookOf(brightness).colorScheme.onSurface.toARGB32();
+      final ink = guacaraLook
+          .theme(brightness)
+          .colorScheme
+          .onSurface
+          .toARGB32();
       expect(await painted(96, highContrast: true), {
         (ink & 0xFFFFFF) << 8 | 0xFF,
       });
@@ -132,7 +139,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: lookOf(Brightness.light),
+        theme: guacaraLook.theme(Brightness.light),
         home: const Material(child: AboutGuacara()),
       ),
     );

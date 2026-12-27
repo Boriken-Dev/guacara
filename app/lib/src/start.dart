@@ -38,8 +38,8 @@ class CannotStart extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Guácara',
-    theme: lookOf(Brightness.light),
-    darkTheme: lookOf(Brightness.dark),
+    theme: guacaraLook.theme(Brightness.light),
+    darkTheme: guacaraLook.theme(Brightness.dark),
     home: Scaffold(
       body: EmptyState(
         icon: Icons.error_outline,

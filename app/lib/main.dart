@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'look.dart';
 import 'settings.dart';
 import 'shell.dart';
 import 'src/brand.dart';
@@ -221,12 +220,21 @@ class _AppState extends State<App> {
     builder: (context, _) => WhenAway(
       after: _settings.awayAfter,
       onAway: _away,
-      child: MaterialApp.router(
-        title: 'Guácara',
-        theme: lookOf(Brightness.light),
-        darkTheme: lookOf(Brightness.dark),
-        themeMode: _settings.theme,
-        routerConfig: _routes.config,
+      child: AppearanceBuilder(
+        appearance: _settings.appearance,
+        builder: (context, look) => MaterialApp.router(
+          title: 'Guácara',
+          theme: look.theme,
+          darkTheme: look.darkTheme,
+          highContrastTheme: look.highContrastTheme,
+          highContrastDarkTheme: look.highContrastDarkTheme,
+          themeMode: look.themeMode,
+          locale: look.locale,
+          supportedLocales: look.supportedLocales,
+          localizationsDelegates: look.localizationsDelegates,
+          builder: look.builder,
+          routerConfig: _routes.config,
+        ),
       ),
     ),
   );

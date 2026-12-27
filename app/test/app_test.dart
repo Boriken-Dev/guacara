@@ -1044,12 +1044,9 @@ void main() {
     },
   );
 
-  test('every text can be read on its ground, light and dark', () {
-    for (final brightness in Brightness.values) {
-      expect(
-        checkContrast(lookOf(brightness).extension<LookTokens>()!),
-        <String>[],
-      );
+  test('every text can be read on its ground, in every look', () {
+    for (final look in looks) {
+      expect(checkLook(look), <String>[], reason: look.id);
     }
   });
 }

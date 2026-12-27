@@ -4,6 +4,7 @@ import 'package:caney/caney.dart';
 import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'look.dart';
 import 'src/about.dart';
 import 'src/browsers.dart';
 
@@ -11,16 +12,6 @@ import 'src/browsers.dart';
 const _schema = {
   'type': 'object',
   'properties': {
-    'theme': {
-      'type': 'string',
-      'title': 'Theme',
-      'oneOf': [
-        {'const': 'system', 'title': 'System'},
-        {'const': 'light', 'title': 'Light'},
-        {'const': 'dark', 'title': 'Dark'},
-      ],
-      'default': 'system',
-    },
     'away': {
       'type': 'string',
       'title': 'Lock the vaults',
@@ -47,6 +38,17 @@ class Settings extends ChangeNotifier {
     fields.addListener(_changed);
   }
 
+  /// The look and the mode, light or dark, each a choice of its own.
+  late final appearance = Appearance(
+    looks: looks,
+    words: words,
+    choice: AppearanceChoice.fromMap(_kept),
+    onChanged: (to) {
+      _kept.addAll(to.toMap());
+      _keep();
+    },
+  );
+
   final SyncLayoutStore _store;
 
   /// What was read or written last.
@@ -57,9 +59,6 @@ class Settings extends ChangeNotifier {
 
   /// Each setting that passed its check last, by its name in the schema, and the person's own keys.
   Map<String, Object?> _kept = {};
-
-  ThemeMode get theme =>
-      ThemeMode.values.asNameMap()[_kept['theme']] ?? ThemeMode.system;
 
   /// Whether the vaults are locked while the person is away: as the screen locks or the computer sleeps, and after
   /// [awayAfter] without a touch.
@@ -97,6 +96,11 @@ class Settings extends ChangeNotifier {
     try {
       final kept = jsonDecode(text ?? '{}') as Map<String, Object?>;
       kept['keys'] = Map<String, String>.from(kept['keys'] as Map? ?? const {});
+      // Before there were looks, `theme` held the mode.
+      if (kept.remove('theme') case final mode
+          when mode == 'light' || mode == 'dark') {
+        kept['mode'] ??= mode;
+      }
       _kept = kept;
       for (final name in fields.schema.memberKeys) {
         final value = kept[name];
@@ -118,6 +122,7 @@ class Settings extends ChangeNotifier {
     fields.removeListener(_changed);
     _read(text);
     fields.addListener(_changed);
+    appearance.choice = AppearanceChoice.fromMap(_kept);
     notifyListeners();
   }
 
@@ -142,6 +147,7 @@ class Settings extends ChangeNotifier {
 
   @override
   void dispose() {
+    appearance.dispose();
     fields.dispose();
     super.dispose();
   }
@@ -212,8 +218,10 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
+      AppearanceSettings(appearance: settings.appearance),
+      const SizedBox(height: 24),
       SettingsGroup(
-        title: 'General',
+        title: 'While you are away',
         children: [
           IntakeFormView(
             model: settings.fields,

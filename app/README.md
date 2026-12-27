@@ -58,7 +58,7 @@ guacara.exe --config demo.toml
   and Remove. A copy is cleared from the clipboard after 30 seconds, and as a vault locks or you quit the app.
 - **Settings, Providers:** the types of vault on offer, and the provider libraries that add more. A library is added after
   a warning, since its code runs inside the app; its type can be chosen at once, with nothing written for it here.
-- **Settings, General:** the theme, when the vaults lock by themselves (as the screen locks, the computer sleeps, or after
+- **Settings, General:** the look (Guácara's own or one of caney's), its mode (the system's, light or dark), when the vaults lock by themselves (as the screen locks, the computer sleeps, or after
   15 minutes without a touch, unless you choose otherwise), the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
   paired and Remove for each, and Set up, which has your browsers start the `guacara` command beside the app. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,

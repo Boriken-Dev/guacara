@@ -18,7 +18,7 @@ void main() {
     addTearDown(vault.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        theme: lookOf(Brightness.light),
+        theme: guacaraLook.theme(Brightness.light),
         home: Material(
           child: ProvidersPage(vault: vault, choose: (_) async => chosen),
         ),

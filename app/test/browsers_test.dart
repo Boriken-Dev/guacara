@@ -91,6 +91,13 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
   }
 
+  /// The button of the settings called [text], wherever it stands on the page.
+  Future<void> press(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text));
+  }
+
   Future<void> polled(WidgetTester tester) async {
     await tester.pump(BrowserLink.every);
     await tester.pumpAndSettle();
@@ -210,7 +217,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chrome on Windows'), findsOneWidget);
     expect(find.textContaining('Paired 2025-12-2'), findsOneWidget);
-    await tester.tap(find.text('Remove'));
+    await press(tester, 'Remove');
     await tester.pumpAndSettle();
     expect(core.link.paired, isEmpty);
     expect(find.text('No browser is paired'), findsOneWidget);
@@ -224,11 +231,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('The browsers cannot start Guácara yet'), findsOneWidget);
     expect(core.setup.browsers, isEmpty);
-    await tester.tap(find.text('Set up'));
+    await press(tester, 'Set up');
     await tester.pumpAndSettle();
     expect(core.setup.browsers, hasLength(1));
     expect(find.text('The browsers can start Guácara'), findsOneWidget);
-    await tester.tap(find.text('Undo'));
+    await press(tester, 'Undo');
     await tester.pumpAndSettle();
     expect(core.setup.browsers, isEmpty);
   });
@@ -244,7 +251,7 @@ void main() {
       await openSettings(tester);
       await tester.pumpAndSettle();
       expect(find.text('Chrome: /old/guacara'), findsOneWidget);
-      await tester.tap(find.text('Use this copy'));
+      await press(tester, 'Use this copy');
       await tester.pumpAndSettle();
       expect(core.setup.browsers.single.program, '/app/bin/guacara');
     },
