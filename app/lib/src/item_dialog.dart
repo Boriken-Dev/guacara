@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
+import 'secret_copy.dart';
 import 'vault.dart';
 
 /// Asks for a new item of the vault chosen and writes it.
@@ -421,35 +422,39 @@ class _ItemDialogState extends State<ItemDialog> {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: TextField(
-            key: Key('field-value-$index'),
-            controller: field.value,
-            obscureText: !field.public && !field.shown,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'Value',
-              isDense: true,
-              hintText: field.stored && !field.public
-                  ? 'Kept as it is; type to replace'
-                  : null,
-              floatingLabelBehavior: field.stored && !field.public
-                  ? FloatingLabelBehavior.always
-                  : null,
-              border: const OutlineInputBorder(),
-              suffixIcon: field.public
-                  ? null
-                  : IconButton(
-                      tooltip: field.shown ? 'Hide' : 'Show what is typed',
-                      icon: Icon(
-                        field.shown
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 18,
+          child: SecretCopies(
+            isSecret: !field.public,
+            child: TextField(
+              key: Key('field-value-$index'),
+              controller: field.value,
+              contextMenuBuilder: field.public ? plainMenu : secretMenu,
+              obscureText: !field.public && !field.shown,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: InputDecoration(
+                labelText: 'Value',
+                isDense: true,
+                hintText: field.stored && !field.public
+                    ? 'Kept as it is; type to replace'
+                    : null,
+                floatingLabelBehavior: field.stored && !field.public
+                    ? FloatingLabelBehavior.always
+                    : null,
+                border: const OutlineInputBorder(),
+                suffixIcon: field.public
+                    ? null
+                    : IconButton(
+                        tooltip: field.shown ? 'Hide' : 'Show what is typed',
+                        icon: Icon(
+                          field.shown
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 18,
+                        ),
+                        onPressed: () =>
+                            setState(() => field.shown = !field.shown),
                       ),
-                      onPressed: () =>
-                          setState(() => field.shown = !field.shown),
-                    ),
+              ),
             ),
           ),
         ),
@@ -662,11 +667,15 @@ class _GeneratorState extends State<_Generator> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SelectableText(
-            _value ?? '',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontFamily: 'monospace',
-              fontFamilyFallback: const ['Consolas', 'Menlo'],
+          SecretCopies(
+            child: SelectableText(
+              _value ?? '',
+              key: const Key('generated'),
+              contextMenuBuilder: secretMenu,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontFamily: 'monospace',
+                fontFamilyFallback: const ['Consolas', 'Menlo'],
+              ),
             ),
           ),
           if (_said case final said?)

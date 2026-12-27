@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/core.dart';
 import 'dialogs.dart';
 import 'item_dialog.dart';
+import 'secret_copy.dart';
 import 'vault.dart';
 
 /// How long a revealed value stays on screen.
@@ -14,17 +15,6 @@ const revealFor = Duration(seconds: 30);
 
 /// What the mark beside the item's main field says: the field read when none is named.
 const filledByDefault = 'Filled in by default';
-
-/// How long a copied secret stays on the clipboard.
-const clearedAfter = Duration(seconds: 30);
-
-/// What a copy of a secret tells the person.
-final copiedWords =
-    'Copied, marked private: the clipboard history skips it. It is cleared in ${clearedAfter.inSeconds} seconds.';
-
-/// The same, where the system does not let the app clear it for certain.
-const copiedToStay =
-    'Copied, marked private. It may stay on the clipboard until something else is copied.';
 
 /// One item: its title, kind, hosts and fields, with its actions. A secret is read from the library when it is
 /// revealed or copied, kept only in this widget while it is shown, and forgotten after [revealFor] or as the item is
@@ -181,22 +171,11 @@ class _ItemDetailState extends State<ItemDetail> {
       return given.done ? given.value : null;
     }, clearAfter: clearedAfter);
     if (!mounted) return;
-    switch (answer) {
-      case SecretCopied(clearing: SecretClearing.onTime):
-        _tell(copiedWords, kind: NoticeKind.success);
-      case SecretCopied():
-        _tell(copiedToStay, kind: NoticeKind.warning);
-      case SecretNotGiven():
-        if (read case final read? when !read.done) return _notRead(read);
-        _tell('Not copied.', kind: NoticeKind.warning);
-      case SecretFetchFailed():
-        _tell('Not copied: it could not be read.', kind: NoticeKind.error);
-      case SecretCopyRefused():
-        _tell(
-          'Not copied: the clipboard was busy, or something else was copied meanwhile.',
-          kind: NoticeKind.warning,
-        );
+    if (answer is SecretNotGiven) {
+      if (read case final read? when !read.done) return _notRead(read);
     }
+    final (said, kind) = saidOf(answer);
+    _tell(said, kind: kind);
   }
 
   Future<void> _copyPublic(String value) async {
@@ -330,7 +309,7 @@ class _ItemDetailState extends State<ItemDetail> {
           listenable: model,
           builder: (context, _) => ShellDialog(
             title: title,
-            body: IntakeFormView(model: model),
+            body: SecretCopies.ofForm(child: IntakeFormView(model: model)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
@@ -526,10 +505,13 @@ class _ItemDetailState extends State<ItemDetail> {
           : Row(
               children: [
                 Flexible(
-                  child: SelectableText(
-                    field.kind == 'totp' ? _spaced(shown.value) : shown.value,
-                    key: Key('shown-${field.name}'),
-                    style: mono,
+                  child: SecretCopies(
+                    child: SelectableText(
+                      field.kind == 'totp' ? _spaced(shown.value) : shown.value,
+                      key: Key('shown-${field.name}'),
+                      style: mono,
+                      contextMenuBuilder: secretMenu,
+                    ),
                   ),
                 ),
                 if (left != null) ...[

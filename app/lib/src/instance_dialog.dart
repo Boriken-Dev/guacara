@@ -7,6 +7,7 @@ import 'core/core.dart';
 import 'dialogs.dart';
 import 'plain_text.dart';
 import 'reference_field.dart';
+import 'secret_copy.dart';
 import 'vault.dart';
 
 /// Asks for a new vault and keeps it.
@@ -386,19 +387,21 @@ class _InstanceDialogState extends State<InstanceDialog> {
             ),
             const SizedBox(height: 8),
             if (form != null)
-              IntakeFormView(
-                model: form,
-                // A secret setting holds a reference to where it is kept: text to read, with a picker.
-                fieldBuilder: (context, slot, standard) =>
-                    isReferenceSetting(slot)
-                    ? ReferenceField(
-                        key: ValueKey('$_provider ${slot.path}'),
-                        slot: slot,
-                        vault: widget.vault,
-                        placeholder: stored?.placeholder,
-                        except: stored?.name,
-                      )
-                    : standard,
+              SecretCopies.ofForm(
+                child: IntakeFormView(
+                  model: form,
+                  // A secret setting holds a reference to where it is kept: text to read, with a picker.
+                  fieldBuilder: (context, slot, standard) =>
+                      isReferenceSetting(slot)
+                      ? ReferenceField(
+                          key: ValueKey('$_provider ${slot.path}'),
+                          slot: slot,
+                          vault: widget.vault,
+                          placeholder: stored?.placeholder,
+                          except: stored?.name,
+                        )
+                      : standard,
+                ),
               )
             else
               Text(

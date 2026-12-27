@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'brand.dart';
 import 'core/core.dart';
+import 'secret_copy.dart';
 import 'vault.dart';
 
 /// How long the window waits between two questions to a vault that the system is unlocking.
@@ -255,9 +256,11 @@ class _UnlockViewState extends State<UnlockView> {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 16),
-                  IntakeFormView(
-                    model: create,
-                    onSubmitted: (_) => _makeStore(),
+                  SecretCopies.ofForm(
+                    child: IntakeFormView(
+                      model: create,
+                      onSubmitted: (_) => _makeStore(),
+                    ),
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
@@ -266,46 +269,56 @@ class _UnlockViewState extends State<UnlockView> {
                     child: const Text('Create'),
                   ),
                 ] else if (form != null) ...[
-                  IntakeFormView(model: form, onSubmitted: (_) => _unlock()),
+                  SecretCopies.ofForm(
+                    child: IntakeFormView(
+                      model: form,
+                      onSubmitted: (_) => _unlock(),
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _busy ? null : _unlock,
                     child: const Text('Continue'),
                   ),
                 ] else if (row.takesSecret == true) ...[
-                  TextField(
-                    key: const Key('unlock-password'),
-                    controller: _password,
-                    focusNode: _focus,
-                    autofocus: true,
-                    obscureText: !_reveal,
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    // Read-only rather than disabled while a try runs: a disabled field drops its focus,
-                    // and a refused password should leave the cursor in the field.
-                    readOnly: _busy,
-                    onSubmitted: (_) => _unlock(),
-                    onChanged: (_) {
-                      if (_wrong) setState(() => _wrong = false);
-                    },
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      errorText: _wrong ? 'That password is not right.' : null,
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        tooltip: _reveal
-                            ? 'Hide what is typed'
-                            : 'Show what is typed',
-                        icon: Icon(
-                          _reveal
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          size: 18,
+                  SecretCopies(
+                    child: TextField(
+                      key: const Key('unlock-password'),
+                      contextMenuBuilder: secretMenu,
+                      controller: _password,
+                      focusNode: _focus,
+                      autofocus: true,
+                      obscureText: !_reveal,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      // Read-only rather than disabled while a try runs: a disabled field drops its focus,
+                      // and a refused password should leave the cursor in the field.
+                      readOnly: _busy,
+                      onSubmitted: (_) => _unlock(),
+                      onChanged: (_) {
+                        if (_wrong) setState(() => _wrong = false);
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        errorText: _wrong
+                            ? 'That password is not right.'
+                            : null,
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          tooltip: _reveal
+                              ? 'Hide what is typed'
+                              : 'Show what is typed',
+                          icon: Icon(
+                            _reveal
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 18,
+                          ),
+                          onPressed: () {
+                            setState(() => _reveal = !_reveal);
+                            _focus.requestFocus();
+                          },
                         ),
-                        onPressed: () {
-                          setState(() => _reveal = !_reveal);
-                          _focus.requestFocus();
-                        },
                       ),
                     ),
                   ),
