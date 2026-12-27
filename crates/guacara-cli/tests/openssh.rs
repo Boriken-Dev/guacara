@@ -10,9 +10,11 @@ extern crate alloc;
 #[path = "../../guacara/tests/common/endpoint.rs"]
 mod endpoint;
 
+use core::time::Duration;
 use std::io::{BufRead as _, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::time::Instant;
 
 use endpoint::Endpoint;
 
@@ -83,6 +85,32 @@ fn done(what: &str, output: &Output) -> String {
         text(&output.stderr)
     );
     text(&output.stdout)
+}
+
+/// Asserts that `keygen` does not sign `data` with the key `public` through the agent. Some builds of `ssh-keygen` then ask for
+/// the key's passphrase and wait for a console that is not there: they are ended.
+fn does_not_sign(keygen: &Path, endpoint: &Endpoint, public: &Path, data: &Path) {
+    let child = with_agent(keygen, endpoint)
+        .args(["-Y", "sign", "-n", "file", "-f"])
+        .arg(public)
+        .arg(data)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("ssh-keygen runs");
+    let mut child = Running(child);
+    let end = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < end {
+        if let Some(status) = child.0.try_wait().expect("its state") {
+            assert!(!status.success(), "{} signs", public.display());
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    drop(child);
+    let mut signature = data.as_os_str().to_owned();
+    signature.push(".sig");
+    assert!(!Path::new(&signature).exists(), "nothing is signed");
 }
 
 /// The types of key made for a test, each with its item's name.
@@ -202,16 +230,17 @@ fn ssh_add_lists_and_ssh_keygen_signs_with_each_type_of_key() {
         let public = scratch.path(&format!("{name}.pub"));
         let signature = scratch.path("data.sig");
         let _ = std::fs::remove_file(&signature);
+        if name == "p384" {
+            // It is not offered.
+            does_not_sign(&keygen, &endpoint, &public, &data);
+            continue;
+        }
         let signed = with_agent(&keygen, &endpoint)
             .args(["-Y", "sign", "-n", "file", "-f"])
             .arg(&public)
             .arg(&data)
             .output()
             .expect("ssh-keygen runs");
-        if name == "p384" {
-            assert!(!signed.status.success(), "a key that is not offered signs");
-            continue;
-        }
         done(name, &signed);
         let signers = scratch.path("signers");
         let line = std::fs::read_to_string(&public).expect("a public key");
@@ -270,13 +299,7 @@ fn a_key_to_confirm_is_listed_and_does_not_sign_with_nobody_to_ask() {
     assert_eq!(done("ssh-add -l", &listed).lines().count(), 1);
     let data = scratch.path("data");
     std::fs::write(&data, b"what is signed\n").expect("written");
-    let signed = with_agent(&keygen, &endpoint)
-        .args(["-Y", "sign", "-n", "file", "-f"])
-        .arg(scratch.path("ed25519.pub"))
-        .arg(&data)
-        .output()
-        .expect("ssh-keygen runs");
-    assert!(!signed.status.success());
+    does_not_sign(&keygen, &endpoint, &scratch.path("ed25519.pub"), &data);
 }
 
 /// A login over real SSH, where an `sshd` can be run by an ordinary user.
