@@ -358,3 +358,4 @@ All notable changes to this project are documented here. The format is based on
   name and the sites of a login, and a private key is read only with full access or where its item is granted by name.
 - `guacara-sealed`: on Windows a vault's file is read and written while another program replaces it or has it open for a moment;
   it was answered as a file that could not be read. Two writers through a symbolic link always share one lock.
+- `guacara` and `guacara-browser`: so are the configuration file and the list of paired browsers.

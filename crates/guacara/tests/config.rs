@@ -2,6 +2,7 @@
 // The models are `#[non_exhaustive]`: assigning their fields is how a test builds one.
 #![allow(clippy::field_reassign_with_default)]
 
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::path::PathBuf;
 
 use guacara::{Error, Settings};
@@ -127,4 +128,25 @@ fn settings_written_to_a_file_read_back_the_same_in_both_formats() {
     let path = dir.join("out.toml");
     Settings::default().write_file(&path).unwrap();
     assert_eq!(Settings::from_file(&path).unwrap(), Settings::default());
+}
+
+#[test]
+fn a_file_is_read_while_it_is_replaced() {
+    let path = dir("replaced").join("guacara.toml");
+    let mut settings = Settings::default();
+    settings.cache.enabled = true;
+    settings.write_file(&path).unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..3 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    assert_eq!(Settings::from_file(&path).as_ref(), Ok(&settings));
+                }
+            });
+        }
+        let written: Vec<_> = (0..300).map(|_| settings.write_file(&path)).collect();
+        done.store(true, Ordering::Relaxed);
+        assert!(written.iter().all(Result::is_ok), "{written:?}");
+    });
 }

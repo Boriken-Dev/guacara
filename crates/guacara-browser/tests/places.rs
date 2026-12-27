@@ -5,14 +5,17 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cabuya::auth::{Identity, Method};
-use cabuya::peers::MemoryPeers;
+use cabuya::peers::{MemoryPeers, PeerRecord, PeerStore as _};
 use coqui_transport::Channel;
 use guacara_api::{ItemInfo, Looked, Outcome, Read};
 use guacara_browser::door::{self, DoorError};
+use guacara_browser::message::LOGINS;
+use guacara_browser::pairings::Pairings;
 use guacara_browser::registration::{Browser, Places, Registry};
 use guacara_browser::{EXTENSION, FIREFOX_EXTENSION, Host, NATIVE_HOST, Service, Standing, Vaults};
 
@@ -194,4 +197,32 @@ fn the_door_opens_with_the_host_and_closes_with_it() {
     drop(host);
     assert_eq!(door::knock(&name).unwrap_err(), DoorError::NotRunning);
     assert!(door::named("tcp:1.2.3.4").is_err());
+}
+
+#[test]
+fn the_paired_browsers_are_read_while_one_is_added_or_removed() {
+    let pairings = Pairings::new(folder("pairings").join("browsers.json"));
+    pairings
+        .put(&PeerRecord::new("kept").granting(LOGINS))
+        .unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..3 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let kept = pairings.get("kept").expect("read");
+                    assert!(kept.is_some_and(|record| record.grants.contains(LOGINS)));
+                }
+            });
+        }
+        let changed: Vec<_> = (0..100)
+            .flat_map(|_| {
+                let other = PeerRecord::new("other").granting(LOGINS);
+                [pairings.put(&other), pairings.remove("other")]
+            })
+            .collect();
+        done.store(true, Ordering::Relaxed);
+        assert!(changed.iter().all(Result::is_ok), "{changed:?}");
+    });
+    assert_eq!(pairings.all().unwrap().len(), 1);
 }

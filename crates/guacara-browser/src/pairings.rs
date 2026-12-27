@@ -1,15 +1,17 @@
 //! Which browsers the person paired, in one file of the app's: each one's public id, the name it gave and when. No key
 //! and no secret, so the file says who may ask and lets nobody ask.
 
-use alloc::borrow::ToOwned;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
+use core::time::Duration;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
+use std::thread;
 
 use cabuya::peers::{PeerRecord, PeerStore};
+use coqui_peer::file::{self, Access};
 use guatiao::{FromValue, Schema, ToValue};
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -64,13 +66,26 @@ impl Pairings {
     }
 
     fn read(&self) -> io::Result<Kept> {
-        let text = match fs::read_to_string(&self.path) {
+        let text = match self.text() {
             Ok(text) => text,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Kept::default()),
             Err(error) => return Err(error),
         };
         json::from_str_as(&text, Presentation::new())
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "it is not a list of browsers"))
+    }
+
+    /// The file's text. On Windows opening it fails at the moment it is replaced, and is tried again.
+    fn text(&self) -> io::Result<String> {
+        for _ in 0..200 {
+            match fs::read_to_string(&self.path) {
+                Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                done => return done,
+            }
+        }
+        fs::read_to_string(&self.path)
     }
 
     fn change(&self, change: impl FnOnce(&mut Vec<KeptBrowser>)) -> io::Result<()> {
@@ -80,19 +95,8 @@ impl Pairings {
         let mut text = json::to_string_pretty_of(&kept, Presentation::new())
             .map_err(|error| io::Error::other(error.to_string()))?;
         text.push('\n');
-        if let Some(folder) = self.path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let unfinished = beside(&self.path);
-        fs::write(&unfinished, text)?;
-        fs::rename(&unfinished, &self.path)
+        file::replace(&self.path, text.as_bytes(), Access::Default)
     }
-}
-
-fn beside(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(".new");
-    name.into()
 }
 
 fn failed(what: &str, error: &io::Error) -> cabuya::Error {

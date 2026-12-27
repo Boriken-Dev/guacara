@@ -1,7 +1,11 @@
 //! The configuration file: TOML or JSON, found by the platform's convention or named by the caller.
 
+use core::time::Duration;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::thread;
+use std::time::Instant;
 
 use anycfg::Formats;
 use guacara_api::guatiao::schema::validate_map;
@@ -28,6 +32,25 @@ fn config(why: impl Into<String>) -> Error {
     Error::Config { why: why.into() }
 }
 
+/// What `step` answers, tried again for a second while Windows refuses it: so it does at the moment the file is replaced, and
+/// while a program such as a scanner has it open.
+fn unless_held<T>(mut step: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    let began = Instant::now();
+    loop {
+        match step() {
+            Err(error)
+                if cfg!(windows)
+                    // ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION
+                    && matches!(error.raw_os_error(), Some(5 | 32))
+                    && began.elapsed() < Duration::from_secs(1) =>
+            {
+                thread::sleep(Duration::from_millis(5));
+            }
+            done => return done,
+        }
+    }
+}
+
 impl Settings {
     /// Where the person's configuration file is by default: `%APPDATA%\guacara.toml` on Windows,
     /// `$XDG_CONFIG_HOME/guacara.toml` (else `~/.config/guacara.toml`) elsewhere.
@@ -49,8 +72,8 @@ impl Settings {
     /// [`Error::Config`] with the path and what was wrong, never a line's content.
     pub fn from_file(path: &Path) -> Result<Self, Error> {
         let shown = path.display();
-        let bytes =
-            std::fs::read(path).map_err(|error| config(format!("{shown}: {}", error.kind())))?;
+        let bytes = unless_held(|| std::fs::read(path))
+            .map_err(|error| config(format!("{shown}: {}", error.kind())))?;
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -168,7 +191,7 @@ pub fn replace_file(path: &Path, text: &str) -> Result<(), Error> {
         std::io::Write::write_all(&mut file, text.as_bytes())
     };
     write().map_err(|error| config(format!("{}: {}", beside.display(), error.kind())))?;
-    std::fs::rename(&beside, path).map_err(|error| {
+    unless_held(|| std::fs::rename(&beside, path)).map_err(|error| {
         let _ = std::fs::remove_file(&beside);
         config(format!("{shown}: {}", error.kind()))
     })
