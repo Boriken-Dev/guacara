@@ -459,7 +459,9 @@ five redirects and only within the URL's origin (scheme, host and port; another 
 answer), and applies `timeout_ms` (default 60 s) to the whole exchange and `max_response_bytes` (default 64 MiB) to
 the body. A name that does not resolve, a refused connection, a proxy or certificate failure is `error::unreachable`;
 the time limit is `timed_out`; the size limit is `too_large`; no message quotes the server. Any status is an answer.
-It starts no async runtime. Without the feature, `fetch` is the kind's default: unsupported.
+It starts no async runtime. `ureq` hands every byte it sends and receives, passwords and tokens included, to the `log`
+crate at level `trace`: a host that forwards `log` records (`tracing-log`, `env_logger`) must leave out the target
+`ureq_proto`, whatever level its user asks for. Without the feature, `fetch` is the kind's default: unsupported.
 
 ## Reports (`guacara::{Report, Line, ProviderEntry, InstanceInfo}`)
 
