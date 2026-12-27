@@ -4,6 +4,7 @@ use std::path::Path;
 
 use guacara_app::*;
 use guatiao::library::kind::kind_document;
+use guatiao::schema::{FieldRef, SchemaRef};
 use guatiao::{Alloc, Schema, Value};
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -25,6 +26,22 @@ fn held(name: &str, value: &Value) {
          GUACARA_WRITE_DESCRIBES=1 cargo test -p guacara-app --test describes\n  \
          dart run tool/generate.dart (in app)"
     );
+}
+
+/// Every setting a form draws has a title: without one its box has no name.
+fn titled<'a>(fields: impl Iterator<Item = FieldRef<'a>>, at: &str) {
+    for field in fields {
+        let at = format!("{at}.{}", field.key());
+        assert!(!field.title().is_empty(), "{at} has no title");
+        titled(
+            Box::new(field.kind().fields()) as Box<dyn Iterator<Item = FieldRef<'a>>>,
+            &at,
+        );
+        titled(
+            Box::new(field.kind().items().fields()) as Box<dyn Iterator<Item = FieldRef<'a>>>,
+            &at,
+        );
+    }
 }
 
 fn schema<T: Schema>() -> Value {
@@ -113,6 +130,10 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
         let row = providers.iter().find(|row| row.id == id).expect("offered");
         let settings = row.settings.as_ref().expect("a settings schema");
         held(&format!("forms/settings.{id}.json"), settings);
+        // The one of the tests is a provider whose author gave no titles.
+        if id != "cupboard" {
+            titled(SchemaRef::new(settings).expect("a schema").fields(), id);
+        }
     }
 
     let unlocked = app

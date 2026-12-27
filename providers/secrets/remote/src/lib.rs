@@ -19,14 +19,20 @@ use guacara_link::{Dialer, Error, PeerId};
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct RemoteSettings {
     /// Where it listens: `HOST:PORT`.
-    #[schema(annotate("x-guacara-use", SettingUse::MACHINE_ADDRESS))]
+    #[schema(
+        title = "Address",
+        annotate("x-guacara-use", SettingUse::MACHINE_ADDRESS)
+    )]
     pub address: String,
     /// Its id, `sha256:...`, as pairing with it gave. Another machine at that address is not asked.
-    #[schema(annotate("x-guacara-use", SettingUse::MACHINE_ID))]
+    #[schema(title = "Id", annotate("x-guacara-use", SettingUse::MACHINE_ID))]
     pub peer: String,
     /// The file that holds this machine's own identity, made when it is not there. Absent, `guacara/identity.pem` in the
     /// user's configuration directory, which pairing uses too.
-    #[schema(annotate("x-guacara-use", SettingUse::MACHINE_IDENTITY))]
+    #[schema(
+        title = "This machine's identity",
+        annotate("x-guacara-use", SettingUse::MACHINE_IDENTITY)
+    )]
     pub identity: Option<PathBuf>,
 }
 

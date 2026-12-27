@@ -349,6 +349,8 @@ All notable changes to this project are documented here. The format is based on
   lists them. A question shows where the program runs from, and a program that was refused waits before it can ask again. What
   is turned off, forgotten or granted in the app holds at once, also when the file cannot be written. It does not protect against
   harmful software that runs as the same user.
+- Each setting of the providers that come with Guácara has a title in the desktop app's form, and is explained in plain words; the
+  memory provider's had none.
 - Saving a provider's settings never gives an entry of a list the secret of the one beside it: where the entries do not tell whose
   it is, the secret is to be typed again. It happened with a provider from a file whose list marks no field as an entry's name.
 - A secret that is selected in the desktop app and copied by keys or by the menu is marked private and cleared after 30 seconds, as
