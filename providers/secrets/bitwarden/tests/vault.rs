@@ -694,7 +694,13 @@ fn a_server_past_its_time_limit_is_unreachable() {
 fn a_server_that_cannot_be_reached_is_unreachable() {
     let (p, server) = with_password();
     server.set_mode(Mode::Down);
-    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Unreachable);
+    let read = read(&p, &server, FORGE, &[]);
+    assert_eq!(read.outcome, Outcome::Unreachable);
+    // The host knows whether it was the name, the way there or the certificate.
+    assert_eq!(
+        read.why.as_deref(),
+        Some("no connection to the Bitwarden server: the server could not be reached")
+    );
 }
 
 #[test]

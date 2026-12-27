@@ -102,6 +102,10 @@ futures-util = { version = "0.3", default-features = false }
 # connection through the system's proxy and with the operating system's certificate verifier. MIT OR Apache-2.0.
 ureq = { version = "3.5", default-features = false }
 coqui-syshttp = { git = "https://github.com/Boriken-Dev/coqui-syshttp", rev = "df4f353b05d29a33a77095fbb97f27c0df2a3283", default-features = false, features = ["ureq"] }
+# The TLS that client speaks, named to tell a refused certificate from a server that is not there. Apache-2.0 OR ISC OR MIT.
+rustls = { version = "0.23.46", default-features = false, features = ["std"] }
+# Makes a test's certificate, which nobody vouches for. MIT OR Apache-2.0.
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 
 # The Bitwarden provider's cryptography, RustCrypto, MIT OR Apache-2.0 unless said: the vault's EncStrings are
 # AES-256-CBC with an HMAC-SHA256 over the IV and the ciphertext.

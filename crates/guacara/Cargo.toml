@@ -15,7 +15,7 @@ default = []
 # The cache's offline copy in a sealed file (`cache.file`).
 cache-file = ["dep:guacara-sealed", "dep:base64", "dep:zeroize"]
 # `ProcessHost::fetch`: HTTP exchanges through the system's proxy and certificate verifier (coqui-syshttp, ureq).
-http = ["dep:coqui-syshttp", "dep:ureq"]
+http = ["dep:coqui-syshttp", "dep:rustls", "dep:ureq"]
 # Running a program with secrets handed to it and its output masked (`inject`), and generating a value: the system's random source.
 inject = ["dep:getrandom", "dep:process-wrap"]
 # `Guacara::sign` for the keys providers let be read: OpenSSH keys, signed with inside this process.
@@ -78,6 +78,7 @@ anycfg = { workspace = true, optional = true }
 guatiao-serde = { workspace = true, optional = true, features = ["anycfg", "toml", "json"] }
 getrandom = { workspace = true, optional = true }
 coqui-syshttp = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
 ureq = { workspace = true, optional = true }
 ssh-key = { workspace = true, optional = true }
 signature = { workspace = true, optional = true }
@@ -93,6 +94,9 @@ guacara-secrets-memory = { workspace = true }
 # Named so cargo builds its library beside the tests, which load it as a host would; never named in code.
 guacara-secrets-memory-plugin = { path = "../../providers/secrets/memory/plugin" }
 cabuya = { workspace = true }
+# A server with a certificate of its own making, which no computer trusts.
+rcgen = { workspace = true }
+rustls = { workspace = true, features = ["ring", "tls12"] }
 base64 = { workspace = true }
 guatiao-serde = { workspace = true, features = ["toml", "json"] }
 # Makes the keys the tests sign with; none is kept in the repository.
