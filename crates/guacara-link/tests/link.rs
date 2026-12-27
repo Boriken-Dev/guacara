@@ -8,13 +8,14 @@ use core::time::Duration;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM, PeerId, Protocol,
-    Serving, door, pair_answer, pair_join, serve, serve_door,
+    Asking, Error, Identity, Link, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM,
+    MAX_STRANGERS, MAX_UNPROVEN, PeerId, Protocol, Serving, door, pair_answer, pair_join, serve,
+    serve_door,
 };
 
 fn work(name: &str) -> PathBuf {
@@ -22,6 +23,19 @@ fn work(name: &str) -> PathBuf {
         .join(format!("guacara-link-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a directory");
     dir
+}
+
+/// Held by a test that fills a listener: a system may let a program open 256 files, which two of them together pass.
+static FILLS: Mutex<()> = Mutex::new(());
+
+/// Tells a listener to stop when a test ends, however it ends: a scope waits for the listener's thread, so a failed assertion
+/// would otherwise never be seen.
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 /// Repeats what it is sent, to one peer.
@@ -163,18 +177,21 @@ fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
 
 #[test]
 fn connections_that_prove_nothing_keep_no_peer_out() {
+    let _alone = FILLS.lock().unwrap_or_else(PoisonError::into_inner);
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
         scope.spawn(|| serve(&listener, &here, &serving, &stop));
         let dial = || Link::dial(&address.to_string(), &there, here.peer_id());
         let ask = |link: &Link| link.request(Protocol::SshAgent, b"hello", None);
         let before = dial().expect("a link");
         let started = Instant::now();
-        let mut silent: Vec<TcpStream> = (0..100)
+        // More than there are places of either kind.
+        let mut silent: Vec<TcpStream> = (0..MAX_LINKS + 8)
             .map(|_| TcpStream::connect(address).unwrap())
             .collect();
         let after = dial();
@@ -186,7 +203,6 @@ fn connections_that_prove_nothing_keep_no_peer_out() {
         let waited = started.elapsed();
         let stands = ask(&before).is_ok();
         let answered = after.as_ref().is_ok_and(|link| ask(link).is_ok());
-        stop.store(true, Ordering::SeqCst);
         assert!(stands, "the link that stood goes on");
         assert!(answered, "a peer gets its link: {after:?}");
         assert!(!matches!(&closed, Ok(1..)), "{closed:?}");
@@ -206,6 +222,7 @@ fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
     let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
         scope.spawn(|| serve(&listener, &here, &serving, &stop));
         let _silent = TcpStream::connect(address).unwrap();
         let mut noise = TcpStream::connect(address).unwrap();
@@ -231,7 +248,6 @@ fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
             links[0].request(Protocol::Secrets, b"x", None),
             Err(Error::Refused { .. })
         ));
-        stop.store(true, Ordering::SeqCst);
     });
 }
 
@@ -272,21 +288,20 @@ fn a_door_answers_an_admitted_program_of_this_user_and_no_other_key() {
     let listener = door::listen(&name).unwrap();
     assert!(matches!(door::listen(&name), Err(door::DoorError::Taken)));
     let admitted = there.peer_id();
-    let knocked = std::sync::Mutex::new(Vec::new());
+    let knocked = Mutex::new(Vec::new());
     let serving = |process: Option<u32>| -> Arc<dyn Serving> {
         knocked.lock().unwrap().push(process);
         Arc::new(Echo(admitted))
     };
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
         scope.spawn(|| serve_door(&listener, &here, &serving, &stop));
-        // Nothing asserts before the listener is told to stop, or a failure would leave the scope waiting for it.
         let said = Link::knock(&name, &there, here.peer_id())
             .and_then(|link| link.request(Protocol::SshAgent, b"hello", None));
         let refused = Link::knock(&name, &stranger, here.peer_id())
             .and_then(|link| link.request(Protocol::SshAgent, b"hello", None));
         let other = Link::knock(&name, &there, stranger.peer_id());
-        stop.store(true, Ordering::SeqCst);
         assert_eq!(said.unwrap().as_slice(), b"hello");
         assert!(refused.is_err());
         assert!(matches!(other, Err(Error::NotProven { .. })));
@@ -322,6 +337,7 @@ impl Serving for Asks {
 
 #[test]
 fn a_program_that_fills_a_door_keeps_nobody_out() {
+    let _alone = FILLS.lock().unwrap_or_else(PoisonError::into_inner);
     let name = door::named(&format!("pipe:guacara-link-full-{}", std::process::id())).unwrap();
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
     let listener = door::listen(&name).unwrap();
@@ -329,21 +345,21 @@ fn a_program_that_fills_a_door_keeps_nobody_out() {
     let serving = |_: Option<u32>| -> Arc<dyn Serving> { Arc::new(Asks(known)) };
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
         scope.spawn(|| serve_door(&listener, &here, &serving, &stop));
         let ask = |link: Link| {
             let answer = link.request(Protocol::SshAgent, b"hello", None);
             answer.map(|answer| (link, answer))
         };
         // More than there are places of either kind: connections that prove nothing, and links of keys made for it.
-        let silent: Vec<_> = (0..40).map(|_| door::knock(&name)).collect();
-        let strangers: Vec<_> = (0..20)
+        let silent: Vec<_> = (0..MAX_UNPROVEN + 8).map(|_| door::knock(&name)).collect();
+        let strangers: Vec<_> = (0..MAX_STRANGERS + 4)
             .map(|_| Link::knock(&name, &Identity::generate().unwrap(), here.peer_id()))
             .collect();
         // Twice what one program may hold: the ones it does not use make room.
         let own: Vec<_> = (0..2 * MAX_LINKS_OF_A_PROGRAM)
             .map(|_| Link::knock(&name, &there, here.peer_id()).and_then(ask))
             .collect();
-        stop.store(true, Ordering::SeqCst);
         for answered in own {
             assert_eq!(answered.expect("a place").1.as_slice(), b"hello");
         }

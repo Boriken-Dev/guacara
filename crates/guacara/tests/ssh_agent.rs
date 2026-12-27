@@ -337,6 +337,16 @@ fn every_other_request_and_every_malformed_one_is_refused() {
     assert_eq!(agent.answer("a test", &lying), FAILURE);
 }
 
+/// Tells a listener to stop when a test ends, however it ends: a scope waits for the listener's thread, so a failed assertion
+/// would otherwise never be seen.
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 #[test]
 fn the_endpoint_serves_many_and_drops_a_message_that_is_too_long() {
     let endpoint = common::Endpoint::new("serve");
@@ -355,6 +365,7 @@ fn the_endpoint_serves_many_and_drops_a_message_that_is_too_long() {
         request.to_vec()
     };
     std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
         scope.spawn(|| serve(&listener, &stop, &answer));
         let name = listener.name();
         let first = Stream::connect(name).expect("connected");
@@ -372,7 +383,6 @@ fn the_endpoint_serves_many_and_drops_a_message_that_is_too_long() {
             assert!(matches!((&odd).read(&mut end), Ok(0) | Err(_)), "{length}");
         }
         assert_eq!(exchange(&first, b"still"), Some(b"still".to_vec()));
-        stop.store(true, Ordering::SeqCst);
     });
     assert_eq!(calls.load(Ordering::SeqCst), 5);
 }
