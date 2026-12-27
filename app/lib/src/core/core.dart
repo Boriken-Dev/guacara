@@ -108,6 +108,9 @@ abstract interface class Core {
   /// Gives the person's answer to a question of [browsers]; nothing for one that no longer waits.
   Future<Browsers> answerBrowser(int question, bool yes);
 
+  /// Saves as the person chose for a save question: the index of a vault, or of an update counted after the vaults.
+  Future<Browsers> answerBrowserSave(int question, int choice);
+
   /// Forgets a paired browser.
   Future<Browsers> forgetBrowser(String peer);
 
@@ -284,6 +287,7 @@ class NativeCore implements Core {
   static const _quick = {
     'browsers',
     'answer_browser',
+    'answer_browser_save',
     'sharing',
     'answer_request',
     'refuse_requests',
@@ -470,6 +474,10 @@ class NativeCore implements Core {
   @override
   Future<Browsers> answerBrowser(int question, bool yes) async =>
       Browsers.fromDart(await _ask('answer_browser', [question, yes]));
+
+  @override
+  Future<Browsers> answerBrowserSave(int question, int choice) async =>
+      Browsers.fromDart(await _ask('answer_browser_save', [question, choice]));
 
   @override
   Future<Browsers> forgetBrowser(String peer) async =>
@@ -691,6 +699,10 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'browsers' => app.browsers(),
       'serve_browsers' => app.serveBrowsers(a[0]! as bool),
       'answer_browser' => app.answerBrowser(a[0]! as int, a[1]! as bool),
+      'answer_browser_save' => app.answerBrowserSave(
+        a[0]! as int,
+        a[1]! as int,
+      ),
       'forget_browser' => app.forgetBrowser(a[0]! as String),
       'browser_setup' => app.browserSetup(),
       'set_up_browsers' => app.setUpBrowsers(a[0]! as bool),

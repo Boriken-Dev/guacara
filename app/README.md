@@ -62,7 +62,7 @@ guacara.exe --config demo.toml
   15 minutes without a touch, unless you choose otherwise), the shortcuts, and **Browser extension**: off until it is turned on, with the browsers that were
   paired and Remove for each, and Set up, which has your browsers start the `guacara` command beside the app. The extension and how to set it up are in
   [`clients/browser`](https://github.com/Boriken-Dev/guacara/tree/main/clients/browser). A browser that asks to be paired,
-  or for a login of another site, opens a dialog here; with the window out of sight a system notice says so.
+  for a login of another site, or to save a login, opens a dialog here; with the window out of sight a system notice says so.
 - **Settings, SSH keys:** off until it is turned on; then the app is an SSH agent while it is open, for the keys named
   there and no other. Each use is asked about unless that is turned off for the key.
 - **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is

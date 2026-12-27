@@ -148,15 +148,16 @@ fields = [{ name = "password", value = "forge-secret" }]
       await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
       await tester.sendKeyEvent(LogicalKeyboardKey.comma);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
-      await until(find.text('Fill logins in a browser'));
+      await until(find.text('Fill and save logins in a browser'));
       expect(find.text('No browser is paired'), findsOneWidget);
-      await tester.tap(find.text('Fill logins in a browser'));
+      await tester.tap(find.text('Fill and save logins in a browser'));
       await settle();
       final on = await core.browsers();
       expect((on.on, on.why, on.question), (true, null, null));
       expect((await core.answerBrowser(7, true)).question, isNull);
+      expect((await core.answerBrowserSave(7, 0)).question, isNull);
       expect((await core.forgetBrowser('nobody')).paired, isEmpty);
-      await tester.tap(find.text('Fill logins in a browser'));
+      await tester.tap(find.text('Fill and save logins in a browser'));
       await settle();
       expect((await core.browsers()).on, isFalse);
     },

@@ -106,11 +106,11 @@ void main() {
     await openSettings(tester);
     await tester.pumpAndSettle();
     expect(find.text('No browser is paired'), findsOneWidget);
-    await tester.tap(find.text('Fill logins in a browser'));
+    await tester.tap(find.text('Fill and save logins in a browser'));
     await tester.pumpAndSettle();
     expect(core.link.on, isTrue);
     expect(kept['settings'], contains('"browsers":true'));
-    await tester.tap(find.text('Fill logins in a browser'));
+    await tester.tap(find.text('Fill and save logins in a browser'));
     await tester.pumpAndSettle();
     expect(core.link.on, isFalse);
   });
@@ -280,5 +280,18 @@ void main() {
     // The code is for the dialog alone.
     expect(notifier.shown, hasLength(2));
     expect('${notifier.shown.last.body}', isNot(contains('402')));
+    core.linkWith(
+      question: const BrowsersQuestion(
+        id: 9,
+        kind: BrowsersQuestionKind.save,
+        browser: 'Chrome on Windows',
+        site: 'https://example.test',
+        username: 'ana',
+        vaults: ['personal'],
+      ),
+    );
+    await polled(tester);
+    expect(notifier.shown.last.title, 'A browser asks to save a login');
+    expect('${notifier.shown.last.body}', isNot(contains('ana')));
   });
 }

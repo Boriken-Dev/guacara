@@ -181,6 +181,10 @@ final class BrowsersQuestion {
     this.moreHosts,
     this.related,
     this.exposed,
+    this.username,
+    this.vaults,
+    this.updates,
+    this.defaultChoice,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -203,6 +207,25 @@ final class BrowsersQuestion {
       moreHosts: g.optional(map, 'more_hosts', path, g.readInt),
       related: g.optional(map, 'related', path, g.readBool),
       exposed: g.optional(map, 'exposed', path, g.readBool),
+      username: g.optional<String?>(
+        map,
+        'username',
+        path,
+        g.nullable(g.readString),
+      ),
+      vaults: g.optional(map, 'vaults', path, g.listOf(g.readString)),
+      updates: g.optional(
+        map,
+        'updates',
+        path,
+        g.listOf(BrowsersQuestionUpdatesItem.fromDart),
+      ),
+      defaultChoice: g.optional<int?>(
+        map,
+        'default_choice',
+        path,
+        g.nullable(g.readInt),
+      ),
     );
   }
 
@@ -239,6 +262,18 @@ final class BrowsersQuestion {
   /// Of a login: whether the page is plain `http`, which anyone on the way can read.
   final bool? exposed;
 
+  /// The user name supplied for a save.
+  final String? username;
+
+  /// Vaults in which a new login can be saved.
+  final List<String>? vaults;
+
+  /// Logins which can be updated, numbered after the vaults.
+  final List<BrowsersQuestionUpdatesItem>? updates;
+
+  /// The preferred new-login choice.
+  final int? defaultChoice;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'id': id,
@@ -252,6 +287,10 @@ final class BrowsersQuestion {
     'more_hosts': ?moreHosts,
     'related': ?related,
     'exposed': ?exposed,
+    'username': ?username,
+    'vaults': ?vaults,
+    if (updates case final v?) 'updates': [for (final x10 in v) x10.toDart()],
+    'default_choice': ?defaultChoice,
   };
 
   /// This as a value.
@@ -271,7 +310,11 @@ final class BrowsersQuestion {
           g.equal(savedFor, other.savedFor) &&
           g.equal(moreHosts, other.moreHosts) &&
           g.equal(related, other.related) &&
-          g.equal(exposed, other.exposed);
+          g.equal(exposed, other.exposed) &&
+          g.equal(username, other.username) &&
+          g.equal(vaults, other.vaults) &&
+          g.equal(updates, other.updates) &&
+          g.equal(defaultChoice, other.defaultChoice);
 
   @override
   int get hashCode => g.hashAll([
@@ -287,6 +330,10 @@ final class BrowsersQuestion {
     moreHosts,
     related,
     exposed,
+    username,
+    vaults,
+    updates,
+    defaultChoice,
   ]);
 
   @override
@@ -301,7 +348,11 @@ final class BrowsersQuestion {
       'savedFor: $savedFor, '
       'moreHosts: $moreHosts, '
       'related: $related, '
-      'exposed: $exposed)';
+      'exposed: $exposed, '
+      'username: $username, '
+      'vaults: $vaults, '
+      'updates: $updates, '
+      'defaultChoice: $defaultChoice)';
 }
 
 /// What it is about.
@@ -310,6 +361,8 @@ enum BrowsersQuestionKind {
   pair('pair'),
   /// Whether to give a login to a page it does not plainly belong to.
   fill('fill'),
+  /// Where to save a login brought from a page.
+  save('save'),
   /// Something this build has no words for: refuse it.
   unknown('unknown');
 
@@ -329,4 +382,68 @@ enum BrowsersQuestionKind {
 
   /// This choice as a value.
   guatiao.Value toValue() => guatiao.Value.string(wire);
+}
+
+final class BrowsersQuestionUpdatesItem {
+  const BrowsersQuestionUpdatesItem({
+    required this.vault,
+    required this.item,
+    required this.title,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory BrowsersQuestionUpdatesItem.fromValue(guatiao.Ref value) =>
+      BrowsersQuestionUpdatesItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory BrowsersQuestionUpdatesItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return BrowsersQuestionUpdatesItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      item: g.required(map, 'item', path, g.readString),
+      title: g.required(map, 'title', path, g.readString),
+    );
+  }
+
+  /// The vault's name.
+  final String vault;
+
+  /// The login's id.
+  final String item;
+
+  /// The login's title.
+  final String title;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'item': item,
+    'title': title,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BrowsersQuestionUpdatesItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(item, other.item) &&
+          g.equal(title, other.title);
+
+  @override
+  int get hashCode => g.hashAll([
+    BrowsersQuestionUpdatesItem,
+    vault,
+    item,
+    title,
+  ]);
+
+  @override
+  String toString() =>
+      'BrowsersQuestionUpdatesItem(vault: $vault, '
+      'item: $item, '
+      'title: $title)';
 }

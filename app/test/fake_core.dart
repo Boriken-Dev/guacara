@@ -508,6 +508,14 @@ class FakeCore implements Core {
     return linkWith();
   }
 
+  final savedLogins = <(int, int)>[];
+
+  @override
+  Future<Browsers> answerBrowserSave(int question, int choice) async {
+    savedLogins.add((question, choice));
+    return linkWith();
+  }
+
   @override
   Future<Browsers> forgetBrowser(String peer) async => linkWith(
     paired: [...link.paired.where((each) => each.peer != peer)],

@@ -22,7 +22,7 @@ import 'package:guatiao/kinds.dart';
 /// built in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says
 /// what went wrong in its answer instead.
 ///
-/// The `guacara_app` kind: what a provider of it implements.
+/// The `guacara_app` kind: what a provider of it implements, and each optional slot an interface of its own ([GuacaraAppAnswerBrowserSave]).
 abstract interface class GuacaraApp {
   /// The kind: what a provider lists and a host binds with.
   static final GuacaraAppKind kind = GuacaraAppKind._();
@@ -126,9 +126,17 @@ abstract interface class GuacaraApp {
   Object? saveAgents(Ref request);
 }
 
+/// Answers a browser's save question with the index of a vault, or of an update counted after the vaults.
+/// `answer_browser` with no cancels it.
+///
+/// `answer_browser_save` of the `guacara_app` kind: an optional slot, which a provider may leave null.
+abstract interface class GuacaraAppAnswerBrowserSave {
+  Object? answerBrowserSave(int question, int choice);
+}
+
 /// A caller's handle on a `guacara_app` table: a method per slot.
 final class GuacaraAppRemote extends KindRemote
-    implements GuacaraApp {
+    implements GuacaraApp, GuacaraAppAnswerBrowserSave {
   GuacaraAppRemote._(
     GuacaraAppKind super.kind,
     super.table,
@@ -1072,6 +1080,33 @@ final class GuacaraAppRemote extends KindRemote
     }
   }
 
+  /// Answers a browser's save question with the index of a vault, or of an update counted after the vaults.
+  /// `answer_browser` with no cancels it.
+  ///
+  /// Throws `Unsupported` when the provider left it null: `has('answer_browser_save')` asks first.
+  @override
+  Value answerBrowserSave(int question, int choice) {
+    final c = CallScope();
+    try {
+      final question$ = question;
+      final choice$ = choice;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(40)
+          .cast<NativeFunction<_GuacaraAppAnswerBrowserSaveC>>()
+          .asFunction<_GuacaraAppAnswerBrowserSaveD>();
+      gateEnter();
+      final status = fn(
+        ctx, question$, choice$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'answer_browser_save');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -1079,7 +1114,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 1329359108,
+        floorHash: 1042230095,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -1122,6 +1157,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('stop_pairing', required: true, fallible: true, sensitive: true),
           KindSlot('agents', required: true, fallible: true),
           KindSlot('save_agents', required: true, fallible: true),
+          KindSlot('answer_browser_save', fallible: true),
         ],
       );
 
@@ -1176,6 +1212,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     37 => target is GuacaraApp,
     38 => target is GuacaraApp,
     39 => target is GuacaraApp,
+    40 => target is GuacaraAppAnswerBrowserSave,
     _ => false,
   };
 
@@ -1221,6 +1258,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     37 => <T>[] is List<GuacaraApp>,
     38 => <T>[] is List<GuacaraApp>,
     39 => <T>[] is List<GuacaraApp>,
+    40 => <T>[] is List<GuacaraAppAnswerBrowserSave>,
     _ => false,
   };
 
@@ -1266,6 +1304,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     37 => _serve_GuacaraAppStopPairing.cast(),
     38 => _serve_GuacaraAppAgents.cast(),
     39 => _serve_GuacaraAppSaveAgents.cast(),
+    40 => _serve_GuacaraAppAnswerBrowserSave.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -1311,6 +1350,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     37 => 'u(ppp)',
     38 => 'u(ppp)',
     39 => 'u(pppp)',
+    40 => 'u(peepp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -1395,6 +1435,8 @@ typedef _GuacaraAppAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_valu
 typedef _GuacaraAppAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppSaveAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppSaveAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAnswerBrowserSaveC = Uint32 Function(Pointer<Void>, Uint32, Uint32, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAnswerBrowserSaveD = int Function(Pointer<Void>, int, int, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 
 final Pointer<NativeFunction<_GuacaraAppConfigC>> _serve_GuacaraAppConfig = Pointer.fromFunction<_GuacaraAppConfigC>(
   _serve_GuacaraAppConfigBody,
@@ -2146,6 +2188,26 @@ int _serve_GuacaraAppSaveAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> re
     final request$ = s.borrowedValue(request)!;
     s.running();
     final result = target.saveAgents(request$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppAnswerBrowserSaveC>> _serve_GuacaraAppAnswerBrowserSave = Pointer.fromFunction<_GuacaraAppAnswerBrowserSaveC>(
+  _serve_GuacaraAppAnswerBrowserSaveBody,
+  100,
+);
+
+int _serve_GuacaraAppAnswerBrowserSaveBody(Pointer<Void> ctx, int question, int choice, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.answer_browser_save', err);
+  try {
+    final target = s.held<GuacaraAppAnswerBrowserSave>(ctx);
+    final question$ = question;
+    final choice$ = choice;
+    s.running();
+    final result = target.answerBrowserSave(question$, choice$);
     s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);

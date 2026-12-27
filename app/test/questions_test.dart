@@ -100,6 +100,124 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'a save question shows the browser, site and account and focuses Cancel',
+    (tester) async {
+      await start(tester);
+      core.linkWith(
+        question: const BrowsersQuestion(
+          id: 19,
+          kind: BrowsersQuestionKind.save,
+          browser: 'Browser claim',
+          site: 'https://example.test:8443',
+          username: 'Ana',
+          vaults: ['personal'],
+          defaultChoice: 0,
+        ),
+      );
+      await polled(tester);
+      await settled(tester);
+      expect(find.text('Save this login?'), findsOneWidget);
+      expect(find.text('https://example.test:8443'), findsOneWidget);
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.text('Browser claim'), findsOneWidget);
+      expect(find.text('New login in personal'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(core.answered, [(19, false)]);
+      expect(core.savedLogins, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a save choice names a vault or update and keeps hostile text on one line',
+    (tester) async {
+      await start(tester, size: const Size(640, 480));
+      final hostile = 'Ana\u202e\n${'long ' * 100}';
+      for (final (id, label, button, choice) in [
+        (20, 'New login in personal', 'Save', 1),
+        (21, 'Update Mail in personal', 'Update password', 2),
+      ]) {
+        core.linkWith(
+          question: BrowsersQuestion(
+            id: id,
+            kind: BrowsersQuestionKind.save,
+            browser: hostile,
+            site: 'https://${'sub.' * 55}example.test',
+            username: hostile,
+            vaults: [hostile, 'personal'],
+            updates: const [
+              BrowsersQuestionUpdatesItem(
+                title: 'Mail',
+                item: 'mail',
+                vault: 'personal',
+              ),
+            ],
+          ),
+        );
+        await polled(tester);
+        await settled(tester);
+        for (final text in tester.widgetList<Text>(
+          find.text(oneLine(hostile)),
+        )) {
+          expect(text.maxLines, 1);
+        }
+        expect(find.text(hostile), findsNothing);
+        expect(find.text(oneLine(hostile)), findsNWidgets(2));
+        await tester.tap(find.byType(DropdownButton<int>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(button));
+        await tester.pumpAndSettle();
+        expect(core.savedLogins.last, (id, choice));
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
+  testWidgets(
+    'logins of one title are told apart, and no vault is chosen for the person',
+    (tester) async {
+      await start(tester);
+      core.linkWith(
+        question: const BrowsersQuestion(
+          id: 22,
+          kind: BrowsersQuestionKind.save,
+          browser: 'Browser claim',
+          site: 'https://example.test',
+          vaults: ['personal', 'work'],
+          updates: [
+            BrowsersQuestionUpdatesItem(
+              title: 'Mail',
+              item: 'one',
+              vault: 'work',
+            ),
+            BrowsersQuestionUpdatesItem(
+              title: 'Mail',
+              item: 'two',
+              vault: 'work',
+            ),
+          ],
+        ),
+      );
+      await polled(tester);
+      await settled(tester);
+      expect(find.text('None supplied'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(core.savedLogins, isEmpty);
+      await tester.tap(find.byType(DropdownButton<int>));
+      await tester.pumpAndSettle();
+      expect(find.text('Update Mail in work (one)'), findsWidgets);
+      await tester.tap(find.text('Update Mail in work (two)').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Update password'));
+      await tester.pumpAndSettle();
+      expect(core.savedLogins, [(22, 3)]);
+    },
+  );
+
   testWidgets('a request to sign names the key and the program', (
     tester,
   ) async {

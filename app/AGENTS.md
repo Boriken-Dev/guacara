@@ -85,6 +85,8 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 - **A value is asked for at the moment it is shown or copied, one at a time** (`Core.readField`), and lives only in
   the item detail's `State` while it is revealed: hidden again after 30 seconds, when a dialog opens (`Vault.conceal`),
   when another item is chosen or the vault locks (the detail is left), and on dispose. No model, notifier, route or setting holds one. `list` and `look` carry none.
+- **A save question holds no password**: the library keeps what the browser brought, and Dart sends back only which
+  vault or login was chosen (`Core.answerBrowserSave`), or a refusal.
 - **Copy** is caney's `copySecret(context, fetch)`, called in the click itself, awaiting nothing before it: `fetch` reads
   the value from the library. The copy is marked private and cleared after 30 seconds (`clearedAfter`), as the app is
   closed, and with `clearSecretCopy` as any vault is locked (`Vault.lock`), only while it is what is on the clipboard. An

@@ -87,6 +87,10 @@ class BrowserLink extends ChangeNotifier {
   Future<void> answer(BrowsersQuestion question, bool yes) =>
       _take(() => _core.answerBrowser(question.id, yes));
 
+  /// Gives the person's choice of where to save.
+  Future<void> answerSave(BrowsersQuestion question, int choice) =>
+      _take(() => _core.answerBrowserSave(question.id, choice));
+
   /// Forgets a paired browser: it is refused from now on.
   Future<void> forget(String peer) => _take(() => _core.forgetBrowser(peer));
 
@@ -130,9 +134,11 @@ class BrowserLink extends ChangeNotifier {
         notices.show(
           AppNotice(
             id: _questionNotice,
-            title: question.kind == BrowsersQuestionKind.pair
-                ? 'A browser asks to be paired'
-                : 'A browser asks for a login',
+            title: switch (question.kind) {
+              BrowsersQuestionKind.pair => 'A browser asks to be paired',
+              BrowsersQuestionKind.save => 'A browser asks to save a login',
+              _ => 'A browser asks for a login',
+            },
             body: 'Open Guácara to answer.',
           ),
         ),
@@ -185,10 +191,10 @@ class BrowserSettings extends StatelessWidget {
         title: 'Browser extension',
         children: [
           SettingsSwitch(
-            title: 'Fill logins in a browser',
+            title: 'Fill and save logins in a browser',
             description:
-                'A browser you pair may ask which logins match the site in front of you, and for the one you choose. '
-                'It never gets the vault, and gets nothing from one that is locked.',
+                'A browser you pair may ask which logins match the site in front of you, for the one you choose, and to '
+                'save one typed into a page. It never gets the vault, and gets nothing from one that is locked.',
             value: settings.browsers,
             onChanged: (on) => settings.browsers = on,
           ),

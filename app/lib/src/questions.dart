@@ -113,24 +113,30 @@ class _QuestionsState extends State<Questions> {
     _lastOfBrowser = waiting is _OfBrowser;
     // False until the question has been on screen for a moment.
     final settled = ValueNotifier(false);
-    final answer = await showVaultDialog<_Answer>(
-      context,
-      widget.vault,
-      label: 'A question for you',
-      dismissible: (_) => settled.value,
-      builder: (context) => _QuestionDialog(
-        waiting,
-        link: widget.link,
-        sharing: widget.sharing,
-        settled: settled,
-      ),
-    );
+    final (answer, choice) =
+        await showVaultDialog<(_Answer, int?)>(
+          context,
+          widget.vault,
+          label: 'A question for you',
+          dismissible: (_) => settled.value,
+          builder: (context) => _QuestionDialog(
+            waiting,
+            link: widget.link,
+            sharing: widget.sharing,
+            settled: settled,
+          ),
+        ) ??
+        (_Answer.no, null);
     switch (waiting) {
       case _OfBrowser(:final question):
         _browser = waiting;
         // No answer from the person and the question gone: there is nothing to answer.
         if (widget.link.question?.id == question.id) {
-          await widget.link.answer(question, answer == _Answer.yes);
+          if (choice != null) {
+            await widget.link.answerSave(question, choice);
+          } else {
+            await widget.link.answer(question, answer == _Answer.yes);
+          }
         }
       case _OfSharing(:final question):
         _shared = waiting;
@@ -194,10 +200,15 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     _OfSharing() => widget.sharing,
   };
   late final Timer _settles;
+  int? _choice;
 
   @override
   void initState() {
     super.initState();
+    if (widget.waiting case _OfBrowser(:final question)
+        when question.kind == BrowsersQuestionKind.save) {
+      _choice = question.defaultChoice;
+    }
     _source.addListener(_look);
     _settles = Timer(questionSettles, () => widget.settled.value = true);
   }
@@ -226,7 +237,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     }
   }
 
-  void _end(_Answer answer) => Navigator.of(context).pop(answer);
+  void _end(_Answer answer) =>
+      Navigator.of(context)
+          .pop((answer, answer == _Answer.yes ? _choice : null));
 
   /// Takes every key while the question is new, and a key held down since before it came for as long as it is held.
   KeyEventResult _key(FocusNode _, KeyEvent event) =>
@@ -240,6 +253,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       _OfBrowser(:final question) => switch (question.kind) {
         BrowsersQuestionKind.pair => _pair(context, question),
         BrowsersQuestionKind.fill => _fill(question),
+        BrowsersQuestionKind.save => _save(question),
         BrowsersQuestionKind.unknown => const _Words(
           title: 'A browser asks for something this version does not know',
           icon: Icons.language,
@@ -301,11 +315,63 @@ class _QuestionDialogState extends State<_QuestionDialog> {
               no: words.no,
               onNo: () => _end(_Answer.no),
               yes: words.yes,
-              onYes: () => _end(_Answer.yes),
+              onYes: _saving && _choice == null
+                  ? null
+                  : () => _end(_Answer.yes),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  bool get _saving => switch (widget.waiting) {
+    _OfBrowser(:final question) => question.kind == BrowsersQuestionKind.save,
+    _OfSharing() => false,
+  };
+
+  _Words _save(BrowsersQuestion question) {
+    final vaults = question.vaults ?? const [];
+    final updates = question.updates ?? const [];
+    final named = [
+      for (final update in updates)
+        'Update ${oneLine(update.title, most: 60)} in ${oneLine(update.vault, most: 40)}',
+    ];
+    final labels = [
+      for (final vault in vaults) 'New login in ${oneLine(vault)}',
+      for (final (index, update) in updates.indexed)
+        named.where((name) => name == named[index]).length > 1
+            ? '${named[index]} (${oneLine(update.item, most: 40)})'
+            : named[index],
+    ];
+    return _Words(
+      title: 'Save this login?',
+      icon: Icons.language,
+      no: 'Cancel',
+      yes: (_choice ?? -1) >= vaults.length ? 'Update password' : 'Save',
+      body: [
+        Fact('Site', [siteEnd(question.site ?? '')], whole: true),
+        Fact('User name', [oneLine(question.username ?? 'None supplied')]),
+        Fact('Calls itself', [oneLine(question.browser)]),
+        DropdownButton<int>(
+          value: _choice,
+          isExpanded: true,
+          menuMaxHeight: 280,
+          hint: const Text('Choose a vault or login'),
+          items: [
+            for (final (index, label) in labels.indexed)
+              DropdownMenuItem(
+                value: index,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (choice) => setState(() => _choice = choice),
+        ),
+      ],
     );
   }
 }
@@ -333,8 +399,8 @@ _Words _pair(BuildContext context, BrowsersQuestion question) => _Words(
     Fact('Calls itself', [oneLine(question.browser)]),
     const SizedBox(height: 6),
     Text(
-      'A paired browser may ask which logins match the site in front of you, and for the one you choose. You can '
-      'remove it in the settings.',
+      'A paired browser may ask which logins match the site in front of you, for the one you choose, and to save one. '
+      'You can remove it in the settings.',
       style: TextStyle(color: LookTokens.of(context).muted),
     ),
   ],
