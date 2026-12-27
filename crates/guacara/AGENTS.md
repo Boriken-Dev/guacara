@@ -447,11 +447,11 @@ for one that was not put, since whoever it is for has one waiting.
 `ProcessHost` is a `Host` (`Debug, Clone, Copy, Default`): its base environment is the calling process's own, plus
 `Run.env` minus `Run.remove_env`; a service supplies its own `Host` with the minimal environment it wants. It
 writes `Run.input` to its standard input, and answers a `Ran` in wiped memory. `timeout_ms` ends the program and every process it started (a job object on Windows, a process group on Unix) and
-answers a `Ran` with no status; output past `output_limit` ends them too and is a fault (the output is wiped, the
-message quotes nothing); a program that cannot start is a fault. A program that exits but leaves a process behind is
-not done until that process ends. On Windows it has no console window. It does not end a process that left the job or
-the group on its own (a daemon in its own session), search anywhere but the calling process's `PATH`, or limit what
-the program may touch. The Unix behaviour ran on Linux and macOS: both limits end the program and a sleeper it started, and no process is left.
+answers a `Ran` with no status; output past `output_limit` is a fault (the output is wiped, the message quotes
+nothing): standard output ends them at once, standard error is told once the program has ended; a program that cannot
+start is a fault. What a program leaves behind has half a second to finish its output, and is then ended. On Windows it
+has no console window. It does not end a process that left the group on its own (a daemon in its own session) once the
+program is gone, search anywhere but the calling process's `PATH`, or limit what the program may touch. The Unix behaviour ran on Linux and macOS: both limits end the program and a sleeper it started, and no process is left.
 
 With the feature `http`, `fetch` makes one exchange with `ureq` through `coqui-syshttp`: the system's proxy and the
 operating system's certificate verifier. It refuses an `http` URL unless `Fetch::allow_http` is set, follows at most

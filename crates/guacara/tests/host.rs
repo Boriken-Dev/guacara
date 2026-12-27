@@ -42,6 +42,16 @@ fn a_variable_can_be_taken_away() {
     run.remove_env = vec!["GUACARA_REMOVED".into()];
     let output = ran(run).output;
     assert!(!output.expose().contains('x'), "{}", output.expose());
+
+    let mut run = shell(&format!("echo {}", var("PATH")));
+    run.program = if cfg!(windows) {
+        std::env::var("ComSpec").expect("the shell's path")
+    } else {
+        "/bin/sh".to_owned()
+    };
+    run.remove_env = vec![if cfg!(windows) { "path" } else { "PATH" }.into()];
+    let own = std::env::var("PATH").expect("this process has one");
+    assert!(!ran(run).output.expose().contains(&own), "it is inherited");
 }
 
 #[test]
@@ -87,18 +97,26 @@ fn a_program_that_cannot_start_is_a_fault() {
 
 /// A program that starts a long-lived child, writes the child's pid to `pid_file`, then prints `echo` and stays.
 fn parent_of_a_sleeper(pid_file: &std::path::Path, echo: &str) -> Run {
+    parent(pid_file, echo, true)
+}
+
+fn parent(pid_file: &std::path::Path, echo: &str, stays: bool) -> Run {
     let pid_file = pid_file.display();
     if cfg!(windows) {
         let script = format!(
             "$p = Start-Process ping -ArgumentList '-n','60','127.0.0.1' -PassThru -WindowStyle Hidden; \
-             Set-Content -Path '{pid_file}' -Value $p.Id; Write-Output '{echo}'; Start-Sleep 60"
+             Set-Content -Path '{pid_file}' -Value $p.Id; Write-Output '{echo}'{}",
+            if stays { "; Start-Sleep 60" } else { "" }
         );
         Run::new(
             "powershell",
             vec!["-NoProfile".into(), "-Command".into(), script],
         )
     } else {
-        let script = format!("sleep 60 & echo $! > '{pid_file}'; echo '{echo}'; wait");
+        let script = format!(
+            "sleep 60 & echo $! > '{pid_file}'; echo '{echo}'{}",
+            if stays { "; wait" } else { "" }
+        );
         Run::new("sh", vec!["-c".into(), script])
     }
 }
@@ -156,6 +174,28 @@ fn the_time_limit_ends_what_the_program_started() {
     let ended = gone_within_seconds(pid);
     let _ = std::fs::remove_dir_all(file.parent().expect("a dir"));
     assert!(ended, "the grandchild {pid} outlived the time limit");
+}
+
+#[test]
+fn a_program_that_ended_is_not_waited_for_by_what_it_left() {
+    let file = temp_pid_file("left");
+    let started = std::time::Instant::now();
+    let ran = ran(parent(&file, "started", false));
+    assert_eq!(ran.status, Some(0));
+    assert_eq!(ran.output.expose().trim(), "started");
+    assert!(started.elapsed().as_secs() < 30);
+    let pid = pid_in(&file);
+    let ended = gone_within_seconds(pid);
+    let _ = std::fs::remove_dir_all(file.parent().expect("a dir"));
+    assert!(ended, "the process {pid} it left is still there");
+}
+
+#[test]
+fn error_output_past_the_limit_is_a_fault_too() {
+    let mut run = shell("echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 1>&2");
+    run.output_limit = Some(8);
+    let error = ProcessHost.run(run).expect_err("over the limit");
+    assert!(!error.message().contains("aaaa"));
 }
 
 #[test]

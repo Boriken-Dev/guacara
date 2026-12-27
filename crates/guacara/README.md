@@ -107,7 +107,7 @@ password = "secret:keys/master#password"      # a sensitive setting written as a
 | `Settings`, `InstanceSettings`, `CacheSettings`, `CacheFileSettings` | what it is built from, described by Guatiao |
 | `CacheState` | where the cache's offline copy stands: `cache_state`, `cache_unlock`, `cache_lock`, `cache_clear` |
 | `Asker`, `Ask`, `Asked` | the host's callback for a person |
-| `ProcessHost` | the default host: runs programs with `std::process`, a time or output limit ending the whole process tree; with `http`, makes HTTP exchanges through the system's proxy and certificate verifier |
+| `ProcessHost` | the default host: runs programs, a time or output limit ending the whole process tree; with `http`, makes HTTP exchanges through the system's proxy and certificate verifier |
 | `Report`, `ProviderEntry`, `InstanceInfo` | what loaded, what is offered, what is configured |
 | `Library`, `Builder::library` | a library linked in: what `guatiao::local_providers!` writes |
 | `Error`, `field_of` | the library's errors, and the field a reference names in an answer |
