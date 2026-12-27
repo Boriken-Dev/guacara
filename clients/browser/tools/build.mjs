@@ -25,19 +25,19 @@ export function manifestFor(browser) {
   };
 }
 
-function build(browser) {
-  const to = join(root, "build", browser);
+/** Writes the browser's files to `to` and gives that path. */
+export function build(browser, to = join(root, "build", browser)) {
   rmSync(to, { recursive: true, force: true });
   mkdirSync(to, { recursive: true });
   for (const folder of ["src", "ui", "icons"]) cpSync(join(root, folder), join(to, folder), { recursive: true });
   writeFileSync(join(to, "manifest.json"), `${JSON.stringify(manifestFor(browser), null, 2)}\n`);
-  process.stdout.write(`${to}\n`);
+  return to;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const named = process.argv.slice(2);
   for (const browser of named.length ? named : ["chrome", "firefox"]) {
     if (!["chrome", "firefox"].includes(browser)) throw new Error(`no such browser: ${browser}`);
-    build(browser);
+    process.stdout.write(`${build(browser)}\n`);
   }
 }

@@ -36,8 +36,8 @@ export async function until(look, what = "it", ms = 20_000) {
   }
 }
 
-/** One target of the browser. */
-export class Session {
+/** A browser protocol connection over a WebSocket. */
+export class Connection {
   #socket;
   #waiting = new Map();
   #next = 1;
@@ -59,7 +59,7 @@ export class Session {
       if (!message.id) return this.events.push(message);
       const waiting = this.#waiting.get(message.id);
       this.#waiting.delete(message.id);
-      if (message.error) waiting?.reject(new Error(message.error.message));
+      if (message.error) waiting?.reject(new Error(message.error.message ?? message.message ?? message.error));
       else waiting?.resolve(message.result);
     };
   }
@@ -73,6 +73,13 @@ export class Session {
     });
   }
 
+  close() {
+    this.#socket.close();
+  }
+}
+
+/** One Chromium target. */
+export class Session extends Connection {
   /** Runs `source` (text, or a function with its arguments) in the page and gives what it answers. */
   async run(source, ...args) {
     const expression = typeof source === "function" ? `(${source})(...${JSON.stringify(args)})` : source;
@@ -86,17 +93,13 @@ export class Session {
     if (failed) throw new Error(failed.exception?.description ?? failed.text);
     return reply.result.value;
   }
-
-  close() {
-    this.#socket.close();
-  }
 }
 
 /**
  * Starts the browser with more `flags`; `profile` is its folder, `stop` ends it and removes that. `load` installs the
  * extension in a folder: Chrome takes one from its pipe only, no longer from its command line.
  */
-export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "guacara-browser-"))) {
+export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "guacara-browser-")), env = process.env) {
   const child = spawn(
     program,
     [
@@ -116,7 +119,7 @@ export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "g
       ...flags,
       "about:blank",
     ],
-    { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
+    { env, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
   );
   const ended = new Promise((resolve) => child.once("exit", resolve));
   const [, , , to, from] = child.stdio;
@@ -147,20 +150,25 @@ export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "g
       "the browser's start",
     );
     const http = async (path, method = "GET") => (await fetch(`http://127.0.0.1:${port}/json/${path}`, { method })).json();
+    const front = (session) => fetch(`http://127.0.0.1:${port}/json/activate/${session.id}`).then((each) => each.text());
     return {
       profile,
       stop,
       load,
       targets: () => http("list"),
       /** Puts the tab of `session` in front. */
-      front: (session) => fetch(`http://127.0.0.1:${port}/json/activate/${session.id}`).then((each) => each.text()),
-      /** A new tab on `url`. */
-      async open(url) {
-        const target = await http(`new?${encodeURIComponent(url)}`, "PUT");
+      front,
+      /** A new tab on `url`, with `behind` brought back to the front before loading if given. */
+      async open(url, behind) {
+        const target = await http(`new?${encodeURIComponent(behind ? "about:blank" : url)}`, "PUT");
         const session = new Session(target.webSocketDebuggerUrl);
         await session.call("Page.enable");
         await session.call("Runtime.enable");
         session.id = target.id;
+        if (behind) {
+          await front(behind);
+          await session.call("Page.navigate", { url });
+        }
         return session;
       },
     };
