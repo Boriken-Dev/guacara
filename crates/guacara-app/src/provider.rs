@@ -30,7 +30,7 @@ use crate::model::{
     Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
 };
 use crate::registering::Registering;
-use crate::serving::{Given, Sharer, machine_id};
+use crate::serving::{Given, Sharer, machine_id, own_id};
 
 /// Who every call is made for.
 pub const CALLER: &str = "guacara-app";
@@ -1292,6 +1292,9 @@ impl App for AppProvider {
     fn serve_programs(&self, on: bool) -> Result<Saved, ProviderError> {
         let changed = self.write_opened().change(|settings| {
             settings.serve.programs_in_app = on;
+            if on {
+                settings.serve.programs_id = Some(own_id(&settings.serve)?);
+            }
             Ok(())
         });
         if changed.is_ok() {

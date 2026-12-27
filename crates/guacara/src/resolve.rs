@@ -144,10 +144,16 @@ impl Guacara {
             }
         }
         let asked = reading.clone();
-        let read = self.guarded(instance, &caller, stack, |provider, host| {
-            let answer = provider.read(asked.clone(), host)?;
-            Read::from_answer(&answer)
-        })?;
+        let read = self.guarded_or(
+            instance,
+            &caller,
+            stack,
+            |provider, host| {
+                let answer = provider.read(asked.clone(), host)?;
+                Read::from_answer(&answer)
+            },
+            || self.shared(|share| share.read(instance, &asked)),
+        )?;
         let Some(key) = key else {
             return Ok(read);
         };
@@ -186,9 +192,24 @@ impl Guacara {
     /// The errors of building the instance; a fault, `unsupported` when the provider does not list.
     pub fn list(&self, instance: &str, listing: Listing) -> Result<Listed, Error> {
         let caller = listing.caller.clone();
-        self.guarded(instance, &caller, &mut Vec::new(), |provider, host| {
-            provider.list(listing.clone(), host)
-        })
+        #[cfg(feature = "share")]
+        if crate::share::goes_on(&listing) {
+            return Ok(self
+                .shared(|share| share.list(instance, &listing))
+                .unwrap_or_else(|| {
+                    let mut ended = Listed::of(Vec::new(), None);
+                    let why = "the app no longer answers: list again from the start";
+                    ended.stay(Outcome::Unavailable, Some(why.to_owned()), false);
+                    ended
+                }));
+        }
+        self.guarded_or(
+            instance,
+            &caller,
+            &mut Vec::new(),
+            |provider, host| provider.list(listing.clone(), host),
+            || self.shared(|share| share.list(instance, &listing)),
+        )
     }
 
     /// One item as it stands, by its id, without any value.
@@ -198,9 +219,13 @@ impl Guacara {
     /// As [`Guacara::list`].
     pub fn look(&self, instance: &str, looking: Looking) -> Result<Looked, Error> {
         let caller = looking.caller.clone();
-        self.guarded(instance, &caller, &mut Vec::new(), |provider, host| {
-            provider.look(looking.clone(), host)
-        })
+        self.guarded_or(
+            instance,
+            &caller,
+            &mut Vec::new(),
+            |provider, host| provider.look(looking.clone(), host),
+            || self.shared(|share| share.look(instance, &looking)),
+        )
     }
 
     /// The item whose id is exactly `item`, for a caller about to decide something by that id: a grant, a confirmation,
@@ -381,6 +406,23 @@ impl Guacara {
         stack: &mut Vec<String>,
         call: impl Fn(Provider<'_>, &dyn guacara_api::Host) -> Result<T, ProviderError>,
     ) -> Result<T, Error> {
+        self.guarded_or(instance, caller, stack, call, || None)
+    }
+
+    /// What `ask` has of the desktop app, where this handle asks it.
+    fn shared<T>(&self, ask: impl FnOnce(&crate::share::Share) -> Option<T>) -> Option<T> {
+        ask(self.share.as_deref()?)
+    }
+
+    /// The same as [`Self::guarded`], with what `shared` answers for a locked instance in place of opening it.
+    fn guarded_or<T: Reply>(
+        &self,
+        instance: &str,
+        caller: &Caller,
+        stack: &mut Vec<String>,
+        call: impl Fn(Provider<'_>, &dyn guacara_api::Host) -> Result<T, ProviderError>,
+        shared: impl FnOnce() -> Option<T>,
+    ) -> Result<T, Error> {
         let provider = self.provider(instance, caller, stack)?;
         let run = || call(&*provider, &*self.host).map_err(|error| Error::fault(instance, &error));
         let mut answer = run()?;
@@ -388,6 +430,10 @@ impl Guacara {
             return Ok(answer);
         }
         self.cache.forget_instance(instance, self.now());
+        if let Some(answer) = shared() {
+            tracing::debug!(instance, "answered by the app, where it is open");
+            return Ok(answer);
+        }
         match self.open(instance, &*provider, caller, stack)? {
             crate::unlock::Opened::Yes => {
                 tracing::debug!(instance, "unlocked; asking again");

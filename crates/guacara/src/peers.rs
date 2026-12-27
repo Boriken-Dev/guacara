@@ -325,6 +325,8 @@ impl Peers {
         caller: Caller,
         now: impl Fn() -> BTreeMap<String, PeerSettings> + Send + Sync + 'static,
     ) -> Self {
+        // What the app gave this program is not this program's to give.
+        let guacara = Arc::new((*guacara).clone().without_sharing());
         Self {
             who: Who::Machines,
             guacara,
@@ -335,8 +337,8 @@ impl Peers {
         }
     }
 
-    /// The same for programs of this user on this computer, by [`ProgramSettings`]. None signs with a key: the SSH agent
-    /// is for that.
+    /// The same for programs of this user on this computer, by [`ProgramSettings`]. One that may do
+    /// everything signs with the keys too.
     #[must_use]
     pub fn programs(
         guacara: Arc<Guacara>,

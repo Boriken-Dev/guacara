@@ -306,10 +306,18 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut builder = Guacara::builder()
         .libraries(guacara_providers::all())
         .settings(settings);
+    // What the app gives this program is not given on to those it serves.
+    let serves = matches!(
+        cli.command,
+        Command::Serve(_) | Command::SshAgent(_) | Command::Mcp(_)
+    );
+    if !serves {
+        builder = builder.shares(config.with_extension("program.pem"));
+    }
     if prompting {
         builder = builder.asker(prompt::Terminal::new(Arc::clone(&interrupted)));
         // One that serves would hold up whoever asks it.
-        if !matches!(cli.command, Command::Serve(_) | Command::SshAgent(_)) {
+        if !serves {
             builder = builder.waits_for_window(WINDOW, |instance| {
                 let _ = writeln!(
                     std::io::stderr(),

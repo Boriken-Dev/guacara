@@ -704,6 +704,11 @@ fn identity(settings: &ServeSettings) -> Result<(Identity, PathBuf), String> {
     ))
 }
 
+/// This machine's id, its key made when there is none.
+pub(crate) fn own_id(settings: &ServeSettings) -> Result<String, String> {
+    identity(settings).map(|(identity, _)| identity.peer_id().to_string())
+}
+
 /// This machine's id, when its key was made; looking makes none.
 pub(crate) fn machine_id(settings: &ServeSettings) -> Option<String> {
     let path = identity_path(settings).ok().filter(|path| path.is_file())?;

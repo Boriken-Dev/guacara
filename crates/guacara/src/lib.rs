@@ -27,6 +27,11 @@ pub mod peers;
 mod report;
 mod resolve;
 mod settings;
+#[cfg(feature = "share")]
+mod share;
+#[cfg(not(feature = "share"))]
+#[path = "no_share.rs"]
+mod share;
 mod sign;
 #[cfg(feature = "ssh-agent")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ssh-agent")))]

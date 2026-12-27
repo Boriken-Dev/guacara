@@ -220,6 +220,8 @@ pub struct ServeSettings {
     pub programs_in_app: bool,
     /// Where those programs find it: `pipe:NAME`, or `unix:PATH` where there are sockets. Absent, this user's own.
     pub door: Option<String>,
+    /// The id of the desktop app there, which it writes itself as it is turned on: a program asks nobody else.
+    pub programs_id: Option<String>,
 }
 
 /// Where the cache's offline copy is kept and what opens it.

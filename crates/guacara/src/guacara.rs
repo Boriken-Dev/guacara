@@ -77,6 +77,8 @@ pub struct Guacara {
     pub(crate) cache: Arc<Cache>,
     pub(crate) cache_settings: CacheSettings,
     pub(crate) clock: Clock,
+    /// The desktop app that is asked for what is locked here.
+    pub(crate) share: Option<Arc<crate::share::Share>>,
     #[cfg(feature = "sign")]
     pub(crate) known_keys: Arc<crate::sign::Known>,
     report: Arc<Report>,
@@ -104,6 +106,8 @@ pub struct Builder {
     asker: Option<Arc<dyn Asker>>,
     window: Option<Arc<Window>>,
     clock: Option<Clock>,
+    #[cfg(feature = "share")]
+    share: Option<PathBuf>,
 }
 
 impl core::fmt::Debug for Builder {
@@ -123,6 +127,8 @@ impl Guacara {
             asker: None,
             window: None,
             clock: None,
+            #[cfg(feature = "share")]
+            share: None,
         }
     }
 
@@ -144,6 +150,14 @@ impl Guacara {
     #[must_use]
     pub fn without_unlocking(mut self) -> Self {
         self.unlocks = false;
+        self
+    }
+
+    /// This handle, never asking the desktop app ([`Builder::shares`]).
+    #[cfg(feature = "share")]
+    #[must_use]
+    pub fn without_sharing(mut self) -> Self {
+        self.share = None;
         self
     }
 
@@ -682,6 +696,17 @@ impl Builder {
         self
     }
 
+    /// Has reads, looks and listings of an instance that is locked here answered by the desktop app of this user, where the
+    /// settings say that it answers programs (`serve.programs_in_app`) and the person allowed this one: before
+    /// `unlock_with`, the [`Asker`] or a window of the system, and for an attended caller only. The first time, the call
+    /// waits while the app asks the person about this program. `identity` is the file with this program's own key, by which
+    /// it is known there; it is made when it is not there. Nothing is written this way.
+    #[cfg(feature = "share")]
+    pub fn shares(mut self, identity: impl Into<PathBuf>) -> Self {
+        self.share = Some(identity.into());
+        self
+    }
+
     /// The clock the cache counts with. For tests of expiry: the default is [`Instant::now`].
     pub fn clock(mut self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
         self.clock = Some(Arc::new(clock));
@@ -727,6 +752,13 @@ impl Builder {
             cache: Arc::default(),
             cache_settings: self.settings.cache,
             clock: self.clock.unwrap_or_else(|| Arc::new(Instant::now)),
+            #[cfg(feature = "share")]
+            share: self
+                .share
+                .and_then(|identity| crate::share::Share::new(identity, &self.settings.serve))
+                .map(Arc::new),
+            #[cfg(not(feature = "share"))]
+            share: None,
             #[cfg(feature = "sign")]
             known_keys: Arc::default(),
             report: Arc::new(report),

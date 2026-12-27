@@ -23,7 +23,9 @@ sign = ["dep:ssh-key", "dep:signature", "dep:rsa"]
 # `guacara::ssh_agent`: the SSH agent protocol over those keys, on a socket or a named pipe only this user opens.
 ssh-agent = ["sign", "dep:ssh-agent-lib", "dep:ssh-encoding", "dep:coqui-transport-pipe", "dep:zeroize"]
 # `guacara::peers`: that agent and reads of secrets for paired machines, over a proven link.
-peers = ["ssh-agent", "dep:guacara-link"]
+peers = ["ssh-agent", "share"]
+# `Builder::shares`: a locked instance is read through the desktop app of this user, where it is open.
+share = ["dep:guacara-link"]
 # The tool server for agents (`guacara::mcp`: the Model Context Protocol over standard input and output, JSON by Guatiao).
 mcp = ["inject", "dep:guatiao-serde"]
 # `Settings::from_file` and `Settings::default_path`: the configuration file in TOML or JSON.
@@ -51,6 +53,10 @@ required-features = ["ssh-agent"]
 
 [[test]]
 name = "peers"
+required-features = ["peers"]
+
+[[test]]
+name = "share"
 required-features = ["peers"]
 
 [[test]]
