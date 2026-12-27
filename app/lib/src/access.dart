@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 
-/// What a level lets the other machine do, in words.
+/// What a level lets another machine or program do, in words.
 String accessWords(MachineAccess access) => switch (access) {
   MachineAccess.none => 'Nothing, until you add a key or a secret by name.',
   MachineAccess.read =>
@@ -12,7 +12,7 @@ String accessWords(MachineAccess access) => switch (access) {
   MachineAccess.full => 'Everything: also remove items, sign in with your SSH keys, and read the private keys themselves.',
 };
 
-/// Asks what the other machine may do, and says what the level chosen means.
+/// Asks what another machine or program may do, and says what the level chosen means.
 class AccessChoice extends StatelessWidget {
   const AccessChoice({
     super.key,

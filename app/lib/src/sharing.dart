@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'core/core.dart';
 
-/// What the app lets others use: programs its SSH keys, paired machines what each was given. The library keeps what is
+/// What the app lets others use: programs its SSH keys, paired machines and programs what each was given. The library keeps what is
 /// on and serves it; this asks it again and again for what waits for the person.
 class SharingLink extends ChangeNotifier {
   SharingLink(this.core, {this._notices}) {
@@ -43,6 +43,13 @@ class SharingLink extends ChangeNotifier {
   Future<void> answer(SharingQuestion question, bool yes) =>
       _take(() => core.answerRequest(question.id, yes));
 
+  /// Lets the program of [question] do what [access] says, asking the person each time where [ask] says so.
+  Future<void> allow(
+    SharingQuestion question,
+    MachineAccess access,
+    bool ask,
+  ) => _take(() => core.allowProgram(question.id, access, ask));
+
   /// Refuses [question] and all that wait from the same machine or program.
   Future<void> refuseAll(SharingQuestion question) =>
       _take(() => core.refuseRequests(question.id));
@@ -66,7 +73,11 @@ class SharingLink extends ChangeNotifier {
     }
     if (changed) notifyListeners();
     _next?.cancel();
-    final on = _now?.keys.on == true || _now?.machines.on == true;
+    final on = [
+      _now?.keys.on,
+      _now?.machines.on,
+      _now?.programs.on,
+    ].contains(true);
     _next = on ? Timer(every, refresh) : null;
   }
 
@@ -78,9 +89,11 @@ class SharingLink extends ChangeNotifier {
       _notices?.show(
         AppNotice(
           id: _notice,
-          title: question.machine == null
+          title: question.machine != null
+              ? 'A machine asks for something'
+              : question.wants == SharingQuestionWants.sign
               ? 'A program asks to use a key'
-              : 'A machine asks for something',
+              : 'A program asks for something',
           body: 'Open Guácara to answer.',
         ),
       ),

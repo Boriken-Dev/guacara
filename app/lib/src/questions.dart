@@ -4,6 +4,7 @@ import 'package:caney/caney.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'access.dart';
 import 'browsers.dart';
 import 'core/core.dart';
 import 'dialogs.dart';
@@ -47,6 +48,9 @@ class _OfSharing extends _Waiting {
 }
 
 enum _Answer { yes, no, noToAll }
+
+/// What a program that asks to be allowed is given.
+typedef _Given = ({MachineAccess access, bool ask});
 
 /// Puts a dialog over [child] for each thing that waits for the person, one at a time, and takes it away when it no
 /// longer waits.
@@ -113,8 +117,8 @@ class _QuestionsState extends State<Questions> {
     _lastOfBrowser = waiting is _OfBrowser;
     // False until the question has been on screen for a moment.
     final settled = ValueNotifier(false);
-    final (answer, choice) =
-        await showVaultDialog<(_Answer, int?)>(
+    final (answer, choice, given) =
+        await showVaultDialog<(_Answer, int?, _Given?)>(
           context,
           widget.vault,
           label: 'A question for you',
@@ -126,7 +130,7 @@ class _QuestionsState extends State<Questions> {
             settled: settled,
           ),
         ) ??
-        (_Answer.no, null);
+        (_Answer.no, null, null);
     switch (waiting) {
       case _OfBrowser(:final question):
         _browser = waiting;
@@ -141,9 +145,15 @@ class _QuestionsState extends State<Questions> {
       case _OfSharing(:final question):
         _shared = waiting;
         if (widget.sharing.question?.id == question.id) {
-          await (answer == _Answer.noToAll
-              ? widget.sharing.refuseAll(question)
-              : widget.sharing.answer(question, answer == _Answer.yes));
+          await switch ((answer, given)) {
+            (_Answer.noToAll, _) => widget.sharing.refuseAll(question),
+            (_Answer.yes, (:final access, :final ask)) => widget.sharing.allow(
+              question,
+              access,
+              ask,
+            ),
+            _ => widget.sharing.answer(question, answer == _Answer.yes),
+          };
         }
     }
     _open = false;
@@ -201,6 +211,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
   };
   late final Timer _settles;
   int? _choice;
+  _Given _given = (access: MachineAccess.read, ask: false);
 
   @override
   void initState() {
@@ -237,9 +248,11 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     }
   }
 
-  void _end(_Answer answer) =>
-      Navigator.of(context)
-          .pop((answer, answer == _Answer.yes ? _choice : null));
+  void _end(_Answer answer) {
+    final yes = answer == _Answer.yes;
+    Navigator.of(context)
+        .pop((answer, yes ? _choice : null, yes && _allowing ? _given : null));
+  }
 
   /// Takes every key while the question is new, and a key held down since before it came for as long as it is held.
   KeyEventResult _key(FocusNode _, KeyEvent event) =>
@@ -261,6 +274,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
           no: 'Refuse',
         ),
       },
+      _OfSharing(:final question) when _allowing => _allow(context, question),
       _OfSharing(:final question) => _request(question),
     };
     final (behind, same) = switch (widget.waiting) {
@@ -315,7 +329,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
               no: words.no,
               onNo: () => _end(_Answer.no),
               yes: words.yes,
-              onYes: _saving && _choice == null
+              onYes:
+                  _saving && _choice == null ||
+                      _allowing && _given.access == MachineAccess.none
                   ? null
                   : () => _end(_Answer.yes),
             ),
@@ -329,6 +345,40 @@ class _QuestionDialogState extends State<_QuestionDialog> {
     _OfBrowser(:final question) => question.kind == BrowsersQuestionKind.save,
     _OfSharing() => false,
   };
+
+  bool get _allowing => switch (widget.waiting) {
+    _OfBrowser() => false,
+    _OfSharing(:final question) => question.wants == SharingQuestionWants.allow,
+  };
+
+  _Words _allow(BuildContext context, SharingQuestion question) => _Words(
+    title: 'Let a program use your vaults?',
+    icon: Icons.apps_outlined,
+    yes: 'Allow',
+    no: 'Do not allow',
+    body: [
+      Fact('Program', [oneLine(question.program ?? 'not known', most: 200)]),
+      if (question.programId case final id?) Fact('Its id', [oneLine(id)]),
+      const SizedBox(height: 12),
+      AccessChoice(
+        selected: _given.access,
+        onChanged: (access) =>
+            setState(() => _given = (access: access, ask: _given.ask)),
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('Ask me each time'),
+        value: _given.ask,
+        onChanged: (ask) =>
+            setState(() => _given = (access: _given.access, ask: ask ?? false)),
+      ),
+      Text(
+        'You are asked once. To change your answer, go to Other programs in the settings.',
+        style: TextStyle(color: LookTokens.of(context).muted),
+      ),
+    ],
+  );
 
   _Words _save(BrowsersQuestion question) {
     final vaults = question.vaults ?? const [];
@@ -455,6 +505,7 @@ _Words _request(SharingQuestion question) {
   final removes = question.wants == SharingQuestionWants.remove;
   // Every one is shown of a change, which the library keeps short; whoever reads may name more than fit.
   final most = reads ? 5 : fields.length;
+  final who = machine == null ? 'a program' : 'another machine';
   final (title, yes, no) = switch (question.wants) {
     SharingQuestionWants.sign => (
       'Use this key to sign in?',
@@ -469,20 +520,22 @@ _Words _request(SharingQuestion question) {
       'Do not give it',
     ),
     SharingQuestionWants.add => (
-      'Let another machine add this item?',
+      'Let $who add this item?',
       'Add it',
       'Do not add it',
     ),
     SharingQuestionWants.change => (
-      'Let another machine change this item?',
+      'Let $who change this item?',
       'Change it',
       'Do not change it',
     ),
     SharingQuestionWants.remove => (
-      'Let another machine remove this item?',
+      'Let $who remove this item?',
       'Remove it',
       'Keep it',
     ),
+    // Asked with a level to choose, before this.
+    SharingQuestionWants.allow => ('Let $who in?', 'Allow', 'Do not allow'),
   };
   return _Words(
     title: title,
@@ -491,7 +544,7 @@ _Words _request(SharingQuestion question) {
     no: no,
     warnings: [
       if (secret)
-        'This hands over the private key itself: whoever has it can use it for ever, without asking. A machine that '
+        'This hands over the private key itself: whoever has it can use it for ever, without asking. What '
             'only signs in with the key does not need it.',
       if (changes && sites != null) 'It also says which sites this login is filled in on. A wrong one there gets the password.',
       if (removes) 'An item that is removed may not come back.',
@@ -541,7 +594,8 @@ _Words _request(SharingQuestion question) {
         Fact('Machine', [oneLine(machine)])
       else
         Fact('Program', [oneLine(question.program ?? 'not known')]),
-      if (question.machineId case final id?) Fact('Its id', [oneLine(id)]),
+      if (question.machineId ?? question.programId case final id?)
+        Fact('Its id', [oneLine(id)]),
     ],
   );
 }

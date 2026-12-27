@@ -124,6 +124,19 @@ abstract interface class GuacaraApp {
   Object? agents();
   /// Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with.
   Object? saveAgents(Ref request);
+  /// Lets other programs of this user ask for the vaults open here, or stops, now and when the app next starts. As with
+  /// [`App::serve_keys`], why it does not is in [`App::sharing`].
+  Object? servePrograms(bool on_);
+  /// Allows the program whose request `request` is shown and asks to be allowed, and keeps what it may use. With
+  /// `Access::None` it is refused for good; `answer_request` with no does the same.
+  Object? allowProgram(int request, Ref access, bool ask);
+  /// The programs that asked, each with what it may use.
+  Object? programs();
+  /// Keeps what a program may use and whether the person is asked. Its name, id and path stay. What is taken away counts
+  /// at once.
+  Object? saveProgram(Ref request);
+  /// Forgets a program: the person is asked about it when it next asks.
+  Object? removeProgram(String name);
 }
 
 /// Answers a browser's save question with the index of a vault, or of an update counted after the vaults.
@@ -1107,6 +1120,125 @@ final class GuacaraAppRemote extends KindRemote
     }
   }
 
+  /// Lets other programs of this user ask for the vaults open here, or stops, now and when the app next starts. As with
+  /// [`App::serve_keys`], why it does not is in [`App::sharing`].
+  @override
+  Value servePrograms(bool on_) {
+    final c = CallScope();
+    try {
+      final on_$ = on_;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(41)
+          .cast<NativeFunction<_GuacaraAppServeProgramsC>>()
+          .asFunction<_GuacaraAppServeProgramsD>();
+      gateEnter();
+      final status = fn(
+        ctx, on_$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'serve_programs');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Allows the program whose request `request` is shown and asks to be allowed, and keeps what it may use. With
+  /// `Access::None` it is refused for good; `answer_request` with no does the same.
+  @override
+  Value allowProgram(int request, Object? access, bool ask) {
+    final c = CallScope();
+    try {
+      final request$ = request;
+      final access$ = c.borrowValue(access);
+      final ask$ = ask;
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(42)
+          .cast<NativeFunction<_GuacaraAppAllowProgramC>>()
+          .asFunction<_GuacaraAppAllowProgramD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, access$, ask$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'allow_program');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// The programs that asked, each with what it may use.
+  @override
+  Value programs() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(43)
+          .cast<NativeFunction<_GuacaraAppProgramsC>>()
+          .asFunction<_GuacaraAppProgramsD>();
+      gateEnter();
+      final status = fn(
+        ctx, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'programs');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Keeps what a program may use and whether the person is asked. Its name, id and path stay. What is taken away counts
+  /// at once.
+  @override
+  Value saveProgram(Object? request) {
+    final c = CallScope();
+    try {
+      final request$ = c.borrowValue(request);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(44)
+          .cast<NativeFunction<_GuacaraAppSaveProgramC>>()
+          .asFunction<_GuacaraAppSaveProgramD>();
+      gateEnter();
+      final status = fn(
+        ctx, request$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'save_program');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
+  /// Forgets a program: the person is asked about it when it next asks.
+  @override
+  Value removeProgram(String name) {
+    final c = CallScope();
+    try {
+      final name$ = c.str(name);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(45)
+          .cast<NativeFunction<_GuacaraAppRemoveProgramC>>()
+          .asFunction<_GuacaraAppRemoveProgramD>();
+      gateEnter();
+      final status = fn(
+        ctx, name$, out, err,
+      );
+      gateLeave();
+      c.check(status, err, 'remove_program');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
+
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -1114,7 +1246,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 1042230095,
+        floorHash: 1020205878,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -1158,6 +1290,11 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('agents', required: true, fallible: true),
           KindSlot('save_agents', required: true, fallible: true),
           KindSlot('answer_browser_save', fallible: true),
+          KindSlot('serve_programs', required: true, fallible: true),
+          KindSlot('allow_program', required: true, fallible: true),
+          KindSlot('programs', required: true, fallible: true),
+          KindSlot('save_program', required: true, fallible: true),
+          KindSlot('remove_program', required: true, fallible: true),
         ],
       );
 
@@ -1213,6 +1350,11 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     38 => target is GuacaraApp,
     39 => target is GuacaraApp,
     40 => target is GuacaraAppAnswerBrowserSave,
+    41 => target is GuacaraApp,
+    42 => target is GuacaraApp,
+    43 => target is GuacaraApp,
+    44 => target is GuacaraApp,
+    45 => target is GuacaraApp,
     _ => false,
   };
 
@@ -1259,6 +1401,11 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     38 => <T>[] is List<GuacaraApp>,
     39 => <T>[] is List<GuacaraApp>,
     40 => <T>[] is List<GuacaraAppAnswerBrowserSave>,
+    41 => <T>[] is List<GuacaraApp>,
+    42 => <T>[] is List<GuacaraApp>,
+    43 => <T>[] is List<GuacaraApp>,
+    44 => <T>[] is List<GuacaraApp>,
+    45 => <T>[] is List<GuacaraApp>,
     _ => false,
   };
 
@@ -1305,6 +1452,11 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     38 => _serve_GuacaraAppAgents.cast(),
     39 => _serve_GuacaraAppSaveAgents.cast(),
     40 => _serve_GuacaraAppAnswerBrowserSave.cast(),
+    41 => _serve_GuacaraAppServePrograms.cast(),
+    42 => _serve_GuacaraAppAllowProgram.cast(),
+    43 => _serve_GuacaraAppPrograms.cast(),
+    44 => _serve_GuacaraAppSaveProgram.cast(),
+    45 => _serve_GuacaraAppRemoveProgram.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -1351,6 +1503,11 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     38 => 'u(ppp)',
     39 => 'u(pppp)',
     40 => 'u(peepp)',
+    41 => 'u(papp)',
+    42 => 'u(pepapp)',
+    43 => 'u(ppp)',
+    44 => 'u(pppp)',
+    45 => 'u(p{pz}pp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -1437,6 +1594,16 @@ typedef _GuacaraAppSaveAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_
 typedef _GuacaraAppSaveAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppAnswerBrowserSaveC = Uint32 Function(Pointer<Void>, Uint32, Uint32, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 typedef _GuacaraAppAnswerBrowserSaveD = int Function(Pointer<Void>, int, int, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeProgramsC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppServeProgramsD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAllowProgramC = Uint32 Function(Pointer<Void>, Uint32, Pointer<guatiao_value>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppAllowProgramD = int Function(Pointer<Void>, int, Pointer<guatiao_value>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppProgramsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppProgramsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveProgramC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppSaveProgramD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRemoveProgramC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
+typedef _GuacaraAppRemoveProgramD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
 
 final Pointer<NativeFunction<_GuacaraAppConfigC>> _serve_GuacaraAppConfig = Pointer.fromFunction<_GuacaraAppConfigC>(
   _serve_GuacaraAppConfigBody,
@@ -2208,6 +2375,102 @@ int _serve_GuacaraAppAnswerBrowserSaveBody(Pointer<Void> ctx, int question, int 
     final choice$ = choice;
     s.running();
     final result = target.answerBrowserSave(question$, choice$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppServeProgramsC>> _serve_GuacaraAppServePrograms = Pointer.fromFunction<_GuacaraAppServeProgramsC>(
+  _serve_GuacaraAppServeProgramsBody,
+  100,
+);
+
+int _serve_GuacaraAppServeProgramsBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.serve_programs', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final on_$ = on_;
+    s.running();
+    final result = target.servePrograms(on_$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppAllowProgramC>> _serve_GuacaraAppAllowProgram = Pointer.fromFunction<_GuacaraAppAllowProgramC>(
+  _serve_GuacaraAppAllowProgramBody,
+  100,
+);
+
+int _serve_GuacaraAppAllowProgramBody(Pointer<Void> ctx, int request, Pointer<guatiao_value> access, bool ask, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.allow_program', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = request;
+    final access$ = s.borrowedValue(access)!;
+    final ask$ = ask;
+    s.running();
+    final result = target.allowProgram(request$, access$, ask$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppProgramsC>> _serve_GuacaraAppPrograms = Pointer.fromFunction<_GuacaraAppProgramsC>(
+  _serve_GuacaraAppProgramsBody,
+  100,
+);
+
+int _serve_GuacaraAppProgramsBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.programs', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.programs();
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSaveProgramC>> _serve_GuacaraAppSaveProgram = Pointer.fromFunction<_GuacaraAppSaveProgramC>(
+  _serve_GuacaraAppSaveProgramBody,
+  100,
+);
+
+int _serve_GuacaraAppSaveProgramBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.save_program', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = s.borrowedValue(request)!;
+    s.running();
+    final result = target.saveProgram(request$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppRemoveProgramC>> _serve_GuacaraAppRemoveProgram = Pointer.fromFunction<_GuacaraAppRemoveProgramC>(
+  _serve_GuacaraAppRemoveProgramBody,
+  100,
+);
+
+int _serve_GuacaraAppRemoveProgramBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+  final s = ServeScope('guacara_app.remove_program', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final name$ = s.str(name);
+    s.running();
+    final result = target.removeProgram(name$);
     s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);

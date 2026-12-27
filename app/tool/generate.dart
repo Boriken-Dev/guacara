@@ -36,6 +36,8 @@ const _types = [
   ('ssh_keys', 'SshKeys'),
   ('machines', 'Machines'),
   ('machine', 'Machine'),
+  ('program', 'Program'),
+  ('programs', 'Programs'),
   ('pairing_request', 'PairingRequest'),
   ('pairing', 'Pairing'),
   ('agents', 'Agents'),

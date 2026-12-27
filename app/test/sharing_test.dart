@@ -127,6 +127,57 @@ void main() {
     expect(core.shared.keys.at, isNotNull);
   });
 
+  testWidgets('a program is listed, changed and forgotten on its page', (
+    tester,
+  ) async {
+    core.known.addAll(const [
+      Program(
+        name: 'terminal',
+        id: 'sha256:b2b2',
+        path: '/usr/bin/terminal',
+        access: ProgramAccess.read,
+        secrets: [],
+        write: [],
+        ask: false,
+      ),
+      Program(
+        name: 'stranger',
+        id: 'sha256:c3c3',
+        access: ProgramAccess.none,
+        secrets: [],
+        write: [],
+        ask: true,
+      ),
+    ]);
+    await open(tester, 'Other programs');
+    expect(isOn(tester, 'Let other programs ask'), isFalse);
+    await press(tester, find.text('Let other programs ask'));
+    expect(core.shared.programs.on, isTrue);
+    expect(
+      find.text('May read every item, without asking you'),
+      findsOneWidget,
+    );
+    expect(find.text('Refused'), findsOneWidget);
+
+    await press(tester, find.text('Change').first);
+    expect(find.text('/usr/bin/terminal'), findsOneWidget);
+    await press(tester, find.text('Modify'));
+    await press(tester, find.text('Ask me each time'));
+    expect(core.known.first.access, ProgramAccess.modify);
+    expect(core.known.first.ask, isTrue);
+    expect(core.known.first.path, '/usr/bin/terminal');
+
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Add a secret'));
+    await press(tester, find.byKey(const Key('grant-item-mail')));
+    await press(tester, find.text('Add it'));
+    expect(core.known.first.secrets.single.item, 'mail');
+
+    await press(tester, find.text('Forget this program'));
+    expect(core.known.single.name, 'stranger');
+    expect(find.text('Refused'), findsOneWidget);
+  });
+
   testWidgets('letting machines in is off, and asks where to listen first', (
     tester,
   ) async {

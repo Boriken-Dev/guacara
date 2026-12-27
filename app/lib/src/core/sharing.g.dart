@@ -10,6 +10,7 @@ final class Sharing {
   const Sharing({
     required this.keys,
     required this.machines,
+    required this.programs,
     this.question,
     required this.behind,
     required this.same,
@@ -26,6 +27,7 @@ final class Sharing {
     return Sharing(
       keys: g.required(map, 'keys', path, SharingKeys.fromDart),
       machines: g.required(map, 'machines', path, SharingMachines.fromDart),
+      programs: g.required(map, 'programs', path, SharingPrograms.fromDart),
       question: g.optional<SharingQuestion?>(
         map,
         'question',
@@ -43,6 +45,9 @@ final class Sharing {
   /// The listener for paired machines.
   final SharingMachines machines;
 
+  /// The door other programs of this user ask at.
+  final SharingPrograms programs;
+
   /// The request to put to the person now. It stays the same one until it is answered or withdrawn.
   final SharingQuestion? question;
 
@@ -56,6 +61,7 @@ final class Sharing {
   Map<String, Object?> toDart() => {
     'keys': keys.toDart(),
     'machines': machines.toDart(),
+    'programs': programs.toDart(),
     if (question case final v?) 'question': v.toDart(),
     'behind': behind,
     'same': same,
@@ -70,6 +76,7 @@ final class Sharing {
       other is Sharing &&
           g.equal(keys, other.keys) &&
           g.equal(machines, other.machines) &&
+          g.equal(programs, other.programs) &&
           g.equal(question, other.question) &&
           g.equal(behind, other.behind) &&
           g.equal(same, other.same);
@@ -79,6 +86,7 @@ final class Sharing {
     Sharing,
     keys,
     machines,
+    programs,
     question,
     behind,
     same,
@@ -88,6 +96,7 @@ final class Sharing {
   String toString() =>
       'Sharing(keys: $keys, '
       'machines: $machines, '
+      'programs: $programs, '
       'question: $question, '
       'behind: $behind, '
       'same: $same)';
@@ -223,6 +232,71 @@ final class SharingMachines {
       'why: $why)';
 }
 
+/// The door other programs of this user ask at.
+final class SharingPrograms {
+  const SharingPrograms({
+    required this.on,
+    this.at,
+    this.why,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory SharingPrograms.fromValue(guatiao.Ref value) =>
+      SharingPrograms.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory SharingPrograms.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return SharingPrograms(
+      on: g.required(map, 'on', path, g.readBool),
+      at: g.optional<String?>(map, 'at', path, g.nullable(g.readString)),
+      why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+    );
+  }
+
+  /// Whether the person turned it on.
+  final bool on;
+
+  /// Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not.
+  final String? at;
+
+  /// Why it does not, when it was turned on.
+  final String? why;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'on': on,
+    'at': ?at,
+    'why': ?why,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SharingPrograms &&
+          g.equal(on, other.on) &&
+          g.equal(at, other.at) &&
+          g.equal(why, other.why);
+
+  @override
+  int get hashCode => g.hashAll([
+    SharingPrograms,
+    on,
+    at,
+    why,
+  ]);
+
+  @override
+  String toString() =>
+      'SharingPrograms(on: $on, '
+      'at: $at, '
+      'why: $why)';
+}
+
 /// The request to put to the person now. It stays the same one until it is answered or withdrawn.
 final class SharingQuestion {
   const SharingQuestion({
@@ -231,6 +305,7 @@ final class SharingQuestion {
     this.machine,
     this.machineId,
     this.program,
+    this.programId,
     required this.vault,
     required this.item,
     this.title,
@@ -269,6 +344,12 @@ final class SharingQuestion {
       program: g.optional<String?>(
         map,
         'program',
+        path,
+        g.nullable(g.readString),
+      ),
+      programId: g.optional<String?>(
+        map,
+        'program_id',
         path,
         g.nullable(g.readString),
       ),
@@ -312,8 +393,11 @@ final class SharingQuestion {
   /// That machine's id.
   final String? machineId;
 
-  /// The program of this computer that asks, as far as it is known.
+  /// The program of this computer that asks, as far as it is known: by its name here, or, of one that asks to be allowed, where it runs from.
   final String? program;
+
+  /// The id of a program that proved one.
+  final String? programId;
 
   /// The vault.
   final String vault;
@@ -352,6 +436,7 @@ final class SharingQuestion {
     'machine': ?machine,
     'machine_id': ?machineId,
     'program': ?program,
+    'program_id': ?programId,
     'vault': vault,
     'item': item,
     'title': ?title,
@@ -376,6 +461,7 @@ final class SharingQuestion {
           g.equal(machine, other.machine) &&
           g.equal(machineId, other.machineId) &&
           g.equal(program, other.program) &&
+          g.equal(programId, other.programId) &&
           g.equal(vault, other.vault) &&
           g.equal(item, other.item) &&
           g.equal(title, other.title) &&
@@ -395,6 +481,7 @@ final class SharingQuestion {
     machine,
     machineId,
     program,
+    programId,
     vault,
     item,
     title,
@@ -414,6 +501,7 @@ final class SharingQuestion {
       'machine: $machine, '
       'machineId: $machineId, '
       'program: $program, '
+      'programId: $programId, '
       'vault: $vault, '
       'item: $item, '
       'title: $title, '
@@ -437,7 +525,9 @@ enum SharingQuestionWants {
   /// To change an item.
   change('change'),
   /// To remove an item.
-  remove('remove');
+  remove('remove'),
+  /// To be allowed at all: a program that is not known yet. [`App::allow_program`](crate::App::allow_program) says yes.
+  allow('allow');
 
   const SharingQuestionWants(this.wire);
 

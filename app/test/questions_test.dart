@@ -354,6 +354,52 @@ void main() {
     expect(find.byType(ShellDialog), findsNothing);
   });
 
+  testWidgets('a new program is allowed to read, unless more is chosen', (
+    tester,
+  ) async {
+    await start(tester);
+    SharingQuestion ask(int id) => SharingQuestion(
+      id: id,
+      wants: SharingQuestionWants.allow,
+      program: '/usr/bin/terminal',
+      programId: 'sha256:${'b2' * 32}',
+      vault: '',
+      item: '',
+    );
+    core.sharedWith(question: ask(4));
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('Let a program use your vaults?'), findsOneWidget);
+    expect(find.text('/usr/bin/terminal'), findsOneWidget);
+    expect(find.textContaining('but no private key'), findsOneWidget);
+    await tester.tap(find.text('Allow'));
+    await tester.pumpAndSettle();
+    expect(core.allowed, [(4, MachineAccess.read, false)]);
+
+    core.sharedWith(question: ask(5));
+    await polled(tester);
+    await settled(tester);
+    await tester.tap(find.text('None'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow'));
+    await tester.pumpAndSettle();
+    expect(core.allowed, hasLength(1), reason: 'nothing is allowed yet');
+    await tester.tap(find.text('Modify'));
+    await tester.tap(find.text('Ask me each time'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Allow'));
+    await tester.pumpAndSettle();
+    expect(core.allowed.last, (5, MachineAccess.modify, true));
+
+    core.sharedWith(question: ask(6));
+    await polled(tester);
+    await settled(tester);
+    await tester.tap(find.text('Do not allow'));
+    await tester.pumpAndSettle();
+    expect(core.answeredRequests, [(6, false)]);
+    expect(core.allowed, hasLength(2));
+  });
+
   testWidgets('a browser and a machine take turns, one dialog at a time', (
     tester,
   ) async {

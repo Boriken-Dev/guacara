@@ -549,6 +549,7 @@ class FakeCore implements Core {
   var shared = const Sharing(
     keys: SharingKeys(on: false),
     machines: SharingMachines(on: false),
+    programs: SharingPrograms(on: false),
     behind: 0,
     same: 0,
   );
@@ -564,12 +565,14 @@ class FakeCore implements Core {
   Sharing sharedWith({
     SharingKeys? keys,
     SharingMachines? machines,
+    SharingPrograms? programs,
     SharingQuestion? question,
     int behind = 0,
     int same = 0,
   }) => shared = Sharing(
     keys: keys ?? shared.keys,
     machines: machines ?? shared.machines,
+    programs: programs ?? shared.programs,
     question: question,
     behind: behind,
     same: same,
@@ -610,6 +613,45 @@ class FakeCore implements Core {
   @override
   Future<InstanceSaved> saveSshKeys(List<SshKeysKeysItem> keys) async {
     offered = keys;
+    return const InstanceSaved(Outcome.done);
+  }
+
+  /// The programs that asked, and what was allowed in an answer.
+  final known = <Program>[];
+  final allowed = <(int, MachineAccess, bool)>[];
+
+  @override
+  Future<Sharing> allowProgram(
+    int request,
+    MachineAccess access,
+    bool ask,
+  ) async {
+    allowed.add((request, access, ask));
+    return sharedWith();
+  }
+
+  @override
+  Future<InstanceSaved> servePrograms(bool on) async {
+    sharedWith(
+      programs: SharingPrograms(on: on, at: on ? r'pipe:fake' : null),
+    );
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<List<Program>> programs() async => [...known];
+
+  @override
+  Future<InstanceSaved> saveProgram(Program program) async {
+    final at = known.indexWhere((each) => each.name == program.name);
+    if (at < 0) return const InstanceSaved(Outcome.missing);
+    known[at] = program;
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<InstanceSaved> removeProgram(String name) async {
+    known.removeWhere((each) => each.name == name);
     return const InstanceSaved(Outcome.done);
   }
 

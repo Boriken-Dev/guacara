@@ -22,6 +22,8 @@ import 'machine.g.dart';
 import 'machines.g.dart';
 import 'pairing.g.dart';
 import 'pairing_request.g.dart';
+import 'program.g.dart';
+import 'programs.g.dart';
 import 'places.g.dart';
 import 'providers.g.dart';
 import 'removing.g.dart';
@@ -40,6 +42,7 @@ export 'browsers.g.dart';
 export 'machine.g.dart';
 export 'pairing.g.dart';
 export 'pairing_request.g.dart';
+export 'program.g.dart';
 export 'sharing.g.dart';
 export 'ssh_keys.g.dart';
 
@@ -130,6 +133,10 @@ abstract interface class Core {
   /// Refuses that request and every one that waits from the same machine or program.
   Future<Sharing> refuseRequests(int request);
 
+  /// Lets the program whose request [sharing] shows do what [access] says, and asks the person each time where [ask]
+  /// says so.
+  Future<Sharing> allowProgram(int request, MachineAccess access, bool ask);
+
   /// Turns the SSH agent on or off, now and when the app next starts. On again tries again.
   Future<InstanceSaved> serveKeys(bool on);
 
@@ -148,6 +155,18 @@ abstract interface class Core {
 
   /// Forgets a paired machine.
   Future<InstanceSaved> removeMachine(String name);
+
+  /// Lets other programs of this user ask, now and when the app next starts, or no longer. On again tries again.
+  Future<InstanceSaved> servePrograms(bool on);
+
+  /// The programs that asked, each with what it may use.
+  Future<List<Program>> programs();
+
+  /// Changes what a program may use, by its name.
+  Future<InstanceSaved> saveProgram(Program program);
+
+  /// Forgets a program: the person is asked about it when it next asks.
+  Future<InstanceSaved> removeProgram(String name);
 
   /// Begins to pair with a machine, at once: [pairing] says how it goes on.
   Future<Pairing> pairMachine(PairingRequest request);
@@ -291,6 +310,7 @@ class NativeCore implements Core {
     'sharing',
     'answer_request',
     'refuse_requests',
+    'allow_program',
     'pairing',
     'stop_pairing',
   };
@@ -509,6 +529,15 @@ class NativeCore implements Core {
       Sharing.fromDart(await _ask('refuse_requests', [request]));
 
   @override
+  Future<Sharing> allowProgram(
+    int request,
+    MachineAccess access,
+    bool ask,
+  ) async => Sharing.fromDart(
+    await _ask('allow_program', [request, access.wire, ask]),
+  );
+
+  @override
   Future<InstanceSaved> serveKeys(bool on) => _saved('serve_keys', [on]);
 
   @override
@@ -543,6 +572,24 @@ class NativeCore implements Core {
   @override
   Future<InstanceSaved> removeMachine(String name) =>
       _saved('remove_machine', [name]);
+
+  @override
+  Future<InstanceSaved> servePrograms(bool on) =>
+      _saved('serve_programs', [on]);
+
+  @override
+  Future<List<Program>> programs() async => [
+    for (final each in Programs.fromDart(await _ask('programs')).programs)
+      Program.fromDart(each.toDart()),
+  ];
+
+  @override
+  Future<InstanceSaved> saveProgram(Program program) =>
+      _saved('save_program', [program.toDart()]);
+
+  @override
+  Future<InstanceSaved> removeProgram(String name) =>
+      _saved('remove_program', [name]);
 
   @override
   Future<Pairing> pairMachine(PairingRequest request) async =>
@@ -709,6 +756,11 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'sharing' => app.sharing(),
       'answer_request' => app.answerRequest(a[0]! as int, a[1]! as bool),
       'refuse_requests' => app.refuseRequests(a[0]! as int),
+      'allow_program' => app.allowProgram(a[0]! as int, a[1], a[2]! as bool),
+      'serve_programs' => app.servePrograms(a[0]! as bool),
+      'programs' => app.programs(),
+      'save_program' => app.saveProgram(a[0]),
+      'remove_program' => app.removeProgram(a[0]! as String),
       'serve_keys' => app.serveKeys(a[0]! as bool),
       'ssh_keys' => app.sshKeys(),
       'save_ssh_keys' => app.saveSshKeys(a[0]),
