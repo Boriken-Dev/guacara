@@ -9,7 +9,8 @@
       ],
       "title": "Server",
       "description": "Leave empty for bitwarden.com. For Bitwarden's other service or a server of your own, type its address, for example https://vault.example.com.",
-      "x-order": 2
+      "x-order": 2,
+      "x-destination": true
     },
     "identity_url": {
       "type": [
@@ -18,7 +19,8 @@
       ],
       "title": "Identity service",
       "description": "Only for a server that keeps its sign-in service at another address. Leave empty to use the server's own.",
-      "x-advanced": true
+      "x-advanced": true,
+      "x-destination": true
     },
     "api_url": {
       "type": [
@@ -27,13 +29,15 @@
       ],
       "title": "API address",
       "description": "Only for a server that keeps its API at another address. Leave empty to use the server's own.",
-      "x-advanced": true
+      "x-advanced": true,
+      "x-destination": true
     },
     "allow_http": {
       "type": "boolean",
       "title": "Allow an unencrypted server address",
       "description": "Lets you use an address that starts with http instead of https. Your vault stays encrypted, but your sign-in details cross the network in the clear. Leave it off unless you know the connection is safe.",
       "x-advanced": true,
+      "x-destination": true,
       "default": false
     },
     "email": {

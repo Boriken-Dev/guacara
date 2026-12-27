@@ -10,6 +10,7 @@ pub struct BitwardenSettings {
     /// self-hosted server's or a Vaultwarden's. `https` unless `allow_http` is set.
     #[schema(
         title = "Server",
+        destination,
         description = "Leave empty for bitwarden.com. For Bitwarden's other service or a server of your own, type its address, for example https://vault.example.com.",
         order = 2
     )]
@@ -18,6 +19,7 @@ pub struct BitwardenSettings {
     /// own clouds have theirs built in).
     #[schema(
         title = "Identity service",
+        destination,
         description = "Only for a server that keeps its sign-in service at another address. Leave empty to use the server's own.",
         advanced
     )]
@@ -25,6 +27,7 @@ pub struct BitwardenSettings {
     /// The API's address, for a server that keeps it apart; `<server>/api` when absent.
     #[schema(
         title = "API address",
+        destination,
         description = "Only for a server that keeps its API at another address. Leave empty to use the server's own.",
         advanced
     )]
@@ -33,6 +36,7 @@ pub struct BitwardenSettings {
     /// the proof of the master password and the access token cross the network in the clear. Default false.
     #[schema(
         title = "Allow an unencrypted server address",
+        destination,
         description = "Lets you use an address that starts with http instead of https. Your vault stays encrypted, but your sign-in details cross the network in the clear. Leave it off unless you know the connection is safe.",
         advanced
     )]

@@ -80,3 +80,32 @@ fn a_provider_loaded_from_the_library_unlocks_and_reads_through_the_hosts_fetch(
     let read = Read::from_answer(&instance.read(request, &server).expect("answers")).expect("Read");
     assert_eq!(read.fields[0].value.expose(), ITEM_PASSWORD);
 }
+
+#[test]
+fn a_kept_password_is_bound_to_where_it_is_sent() {
+    use guacara_api::guatiao::schema::{SchemaRef, UnredactError, inline_refs, unredact};
+    use guacara_api::guatiao::{Schema, Value};
+
+    let schema =
+        inline_refs(&guacara_secrets_bitwarden::BitwardenSettings::schema().expect("a schema"))
+            .expect("a schema");
+    let reader = SchemaRef::new(&schema).expect("a schema");
+    let mut kept = Map::new();
+    kept.set("server", "https://vault.example.test");
+    kept.set("password", "kept-marker");
+    for (key, value) in [
+        ("server", Value::from("https://other.example.test")),
+        ("identity_url", Value::from("https://other.example.test")),
+        ("api_url", Value::from("https://other.example.test")),
+        ("allow_http", Value::from(true)),
+    ] {
+        let mut form = kept.clone();
+        form.set("password", "held");
+        form.set(key, value);
+        let refused = unredact(reader, &form.into(), &kept.clone().into(), "held");
+        let Err(UnredactError::Refused(bound)) = refused else {
+            panic!("{key} takes the password along");
+        };
+        assert_eq!(bound[0].by.as_deref(), Some(key));
+    }
+}

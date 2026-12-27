@@ -6,6 +6,7 @@
       "type": "string",
       "title": "Room",
       "description": "The room it stands in.",
+      "x-destination": true,
       "default": ""
     },
     "shelf": {

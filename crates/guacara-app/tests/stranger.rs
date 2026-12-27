@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use guacara_app::{
-    Acted, Acting, App, AppProvider, AppSettings, Listing, Outcome, Revealed, Saved,
+    Acted, Acting, App, AppProvider, AppSettings, Listing, Outcome, PLACEHOLDER, Revealed, Saved,
     SavingInstance, State, Unlocked, Unlocking,
 };
 use guatiao::{FromValue, Map, Secret, Value};
@@ -178,4 +178,43 @@ fn a_provider_nobody_named_works_as_one_built_in() {
     assert_eq!(stirred.outcome, Outcome::Done, "{:?}", stirred.why);
     let status = stirred.item.and_then(|item| item.status);
     assert_eq!(status.as_deref(), Some("stirred 3 times"));
+}
+
+#[test]
+fn a_secret_written_in_the_file_does_not_follow_a_changed_address() {
+    let config = config("destination");
+    let mut file = std::fs::read_to_string(&config).expect("read");
+    file.push_str(
+        "[instances.kitchen]\nprovider = \"cupboard\"\n[instances.kitchen.settings]\nroom = \"kitchen\"\n\
+         shelf = \"lower\"\ndoor_key = \"key-marker\"\n",
+    );
+    std::fs::write(&config, file).expect("written");
+    let app = AppProvider::try_from(AppSettings {
+        config: Some(config.display().to_string()),
+        ..AppSettings::default()
+    })
+    .expect("opens");
+    let why = |room: &str| {
+        let request = SavingInstance {
+            name: "kitchen".to_owned(),
+            previous: Some("kitchen".to_owned()),
+            provider: "cupboard".to_owned(),
+            settings: Some(map(&[
+                ("room", text(room)),
+                ("shelf", text("lower")),
+                ("door_key", text(PLACEHOLDER)),
+            ])),
+            unlock_with: None,
+        };
+        let saved = Saved::from_value(&app.save_instance(request).expect("answers"));
+        let saved = saved.expect("a Saved");
+        assert_eq!(saved.outcome, Outcome::Refused);
+        let why = saved.why.expect("why");
+        assert!(!why.contains("key-marker"), "{why}");
+        why
+    };
+    let moved = "type these again: Door key (because Room changed)";
+    assert_eq!(why("cellar"), moved);
+    // Unmoved it is put back, and refused for being a value: the app writes references only.
+    assert_ne!(why("kitchen"), moved);
 }

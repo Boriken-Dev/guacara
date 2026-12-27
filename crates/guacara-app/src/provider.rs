@@ -15,7 +15,7 @@ use guacara_api::{
     SettingUse,
 };
 use guatiao::library::ProviderError;
-use guatiao::schema::{SchemaRef, inline_refs, redact, unredact};
+use guatiao::schema::{SchemaRef, UnredactError, inline_refs, redact, unredact};
 use guatiao::{Alloc, FromValue, List, Map, Provider, Secret, ToValue, TryAsMut, TryAsRef, Value};
 
 use crate::browsers::Link;
@@ -421,10 +421,7 @@ impl AppProvider {
                     .map_err(|_| "the provider's schema could not be read".to_owned())?;
                 match SchemaRef::new(&inlined) {
                     Some(reader) => unredact(reader, &submitted, &Value::from(stored), PLACEHOLDER)
-                        .map_err(|_| {
-                            "a secret left as it was has nothing kept for it: type it again"
-                                .to_owned()
-                        })?,
+                        .map_err(|error| to_type_again(reader, &error))?,
                     None => submitted,
                 }
             }
@@ -444,6 +441,26 @@ impl AppProvider {
             unlock_with,
         })
     }
+}
+
+/// Which secrets the form must bring again, by the titles the person sees: one kept for an address that changed is not
+/// sent to the new one.
+fn to_type_again(schema: SchemaRef<'_>, error: &UnredactError) -> String {
+    let title = |key: &str| match schema.find(key).map(|field| field.title()) {
+        Some(title) if !title.is_empty() => title.to_owned(),
+        _ => key.to_owned(),
+    };
+    let UnredactError::Refused(bound) = error else {
+        return "the settings could not be read".to_owned();
+    };
+    let each: Vec<String> = bound
+        .iter()
+        .map(|bound| match &bound.by {
+            Some(by) => format!("{} (because {} changed)", title(&bound.key), title(by)),
+            None => format!("{} (nothing is kept for it)", title(&bound.key)),
+        })
+        .collect();
+    format!("type these again: {}", each.join(", "))
 }
 
 fn saved(outcome: Outcome, why: impl Into<String>) -> Saved {

@@ -27,7 +27,7 @@ pub enum Shelf {
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct CupboardSettings {
     /// The room it stands in.
-    #[schema(title = "Room")]
+    #[schema(title = "Room", destination)]
     pub room: String,
     /// The shelf.
     #[schema(title = "Shelf")]

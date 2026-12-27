@@ -315,6 +315,9 @@ the machines it is paired with in place of both), the file of this machine's ide
 items themselves (it keeps nothing: for demonstrations, which a release does not offer). A provider that writes none is
 drawn from its schema like any other.
 
+A provider whose settings hold a secret marks each setting that decides who receives it, and whether it goes in the
+clear, `#[schema(destination)]`: a host then does not put a hidden secret back into a form that changed one of them.
+
 ## References (`guacara_api::reference`)
 
 ```rust

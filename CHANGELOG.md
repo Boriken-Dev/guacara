@@ -135,6 +135,9 @@ All notable changes to this project are documented here. The format is based on
 - `guacara-app`: `instance_settings` answers a reference held in a sensitive setting as it is (only a secret held as a
   value is replaced by the placeholder). `app/`: such a setting is drawn as text, never dots, with a picker of the open
   vaults, their items and a field that writes `secret:<vault>/<item>#<field>` and reads no value.
+- `guacara-app`: a secret written in the configuration file itself is not put back when a setting that decides who
+  receives it changes (`#[schema(destination)]`): the form is told which to type again, and why. A reference is shown in
+  the form and stays as it is. The Bitwarden provider marks its addresses and `allow_http`.
 - `guacara` feature `http`: `ProcessHost::fetch` through `ureq` and `coqui-syshttp` (the system's proxy and the
   operating system's certificate verifier), redirects followed only within the origin, with no async runtime.
 - `guacara-secrets-memory` and its plugin library: a provider that keeps items in the instance, with a password that
@@ -144,9 +147,9 @@ All notable changes to this project are documented here. The format is based on
   provider and provider settings, checked against the provider's schema before it is built; a setting the provider
   marks sensitive may be a reference read through another instance, and a circle of instances is refused with an
   error naming them. `Guacara::builder()` takes the caller's registry, the settings, a `Host` (by default one that
-  runs programs with `std::process`) and an `Asker`. `resolve`, `read`, `list`, `look`, `write`, `remove`, `act`,
-  `state`, `unlock`, `lock`, `instances` and `providers` all block and take the caller; a missing field of a done
-  answer is an error naming the instance, item and field, never an empty value.
+  runs programs through `coqui_transport::process`) and an `Asker`. `resolve`, `read`, `list`, `look`, `write`,
+  `remove`, `act`, `state`, `unlock`, `lock`, `instances` and `providers` all block and take the caller; a missing
+  field of a done answer is an error naming the instance, item and field, never an empty value.
 - `guacara`: a locked instance is unlocked by the secret of another (`unlock_with`), by the host's `Asker` for an
   attended caller, or by calling `unlock` once for a system that shows its own window; otherwise it answers `Locked`
   with `needs_person` and returns at once. The library never prompts. `ProcessHost` starts programs from the calling
