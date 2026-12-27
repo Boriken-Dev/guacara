@@ -1,7 +1,7 @@
 # Guácara for the browser
 
 Fills and saves the logins of the [Guácara](https://github.com/Boriken-Dev/guacara) app that runs on the same computer. For
-Chrome, Edge and Chromium 121 and later; Firefox 128 and later builds from the same source and has not been run.
+Chrome, Edge and Chromium 121 and later, and Firefox 128 and later.
 
 ## What it does
 
@@ -76,6 +76,19 @@ from the drawings in `app/brand/`.
 `test/whole.test.mjs` goes the whole way, from the extension through the relay to the app's library; its first lines say
 how to build what it needs. On Windows a browser finds the relay through the user's own registry only, which no test
 writes: run `guacara native install` first, then the test with `GUACARA_REGISTERED=1`.
+
+`test/firefox.test.mjs` uses the same Rust binaries on Linux or macOS. It needs a Firefox with WebDriver BiDi
+extension installation and starts it with a temporary home and profile. To run it from this directory:
+
+```bash
+GUACARA_FIREFOX=/path/to/firefox GUACARA_BUILT=../../target/debug node --test test/firefox.test.mjs
+```
+
+Verified with Firefox 162.0.2 headless on Linux arm64. The test covers six-digit pairing, listing, filling with and
+without confirmation, saving and updating with **Save this login**, forgetting the browser from the app, app shutdown,
+withdrawn site access and missing native registration. The settings and popup pages are opened as tabs. Only the test
+copy is granted access to the loopback site. The toolbar click, keyboard shortcut, `activeTab` grant and graphical app
+dialog are outside this run. Older Firefox versions, other operating systems and headed Firefox were outside this run.
 
 ## License
 

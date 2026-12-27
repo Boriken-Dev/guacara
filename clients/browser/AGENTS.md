@@ -6,13 +6,14 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | Path | What it holds |
 | --- | --- |
 | `manifest.json` | Chrome's manifest; `tools/build.mjs` makes Firefox's from it |
-| `src/background.js` | the worker: the only part that talks to the app or reads a tab's address |
+| `src/background.js` | Chrome's worker and Firefox's background page: the only part that talks to the app or reads a tab's address |
 | `src/link.js` | one native host at a time, requests and answers by id |
 | `src/pairing.js` | what is stored: this browser's key, the app's id, the name |
 | `src/filling.js` | the tab in front, the frame, the filling and the saving |
 | `src/page.js` | put into the page after a click: which fields there are, values into them, and a login out of them |
 | `ui/` | the popup, the settings page, their words and look |
-| `test/click.test.mjs`, `test/whole.test.mjs` | what a click on the button gives, with the manifest as it ships; the whole way to the app's library |
+| `test/click.test.mjs` | what a click on the Chromium button gives, with the manifest as it ships |
+| `test/whole.test.mjs`, `test/firefox.test.mjs` | the shared scenarios in `test/whole.mjs`, from the browser to the app's library |
 | `test/browser.mjs` | an installed browser with a temporary profile, over its DevTools protocol |
 
 ## Rules
@@ -30,3 +31,12 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 - Every text of a login or a page is put in with `textContent`. The lint refuses `innerHTML`, `eval` and `console`.
 - A new permission needs its line and its reason in `README.md`; a host permission is not to be added.
 - Tests use a profile of their own, never the person's, and write no registry.
+
+## Firefox verification
+
+Firefox 162.0.2 ran headless on Linux arm64. BiDi installs the Firefox build and drives the test. Marionette opens the
+first extension tab because BiDi restricts navigation to extension URLs. The popup and settings run in their own
+tabs and the test copy gets just the loopback site's host permission. The test covers pairing, listing, filling
+with and without confirmation, saving and updating a login, forgetting the browser, app shutdown, permission
+withdrawal and missing registration. The toolbar click, shortcut, `activeTab` grant and graphical app dialog are
+outside the test, as are headed Firefox, other platforms and older versions.
