@@ -1,12 +1,10 @@
 //! The side that is connected to and answers.
 
-use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
-use core::net::SocketAddr;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::net::{IpAddr, SocketAddr};
+use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::net::TcpListener;
-use std::sync::{Mutex, PoisonError};
 
 use cabuya::auth::{Proof, Sealed, Trust, prove};
 use cabuya::link::{self, Accepted, Host, Options, Services};
@@ -19,12 +17,11 @@ use guacara_api::guatiao::Value;
 use zeroize::Zeroizing;
 
 use crate::door::{self, Listener};
-use crate::lobby::{Lobby, Seated};
+use crate::lobby::Lobby;
 use crate::message::{encoded, read};
+use crate::standing::{Place, Rules, Standing};
 use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, PROVEN_WITHIN, Wire, limits, over, within};
-use crate::{
-    Asking, Error, Identity, MAX_AT_A_DOOR, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_REQUEST, Protocol,
-};
+use crate::{Asking, Error, Identity, MAX_REQUEST, Protocol};
 
 /// What a machine answers its peers with. `peer` is always the key the link proved, never a name in a message.
 ///
@@ -33,6 +30,12 @@ use crate::{
 pub trait Serving: Send + Sync {
     /// Whether `peer` may hold a link at all.
     fn admits(&self, peer: &PeerId) -> bool;
+
+    /// Whether `peer` is one the person decided about. At a door, keys that are not have few links: nothing keeps a program
+    /// from making keys.
+    fn knows(&self, peer: &PeerId) -> bool {
+        self.admits(peer)
+    }
 
     /// Whether `peer` may ask anything of `protocol`.
     fn grants(&self, peer: &PeerId, protocol: Protocol) -> bool;
@@ -102,11 +105,13 @@ impl Events for Log {
 fn one(
     stream: &dyn LinkStream,
     accepted: &Accepted,
+    (serving, place): (&Arc<dyn Serving>, &Place),
     answer: impl FnOnce(&PeerId, &[u8]) -> Option<Zeroizing<Vec<u8>>>,
 ) {
     let Ok(peer) = accepted.peer.parse::<PeerId>() else {
         return;
     };
+    let _running = place.run(serving.knows(&peer));
     let Ok(Some(request)) = stream.receive(Some(PROOF_WITHIN)) else {
         return;
     };
@@ -122,13 +127,14 @@ fn one(
     }
 }
 
-fn services(serving: &Arc<dyn Serving>) -> Services {
+fn services(serving: &Arc<dyn Serving>, place: &Arc<Place>) -> Services {
     let (agent, secrets) = (Arc::clone(serving), Arc::clone(serving));
+    let (for_agent, for_secrets) = (Arc::clone(place), Arc::clone(place));
     Services::default()
         .with(
             Protocol::SshAgent.name(),
             Box::new(move |stream, accepted| {
-                one(stream, accepted, |peer, request| {
+                one(stream, accepted, (&agent, &for_agent), |peer, request| {
                     Some(Zeroizing::new(agent.ssh_agent(peer, request)))
                 });
             }),
@@ -136,44 +142,20 @@ fn services(serving: &Arc<dyn Serving>) -> Services {
         .with(
             Protocol::Secrets.name(),
             Box::new(move |stream, accepted| {
-                one(stream, accepted, |peer, request| {
-                    let Ok(asking) = read::<Asking>(request) else {
-                        tracing::warn!(%peer, "a request was refused: it is malformed");
-                        return None;
-                    };
-                    encoded(&secrets.secrets(peer, asking)?).ok()
-                });
+                one(
+                    stream,
+                    accepted,
+                    (&secrets, &for_secrets),
+                    |peer, request| {
+                        let Ok(asking) = read::<Asking>(request) else {
+                            tracing::warn!(%peer, "a request was refused: it is malformed");
+                            return None;
+                        };
+                        encoded(&secrets.secrets(peer, asking)?).ok()
+                    },
+                );
             }),
         )
-}
-
-/// How many links stand of each peer.
-#[derive(Default)]
-struct Standing(Mutex<BTreeMap<PeerId, usize>>);
-
-impl Standing {
-    fn enter(&self, peer: PeerId) -> bool {
-        let mut of = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if of.values().sum::<usize>() >= MAX_LINKS {
-            return false;
-        }
-        let held = of.entry(peer).or_default();
-        if *held >= MAX_LINKS_OF_A_PEER {
-            return false;
-        }
-        *held += 1;
-        true
-    }
-
-    fn leave(&self, peer: &PeerId) {
-        let mut of = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(held) = of.get_mut(peer) {
-            *held -= 1;
-            if *held == 0 {
-                of.remove(peer);
-            }
-        }
-    }
 }
 
 /// Proves whoever is at the other end of `wire` and answers it until the link ends, the peer is no longer admitted or
@@ -189,30 +171,41 @@ pub fn serve_link(
     serving: &Arc<dyn Serving>,
     stop: &AtomicBool,
 ) -> Result<(), Error> {
-    let standing = Standing::default();
-    link(wire, source, identity, serving, stop, &standing, None)
+    let standing = Standing::new(Rules::MACHINES);
+    let from = Origin {
+        source,
+        process: None,
+    };
+    link(&wire, from, identity, serving, stop, &standing, ())
 }
 
-fn link(
-    wire: Wire,
+/// Where a connection comes from, as far as it is known.
+struct Origin {
     source: Option<SocketAddr>,
+    process: Option<u32>,
+}
+
+/// Holds `seated` until the peer is proven.
+fn link<S>(
+    wire: &Wire,
+    from: Origin,
     identity: &Identity,
     serving: &Arc<dyn Serving>,
     stop: &AtomicBool,
-    standing: &Standing,
-    seated: Option<Seated>,
+    standing: &Arc<Standing>,
+    seated: S,
 ) -> Result<(), Error> {
     let admitted = Arc::clone(serving);
     let proven = Proof::builder(identity.0.clone())
         .initiators(Trust::asked(move |key, _, _| admitted.admits(&key.id())))
         .build()
-        .and_then(|proof| prove(&proof, &wire, PROVEN_WITHIN, PROOF_MESSAGE));
+        .and_then(|proof| prove(&proof, wire, PROVEN_WITHIN, PROOF_MESSAGE));
     let proven = match proven {
         Ok(proven) => proven,
         Err(error) => {
             wire.close();
             return Err(Error::NotProven {
-                why: match source {
+                why: match from.source {
                     Some(source) => format!("{source}: {error}"),
                     None => error.to_string(),
                 },
@@ -221,14 +214,15 @@ fn link(
     };
     let peer = proven.peer;
     drop(seated);
-    if !standing.enter(peer) {
+    let Some(place) = standing.enter(peer, serving.knows(&peer), from.process) else {
         wire.close();
         return Err(Error::Refused {
             why: format!("{peer} holds too many links, or all of its peers do together"),
         });
-    }
-    let sealed = Sealed::new(&wire, proven.session)
-        .with_check(|| !stop.load(Ordering::SeqCst) && serving.admits(&peer));
+    };
+    let place = Arc::new(place);
+    let sealed = Sealed::new(wire, proven.session)
+        .with_check(|| !stop.load(Ordering::SeqCst) && !place.is_ended() && serving.admits(&peer));
     let mut options = Options::default();
     options.limits = limits();
     link::serve(
@@ -239,21 +233,20 @@ fn link(
         &peer.to_string(),
         &Host {
             store: &Peers(Arc::clone(serving)),
-            services: &services(serving),
+            services: &services(serving, &place),
             events: &Log,
         },
     );
     wire.close();
-    standing.leave(&peer);
     Ok(())
 }
 
 /// How often the listener looks whether it was stopped.
 const POLL: Duration = Duration::from_millis(100);
 
-/// Answers every connection to `listener` on a thread of its own until `stop` is raised: at most [`MAX_LINKS`] links of
-/// proven peers, and beside them [`MAX_UNPROVEN`](crate::MAX_UNPROVEN) connections that have proved nothing yet, which take
-/// no link's place. Blocks, and returns once the links have ended.
+/// Answers every connection to `listener` on a thread of its own until `stop` is raised: at most
+/// [`MAX_LINKS`](crate::MAX_LINKS) links of proven peers, and beside them [`MAX_UNPROVEN`](crate::MAX_UNPROVEN) connections
+/// that have proved nothing yet, which take no link's place. Blocks, and returns once the links have ended.
 pub fn serve(
     listener: &TcpListener,
     identity: &Identity,
@@ -264,8 +257,8 @@ pub fn serve(
         tracing::error!("the listener cannot be used");
         return;
     }
-    let standing = Standing::default();
-    let lobby = Arc::<Lobby>::default();
+    let standing = Standing::new(Rules::MACHINES);
+    let lobby = Arc::<Lobby<IpAddr>>::default();
     std::thread::scope(|scope| {
         while !stop.load(Ordering::SeqCst) {
             let Ok((stream, source)) = listener.accept() else {
@@ -285,16 +278,11 @@ pub fn serve(
                     })
                     .and_then(|()| over(stream))
                     .and_then(|wire| {
-                        let seated = Some(seated);
-                        link(
-                            wire,
-                            Some(source),
-                            identity,
-                            serving,
-                            stop,
-                            standing,
-                            seated,
-                        )
+                        let from = Origin {
+                            source: Some(source),
+                            process: None,
+                        };
+                        link(&wire, from, identity, serving, stop, standing, seated)
                     });
                 if let Err(error) = answered {
                     tracing::warn!("a connection was refused: {error}");
@@ -304,20 +292,24 @@ pub fn serve(
     });
 }
 
-/// As [`serve`], for the programs of this user that knock at a [`door`]: at most [`MAX_AT_A_DOOR`] at once. The system
-/// lets nobody else in, and a connection it does not say is this user's is closed unanswered. `serving` makes what answers
-/// one connection from the id of the process that opened it, where the system says: it is for a person to read, since the
-/// process may have ended and its id been given to another.
+/// As [`serve`], for the programs of this user that knock at a [`door`]. None of them keeps the others out: a link that
+/// stands unused ends after [`IDLE_AT_A_DOOR`](crate::IDLE_AT_A_DOOR), or at once when another needs its place, and what has
+/// proved nothing, or a key that [`Serving::knows`] says no to, is counted for the process that opened it.
+///
+/// The system lets nobody else in, and a connection it does not say is this user's is closed unanswered. `serving` makes
+/// what answers one connection from the id of the process that opened it, where the system says: it is for a person to read,
+/// since the process may have ended and its id been given to another.
 pub fn serve_door(
     listener: &Listener,
     identity: &Identity,
     serving: &(dyn Fn(Option<u32>) -> Arc<dyn Serving> + Sync),
     stop: &AtomicBool,
 ) {
-    let standing = Standing::default();
-    let running = AtomicUsize::new(0);
+    let standing = Standing::new(Rules::DOOR);
+    let lobby = Arc::<Lobby<Option<u32>>>::default();
     std::thread::scope(|scope| {
         while !stop.load(Ordering::SeqCst) {
+            standing.end_idle();
             let stream = match listener.accept_timeout(Some(POLL)) {
                 Ok(stream) => stream,
                 Err(PipeError::TimedOut) => continue,
@@ -331,21 +323,32 @@ pub fn serve_door(
                 tracing::warn!("a connection of another user was closed");
                 continue;
             }
-            if running.load(Ordering::SeqCst) >= MAX_AT_A_DOOR {
-                tracing::warn!("a connection was closed: too many at once");
-                continue;
-            }
-            running.fetch_add(1, Ordering::SeqCst);
-            let (standing, running) = (&standing, &running);
+            let process = stream.peer().ok().and_then(|peer| peer.process);
+            let wire = match within(stream) {
+                Ok(wire) => Arc::new(wire),
+                Err(error) => {
+                    tracing::warn!("a connection was closed: {error}");
+                    continue;
+                }
+            };
+            let other = Arc::clone(&wire);
+            // Closing waits for what was sent to be read, which whoever is at the other end may never do.
+            let close = Box::new(move || {
+                let wire = Arc::clone(&other);
+                std::thread::spawn(move || wire.close());
+            });
+            let seated = lobby.enter(process, close);
+            let standing = &standing;
             scope.spawn(move || {
-                let process = stream.peer().ok().and_then(|peer| peer.process);
                 let serving = serving(process);
-                let answered = within(stream)
-                    .and_then(|wire| link(wire, None, identity, &serving, stop, standing, None));
+                let from = Origin {
+                    source: None,
+                    process,
+                };
+                let answered = link(&wire, from, identity, &serving, stop, standing, seated);
                 if let Err(error) = answered {
                     tracing::warn!("a connection was refused: {error}");
                 }
-                running.fetch_sub(1, Ordering::SeqCst);
             });
         }
     });

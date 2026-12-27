@@ -1,7 +1,7 @@
 //! Pairing two machines: one shows a PIN, a person types it at the other, and each learns the other's key.
 
 use alloc::sync::Arc;
-use core::net::SocketAddr;
+use core::net::{IpAddr, SocketAddr};
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
 use std::io::ErrorKind;
@@ -132,7 +132,7 @@ struct Desk {
     identity: Identity,
     keys: Keys,
     pins: PairingDesk,
-    lobby: Arc<Lobby>,
+    lobby: Arc<Lobby<IpAddr>>,
 }
 
 /// How a PIN's time ended.

@@ -13,8 +13,8 @@ use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, MAX_LINKS_OF_A_PEER, PeerId, Protocol, Serving, door,
-    pair_answer, pair_join, serve, serve_door,
+    Asking, Error, Identity, Link, MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM, PeerId, Protocol,
+    Serving, door, pair_answer, pair_join, serve, serve_door,
 };
 
 fn work(name: &str) -> PathBuf {
@@ -293,4 +293,60 @@ fn a_door_answers_an_admitted_program_of_this_user_and_no_other_key() {
     });
     let knocked = knocked.into_inner().unwrap();
     assert_eq!(knocked, [Some(std::process::id()); 3]);
+}
+
+/// Lets every key in and knows one, as a host does that asks a person about the others.
+struct Asks(PeerId);
+
+impl Serving for Asks {
+    fn admits(&self, _: &PeerId) -> bool {
+        true
+    }
+
+    fn knows(&self, peer: &PeerId) -> bool {
+        *peer == self.0
+    }
+
+    fn grants(&self, _: &PeerId, protocol: Protocol) -> bool {
+        protocol == Protocol::SshAgent
+    }
+
+    fn ssh_agent(&self, _: &PeerId, request: &[u8]) -> Vec<u8> {
+        request.to_vec()
+    }
+
+    fn secrets(&self, _: &PeerId, _: Asking) -> Option<Value> {
+        None
+    }
+}
+
+#[test]
+fn a_program_that_fills_a_door_keeps_nobody_out() {
+    let name = door::named(&format!("pipe:guacara-link-full-{}", std::process::id())).unwrap();
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let listener = door::listen(&name).unwrap();
+    let known = there.peer_id();
+    let serving = |_: Option<u32>| -> Arc<dyn Serving> { Arc::new(Asks(known)) };
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| serve_door(&listener, &here, &serving, &stop));
+        let ask = |link: Link| {
+            let answer = link.request(Protocol::SshAgent, b"hello", None);
+            answer.map(|answer| (link, answer))
+        };
+        // More than there are places of either kind: connections that prove nothing, and links of keys made for it.
+        let silent: Vec<_> = (0..40).map(|_| door::knock(&name)).collect();
+        let strangers: Vec<_> = (0..20)
+            .map(|_| Link::knock(&name, &Identity::generate().unwrap(), here.peer_id()))
+            .collect();
+        // Twice what one program may hold: the ones it does not use make room.
+        let own: Vec<_> = (0..2 * MAX_LINKS_OF_A_PROGRAM)
+            .map(|_| Link::knock(&name, &there, here.peer_id()).and_then(ask))
+            .collect();
+        stop.store(true, Ordering::SeqCst);
+        for answered in own {
+            assert_eq!(answered.expect("a place").1.as_slice(), b"hello");
+        }
+        drop((silent, strangers));
+    });
 }

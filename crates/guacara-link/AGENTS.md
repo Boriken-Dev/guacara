@@ -42,6 +42,7 @@ Dialer::ask_once(&self, impl FnOnce(&Link) -> Result<T, Error>) -> Result<T, Err
 
 pub trait Serving: Send + Sync {
     fn admits(&self, &PeerId) -> bool;
+    fn knows(&self, &PeerId) -> bool { self.admits(..) }              // whether the person decided about it: at a door others have few links
     fn grants(&self, &PeerId, Protocol) -> bool;
     fn ssh_agent(&self, &PeerId, request: &[u8]) -> Vec<u8>;
     fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read or Written as a value; None: no answer
@@ -53,8 +54,9 @@ pub fn serve_link(Wire, source: Option<SocketAddr>, &Identity, &Arc<dyn Serving>
 pub type Wire = Box<dyn coqui_transport::Channel>;
 pub fn pipe() -> Result<(Wire, Wire), Error>
 
-pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; MAX_AT_A_DOOR = 48; ANSWER_WITHIN = 150 s;
+pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; ANSWER_WITHIN = 150 s;
 pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
+pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PROCESS = 2; IDLE_AT_A_DOOR = 60 s;   // at a door
 #[non_exhaustive] pub enum Error { Identity { why }, Unreachable { why }, NotProven { why }, Refused { why }, TimedOut,
                                    Message { why }, Pairing { why } }   // Clone, Eq; never a secret, a key or a PIN
 ```
@@ -78,6 +80,9 @@ pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
 
   Both ends look who the system says is at the other: nothing is sent to another user's program, nor answered. It says
   nothing of which program it is; that is the proven key, as over TCP.
+  No program keeps another out: a link nothing runs on ends after `IDLE_AT_A_DOOR`, or at once when another needs its place,
+  so whoever keeps a `Link` looks at `is_up` and knocks again. What proved nothing is counted for the process that knocked, as
+  over TCP for its address, and so are links of keys that `Serving::knows` says no to.
 - **Who asks is the proven key.** `peer` in `Serving` is never read from a message. `admits` is asked in the handshake,
   and `admits` and `grants` at every request and once a second while one runs: a no ends the request or the link.
 - `pair_answer` pairs one machine. A PIN is good for one guess: after a wrong one `show` is called again with another

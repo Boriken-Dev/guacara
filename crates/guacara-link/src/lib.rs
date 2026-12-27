@@ -12,6 +12,7 @@ mod lobby;
 mod message;
 mod pair;
 mod server;
+mod standing;
 mod wire;
 
 pub use client::Link;
@@ -44,8 +45,14 @@ pub const MAX_UNPROVEN_OF_A_SOURCE: usize = 4;
 pub const MAX_LINKS_OF_A_PEER: usize = 4;
 /// The most PINs one pairing shows, each good for one guess: a wrong one spends it.
 pub const MAX_PINS: u32 = 3;
-/// The most connections a door holds at once, proven or not.
-pub const MAX_AT_A_DOOR: usize = MAX_LINKS + MAX_UNPROVEN;
+/// The most links of one program at a door. One more ends the one unused the longest.
+pub const MAX_LINKS_OF_A_PROGRAM: usize = 16;
+/// The most links at a door of keys that [`Serving::knows`] says no to.
+pub const MAX_STRANGERS: usize = 8;
+/// The most of those that one process opened.
+pub const MAX_STRANGERS_OF_A_PROCESS: usize = 2;
+/// How long a link at a door may stand with no request before it is ended.
+pub const IDLE_AT_A_DOOR: Duration = Duration::from_secs(60);
 /// How long an answer may take: a person may have to be asked at the other end.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(150);
 

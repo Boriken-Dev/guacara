@@ -1,6 +1,6 @@
-//! Where a connection waits until its key is proved: few seats, fewer for one address, and never a seat a proven peer
-//! needs. A connection costs whoever makes it nothing, so a newcomer takes the place of one that waited, of the address
-//! that holds the most.
+//! Where a connection waits until its key is proved: few seats, fewer for one source (an address, or at a door a process),
+//! and never a seat a proven peer needs. A connection costs whoever makes it nothing, so a newcomer takes the place of one
+//! that waited, of the source that holds the most.
 
 use alloc::sync::Arc;
 use core::net::{IpAddr, Ipv6Addr, SocketAddr};
@@ -9,26 +9,33 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::{MAX_UNPROVEN, MAX_UNPROVEN_OF_A_SOURCE};
 
-struct Seat {
+struct Seat<S> {
     number: u64,
-    source: IpAddr,
+    source: S,
     close: Box<dyn Fn() + Send>,
 }
 
-#[derive(Default)]
-struct Seats {
+struct Seats<S> {
     last: u64,
     /// The one that waited longest first.
-    taken: Vec<Seat>,
+    taken: Vec<Seat<S>>,
 }
 
 /// The connections nothing is proven on yet.
-#[derive(Default)]
-pub(crate) struct Lobby(Mutex<Seats>);
+pub(crate) struct Lobby<S>(Mutex<Seats<S>>);
+
+impl<S> Default for Lobby<S> {
+    fn default() -> Self {
+        Self(Mutex::new(Seats {
+            last: 0,
+            taken: Vec::new(),
+        }))
+    }
+}
 
 /// A connection's seat, given up when this is dropped.
-pub(crate) struct Seated {
-    lobby: Arc<Lobby>,
+pub(crate) struct Seated<S> {
+    lobby: Arc<Lobby<S>>,
     number: u64,
 }
 
@@ -43,14 +50,13 @@ fn counted(address: IpAddr) -> IpAddr {
     }
 }
 
-impl Lobby {
-    /// Seats a connection from `source`, which `close` ends. When its address has all the seats it may have, the one of
-    /// them that waited longest is ended for it; when every seat is taken, the one that waited longest of an address
-    /// that holds the most, so that a few addresses do not push out one that holds a single seat.
-    pub(crate) fn enter(self: &Arc<Self>, source: IpAddr, close: Box<dyn Fn() + Send>) -> Seated {
-        let source = counted(source);
+impl<S: Copy + Eq> Lobby<S> {
+    /// Seats a connection from `source`, which `close` ends without blocking. When its source has all the seats it may
+    /// have, the one of them that waited longest is ended for it; when every seat is taken, the one that waited longest of
+    /// a source that holds the most, so that a few sources do not push out one that holds a single seat.
+    pub(crate) fn enter(self: &Arc<Self>, source: S, close: Box<dyn Fn() + Send>) -> Seated<S> {
         let mut seats = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let held_by = |of: IpAddr| seats.taken.iter().filter(|s| s.source == of).count();
+        let held_by = |of: S| seats.taken.iter().filter(|s| s.source == of).count();
         let leaves = if held_by(source) >= MAX_UNPROVEN_OF_A_SOURCE {
             seats.taken.iter().position(|s| s.source == source)
         } else if seats.taken.len() >= MAX_UNPROVEN {
@@ -64,7 +70,7 @@ impl Lobby {
         };
         if let Some(at) = leaves {
             let dropped = seats.taken.remove(at);
-            tracing::debug!(source = %dropped.source, "a connection that proved nothing made room for another");
+            tracing::debug!("a connection that proved nothing made room for another");
             (dropped.close)();
         }
         seats.last += 1;
@@ -79,22 +85,24 @@ impl Lobby {
             number,
         }
     }
+}
 
+impl Lobby<IpAddr> {
     /// [`Lobby::enter`] for a connection over TCP. One that cannot be ended from here is not taken.
     pub(crate) fn enter_tcp(
         self: &Arc<Self>,
         stream: &TcpStream,
         source: SocketAddr,
-    ) -> Option<Seated> {
+    ) -> Option<Seated<IpAddr>> {
         let other = stream.try_clone().ok()?;
         let close = Box::new(move || {
             let _ = other.shutdown(Shutdown::Both);
         });
-        Some(self.enter(source.ip(), close))
+        Some(self.enter(counted(source.ip()), close))
     }
 }
 
-impl Drop for Seated {
+impl<S> Drop for Seated<S> {
     fn drop(&mut self) {
         let mut seats = self.lobby.0.lock().unwrap_or_else(PoisonError::into_inner);
         seats.taken.retain(|seat| seat.number != self.number);
@@ -107,15 +115,15 @@ mod tests {
 
     type Ended = Arc<Mutex<Vec<String>>>;
 
-    fn enter(lobby: &Arc<Lobby>, ended: &Ended, source: &str) -> Seated {
+    fn enter(lobby: &Arc<Lobby<IpAddr>>, ended: &Ended, source: &str) -> Seated<IpAddr> {
         let (ended, name) = (Arc::clone(ended), source.to_owned());
         let close = Box::new(move || ended.lock().unwrap().push(name.clone()));
-        lobby.enter(source.parse().unwrap(), close)
+        lobby.enter(counted(source.parse().unwrap()), close)
     }
 
     #[test]
     fn one_address_ends_its_own_oldest_and_nobody_elses() {
-        let (lobby, ended) = (Arc::<Lobby>::default(), Ended::default());
+        let (lobby, ended) = (Arc::<Lobby<IpAddr>>::default(), Ended::default());
         let other = enter(&lobby, &ended, "192.0.2.1");
         let mut held: Vec<_> = (0..MAX_UNPROVEN_OF_A_SOURCE)
             .map(|n| enter(&lobby, &ended, &format!("2001:db8:0:1::{n}")))
@@ -140,7 +148,7 @@ mod tests {
 
     #[test]
     fn a_few_addresses_that_fill_every_seat_do_not_push_out_a_newcomer() {
-        let (lobby, ended) = (Arc::<Lobby>::default(), Ended::default());
+        let (lobby, ended) = (Arc::<Lobby<IpAddr>>::default(), Ended::default());
         let strangers: Vec<String> = (0..MAX_UNPROVEN / MAX_UNPROVEN_OF_A_SOURCE)
             .map(|n| format!("2001:db8:0:{n}::1"))
             .collect();
@@ -158,7 +166,7 @@ mod tests {
 
     #[test]
     fn when_every_seat_is_taken_the_oldest_leaves_and_a_free_seat_is_used_again() {
-        let (lobby, ended) = (Arc::<Lobby>::default(), Ended::default());
+        let (lobby, ended) = (Arc::<Lobby<IpAddr>>::default(), Ended::default());
         let mut held: Vec<_> = (0..MAX_UNPROVEN)
             .map(|n| enter(&lobby, &ended, &format!("192.0.2.{n}")))
             .collect();
