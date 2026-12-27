@@ -47,6 +47,20 @@ fn toml_and_json_read_into_the_same_settings() {
 }
 
 #[test]
+fn a_socket_named_without_its_folder_is_beside_the_file() {
+    let dir = dir("door");
+    let door = |name: &str| {
+        let path = dir.join("door.toml");
+        std::fs::write(&path, format!("[serve]\ndoor = \"{name}\"\n")).unwrap();
+        Settings::from_file(&path).unwrap().serve.door.unwrap()
+    };
+    let beside = format!("unix:{}", dir.join("s").display());
+    assert_eq!(door("unix:s"), beside);
+    assert_eq!(door("unix:/run/s"), "unix:/run/s");
+    assert_eq!(door("pipe:s"), "pipe:s");
+}
+
+#[test]
 fn defaults_hold_when_a_file_says_nothing() {
     let path = dir("empty").join("e.toml");
     std::fs::write(&path, "").unwrap();

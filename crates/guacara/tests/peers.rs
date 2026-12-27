@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 use common::keys::{item, made};
 use common::{instance, registry};
-use guacara::peers::{KEPT_FOR, MAX_SITES, Peers, sites_in_question};
+use guacara::peers::{KEPT_FOR, MAX_SITES, Memory, Peers, sites_in_question};
 use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Settings};
 use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
 use guacara_api::{
@@ -20,7 +20,7 @@ use guacara_api::{
     Written,
 };
 use guacara_link::{
-    Asking, Error, Identity, Link, MAX_REQUEST, Protocol, Serving, pipe, serve_link,
+    Asking, Error, Identity, Link, MAX_REQUEST, PeerId, Protocol, Serving, pipe, serve_link,
 };
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 use signature::Verifier;
@@ -982,10 +982,14 @@ fn a_person_reads_what_a_machine_changes_and_a_no_changes_nothing() {
     let answer = link.write(change, None).unwrap();
     assert_eq!(answer.outcome, Outcome::Refused);
     assert_eq!(write(&link, "vault/made").outcome, Outcome::Refused);
+    // A yes between them: after three refusals in a row it waits.
+    two.yes.store(true, Ordering::SeqCst);
+    assert_eq!(read(&link, "vault/prod").unwrap().outcome, Outcome::Done);
+    two.yes.store(false, Ordering::SeqCst);
     assert_eq!(remove(&link, "vault/github"), Outcome::Refused);
     {
         let asked = two.asked.lock().unwrap();
-        assert_eq!(asked.len(), 3);
+        assert_eq!(asked.len(), 4);
         for word in [
             "laptop",
             "change",
@@ -998,9 +1002,9 @@ fn a_person_reads_what_a_machine_changes_and_a_no_changes_nothing() {
         }
         assert!(asked[1].contains("add \"made\""), "{}", asked[1]);
         assert!(
-            asked[2].contains("remove \"title of github\" (stored as \"github\") from"),
+            asked[3].contains("remove \"title of github\" (stored as \"github\") from"),
             "{}",
-            asked[2]
+            asked[3]
         );
         assert!(!asked.concat().contains(SECRET), "a value is never shown");
     }
@@ -1062,4 +1066,72 @@ fn a_program_reads_what_it_was_given_and_changes_nothing() {
         !two.sign(&link()),
         "a program signs through the SSH agent alone"
     );
+}
+
+/// A new [`Peers`] for every request, as a host makes one that has each asked about in its own words.
+struct Each(Box<dyn Fn() -> Peers + Send + Sync>);
+
+impl Serving for Each {
+    fn admits(&self, peer: &PeerId) -> bool {
+        (self.0)().admits(peer)
+    }
+
+    fn grants(&self, peer: &PeerId, protocol: Protocol) -> bool {
+        (self.0)().grants(peer, protocol)
+    }
+
+    fn ssh_agent(&self, peer: &PeerId, request: &[u8]) -> Vec<u8> {
+        (self.0)().ssh_agent(peer, request)
+    }
+
+    fn secrets(&self, peer: &PeerId, asking: Asking) -> Option<Value> {
+        (self.0)().secrets(peer, asking)
+    }
+}
+
+#[test]
+fn what_a_host_remembers_holds_when_each_request_has_its_own_peers() {
+    let mut two = Two::at(Access::Read, true);
+    let (memory, guacara, peers) = (
+        Memory::default(),
+        Arc::clone(&two.guacara),
+        Arc::clone(&two.peers),
+    );
+    two.serving = Arc::new(Each(Box::new(move || {
+        let mut caller = Caller::new("tests");
+        caller.attended = true;
+        let now = Arc::clone(&peers);
+        let peers = Peers::new(Arc::clone(&guacara), caller, move || {
+            now.lock().unwrap().clone()
+        });
+        peers.remembering(&memory)
+    })));
+    let link = two.link();
+    let mut listing = Listing::default();
+    listing.limit = Some(1);
+    let first = link.list(listing.clone(), None).expect("answered");
+    listing.after = Some(first.next.expect("another page"));
+    let second = link.list(listing, None).expect("answered");
+    assert_eq!(second.outcome, Outcome::Done, "{:?}", second.why);
+    assert_ne!(first.items[0].id, second.items[0].id);
+
+    // One question at a time, and after three refusals none for a while, whatever the link.
+    two.silent.store(true, Ordering::SeqCst);
+    std::thread::scope(|scope| {
+        let waits = scope.spawn(|| read(&two.link(), "vault/github").unwrap());
+        while two.asked.lock().unwrap().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let meanwhile = read(&two.link(), "vault/prod");
+        two.silent.store(false, Ordering::SeqCst);
+        assert_eq!(meanwhile.unwrap().outcome, Outcome::Refused);
+        assert_eq!(waits.join().unwrap().outcome, Outcome::Done);
+    });
+    assert_eq!(two.asked.lock().unwrap().len(), 1);
+    two.yes.store(false, Ordering::SeqCst);
+    for _ in 0..5 {
+        let refused = read(&two.link(), "vault/github").unwrap();
+        assert_eq!(refused.outcome, Outcome::Refused);
+    }
+    assert_eq!(two.asked.lock().unwrap().len(), 4);
 }

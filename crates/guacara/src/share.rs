@@ -99,15 +99,20 @@ impl Share {
             return None;
         }
         let within = caller.deadline_ms.map(Duration::from_millis);
-        match ask(&*self.link()?, within) {
-            Ok(answer) => Some(answer),
-            Err(why) => {
-                tracing::debug!(instance, "the app did not answer: {why}");
-                None
-            }
+        let mut link = self.link()?;
+        let mut answer = ask(&link, within);
+        // The app ends a link that stood unused: the call that finds it ended begins another.
+        if answer.is_err() && !link.is_up() {
+            link = self.link()?;
+            answer = ask(&link, within);
         }
+        answer
+            .inspect_err(|why| tracing::debug!(instance, "the app did not answer: {why}"))
+            .ok()
     }
 
+    /// The app's answer is for this call alone: kept here, it would outlast the vault being locked there and what this
+    /// program may use being taken away.
     pub(crate) fn read(&self, instance: &str, reading: &Reading) -> Option<Read> {
         // A lease is the provider's with this program: the app has none to give.
         if reading.lease.is_some() {
@@ -115,9 +120,13 @@ impl Share {
         }
         let mut asked = reading.clone();
         asked.item = format!("{instance}/{}", reading.item);
-        let read = self.ask(instance, &reading.caller, |link, within| {
+        // It is this program's kept copy that has a revision, and the app's answer does not renew it.
+        asked.unless_revision = None;
+        let mut read = self.ask(instance, &reading.caller, |link, within| {
             link.read(asked.clone(), within)
         })?;
+        read.expires_in = Some(0);
+        read.ask_again_in = None;
         read.outcome.is_done().then_some(read)
     }
 

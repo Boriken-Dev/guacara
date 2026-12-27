@@ -188,8 +188,8 @@ impl Default for ProgramSettings {
 }
 
 impl ProgramSettings {
-    /// The same grants as a paired machine's, which one set of rules decides. It signs with no key: the SSH agent is for
-    /// that.
+    /// The same grants as a paired machine's, which one set of rules decides. It names no key to sign with: a program signs
+    /// through the SSH agent, or with [`Access::Full`].
     #[must_use]
     pub fn as_peer(&self) -> PeerSettings {
         PeerSettings {
@@ -218,7 +218,8 @@ pub struct ServeSettings {
     /// Whether the desktop app lets other programs of this user ask for the vaults open in it, each once the person allowed
     /// it.
     pub programs_in_app: bool,
-    /// Where those programs find it: `pipe:NAME`, or `unix:PATH` where there are sockets. Absent, this user's own.
+    /// Where those programs find it: `pipe:NAME`, or `unix:PATH` where there are sockets, relative to the file's directory.
+    /// Absent, this user's own.
     pub door: Option<String>,
     /// The id of the desktop app there, which it writes itself as it is turned on: a program asks nobody else.
     pub programs_id: Option<String>,

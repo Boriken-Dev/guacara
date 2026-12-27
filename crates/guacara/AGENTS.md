@@ -400,6 +400,10 @@ key its link proved; two entries with one id are refused both.
 
 - `Peers::programs` is the same for other programs of this user, over `guacara_link::serve_door`: one set of rules decides both,
   and a program signs only with `Full`. An entry that may use nothing is one that was refused.
+- A host that makes a `Peers` for each request gives them one `Memory` (`Default`, `Clone`) with
+  `Peers::remembering(self, &Memory) -> Self`. It holds where listings go on, the question that waits of each peer (one at a
+  time; several with `Memory::queueing()`, for an `Asker` that queues them itself), and how the last ones ended: after three in a row without a yes the peer is refused unasked for 10 s, twice as long after
+  each that follows, at most 10 minutes.
 - `access` is over every instance, those added later too. `Read`: list, look and read, but no private key. `Modify`: add
   and change items as well. `Full`: remove items, read private keys and sign with them as well. `keys`, `secrets` and
   `write` give more, each where it names; a removal needs `Full`.
@@ -446,6 +450,8 @@ program, and the call waits for the answer.
 
 - Only `read`, `look` and `list` go there, and only for an attended caller. A read with a lease does not, nor does an instance with `/`
   in its name. A write, an action or a signature opens the vault here, as without it.
+- An answer of the app is for that call alone: it has `expires_in` 0 and is in no cache, so a vault locked in the app, or a program
+  refused there, is so at once.
 - It knocks only where `serve.programs_in_app` is on, and speaks only with the key `serve.programs_id` names. The app writes that
   id when the person turns this on; an app that is closed or says no leaves everything as it was, and is asked again after 5 s.
 - A page of `list` from the app may be short or empty and have a `next`, which only the app can go on with: once it is closed the

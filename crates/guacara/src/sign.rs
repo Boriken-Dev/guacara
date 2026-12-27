@@ -188,6 +188,14 @@ mod here {
 
     impl Guacara {
         pub(super) fn sign_here(&self, instance: &str, signing: &Signing) -> Result<Signed, Error> {
+            // No private key is taken from the desktop app for a signature: the SSH agent signs without giving it away.
+            let alone = self.clone();
+            #[cfg(feature = "share")]
+            let alone = alone.without_sharing();
+            alone.sign_alone(instance, signing)
+        }
+
+        fn sign_alone(&self, instance: &str, signing: &Signing) -> Result<Signed, Error> {
             let looked = match self.find(instance, &signing.item, &signing.caller) {
                 Ok(looked) => looked,
                 // A provider that says nothing of its items is read by the fields' own names.

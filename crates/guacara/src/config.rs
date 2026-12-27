@@ -42,7 +42,7 @@ impl Settings {
 
     /// Reads a configuration file: TOML (`.toml`), JSON (`.json`) or either named by a first line (`#!json`).
     /// The values are checked against [`Settings`]'s schema, and an unknown key is refused. A relative path in
-    /// `libraries`, `cache.file.path` or `serve.identity` is made relative to the file's directory.
+    /// `libraries`, `cache.file.path`, `serve.identity` or `serve.door` is made relative to the file's directory.
     ///
     /// # Errors
     ///
@@ -73,6 +73,12 @@ impl Settings {
             if path.is_relative() {
                 *path = dir.join(&*path);
             }
+        }
+        if let Some(door) = &mut self.serve.door
+            && let Some(path) = door.strip_prefix("unix:").map(Path::new)
+            && !path.has_root()
+        {
+            *door = format!("unix:{}", dir.join(path).display());
         }
     }
 

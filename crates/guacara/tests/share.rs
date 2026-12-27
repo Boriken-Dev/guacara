@@ -16,7 +16,7 @@ use common::{instance, registry};
 use guacara::peers::Peers;
 use guacara::{Access, Guacara, ProgramSettings, Settings};
 use guacara_api::guatiao::{Secret, ToValue};
-use guacara_api::{Caller, Field, Listing, Looking, Outcome, Reading, Unlocking, Writing};
+use guacara_api::{Caller, Field, Listing, Looking, Outcome, Reading, Signing, Unlocking, Writing};
 use guacara_link::{Identity, Serving, door, serve_door};
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 
@@ -301,4 +301,30 @@ fn what_the_app_gave_is_not_served_to_others() {
     drop(link);
     stop.store(true, Ordering::SeqCst);
     let _ = served.join();
+}
+
+#[test]
+fn what_the_app_gave_is_kept_for_no_later_call() {
+    let app = App::new("keeps");
+    let mut settings = app.settings.clone();
+    settings.cache.enabled = true;
+    let builder = Guacara::builder().registry(registry()).settings(settings);
+    let program = builder.shares(&app.identity).build().expect("the library");
+    assert_eq!(read(&program, "mail", true).0, Outcome::Done);
+    assert_eq!(read(&program, "mail", false), (Outcome::Locked, None));
+    *app.granted.lock().unwrap() = Access::None;
+    assert_eq!(read(&program, "mail", true), (Outcome::Locked, None));
+}
+
+#[test]
+fn nothing_of_the_app_is_read_to_sign_with() {
+    let app = App::new("signs");
+    *app.granted.lock().unwrap() = Access::Full;
+    let mut signing = Signing::default();
+    signing.item = "mail".to_owned();
+    signing.data = b"data".to_vec().into();
+    signing.caller = caller(true);
+    let signed = app.program().sign("home", signing).expect("answers");
+    assert_eq!(signed.outcome, Outcome::Locked);
+    assert!(!app.asked.load(Ordering::SeqCst));
 }
