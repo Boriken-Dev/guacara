@@ -19,7 +19,7 @@ MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (fe
 forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Library`, `Settings`, `InstanceSettings`, `CacheSettings`,
-`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `Access`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ProgramSettings`, `Access`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
 `guacara_api` (which re-exports `guatiao`). With `config-file`, `replace_file`. The module `view` describes an item
 without its values but a public user name; an agent (`mcp`) and a paired machine (`peers`) are not given that either
 (`view::without_username`). The library reads no environment variable of its own.
@@ -255,10 +255,12 @@ not hold back a shell, an interpreter or a program that starts others (`git -c a
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Default)]   // unknown keys refused
 pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cache: CacheSettings, pub agents: AgentSettings,
                       pub ssh_agent: SshAgentSettings, pub peers: BTreeMap<String, PeerSettings>,
-                      pub serve: ServeSettings, pub libraries: Vec<PathBuf> }
+                      pub serve: ServeSettings, pub programs: BTreeMap<String, ProgramSettings>, pub libraries: Vec<PathBuf> }
 pub enum Access { None /* default */, Read, Modify, Full }              // Ord: each gives what the one before gives
 pub struct PeerSettings { pub id: String, pub address: Option<String>, pub access: Access, pub keys: Vec<String> /* [] */,
                           pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }
+pub struct ProgramSettings { pub id: String, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
+                             pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */ }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
@@ -378,6 +380,7 @@ A message has ten seconds to come in once it began. Every request leaves a `trac
 ```rust
 pub struct Peers;                                                     // Debug; impl guacara_link::Serving
 Peers::new(Arc<Guacara>, Caller, now: impl Fn() -> BTreeMap<String, PeerSettings> + Send + Sync + 'static) -> Peers
+Peers::programs(Arc<Guacara>, Caller, now: impl Fn() -> BTreeMap<String, ProgramSettings> + Send + Sync + 'static) -> Peers
 pub const KEPT_FOR: u64 = 300;                                        // seconds
 /// Each field once: the secret ones the item holds first, then those it does not say it has, then the public ones.
 pub fn fields_in_question(item: &ItemInfo, fields: &[String]) -> Vec<String>;
@@ -391,6 +394,8 @@ pub fn reads_private_key(item: &ItemInfo, fields: &[String]) -> bool; // no fiel
 called for every request and once a second while one runs, so it should answer from what is true then. A peer is the one entry whose `id` is the
 key its link proved; two entries with one id are refused both.
 
+- `Peers::programs` is the same for other programs of this user, over `guacara_link::serve_door`: one set of rules decides both,
+  and a program signs with no key. An entry that may use nothing is one that was refused.
 - `access` is over every instance, those added later too. `Read`: list, look and read, but no private key. `Modify`: add
   and change items as well. `Full`: remove items, read private keys and sign with them as well. `keys`, `secrets` and
   `write` give more, each where it names; a removal needs `Full`.

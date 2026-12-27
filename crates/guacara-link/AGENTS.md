@@ -47,7 +47,8 @@ pub trait Serving: Send + Sync {
     fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read or Written as a value; None: no answer
 }
 pub fn serve(&TcpListener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)
-pub fn serve_door(&door::Listener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)   // blocks, as `serve`
+pub fn serve_door(&door::Listener, &Identity, serving: &(dyn Fn(Option<u32>) -> Arc<dyn Serving> + Sync), stop: &AtomicBool)
+                                                              // blocks, as `serve`; one `Serving` for each process that knocks
 pub fn serve_link(Wire, source: Option<SocketAddr>, &Identity, &Arc<dyn Serving>, stop: &AtomicBool) -> Result<(), Error>
 pub type Wire = Box<dyn coqui_transport::Channel>;
 pub fn pipe() -> Result<(Wire, Wire), Error>

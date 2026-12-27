@@ -305,11 +305,13 @@ pub fn serve(
 }
 
 /// As [`serve`], for the programs of this user that knock at a [`door`]: at most [`MAX_AT_A_DOOR`] at once. The system
-/// lets nobody else in, and a connection it does not say is this user's is closed unanswered.
+/// lets nobody else in, and a connection it does not say is this user's is closed unanswered. `serving` makes what answers
+/// one connection from the id of the process that opened it, where the system says: it is for a person to read, since the
+/// process may have ended and its id been given to another.
 pub fn serve_door(
     listener: &Listener,
     identity: &Identity,
-    serving: &Arc<dyn Serving>,
+    serving: &(dyn Fn(Option<u32>) -> Arc<dyn Serving> + Sync),
     stop: &AtomicBool,
 ) {
     let standing = Standing::default();
@@ -336,8 +338,10 @@ pub fn serve_door(
             running.fetch_add(1, Ordering::SeqCst);
             let (standing, running) = (&standing, &running);
             scope.spawn(move || {
+                let process = stream.peer().ok().and_then(|peer| peer.process);
+                let serving = serving(process);
                 let answered = within(stream)
-                    .and_then(|wire| link(wire, None, identity, serving, stop, standing, None));
+                    .and_then(|wire| link(wire, None, identity, &serving, stop, standing, None));
                 if let Err(error) = answered {
                     tracing::warn!("a connection was refused: {error}");
                 }

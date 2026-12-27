@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use common::keys::{item, made};
 use common::{instance, registry};
 use guacara::peers::{KEPT_FOR, MAX_SITES, Peers, sites_in_question};
-use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, Settings};
+use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Settings};
 use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
 use guacara_api::{
     Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Read, Reading, Removing, Writing,
@@ -1014,4 +1014,52 @@ fn a_person_reads_what_a_machine_changes_and_a_no_changes_nothing() {
     two.revokes.store(false, Ordering::SeqCst);
     let kept = read(&link, "vault/github").unwrap();
     assert_eq!(*kept.fields[0].value.expose(), format!("{SECRET}-github"));
+}
+
+/// The same rules as a paired machine's, in a program's own words.
+#[test]
+fn a_program_reads_what_it_was_given_and_changes_nothing() {
+    let two = Two::at(Access::None, true);
+    let program = |access| ProgramSettings {
+        id: two.there.peer_id().to_string(),
+        access,
+        ..ProgramSettings::default()
+    };
+    let granted = Arc::new(Mutex::new(program(Access::None)));
+    let now = Arc::clone(&granted);
+    let mut caller = Caller::new("tests");
+    caller.attended = true;
+    let serving: Arc<dyn guacara_link::Serving> = Arc::new(Peers::programs(
+        Arc::clone(&two.guacara),
+        caller,
+        move || BTreeMap::from([("tool".to_owned(), now.lock().unwrap().clone())]),
+    ));
+    let link = || {
+        let (near, far) = pipe().unwrap();
+        let (here, serving, stop) = (
+            two.here.clone(),
+            Arc::clone(&serving),
+            Arc::clone(&two.stop),
+        );
+        std::thread::spawn(move || serve_link(far, None, &here, &serving, &stop));
+        Link::over(near, &two.there, two.here.peer_id()).expect("a link")
+    };
+    assert!(
+        read(&link(), "vault/github").is_err(),
+        "one that was refused gets nothing"
+    );
+
+    *granted.lock().unwrap() = program(Access::Read);
+    let answer = read(&link(), "vault/github").expect("answered");
+    assert_eq!(answer.outcome, Outcome::Done);
+    let asked = two.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("to the program \"tool\"?"), "{asked:?}");
+
+    let written = link().write(writing(Some("vault/github"), "password"), None);
+    assert_eq!(written.expect("answered").outcome, Outcome::Refused);
+    assert!(
+        !two.sign(&link()),
+        "a program signs through the SSH agent alone"
+    );
 }

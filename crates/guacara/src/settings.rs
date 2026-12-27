@@ -26,6 +26,9 @@ pub struct Settings {
     pub peers: BTreeMap<String, PeerSettings>,
     /// How this machine serves paired ones.
     pub serve: ServeSettings,
+    /// Each program of this user that asked for the vaults open here, by the name it has here, and what it may use: nothing,
+    /// unless it says otherwise.
+    pub programs: BTreeMap<String, ProgramSettings>,
     /// Directories (or single files) provider libraries are loaded from. Only libraries that declare the kind
     /// `guacara_secrets` are loaded. A relative path read from a file is relative to that file's directory.
     pub libraries: Vec<PathBuf>,
@@ -147,6 +150,56 @@ impl Default for PeerSettings {
             secrets: Vec::new(),
             write: Vec::new(),
             confirm: true,
+        }
+    }
+}
+
+/// A program of this user on this computer: how it is known, and what it may use of the vaults open here. One that is here
+/// and may use nothing was refused, and is not asked about again. Unknown keys are refused.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct ProgramSettings {
+    /// Its id, `sha256:...`, from the key it proves.
+    pub id: String,
+    /// Where the system said it runs from when the person was asked. It tells the person which program this is; the key
+    /// is what is checked.
+    pub path: Option<String>,
+    /// What it may do with every vault. The lists below give more, each where it names.
+    pub access: Access,
+    /// The secrets it may read, as in [`PeerSettings::secrets`]. Empty, none.
+    pub secrets: Vec<String>,
+    /// Where it may add and change, as in [`PeerSettings::write`]. Empty, nowhere.
+    pub write: Vec<String>,
+    /// Whether a person is asked about every read, change and removal. With nobody to ask, they are refused.
+    pub confirm: bool,
+}
+
+impl Default for ProgramSettings {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            path: None,
+            access: Access::None,
+            secrets: Vec::new(),
+            write: Vec::new(),
+            confirm: true,
+        }
+    }
+}
+
+impl ProgramSettings {
+    /// The same grants as a paired machine's, which one set of rules decides. It signs with no key: the SSH agent is for
+    /// that.
+    #[must_use]
+    pub fn as_peer(&self) -> PeerSettings {
+        PeerSettings {
+            id: self.id.clone(),
+            address: None,
+            access: self.access,
+            keys: Vec::new(),
+            secrets: self.secrets.clone(),
+            write: self.write.clone(),
+            confirm: self.confirm,
         }
     }
 }

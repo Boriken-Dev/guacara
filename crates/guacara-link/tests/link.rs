@@ -271,7 +271,12 @@ fn a_door_answers_an_admitted_program_of_this_user_and_no_other_key() {
     ));
     let listener = door::listen(&name).unwrap();
     assert!(matches!(door::listen(&name), Err(door::DoorError::Taken)));
-    let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
+    let admitted = there.peer_id();
+    let knocked = std::sync::Mutex::new(Vec::new());
+    let serving = |process: Option<u32>| -> Arc<dyn Serving> {
+        knocked.lock().unwrap().push(process);
+        Arc::new(Echo(admitted))
+    };
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
         scope.spawn(|| serve_door(&listener, &here, &serving, &stop));
@@ -286,4 +291,6 @@ fn a_door_answers_an_admitted_program_of_this_user_and_no_other_key() {
         assert!(refused.is_err());
         assert!(matches!(other, Err(Error::NotProven { .. })));
     });
+    let knocked = knocked.into_inner().unwrap();
+    assert_eq!(knocked, [Some(std::process::id()); 3]);
 }

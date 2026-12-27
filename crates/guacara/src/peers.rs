@@ -1,4 +1,5 @@
-//! What this machine lets paired machines use: the SSH agent and reads of secrets over a proven link.
+//! What this machine lets paired machines use, and other programs of this user: the SSH agent and reads of secrets over a
+//! proven link.
 //!
 //! Pairing says who may connect and nothing else. What a peer may use is its [`PeerSettings`], looked up from the key
 //! its link proved for every request, never from a name in a message; empty settings give nothing. Nothing is relayed:
@@ -22,7 +23,7 @@ use guacara_link::{Asking, PeerId, Protocol, Serving};
 use crate::agents::{names, names_whole};
 use crate::ask::{Ask, Asked as Said, Asker};
 use crate::confirm::Confirmed;
-use crate::settings::{Access, PeerSettings, SshAgentSettings};
+use crate::settings::{Access, PeerSettings, ProgramSettings, SshAgentSettings};
 use crate::ssh_agent::{SERVED, SshAgent, failure};
 use crate::view::without_username;
 use crate::{Error, Guacara};
@@ -50,8 +51,33 @@ const PLACES: usize = 32;
 /// The peers as the settings name them now.
 type Now = Box<dyn Fn() -> BTreeMap<String, PeerSettings> + Send + Sync>;
 
-/// Answers paired machines from a library's instances. It is what [`guacara_link::serve`] is given.
+/// Who the peers are, as a person reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Who {
+    Machines,
+    Programs,
+}
+
+impl Who {
+    const fn called(self) -> &'static str {
+        match self {
+            Self::Machines => "the paired machine",
+            Self::Programs => "the program",
+        }
+    }
+
+    const fn asks(self) -> &'static str {
+        match self {
+            Self::Machines => "asked over the network by",
+            Self::Programs => "asked on this computer by",
+        }
+    }
+}
+
+/// Answers paired machines, or other programs of this user, from a library's instances. It is what
+/// [`guacara_link::serve`] and [`guacara_link::serve_door`] are given.
 pub struct Peers {
+    who: Who,
     guacara: Arc<Guacara>,
     caller: Caller,
     now: Now,
@@ -99,7 +125,7 @@ fn refused(why: &str) -> Not {
 
 /// The one refusal for what is not granted, whether or not it is there.
 fn not_granted() -> Not {
-    refused("nothing of that name is granted to this machine")
+    refused("nothing of that name is granted to who asks")
 }
 
 fn stopped(instance: &str, error: &Error) -> Not {
@@ -249,6 +275,7 @@ fn hides(item: &ItemInfo, fields: &[String]) -> bool {
 
 /// A peer as it is asked about: its name here, its key and what it is granted now.
 struct Asked<'a> {
+    who: Who,
     name: &'a str,
     id: &'a PeerId,
     settings: &'a PeerSettings,
@@ -299,11 +326,32 @@ impl Peers {
         now: impl Fn() -> BTreeMap<String, PeerSettings> + Send + Sync + 'static,
     ) -> Self {
         Self {
+            who: Who::Machines,
             guacara,
             caller,
             now: Box::new(now),
             waiting: Arc::default(),
             places: Mutex::default(),
+        }
+    }
+
+    /// The same for programs of this user on this computer, by [`ProgramSettings`]. None signs with a key: the SSH agent
+    /// is for that.
+    #[must_use]
+    pub fn programs(
+        guacara: Arc<Guacara>,
+        caller: Caller,
+        now: impl Fn() -> BTreeMap<String, ProgramSettings> + Send + Sync + 'static,
+    ) -> Self {
+        let as_peers = move || {
+            now()
+                .into_iter()
+                .map(|(name, program)| (name, program.as_peer()))
+                .collect()
+        };
+        Self {
+            who: Who::Programs,
+            ..Self::new(guacara, caller, as_peers)
         }
     }
 
@@ -361,7 +409,7 @@ impl Peers {
 
     fn caller(&self, peer: &str) -> Caller {
         let mut caller = self.caller.clone();
-        caller.on_behalf = Some(format!("the paired machine {peer}"));
+        caller.on_behalf = Some(format!("{} {peer}", self.who.called()));
         caller
     }
 
@@ -401,7 +449,7 @@ impl Peers {
             });
         };
         if found.kind == SESSION {
-            return Err(refused("a session is not given to another machine"));
+            return Err(refused("a session is not given over a link"));
         }
         Ok((instance, found))
     }
@@ -435,7 +483,7 @@ impl Peers {
 
     fn read_granted(&self, asked: &Asked<'_>, mut reading: Reading) -> Result<Read, Not> {
         if reading.lease.is_some() {
-            return Err(refused("no lease is given to another machine"));
+            return Err(refused("no lease is given over a link"));
         }
         if reading.fields.len() > FIELDS || reading.fields.iter().any(|field| field.len() > NAME) {
             return Err(refused("too many fields, or a name too long"));
@@ -444,7 +492,7 @@ impl Peers {
         let caller = self.caller(asked.name);
         let (instance, item) = Self::item(asked, &named, &caller, PeerSettings::may_read)?;
         let keys = asked.settings.may_read_keys(instance, &item.id);
-        let no_key = || refused("a private key is not given to this machine");
+        let no_key = || refused("a private key is not given to who asks");
         if !keys && reads_private_key(&item, &reading.fields) {
             return Err(no_key());
         }
@@ -468,12 +516,13 @@ impl Peers {
             let answer = asked.library.confirm(
                 &caller,
                 format!(
-                    "Give {what} of {title:?} in {instance:?} to the paired machine {:?}?",
+                    "Give {what} of {title:?} in {instance:?} to {} {:?}?",
+                    asked.who.called(),
                     asked.name
                 ),
                 instance,
                 &item.id,
-                format!("asked over the network by {}", asked.id),
+                format!("{} {}", asked.who.asks(), asked.id),
             );
             if answer != Confirmed::Yes {
                 return Err(refused(answer.why()));
@@ -559,14 +608,10 @@ impl Peers {
 
     fn write(&self, asked: &Asked<'_>, mut writing: Writing) -> Result<Written, Not> {
         if writing.options.is_some() {
-            return Err(refused(
-                "a vault's own options are not taken from another machine",
-            ));
+            return Err(refused("a vault's own options are not taken over a link"));
         }
         if writing.places.is_some() {
-            return Err(refused(
-                "where an item is kept is not taken from another machine",
-            ));
+            return Err(refused("where an item is kept is not taken over a link"));
         }
         let hosts = writing.hosts.as_deref().unwrap_or_default();
         if hosts.len() > FIELDS || hosts.iter().any(|host| host.len() > NAME) {
@@ -578,7 +623,7 @@ impl Peers {
             return Err(refused("too many fields, or a name too long"));
         }
         if writing.kind.as_deref() == Some(SESSION) {
-            return Err(refused("a session is not taken from another machine"));
+            return Err(refused("a session is not taken over a link"));
         }
         let caller = self.caller(asked.name);
         let name = match writing.item.take() {
@@ -616,7 +661,8 @@ impl Peers {
         };
         let does = Self::changes(asked, found.as_ref(), &writing, &set)?;
         let question = format!(
-            "Let the paired machine {:?} {what} in {instance:?} ({does})?",
+            "Let {} {:?} {what} in {instance:?} ({does})?",
+            asked.who.called(),
             asked.name
         );
         self.agreed(asked, &caller, (instance, id, found.as_ref()), question)?;
@@ -692,7 +738,8 @@ impl Peers {
         let name = core::mem::take(&mut removing.item);
         let (instance, item) = Self::item(asked, &name, &caller, may)?;
         let question = format!(
-            "Let the paired machine {:?} remove {} from {instance:?}?",
+            "Let {} {:?} remove {} from {instance:?}?",
+            asked.who.called(),
             asked.name,
             named(&item)
         );
@@ -869,7 +916,7 @@ impl Serving for Peers {
         let answer = SshAgent::new(&self.library(peer), offered, self.caller(&name))
             .without_relaying()
             .confirming_every_use(settings.confirm)
-            .answer(&format!("the paired machine {name:?}, {peer}"), request);
+            .answer(&format!("{} {name:?}, {peer}", self.who.called()), request);
         if self.stands(peer, &name, &settings) {
             answer
         } else {
@@ -881,6 +928,7 @@ impl Serving for Peers {
     fn secrets(&self, peer: &PeerId, asking: Asking) -> Option<Value> {
         let (name, settings) = self.peer(peer)?;
         let asked = Asked {
+            who: self.who,
             name: &name,
             id: peer,
             settings: &settings,
