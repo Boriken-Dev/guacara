@@ -15,16 +15,22 @@ const _schema = {
     'away': {
       'type': 'string',
       'title': 'Lock the vaults',
-      'description': 'Locks every vault while you are away. Browsers and paired machines get nothing from a locked one.',
+      'description': 'Locks every vault while you are away. The computer going to sleep counts as the screen locking. Browsers and paired machines get nothing from a locked one.',
       'oneOf': [
         {'const': 'never', 'title': 'Only when I lock them'},
+        {'const': 'locked', 'title': 'When the screen locks'},
         {
-          'const': 'locked',
-          'title': 'When the screen locks or the computer sleeps',
+          'const': '5',
+          'title': 'When the screen locks, or after 5 minutes without a touch',
         },
-        {'const': '5', 'title': 'Then, or after 5 minutes without a touch'},
-        {'const': '15', 'title': 'Then, or after 15 minutes without a touch'},
-        {'const': '60', 'title': 'Then, or after an hour without a touch'},
+        {
+          'const': '15',
+          'title': 'When the screen locks, or after 15 minutes without a touch',
+        },
+        {
+          'const': '60',
+          'title': 'When the screen locks, or after an hour without a touch',
+        },
       ],
       'default': '15',
     },
