@@ -161,6 +161,8 @@ impl TryFrom<AppSettings> for AppProvider {
     /// Reads the file, builds the library and begins to serve what the file says the app serves. A file that cannot be
     /// read opens no instance and is told by [`App::config`]; nothing is written to it then.
     fn try_from(settings: AppSettings) -> Result<Self, ProviderError> {
+        #[cfg(unix)]
+        crate::files::allow_enough();
         let path = match settings.config {
             Some(path) => PathBuf::from(path),
             None => Settings::default_path().map_err(|error| refused(&error))?,

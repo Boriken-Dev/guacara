@@ -4,6 +4,8 @@
 extern crate alloc;
 
 mod browsers;
+#[cfg(unix)]
+mod files;
 pub mod generate;
 mod grants;
 mod introductions;

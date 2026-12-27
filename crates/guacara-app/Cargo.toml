@@ -29,6 +29,10 @@ getrandom = { workspace = true }
 zeroize = { workspace = true }
 tracing = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+# The limit of open files.
+rustix = { workspace = true }
+
 [dev-dependencies]
 guacara-api = { workspace = true, features = ["testing"] }
 # Named so cargo builds its library beside the tests, which load it as a person's own; never named in code.
