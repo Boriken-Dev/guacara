@@ -21,17 +21,17 @@ dependencies:
   material_ui: ^1.11.1
   path_provider: ^2.1.5
   # Values, the library's kind and the forms. ../Cargo.toml pins an earlier commit with the same Rust sources: this one adds
-  # the build hook's way to macOS's own headers.
+  # the build hook's way to macOS's own headers, and a generator that takes a kind's later generations.
   guatiao:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
+      ref: a3ba8258daeee5d1b9be86f950aac181490d1102
   guatiao_flutter:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_flutter
-      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
+      ref: a3ba8258daeee5d1b9be86f950aac181490d1102
 
 # guatiao_flutter names these two as released packages: all three are of one commit.
 dependency_overrides:
@@ -39,12 +39,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
+      ref: a3ba8258daeee5d1b9be86f950aac181490d1102
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
+      ref: a3ba8258daeee5d1b9be86f950aac181490d1102
 
 dev_dependencies:
   flutter_test:
