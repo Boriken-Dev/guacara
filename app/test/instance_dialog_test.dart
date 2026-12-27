@@ -67,7 +67,9 @@ void main() {
     expect(core.saved?.provider, 'cupboard');
   });
 
-  testWidgets('a new vault begins as the first type that keeps things', (tester) async {
+  testWidgets('a new vault begins as the first type that keeps things', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
