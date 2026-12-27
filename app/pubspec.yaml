@@ -14,23 +14,24 @@ dependencies:
   caney:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: 7145b3b5d1548cda6283efca6139763029d4f913
+      ref: ed716f2f7ef7ede7724804f6826cedd8bdb4dd5f
   # The mark and the drawing behind the unlock page: caney draws its own with it.
   flutter_svg: ^2.3.0
   # In place of package:flutter/material.dart, which caney's widgets do not see.
   material_ui: ^1.11.1
   path_provider: ^2.1.5
-  # Values, the library's kind and the forms, at the revision ../Cargo.toml pins.
+  # Values, the library's kind and the forms. ../Cargo.toml pins an earlier commit with the same Rust sources: this one adds
+  # the build hook's way to macOS's own headers.
   guatiao:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: cf1b1c9d0fdae98c35702299f3cff150fe985478
+      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
   guatiao_flutter:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_flutter
-      ref: cf1b1c9d0fdae98c35702299f3cff150fe985478
+      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
 
 # guatiao_flutter names these two as released packages: all three are of one commit.
 dependency_overrides:
@@ -38,12 +39,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: cf1b1c9d0fdae98c35702299f3cff150fe985478
+      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: cf1b1c9d0fdae98c35702299f3cff150fe985478
+      ref: f1b8358e1258cb9ec1b57ddf7c6a974aeca6c783
 
 dev_dependencies:
   flutter_test:

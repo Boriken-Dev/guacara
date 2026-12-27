@@ -33,13 +33,13 @@ guacara-secrets-remote = { path = "providers/secrets/remote" }
 
 # Values, schemas and the plugin interface, pinned by commit. `guatiao` declares `links`, so a build holds one
 # revision of it: a host that links this pins the same one.
-guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "cf1b1c9d0fdae98c35702299f3cff150fe985478", features = ["provider"] }
+guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "60dded531dc11a90329eb705c0d4b59d0886dda8", features = ["provider"] }
 # A reference's parts are percent-encoded, so an item's name may hold any character.
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
 # Text formats over guatiao values: the kinds' description in the contract test, the configuration file, and the command line's JSON.
-guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "cf1b1c9d0fdae98c35702299f3cff150fe985478" }
+guatiao-serde = { git = "https://github.com/Boriken-Dev/guatiao", rev = "60dded531dc11a90329eb705c0d4b59d0886dda8" }
 # Forms over a schema: the desktop app's native file carries its C surface, which the app's form widgets call.
-guatiao-intake = { git = "https://github.com/Boriken-Dev/guatiao", rev = "cf1b1c9d0fdae98c35702299f3cff150fe985478" }
+guatiao-intake = { git = "https://github.com/Boriken-Dev/guatiao", rev = "60dded531dc11a90329eb705c0d4b59d0886dda8" }
 # Events from the library; only the binary installs a subscriber.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 # The binary's log, filtered by GUACARA_LOG.
@@ -101,7 +101,7 @@ futures-util = { version = "0.3", default-features = false }
 # The default host's HTTP exchange (feature `http`): a blocking client with no TLS of its own; coqui-syshttp makes each
 # connection through the system's proxy and with the operating system's certificate verifier. MIT OR Apache-2.0.
 ureq = { version = "3.5", default-features = false }
-coqui-syshttp = { git = "https://github.com/Boriken-Dev/coqui-syshttp", rev = "853ec39798e0daa76c6948b31eba168383ca0b54", default-features = false, features = ["ureq"] }
+coqui-syshttp = { git = "https://github.com/Boriken-Dev/coqui-syshttp", rev = "74c866a54297d1b053ca5daaa0539c7983af9841", default-features = false, features = ["ureq"] }
 
 # The Bitwarden provider's cryptography, RustCrypto, MIT OR Apache-2.0 unless said: the vault's EncStrings are
 # AES-256-CBC with an HMAC-SHA256 over the IV and the ciphertext.
@@ -129,15 +129,16 @@ ssh-agent-lib = { version = "=0.7.0-rc.0", default-features = false }
 ssh-encoding = { version = "0.4", default-features = false, features = ["alloc"] }
 # The SSH agent's local endpoint and the browser link's: a Unix socket or a Windows named pipe that only this user opens;
 # `channel` lets the browser link run a cabuya session over one.
-coqui-transport-pipe = { git = "https://github.com/Boriken-Dev/coqui-transport-pipe", rev = "4414a69a1b4d6b480ff5935fb9145bf1030fcbeb", features = ["channel"] }
+coqui-transport-pipe = { git = "https://github.com/Boriken-Dev/coqui-transport-pipe", rev = "2c8534d0d04714f20c0471ec8051b9ef8b1cca6c", features = ["channel"] }
 # The link between two machines and what is asked over it: identities, pairing, the two protocols.
 guacara-link = { path = "crates/guacara-link" }
 # The proven, sealed link itself and the named streams over it; `sealed` is identities, proofs and pairing by PIN.
-cabuya = { git = "https://github.com/Boriken-Dev/cabuya", rev = "67235bae9239a43b0170c2379e26681a36a9ad5e", default-features = false, features = ["sealed"] }
-# What a link runs over: framed TCP, or memory in tests. The revision cabuya's channels are typed by.
-coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "c4b765e7b0d25729781a3318bfe607b160d3d697", default-features = false }
+cabuya = { git = "https://github.com/Boriken-Dev/cabuya", rev = "0596853f416c178d3c600ae243554953e91d9f27", default-features = false, features = ["sealed"] }
+# What a link runs over: framed TCP, or memory in tests; `process` runs a provider's program to its end. The revision
+# cabuya's channels are typed by.
+coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "518f6b692f6e89fa2a22a6960c10b20984081a1f", default-features = false }
 # A peer's id, and the store a pairing writes to. The revision cabuya names.
-coqui-peer = { git = "https://github.com/Boriken-Dev/coqui-peer", rev = "77490317988a2e90b72f3a877e321f16a7f6271b" }
+coqui-peer = { git = "https://github.com/Boriken-Dev/coqui-peer", rev = "0af42bb803bf8f8f3e1c3fa96be05e44f8436429" }
 # One-time code seeds are base32. MIT.
 data-encoding = { version = "2", default-features = false, features = ["alloc"] }
 
@@ -152,7 +153,7 @@ windows-registry = "0.6"
 
 # One `PeerId` across the graph needs one source: the proof methods under cabuya name coqui-peer by version.
 [patch.crates-io]
-coqui-peer = { git = "https://github.com/Boriken-Dev/coqui-peer", rev = "77490317988a2e90b72f3a877e321f16a7f6271b" }
+coqui-peer = { git = "https://github.com/Boriken-Dev/coqui-peer", rev = "0af42bb803bf8f8f3e1c3fa96be05e44f8436429" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

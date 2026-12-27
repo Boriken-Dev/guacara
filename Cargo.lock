@@ -210,7 +210,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 [[package]]
 name = "cabuya"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/cabuya?rev=67235bae9239a43b0170c2379e26681a36a9ad5e#67235bae9239a43b0170c2379e26681a36a9ad5e"
+source = "git+https://github.com/Boriken-Dev/cabuya?rev=0596853f416c178d3c600ae243554953e91d9f27#0596853f416c178d3c600ae243554953e91d9f27"
 dependencies = [
  "coqui-builder",
  "coqui-peer",
@@ -341,7 +341,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 [[package]]
 name = "coqui-builder"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=8b640c314b7a08abaf7e58c66c04c818b4f32ad9#8b640c314b7a08abaf7e58c66c04c818b4f32ad9"
+source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=c51fa9448ba0ea33826528b3fdd27d0a22512c63#c51fa9448ba0ea33826528b3fdd27d0a22512c63"
 dependencies = [
  "coqui-builder-derive",
 ]
@@ -349,7 +349,7 @@ dependencies = [
 [[package]]
 name = "coqui-builder-derive"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=8b640c314b7a08abaf7e58c66c04c818b4f32ad9#8b640c314b7a08abaf7e58c66c04c818b4f32ad9"
+source = "git+https://github.com/Boriken-Dev/coqui-builder?rev=c51fa9448ba0ea33826528b3fdd27d0a22512c63#c51fa9448ba0ea33826528b3fdd27d0a22512c63"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -364,7 +364,7 @@ source = "git+https://github.com/Boriken-Dev/coqui-net-acl?rev=7c0698359da28a177
 [[package]]
 name = "coqui-peer"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/coqui-peer?rev=77490317988a2e90b72f3a877e321f16a7f6271b#77490317988a2e90b72f3a877e321f16a7f6271b"
+source = "git+https://github.com/Boriken-Dev/coqui-peer?rev=0af42bb803bf8f8f3e1c3fa96be05e44f8436429#0af42bb803bf8f8f3e1c3fa96be05e44f8436429"
 dependencies = [
  "coqui-builder",
  "data-encoding",
@@ -382,7 +382,7 @@ dependencies = [
 [[package]]
 name = "coqui-peer-noise"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-peer-noise?rev=e28e723e9d31e3c7fd659c88511bf0211eb6e3b2#e28e723e9d31e3c7fd659c88511bf0211eb6e3b2"
+source = "git+https://github.com/Boriken-Dev/coqui-peer-noise?rev=56463706136373f8c05f91d165559f160dea037e#56463706136373f8c05f91d165559f160dea037e"
 dependencies = [
  "aes-gcm",
  "coqui-builder",
@@ -399,7 +399,7 @@ dependencies = [
 [[package]]
 name = "coqui-peer-webcrypto"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-peer-webcrypto?rev=aeddc23835da3946f52d6ffbbe243a6352bfac55#aeddc23835da3946f52d6ffbbe243a6352bfac55"
+source = "git+https://github.com/Boriken-Dev/coqui-peer-webcrypto?rev=7c6b7456637f0f2963657a59bdc38a3d36997b6a#7c6b7456637f0f2963657a59bdc38a3d36997b6a"
 dependencies = [
  "aes-gcm",
  "coqui-builder",
@@ -417,7 +417,7 @@ dependencies = [
 [[package]]
 name = "coqui-proxy"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-proxy?rev=91191c86ac4bf093dcfa721131b572f3a75ec3e6#91191c86ac4bf093dcfa721131b572f3a75ec3e6"
+source = "git+https://github.com/Boriken-Dev/coqui-proxy?rev=45ebebb28061c7c50657072eff48eef54ed9823a#45ebebb28061c7c50657072eff48eef54ed9823a"
 dependencies = [
  "base64 0.22.1",
  "coqui-net-acl",
@@ -426,7 +426,7 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-platform-verifier",
- "thiserror",
+ "thiserror 2.0.24",
  "tracing",
  "windows-sys 0.61.2",
 ]
@@ -446,7 +446,7 @@ dependencies = [
  "serde_json",
  "sha1 0.10.7",
  "sha2 0.10.9",
- "thiserror",
+ "thiserror 2.0.24",
  "tracing",
  "windows-registry",
  "windows-sys 0.61.2",
@@ -457,27 +457,30 @@ dependencies = [
 [[package]]
 name = "coqui-syshttp"
 version = "0.1.0"
-source = "git+https://github.com/Boriken-Dev/coqui-syshttp?rev=853ec39798e0daa76c6948b31eba168383ca0b54#853ec39798e0daa76c6948b31eba168383ca0b54"
+source = "git+https://github.com/Boriken-Dev/coqui-syshttp?rev=74c866a54297d1b053ca5daaa0539c7983af9841#74c866a54297d1b053ca5daaa0539c7983af9841"
 dependencies = [
  "coqui-proxy",
  "coqui-sslcontext",
  "rustls",
- "thiserror",
+ "thiserror 2.0.24",
  "ureq",
 ]
 
 [[package]]
 name = "coqui-transport"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-transport?rev=c4b765e7b0d25729781a3318bfe607b160d3d697#c4b765e7b0d25729781a3318bfe607b160d3d697"
+source = "git+https://github.com/Boriken-Dev/coqui-transport?rev=518f6b692f6e89fa2a22a6960c10b20984081a1f#518f6b692f6e89fa2a22a6960c10b20984081a1f"
 dependencies = [
  "coqui-builder",
+ "rustix",
+ "win32job",
+ "zeroize",
 ]
 
 [[package]]
 name = "coqui-transport-pipe"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/coqui-transport-pipe?rev=4414a69a1b4d6b480ff5935fb9145bf1030fcbeb#4414a69a1b4d6b480ff5935fb9145bf1030fcbeb"
+source = "git+https://github.com/Boriken-Dev/coqui-transport-pipe?rev=2c8534d0d04714f20c0471ec8051b9ef8b1cca6c#2c8534d0d04714f20c0471ec8051b9ef8b1cca6c"
 dependencies = [
  "coqui-builder",
  "coqui-peer",
@@ -1007,6 +1010,7 @@ dependencies = [
  "base64 0.22.1",
  "cabuya",
  "coqui-syshttp",
+ "coqui-transport",
  "coqui-transport-pipe",
  "getrandom 0.4.4",
  "guacara-api",
@@ -1282,7 +1286,7 @@ dependencies = [
 [[package]]
 name = "guatiao"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=cf1b1c9d0fdae98c35702299f3cff150fe985478#cf1b1c9d0fdae98c35702299f3cff150fe985478"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=60dded531dc11a90329eb705c0d4b59d0886dda8#60dded531dc11a90329eb705c0d4b59d0886dda8"
 dependencies = [
  "guatiao-derive",
  "libloading",
@@ -1295,7 +1299,7 @@ dependencies = [
 [[package]]
 name = "guatiao-derive"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=cf1b1c9d0fdae98c35702299f3cff150fe985478#cf1b1c9d0fdae98c35702299f3cff150fe985478"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=60dded531dc11a90329eb705c0d4b59d0886dda8#60dded531dc11a90329eb705c0d4b59d0886dda8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1305,7 +1309,7 @@ dependencies = [
 [[package]]
 name = "guatiao-intake"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=cf1b1c9d0fdae98c35702299f3cff150fe985478#cf1b1c9d0fdae98c35702299f3cff150fe985478"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=60dded531dc11a90329eb705c0d4b59d0886dda8#60dded531dc11a90329eb705c0d4b59d0886dda8"
 dependencies = [
  "guatiao",
 ]
@@ -1313,7 +1317,7 @@ dependencies = [
 [[package]]
 name = "guatiao-serde"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=cf1b1c9d0fdae98c35702299f3cff150fe985478#cf1b1c9d0fdae98c35702299f3cff150fe985478"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=60dded531dc11a90329eb705c0d4b59d0886dda8#60dded531dc11a90329eb705c0d4b59d0886dda8"
 dependencies = [
  "anycfg",
  "guatiao",
@@ -1556,7 +1560,7 @@ dependencies = [
  "jni-sys",
  "log",
  "simd_cesu8",
- "thiserror",
+ "thiserror 2.0.24",
  "windows-link 0.100.0",
 ]
 
@@ -2125,7 +2129,7 @@ checksum = "4a09c5e166b18572c1a5a18ba88b6626bb6c869fb63f1f20da7246b173e9e140"
 dependencies = [
  "indexmap",
  "nix",
- "windows",
+ "windows 0.101.0",
 ]
 
 [[package]]
@@ -2756,7 +2760,7 @@ dependencies = [
  "ssh-encoding",
  "ssh-key",
  "subtle",
- "thiserror",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -2885,11 +2889,31 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
+version = "1.0.69"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
+dependencies = [
+ "thiserror-impl 1.0.69",
+]
+
+[[package]]
+name = "thiserror"
 version = "2.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c21300cb2a837045128c2d4c73955e9e85128ad08d789c1b41c24ee1b116d8d6"
 dependencies = [
- "thiserror-impl",
+ "thiserror-impl 2.0.24",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "1.0.69"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3227,6 +3251,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "win32job"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21b25acac91041257d64f5625690b626133e0ca9e4e17814552b5803b1a82f7c"
+dependencies = [
+ "thiserror 1.0.69",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3259,16 +3293,37 @@ checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windows"
+version = "0.62.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "527fadee13e0c05939a6a05d5bd6eec6cd2e3dbd648b9f8e447c6518133d8580"
+dependencies = [
+ "windows-collections 0.3.2",
+ "windows-core 0.62.2",
+ "windows-future 0.3.2",
+ "windows-numerics 0.3.1",
+]
+
+[[package]]
+name = "windows"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fa86febe1d5f623619e56067e9c6f84c368cf94f9f36df738875a0dc5affd752"
 dependencies = [
- "windows-collections",
- "windows-core",
- "windows-future",
- "windows-numerics",
+ "windows-collections 0.101.0",
+ "windows-core 0.101.0",
+ "windows-future 0.101.0",
+ "windows-numerics 0.101.0",
  "windows-reference",
  "windows-time",
+]
+
+[[package]]
+name = "windows-collections"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "23b2d95af1a8a14a3c7367e1ed4fc9c20e0a26e79551b1454d72583c97cc6610"
+dependencies = [
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -3277,7 +3332,20 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c988c3f56b2a0cf740d2837950f25c43539ea6c004a5244085ce6749e1c61f29"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0",
+]
+
+[[package]]
+name = "windows-core"
+version = "0.62.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb"
+dependencies = [
+ "windows-implement 0.60.2",
+ "windows-interface 0.59.3",
+ "windows-link 0.2.1",
+ "windows-result 0.4.1",
+ "windows-strings 0.5.1",
 ]
 
 [[package]]
@@ -3286,11 +3354,22 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27abecb0bac0f1602c4e0d0c885aca58e9a2a25d852135b96e4d0f9daf989aac"
 dependencies = [
- "windows-implement",
- "windows-interface",
+ "windows-implement 0.101.0",
+ "windows-interface 0.101.0",
  "windows-link 0.101.0",
  "windows-result 0.101.0",
  "windows-strings 0.101.0",
+]
+
+[[package]]
+name = "windows-future"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1d6f90251fe18a279739e78025bd6ddc52a7e22f921070ccdc67dde84c605cb"
+dependencies = [
+ "windows-core 0.62.2",
+ "windows-link 0.2.1",
+ "windows-threading 0.2.1",
 ]
 
 [[package]]
@@ -3299,9 +3378,20 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c1de418ec955682054a08c9a2925719c76af9408397fd89fc7c2418bd3b2551"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0",
  "windows-link 0.101.0",
- "windows-threading",
+ "windows-threading 0.101.0",
+]
+
+[[package]]
+name = "windows-implement"
+version = "0.60.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3309,6 +3399,17 @@ name = "windows-implement"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "33a7f9008fbe08b219a4d9b2db1ceff71b9ed7f0e02472a3bf2046a2b258f933"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "windows-interface"
+version = "0.59.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3359,11 +3460,21 @@ dependencies = [
 
 [[package]]
 name = "windows-numerics"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e2e40844ac143cdb44aead537bbf727de9b044e107a0f1220392177d15b0f26"
+dependencies = [
+ "windows-core 0.62.2",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-numerics"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d54e417b9761be91da0ab663a5e393e9e54820e55fa9a1d902b978bda3a71ba"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0",
 ]
 
 [[package]]
@@ -3372,7 +3483,7 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0a017bb8eab108f37103deaa4eaad24ce324c30c6f72628a59250be24c87466"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0",
  "windows-time",
 ]
 
@@ -3468,6 +3579,15 @@ dependencies = [
 
 [[package]]
 name = "windows-threading"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3949bd5b99cafdf1c7ca86b43ca564028dfe27d66958f2470940f73d86d75b37"
+dependencies = [
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-threading"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e1e41d72a0564ebe2cbb9487ed918acfc71d541683b84816a424dc3c7939592"
@@ -3481,7 +3601,7 @@ version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "186ef23b1710095987bf5281bd19e3669934d4353946f24cbdcfd0ed4f2deff6"
 dependencies = [
- "windows-core",
+ "windows-core 0.101.0",
 ]
 
 [[package]]

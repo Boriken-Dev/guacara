@@ -17,7 +17,7 @@ cache-file = ["dep:guacara-sealed", "dep:base64", "dep:zeroize"]
 # `ProcessHost::fetch`: HTTP exchanges through the system's proxy and certificate verifier (coqui-syshttp, ureq).
 http = ["dep:coqui-syshttp", "dep:ureq"]
 # Running a program with secrets handed to it and its output masked (`inject`), and generating a value: the system's random source.
-inject = ["dep:getrandom"]
+inject = ["dep:getrandom", "dep:process-wrap"]
 # `Guacara::sign` for the keys providers let be read: OpenSSH keys, signed with inside this process.
 sign = ["dep:ssh-key", "dep:signature", "dep:rsa"]
 # `guacara::ssh_agent`: the SSH agent protocol over those keys, on a socket or a named pipe only this user opens.
@@ -62,7 +62,8 @@ guacara-api = { workspace = true }
 # Turns on `Registry` and the scans; named in code only through `guacara_api::guatiao`.
 guatiao = { workspace = true, features = ["load"] }
 tracing = { workspace = true }
-process-wrap = { workspace = true }
+process-wrap = { workspace = true, optional = true }
+coqui-transport = { workspace = true, features = ["process"] }
 guacara-link = { workspace = true, optional = true }
 guacara-sealed = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
