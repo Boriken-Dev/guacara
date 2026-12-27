@@ -2,8 +2,8 @@
 //! drives it, and stands in for the person.
 //!
 //! It serves until its input ends. Each line of input is a command: `unlock <vault> <password>`, `lock <vault>`,
-//! `yes` or `no` (the answer to the question that waits), `forget` (every paired browser). It prints `ready`, then
-//! each question once, as JSON.
+//! `yes` or `no` (the answer to the question that waits), `save <choice>` (where a login goes), `forget` (every paired
+//! browser). It prints `ready`, then each question once, as JSON.
 #![allow(clippy::std_instead_of_core, clippy::std_instead_of_alloc)]
 
 use std::error::Error;
@@ -68,6 +68,11 @@ fn obey(app: &AppProvider, line: &str) -> Result<(), Box<dyn Error>> {
         [answer @ ("yes" | "no")] => {
             if let Some(question) = app.browsers()?.question {
                 app.answer_browser(question.id, answer == "yes")?;
+            }
+        }
+        ["save", choice] => {
+            if let Some(question) = app.browsers()?.question {
+                app.answer_browser_save(question.id, choice.parse()?)?;
             }
         }
         ["forget"] => {

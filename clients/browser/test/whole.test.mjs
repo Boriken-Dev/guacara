@@ -185,6 +185,49 @@ test("a login saved for https is filled in an http page only after a yes in the 
   view.close();
 });
 
+test("a login typed in the page is saved where the app says, and no part of the extension shows its password", { skip }, async () => {
+  const view = await popup();
+  const type = (user, pass) =>
+    page.run((user, pass) => {
+      document.forms[0].user.value = user;
+      document.forms[0].pass.value = pass;
+    }, user, pass);
+  await type("", "");
+  assert.equal((await ask(view, { op: "show" })).save, null, "nothing is typed");
+
+  await type("ben", "typed-pass-77");
+  let shown = await ask(view, { op: "show" });
+  assert.ok(shown.save && !JSON.stringify(shown).includes("typed-pass"), JSON.stringify(shown));
+  let answer = ask(view, { op: "save", tab: shown.save });
+  let asked = await question();
+  assert.deepEqual([asked.kind, asked.site, asked.username], ["save", shown.site, "ben"]);
+  assert.deepEqual([asked.vaults, asked.updates ?? [], asked.default_choice], [["home"], [], 0]);
+  assert.ok(!JSON.stringify(asked).includes("typed-pass"), "the question holds no password");
+  tell("no");
+  assert.equal((await answer).outcome, "refused");
+  answer = ask(view, { op: "save", tab: shown.save });
+  await question();
+  tell("save 0");
+  assert.deepEqual(await answer, { outcome: "done" });
+  const made = (await ask(view, { op: "show" })).answer.logins.find((each) => each.username === "ben");
+  assert.equal(made.title, "mail.example.test");
+
+  await type("ana", "typed-pass-88");
+  shown = await ask(view, { op: "show" });
+  answer = ask(view, { op: "save", tab: shown.save });
+  asked = await question();
+  assert.deepEqual([asked.updates.map((each) => each.title), asked.default_choice ?? null], [["Mail"], null]);
+  tell("save 1");
+  assert.equal((await answer).outcome, "done");
+  await type("", "");
+  assert.equal((await ask(view, { op: "fill", item: "secret:home/plain" })).outcome, "done");
+  assert.deepEqual(await values(), { user: "ana", pass: "typed-pass-88", trap: "", "": "" });
+
+  const kept = JSON.stringify(await view.run(() => chrome.storage.local.get(null)));
+  assert.ok(!kept.includes("typed-pass"), "the extension keeps no password");
+  view.close();
+});
+
 test("a login of another site is not given without a yes, and nothing after the browser is forgotten", { skip }, async () => {
   const view = await popup();
   const answer = ask(view, { op: "fill", item: "secret:home/other" });
