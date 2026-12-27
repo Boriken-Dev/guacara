@@ -294,7 +294,8 @@ Settings::from_file(&Path) -> Result<Settings, Error>     // .cfg: TOML, or what
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name` is the file's: its extension and the first line choose the format
 Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
 Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames; keeps the
-                                                                     // format of the file there and the first line that names it
+                                                                     // format of the file there, the first line that names it and the paths it writes
+                                                                     // relative, while they are the same place
 is_toml(&[u8], name: &str) -> Result<bool, Error>                    // whether a file can be edited a line at a time
 ```
 

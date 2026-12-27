@@ -365,3 +365,4 @@ All notable changes to this project are documented here. The format is based on
 - `guacara` and `guacara-browser`: so are the configuration file and the list of paired browsers.
 - The configuration file is `guacara/guacara.cfg` in the platform's configuration directory; it was `guacara.toml` beside that folder.
   A first line may name its format (`#!json`), and without one it is TOML. The app and `guacara peers` keep the format a file has.
+  A relative path in it stays relative when they write the file.

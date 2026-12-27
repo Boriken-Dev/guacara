@@ -152,6 +152,42 @@ fn a_file_is_read_while_it_is_replaced() {
 }
 
 #[test]
+fn a_path_the_file_writes_relative_stays_so_while_it_is_the_same_place() {
+    let folder = dir("relative");
+    let path = folder.join("guacara.cfg");
+    let elsewhere = folder.join("elsewhere.lib");
+    let shown = elsewhere.display();
+    std::fs::write(
+        &path,
+        format!(
+            "libraries = ['sub/one.lib', '{shown}']\n[cache.file]\npath = 'cache.sealed'\n[serve]\nidentity = 'me.pem'\ndoor = 'unix:s'\n"
+        ),
+    )
+    .unwrap();
+    let mut settings = Settings::from_file(&path).unwrap();
+    assert_eq!(settings.serve.identity, Some(folder.join("me.pem")));
+    settings.serve.programs_in_app = true;
+    settings.write_file(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let written = Settings::from_slice(&bytes, "guacara.cfg").unwrap();
+    assert_eq!(written.libraries, [PathBuf::from("sub/one.lib"), elsewhere]);
+    assert_eq!(
+        written.cache.file.unwrap().path,
+        PathBuf::from("cache.sealed")
+    );
+    assert_eq!(written.serve.identity, Some(PathBuf::from("me.pem")));
+    assert_eq!(written.serve.door.as_deref(), Some("unix:s"));
+    assert_eq!(Settings::from_file(&path).unwrap(), settings);
+
+    // Another place is written whole.
+    settings.serve.identity = Some(folder.join("sub").join("me.pem"));
+    settings.write_file(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let written = Settings::from_slice(&bytes, "guacara.cfg").unwrap();
+    assert_eq!(written.serve.identity, settings.serve.identity);
+}
+
+#[test]
 fn a_file_keeps_the_format_its_first_line_names() {
     let path = dir("first-line").join("guacara.cfg");
     let mut settings = Settings::default();
