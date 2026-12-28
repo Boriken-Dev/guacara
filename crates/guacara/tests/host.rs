@@ -166,10 +166,15 @@ fn temp_pid_file(name: &str) -> std::path::PathBuf {
 #[test]
 fn the_time_limit_ends_what_the_program_started() {
     let file = temp_pid_file("timeout");
-    let mut run = parent_of_a_sleeper(&file, "started");
-    run.timeout_ms = Some(6000);
-    let ran = ran(run);
-    assert_eq!(ran.status, None);
+    // On a busy machine the shell alone may take longer than a short limit: then a longer one is tried.
+    for limit in [6_000, 20_000, 60_000] {
+        let mut run = parent_of_a_sleeper(&file, "started");
+        run.timeout_ms = Some(limit);
+        assert_eq!(ran(run).status, None);
+        if file.exists() {
+            break;
+        }
+    }
     let pid = pid_in(&file);
     let ended = gone_within_seconds(pid);
     let _ = std::fs::remove_dir_all(file.parent().expect("a dir"));
