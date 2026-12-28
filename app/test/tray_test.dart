@@ -20,6 +20,10 @@ class _Main implements MainWindowHandle {
   @override
   final ValueNotifier<bool> shown = ValueNotifier(true);
   var raised = 0;
+  @override
+  MainClosing closing = MainClosing.hides;
+  @override
+  bool minimizeHides = false;
 
   @override
   void show() => shown.value = true;

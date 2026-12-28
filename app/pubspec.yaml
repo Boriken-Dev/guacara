@@ -14,7 +14,7 @@ dependencies:
   caney:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: 41c76c8ac4c01db506274622d5b7b13ec0c7bcc9
+      ref: b49091a7a64c6133d284add5b04ae490e6b17bf5
   # The mark and the drawing behind the unlock page: caney draws its own with it.
   flutter_svg: ^2.3.0
   # In place of package:flutter/material.dart, which caney's widgets do not see.

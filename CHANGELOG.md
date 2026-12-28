@@ -349,6 +349,7 @@ All notable changes to this project are documented here. The format is based on
   lists them. A question shows where the program runs from, and a program that was refused waits before it can ask again. What
   is turned off, forgotten or granted in the app holds at once, also when the file cannot be written. It does not protect against
   harmful software that runs as the same user.
+- The text the desktop app shows can be selected and copied, but for a pairing PIN.
 - A server whose certificate this computer does not trust is told as that, and why, no longer as one that could not be reached.
 - Each setting of the providers that come with Guácara has a title in the desktop app's form, and is explained in plain words; the
   memory provider's had none.

@@ -269,12 +269,15 @@ class _PairingDialogState extends State<PairingDialog> {
               'A wrong PIN came and spent the one shown before: this is another. If you did not type it, someone else reaches this machine.',
             ]),
           Center(
-            child: Text(
-              now.pin ?? '',
-              key: const Key('pin'),
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-                letterSpacing: 2,
+            // Typed on the other machine, never copied: a copy would stay in the clipboard's history.
+            child: SelectionContainer.disabled(
+              child: Text(
+                now.pin ?? '',
+                key: const Key('pin'),
+                style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  letterSpacing: 2,
+                ),
               ),
             ),
           ),

@@ -96,6 +96,8 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   the value from the library. The copy is marked private and cleared after 30 seconds (`clearedAfter`), as the app is
   closed, and with `clearSecretCopy` as any vault is locked (`Vault.lock`), only while it is what is on the clipboard. An
   app that crashes or is ended by force clears nothing; the settings page says so.
+- **Caney makes the text it shows selectable**, and what is copied that way stays in the clipboard's history: a secret drawn as plain
+  `Text` stands in `SelectionContainer.disabled` (the pairing PIN).
 - **What shows a secret, or lets one be typed, stands in a `SecretCopies`** and has `secretMenu` as its `contextMenuBuilder`
   (`lib/src/secret_copy.dart`): the keys and the menu then copy what is selected as the button does, where Flutter's own
   way leaves it in the clipboard history. Around a form it is `SecretCopies.ofForm`, which reaches the keys alone: the menu
