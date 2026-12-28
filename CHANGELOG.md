@@ -375,6 +375,8 @@ All notable changes to this project are documented here. The format is based on
 - A press beside a form of the desktop app leaves it open; it closed it, and what was typed was lost.
 - The browser extension says so when the browser gave it no key.
 - On Windows the desktop app gives a notice when a browser asks while its window is behind another program's.
+- The desktop app is built with Flutter 3.52.0-1.0.pre-447. On Linux under Wayland the app could stop answering while its window
+  was drawn, a deadlock in Flutter that this version mends.
 - In a release build of the desktop app every keyboard shortcut works, and the quick search takes a key chosen in the
   settings.
 - A server whose certificate this computer does not trust is told as that, and why, no longer as one that could not be reached.
