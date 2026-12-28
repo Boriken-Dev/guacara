@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -75,6 +76,9 @@ class FakeCore implements Core {
 
   /// Every reference read, in order: one value per reveal or copy.
   final reads = <String>[];
+
+  /// While it is not done no value comes, as from a machine that asks its person.
+  Completer<void>? holdReads;
 
   /// The forms an unlock asks for before it is done, by instance.
   final forms = <String, Map<String, Object?>>{};
@@ -426,6 +430,7 @@ class FakeCore implements Core {
   @override
   Future<Revealed> readField(String reference) async {
     reads.add(reference);
+    await holdReads?.future;
     final (instance, id, field) = _parse(reference);
     if (!_open(instance)) return const Revealed(Outcome.locked);
     final item = _find(instance, id);

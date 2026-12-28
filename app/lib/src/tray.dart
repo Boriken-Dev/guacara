@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'browsers.dart';
 import 'core/core.dart';
+import 'quick.dart';
 import 'sharing.dart';
 import 'vault.dart';
 
@@ -29,6 +30,7 @@ class TrayIcon extends StatefulWidget {
     required this.vault,
     required this.link,
     required this.sharing,
+    required this.quick,
     required this.onSearch,
     required this.onSettings,
     required this.child,
@@ -37,6 +39,9 @@ class TrayIcon extends StatefulWidget {
   final Vault vault;
   final BrowserLink link;
   final SharingLink sharing;
+  final QuickSearch quick;
+
+  /// The main window's own search, where there is no small window.
   final VoidCallback onSearch;
   final VoidCallback onSettings;
   final Widget child;
@@ -141,6 +146,12 @@ class _TrayIconState extends State<TrayIcon> {
 
   void _open() => unawaited(_main?.raise());
 
+  Future<void> _search() async {
+    if (await widget.quick.open() || !mounted) return;
+    _open();
+    widget.onSearch();
+  }
+
   List<TrayItem> _menu() {
     final now = _now;
     return [
@@ -148,13 +159,7 @@ class _TrayIconState extends State<TrayIcon> {
         now.waits ? 'Open Guácara (a question waits)' : 'Open Guácara',
         onPressed: _open,
       ),
-      TrayItem(
-        'Search the items',
-        onPressed: () {
-          _open();
-          widget.onSearch();
-        },
-      ),
+      TrayItem('Quick search', onPressed: () => unawaited(_search())),
       TrayItem(
         'Lock all',
         enabled: now.open > 0,

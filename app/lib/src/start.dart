@@ -5,6 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../look.dart';
 
+/// Among the arguments of a start: opens the quick search of the app that runs. For a desktop that gives an app no keys
+/// of its own in every program, and lets the person bind some to a command.
+const quickWord = '--search';
+
 /// The file after `--config`, or in `--config=<file>`.
 String? configFrom(List<String> arguments) {
   for (final (index, argument) in arguments.indexed) {

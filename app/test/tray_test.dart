@@ -81,16 +81,20 @@ void main() {
   });
   tearDown(() => tray.dispose());
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(
+    WidgetTester tester, {
+    String settings = '{"browsers": true}',
+  }) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       WindowsHost.wrap(
         App(
-          open: (name) => MemoryStore({'settings': '{"browsers": true}'}, name),
+          open: (name) => MemoryStore({'settings': settings}, name),
           start: () async => core,
           starts: starts.stream,
+          login: LoginStart(app: 'a.test', name: 'A'),
         ),
         windows: windows,
       ),
@@ -117,7 +121,7 @@ void main() {
     expect(tray.look!.tooltip, 'Guácara: 1 vault open');
     expect(tray.openMenu().lines, [
       'Open Guácara',
-      'Search the items',
+      'Quick search',
       'Lock all',
       'Settings',
       '-',
@@ -134,7 +138,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(windows.main.raised, 2);
     expect(find.text('Lock the vaults'), findsOneWidget);
-    tray.openMenu().choose('Search the items');
+    tray.openMenu().choose('Quick search');
     await tester.pumpAndSettle();
     expect(windows.main.raised, 3);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
@@ -161,19 +165,45 @@ void main() {
     expect(windows.main.raised, 1);
   });
 
-  testWidgets('a later start brings the window of this one', (tester) async {
+  testWidgets('a later start brings the window, but not the one at sign-in', (
+    tester,
+  ) async {
     await start(tester);
-    var taken = false;
-    starts.add(
-      SecondStart(
-        args: const [],
-        folder: '',
-        take: () async => taken = true,
-        refuse: (_) {},
-      ),
-    );
+    Future<bool> again(List<String> args) async {
+      var taken = false;
+      starts.add(
+        SecondStart(
+          args: args,
+          folder: '',
+          take: () async => taken = true,
+          refuse: (_) {},
+        ),
+      );
+      await tester.pumpAndSettle();
+      return taken;
+    }
+
+    expect((await again(const []), windows.main.raised), (true, 1));
+    expect((await again(['--background']), windows.main.raised), (true, 1));
+    // These windows have no small one.
+    expect((await again([quickWord]), windows.main.raised), (true, 2));
+  });
+
+  testWidgets('the key in every program is asked for once it is chosen', (
+    tester,
+  ) async {
+    final system = TestAnywhereKeys();
+    addTearDown(system.dispose);
+    await start(tester);
+    expect(system.asked, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+
+    await start(tester, settings: '{"keys": {"quick": "Ctrl+Alt+Space"}}');
     await tester.pumpAndSettle();
-    expect((taken, windows.main.raised), (true, 1));
+    expect(system.asked, ['quick']);
+    system.press('Ctrl+Alt+Space');
+    await tester.pumpAndSettle();
+    expect(windows.main.raised, 1);
   });
 
   testWidgets('the icon tells its three states by their shape', (tester) async {

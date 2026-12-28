@@ -11,6 +11,7 @@ import 'src/item_dialog.dart';
 import 'src/machines.dart';
 import 'src/programs.dart';
 import 'src/providers.dart';
+import 'src/quick.dart';
 import 'src/questions.dart';
 import 'src/sharing.dart';
 import 'src/ssh_keys.dart';
@@ -27,6 +28,8 @@ class Shell extends StatefulWidget {
     required this.vault,
     required this.link,
     required this.sharing,
+    required this.quick,
+    this.login,
   });
 
   final Settings settings;
@@ -35,6 +38,10 @@ class Shell extends StatefulWidget {
   final Vault vault;
   final BrowserLink link;
   final SharingLink sharing;
+  final QuickSearch quick;
+
+  /// The start at sign-in; null offers none.
+  final LoginStart? login;
 
   @override
   State<Shell> createState() => _ShellState();
@@ -71,6 +78,7 @@ class _ShellState extends State<Shell> {
           SettingsPart.general => SettingsPage(
             widget.settings,
             link: widget.link,
+            login: widget.login,
           ),
           SettingsPart.sshKeys => SshKeysPage(
             vault: vault,
@@ -234,6 +242,7 @@ class _ShellState extends State<Shell> {
             vault: vault,
             link: widget.link,
             sharing: widget.sharing,
+            quick: widget.quick,
             onSearch: _focusSearch,
             onSettings: () => _go('settings'),
             child: ShellFrame(

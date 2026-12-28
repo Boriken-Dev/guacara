@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'look.dart';
 import 'src/about.dart';
 import 'src/browsers.dart';
+import 'src/login_setting.dart';
 
 /// What the person may choose, as a JSON Schema: a property more here is a setting more on the page, checked and kept.
 const _schema = {
@@ -166,6 +167,8 @@ class Settings extends ChangeNotifier {
     ShortcutSpec(id: 'add', what: 'Add an item', keys: 'Mod+N'),
     ShortcutSpec.note(id: 'open', what: 'Open the item chosen', shown: 'Enter'),
     ShortcutSpec(id: 'settings', what: 'Open the settings', keys: 'Mod+,'),
+    // Taken from every other program, so it has no keys until the person gives it some.
+    ShortcutSpec.anywhere(id: 'quick', what: 'Quick search, in any program'),
   ], overrides: keys);
 }
 
@@ -213,12 +216,15 @@ class SettingsPane extends StatelessWidget {
 
 /// The page of the app's own settings.
 class SettingsPage extends StatelessWidget {
-  const SettingsPage(this.settings, {super.key, this.link});
+  const SettingsPage(this.settings, {super.key, this.link, this.login});
 
   final Settings settings;
 
   /// The browser link; null leaves its part out.
   final BrowserLink? link;
+
+  /// The start at sign-in; null leaves its part out.
+  final LoginStart? login;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -250,10 +256,11 @@ class SettingsPage extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 24),
-      const SettingsGroup(
+      SettingsGroup(
         title: 'With the window closed',
         children: [
-          SettingsRow(
+          if (login case final login?) LoginSetting(login),
+          const SettingsRow(
             title: 'Guácara goes on',
             description:
                 'Its icon in the tray opens it again, and browsers, programs and machines are answered meanwhile. The '

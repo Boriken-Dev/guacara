@@ -10,6 +10,8 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/main.dart` | the start: one app for a configuration, the main window, the library opened and closed, the look |
 | `lib/src/start.dart` | which configuration a command line names, and the window of a start that cannot take over from the one that runs |
 | `lib/src/tray.dart` | `TrayIcon`: the icon in the tray and its menu, and what is revealed hidden as the window goes |
+| `lib/src/quick.dart` | `QuickSearch`: the small window that finds an item from any program; `QuickFind`: what it shows |
+| `lib/src/login_setting.dart` | the switch for starting at sign-in, and what the system says of it |
 | `lib/shell.dart` | the frame: the vaults section with its side pane, settings, shortcuts, command palette |
 | `lib/look.dart` | the looks the person chooses from: Guácara's own, then caney's |
 | `lib/settings.dart` | the look, the mode and the keys, kept in the app's support folder; the settings' pages (`SettingsPart`) and the words about secrets on screen |
@@ -147,6 +149,11 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 - **Only what a browser of this computer asks brings the window to the front**: the person did it a moment ago. A program or a
   machine marks the icon and gives a notice, so that none can take the keyboard from the person.
 - The icon, its tooltip and its menu name no vault, item, machine or site: anybody at the screen reads them.
+- **The quick search shows no secret and lists nothing before something is typed**: anybody at the screen reads it. It copies as the
+  detail does; a value that comes once the window has closed is dropped. Where there is no such window (`QuickWindow.open` says so) the
+  main window's search opens. Its height is computed, since that window has none by its contents.
+- **What takes something from the person's system is off until they turn it on**: a key in every program has no keys of its own
+  (`ShortcutSpec.anywhere`), and the start at sign-in is never set by the app itself, nor offered by one started with `--config`.
 - The Windows and macOS runners start the engine with no window (`dart run caney runner` wrote them); `main` makes it.
 
 ## On macOS

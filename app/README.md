@@ -72,10 +72,16 @@ guacara.exe --config demo.toml
   at each use unless you turn that off.
 - **Settings, Agents:** what an agent may do through `guacara mcp`, all off at first, and the command to register.
 - **The tray:** closing the window does not end the app: it goes on beside its icon in the tray (the menu bar on macOS), and
-  answers browsers, programs and machines. A click opens the window; the menu has Open, Search, Lock all, Settings and Quit. The
+  answers browsers, programs and machines. A click opens the window; the menu has Open, Quick search, Lock all, Settings and Quit. The
   icon is a cave with a keyhole while everything is locked, a cave alone while a vault is open, and has a dot while a question
   waits. Quit is in the settings and among the commands too. Where the desktop has no tray (GNOME without its extension), closing
-  minimises the window. One app runs for each configuration: starting it again opens the window of the first.
+  minimises the window. One app runs for each configuration: starting it again opens the window of the first. **Start Guácara when
+  I sign in**, off at first, is in the settings: it then starts with no window, beside its icon, and unlocks no vault.
+- **Quick search:** a small window over the others, from the tray's menu, by a key that works in every program or by starting
+  the app with `--search`. Type a title, a user name or a host of an open vault: Enter copies the password and closes it, Shift+Enter
+  the user name, Alt+Enter the one-time code, Ctrl+Enter opens the item. Escape, or a click elsewhere, closes it. The key is
+  none until you give it one in Settings, Shortcuts, since such a key is taken from every other program; there you are told when the
+  system refuses it.
 - **A question** (a page that is not the login's, a program that signs in, a machine that asks) is a dialog; Enter refuses.
   Requests that come together wait behind one another, and those of one machine or program can be refused together.
 - **Keys:** Ctrl+K the commands, Ctrl+F the search, Ctrl+L locks the vault shown, Ctrl+N adds an item, Enter opens
