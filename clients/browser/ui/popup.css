@@ -135,6 +135,11 @@ li {
   letter-spacing: 1px;
 }
 
+#save {
+  display: block;
+  margin: 0 auto 16px;
+}
+
 #said {
   margin: 0 12px 10px;
   padding: 8px 10px;

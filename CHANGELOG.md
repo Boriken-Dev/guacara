@@ -356,6 +356,7 @@ All notable changes to this project are documented here. The format is based on
 - The desktop app lists a login at once when a browser saved it, and what a paired machine or a program changed; the open list stayed
   as it was. `Guacara::changes` counts what is written and removed, and `Browsers` and `Sharing` of `guacara-app` have `changes`.
 - A press beside a form of the desktop app leaves it open; it closed it, and what was typed was lost.
+- The browser extension says so when the browser gave it no key.
 - A server whose certificate this computer does not trust is told as that, and why, no longer as one that could not be reached.
 - Each setting of the providers that come with Guácara has a title in the desktop app's form, and is explained in plain words; the
   memory provider's had none.

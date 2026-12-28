@@ -70,5 +70,8 @@ at("forget").addEventListener("click", async () => {
 
 at("name").value = called();
 const commands = (await browser.commands?.getAll()) ?? [];
-at("keys").textContent = commands.find((each) => each.name === "fill")?.shortcut || "No key";
+const keys = commands.find((each) => each.name === "fill")?.shortcut;
+at("keys").textContent = keys ?? "";
+at("keyed").hidden = !keys;
+at("unkeyed").hidden = Boolean(keys);
 draw();
