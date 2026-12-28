@@ -108,6 +108,17 @@ class Vault extends ChangeNotifier {
     ]);
   }
 
+  var _changes = 0;
+
+  /// Lists what is open again when [count], how many items others wrote or removed, has grown.
+  void changed(int? count) {
+    if (count == null || count <= _changes) return;
+    _changes = count;
+    for (final row in rows ?? const <InstanceRow>[]) {
+      if (row.state == InstanceRowState.unlocked) unawaited(load(row.name));
+    }
+  }
+
   /// Lists the items of [name] again.
   Future<void> load(String name) async {
     _loading.add(name);

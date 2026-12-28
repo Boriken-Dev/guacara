@@ -266,6 +266,7 @@ impl Link {
                 .and_then(|asking| asking.question())
                 .map(|question| asked(question.id, question.subject)),
             shows: asking.map_or(0, |asking| asking.shows()),
+            changes: 0,
         }
     }
 }

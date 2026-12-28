@@ -13,10 +13,13 @@ use base64::engine::general_purpose::STANDARD;
 use coqui_transport::frame::LengthPrefix;
 use coqui_transport::memory::{Stream, pipe};
 use coqui_transport::{Channel, StreamChannel, StreamChannelBuilder};
-use guacara_app::{App, AppProvider, AppSettings, Asked, BrowserQuestion, Listing, Unlocking};
+use guacara_app::{
+    App, AppProvider, AppSettings, Asked, BrowserQuestion, Listing, Removing, Unlocking, Writing,
+    Written,
+};
 use guacara_browser::relay::{self, FromBrowser, Open, Pair, ToBrowser};
 use guacara_browser::{Answer, Outcome, Request, Want, door};
-use guatiao::Secret;
+use guatiao::{FromValue, Secret};
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
 
@@ -237,8 +240,11 @@ fn a_paired_browser_can_create_and_update_a_login_with_approval() {
     assert_eq!(asked.default_choice, Some(0));
     assert!(asked.updates.is_empty());
     assert!(!format!("{asked:?}").contains(MARKER));
+    assert_eq!(app.browsers().unwrap().changes, 0);
     app.answer_browser_save(asked.id, 0).unwrap();
     assert_eq!(browser.next().answer.unwrap().outcome, Outcome::Done);
+    assert_eq!(app.browsers().unwrap().changes, 1);
+    assert_eq!(app.sharing().unwrap().changes, 1);
 
     let item = app
         .list("home", Listing::default())
@@ -262,10 +268,23 @@ fn a_paired_browser_can_create_and_update_a_login_with_approval() {
     assert!(!format!("{asked:?}").contains(NEW));
     app.answer_browser_save(asked.id, 1).unwrap();
     assert_eq!(browser.next().answer.unwrap().outcome, Outcome::Done);
+    assert_eq!(app.browsers().unwrap().changes, 2);
     let filled = browser.ask(fill(address, &item.reference)).filled.unwrap();
     assert!(filled.password.unwrap().expose() == NEW);
     assert_eq!(filled.username.unwrap().expose(), "Ana");
     assert_eq!(browser.ask(Request::Status {}).locked_vaults, 1);
+
+    // What the app writes and removes itself is not counted.
+    let change = Writing {
+        item: Some(item.id.clone()),
+        title: Some("Accounts".into()),
+        ..Writing::default()
+    };
+    let wrote = Written::from_value(&app.write("home", change).unwrap()).unwrap();
+    assert!(wrote.revision.is_some(), "{:?}", wrote.why);
+    let gone = app.remove(&item.reference, Removing::default()).unwrap();
+    assert!(gone.why.is_none(), "{:?}", gone.why);
+    assert_eq!(app.browsers().unwrap().changes, 2);
 }
 
 #[test]

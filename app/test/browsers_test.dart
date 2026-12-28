@@ -268,6 +268,24 @@ void main() {
     expect(find.text('Set up'), findsNothing);
   });
 
+  testWidgets('a login saved by a browser is listed at once', (tester) async {
+    await start(tester);
+    expect(find.text('example.test'), findsNothing);
+    core.items['personal']!.add(
+      FakeItem(
+        'saved',
+        title: 'example.test',
+        kind: 'login',
+        hosts: const ['example.test'],
+        values: {},
+        public: {},
+      ),
+    );
+    core.linkWith(changes: 1);
+    await polled(tester);
+    expect(find.text('example.test'), findsWidgets);
+  });
+
   testWidgets('what waits is told outside a window nobody looks at', (
     tester,
   ) async {

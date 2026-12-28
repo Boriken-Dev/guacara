@@ -967,6 +967,7 @@ impl Sharer {
             question,
             behind,
             same,
+            changes: 0,
         }
     }
 

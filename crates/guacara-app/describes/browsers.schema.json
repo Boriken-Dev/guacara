@@ -195,6 +195,13 @@
       "minimum": 0,
       "maximum": 4294967295,
       "description": "How many times a browser has asked for the app's window; it only grows while the link is on."
+    },
+    "changes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "How many items something other than the app wrote or removed since it started, as a browser or a machine does.",
+      "default": 0
     }
   },
   "additionalProperties": false,

@@ -226,6 +226,8 @@ class _AppState extends State<App> {
         raise: _raise,
       );
       final sharing = SharingLink(core, notices: _notices);
+      link.addListener(() => vault.changed(link.now?.changes));
+      sharing.addListener(() => vault.changed(sharing.now?.changes));
       final quick = QuickSearch(
         windows: AppWindows.of(context),
         vault: vault,

@@ -13,6 +13,7 @@ final class Browsers {
     required this.paired,
     this.question,
     required this.shows,
+    this.changes,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -39,6 +40,7 @@ final class Browsers {
         g.nullable(BrowsersQuestion.fromDart),
       ),
       shows: g.required(map, 'shows', path, g.readInt),
+      changes: g.optional(map, 'changes', path, g.readInt),
     );
   }
 
@@ -57,6 +59,9 @@ final class Browsers {
   /// How many times a browser has asked for the app's window; it only grows while the link is on.
   final int shows;
 
+  /// How many items something other than the app wrote or removed since it started, as a browser or a machine does.
+  final int? changes;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'on': on,
@@ -64,6 +69,7 @@ final class Browsers {
     'paired': [for (final x2 in paired) x2.toDart()],
     if (question case final v?) 'question': v.toDart(),
     'shows': shows,
+    'changes': ?changes,
   };
 
   /// This as a value.
@@ -77,7 +83,8 @@ final class Browsers {
           g.equal(why, other.why) &&
           g.equal(paired, other.paired) &&
           g.equal(question, other.question) &&
-          g.equal(shows, other.shows);
+          g.equal(shows, other.shows) &&
+          g.equal(changes, other.changes);
 
   @override
   int get hashCode => g.hashAll([
@@ -87,6 +94,7 @@ final class Browsers {
     paired,
     question,
     shows,
+    changes,
   ]);
 
   @override
@@ -95,7 +103,8 @@ final class Browsers {
       'why: $why, '
       'paired: $paired, '
       'question: $question, '
-      'shows: $shows)';
+      'shows: $shows, '
+      'changes: $changes)';
 }
 
 final class BrowsersPairedItem {

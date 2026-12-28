@@ -14,6 +14,7 @@ final class Sharing {
     this.question,
     required this.behind,
     required this.same,
+    this.changes,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -36,6 +37,7 @@ final class Sharing {
       ),
       behind: g.required(map, 'behind', path, g.readInt),
       same: g.required(map, 'same', path, g.readInt),
+      changes: g.optional(map, 'changes', path, g.readInt),
     );
   }
 
@@ -57,6 +59,9 @@ final class Sharing {
   /// How many of those are of the same program or machine.
   final int same;
 
+  /// As [`Browsers::changes`].
+  final int? changes;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'keys': keys.toDart(),
@@ -65,6 +70,7 @@ final class Sharing {
     if (question case final v?) 'question': v.toDart(),
     'behind': behind,
     'same': same,
+    'changes': ?changes,
   };
 
   /// This as a value.
@@ -79,7 +85,8 @@ final class Sharing {
           g.equal(programs, other.programs) &&
           g.equal(question, other.question) &&
           g.equal(behind, other.behind) &&
-          g.equal(same, other.same);
+          g.equal(same, other.same) &&
+          g.equal(changes, other.changes);
 
   @override
   int get hashCode => g.hashAll([
@@ -90,6 +97,7 @@ final class Sharing {
     question,
     behind,
     same,
+    changes,
   ]);
 
   @override
@@ -99,7 +107,8 @@ final class Sharing {
       'programs: $programs, '
       'question: $question, '
       'behind: $behind, '
-      'same: $same)';
+      'same: $same, '
+      'changes: $changes)';
 }
 
 /// The SSH agent.

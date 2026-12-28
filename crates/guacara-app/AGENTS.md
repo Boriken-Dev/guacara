@@ -78,7 +78,8 @@ pub struct AppSettings { pub config: Option<String> /* the file; none: Settings:
     pub browser_profile: Option<String> /* a Chromium --user-data-dir told in place of this user's browsers */ }
 pub struct BrowserSetup { pub command: Option<String> /* when it is there */, pub browsers: Vec<RegisteredBrowser>, pub why: Option<String> }
 pub struct RegisteredBrowser { pub browser: String, pub program: Option<String>, pub works, pub own: bool }
-pub struct Browsers { pub on: bool, pub why: Option<String>, pub paired: Vec<PairedBrowser>, pub question: Option<BrowserQuestion>, pub shows: u32 }
+pub struct Browsers { pub on: bool, pub why: Option<String>, pub paired: Vec<PairedBrowser>, pub question: Option<BrowserQuestion>, pub shows: u32,
+    pub changes: u32 /* the items something other than the app wrote or removed; only grows */ }
 pub struct PairedBrowser { pub peer, pub name: String, pub paired_at: Option<u64> }
 pub enum Asked { Pair, Fill, Save, Unknown }
 pub struct BrowserQuestion { pub id: u32, pub kind: Asked, pub browser: String, pub code, pub title, pub vault, pub site: Option<String>,
@@ -126,7 +127,8 @@ pub struct Generated { pub value: Secret<String> }
 pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String> }
 pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String> }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
-pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32 }
+pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32,
+    pub changes: u32 /* as in Browsers */ }
 pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
 pub enum Wants { Sign, Read, Add, Change, Remove }
 pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program, pub program_id,

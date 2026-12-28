@@ -62,6 +62,9 @@ pub struct Browsers {
     pub question: Option<BrowserQuestion>,
     /// How many times a browser has asked for the app's window; it only grows while the link is on.
     pub shows: u32,
+    /// How many items something other than the app wrote or removed since it started, as a browser or a machine does.
+    #[map(default)]
+    pub changes: u32,
 }
 
 /// A browser the person paired.
@@ -686,6 +689,9 @@ pub struct Sharing {
     pub behind: u32,
     /// How many of those are of the same program or machine.
     pub same: u32,
+    /// As [`Browsers::changes`].
+    #[map(default)]
+    pub changes: u32,
 }
 
 /// One thing the app serves while it runs.

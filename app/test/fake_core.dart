@@ -494,11 +494,13 @@ class FakeCore implements Core {
     List<BrowsersPairedItem>? paired,
     BrowsersQuestion? question,
     int? shows,
+    int? changes,
   }) => link = Browsers(
     on: on ?? link.on,
     paired: paired ?? link.paired,
     question: question,
     shows: shows ?? link.shows,
+    changes: changes ?? link.changes,
   );
 
   @override

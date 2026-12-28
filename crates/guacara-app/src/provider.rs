@@ -6,10 +6,11 @@ use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
+use core::sync::atomic::{AtomicU32, Ordering};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use guacara::{Access, Error, Guacara, InstanceSettings, Settings};
+use guacara::{Access, Changes, Error, Guacara, InstanceSettings, Settings};
 use guacara_api::{
     ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
     SettingUse,
@@ -145,6 +146,10 @@ pub struct AppProvider {
     link: Link,
     registering: Registering,
     sharer: Sharer,
+    /// Read without the lock of `opened`, which a call that waits for a person may hold.
+    changes: Changes,
+    /// How many of the changes are the app's own.
+    own: AtomicU32,
 }
 
 impl fmt::Debug for AppProvider {
@@ -190,6 +195,11 @@ impl TryFrom<AppSettings> for AppProvider {
             problem,
             guacara,
         }));
+        let changes = opened
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .guacara
+            .changes();
         let sharer = Sharer::new(&opened);
         sharer.follow();
         Ok(Self {
@@ -198,6 +208,8 @@ impl TryFrom<AppSettings> for AppProvider {
             link,
             registering,
             sharer,
+            changes,
+            own: AtomicU32::new(0),
         })
     }
 }
@@ -361,6 +373,27 @@ impl AppProvider {
 
     fn write_opened(&self) -> RwLockWriteGuard<'_, Opened> {
         self.opened.write().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// How many items were written or removed by something other than the app.
+    fn others(&self) -> u32 {
+        self.changes
+            .count()
+            .wrapping_sub(self.own.load(Ordering::SeqCst))
+    }
+
+    fn browsers_now(&self) -> Browsers {
+        Browsers {
+            changes: self.others(),
+            ..self.link.browsers()
+        }
+    }
+
+    fn sharing_now(&self) -> Sharing {
+        Sharing {
+            changes: self.others(),
+            ..self.sharer.sharing()
+        }
     }
 
     fn held(&self) -> MutexGuard<'_, Held> {
@@ -864,13 +897,18 @@ impl App for AppProvider {
         writing.create_only = request.create_only;
         writing.caller = caller();
         let answer = match opened.guacara.write(instance, writing) {
-            Ok(written) => Written {
-                outcome: outcome(&written.outcome),
-                why: written.why,
-                needs_person: written.needs_person,
-                item: written.item,
-                revision: written.revision,
-            },
+            Ok(written) => {
+                if written.outcome.is_done() {
+                    self.own.fetch_add(1, Ordering::SeqCst);
+                }
+                Written {
+                    outcome: outcome(&written.outcome),
+                    why: written.why,
+                    needs_person: written.needs_person,
+                    item: written.item,
+                    revision: written.revision,
+                }
+            }
             Err(error) => Written {
                 outcome: Outcome::Unavailable,
                 why: Some(error.to_string()),
@@ -893,6 +931,7 @@ impl App for AppProvider {
         Ok(match opened.guacara.remove(instance, removing) {
             Ok(written) => {
                 if written.outcome.is_done() {
+                    self.own.fetch_add(1, Ordering::SeqCst);
                     self.held()
                         .leases
                         .remove(&(instance.to_owned(), id.to_owned()));
@@ -1152,29 +1191,29 @@ impl App for AppProvider {
     }
 
     fn browsers(&self) -> Result<Browsers, ProviderError> {
-        Ok(self.link.browsers())
+        Ok(self.browsers_now())
     }
 
     fn serve_browsers(&self, on: bool) -> Result<Browsers, ProviderError> {
         self.link.serve(on, &self.opened);
-        Ok(self.link.browsers())
+        Ok(self.browsers_now())
     }
 
     fn answer_browser(&self, question: u32, yes: bool) -> Result<Browsers, ProviderError> {
         self.link.answer(question, yes);
-        Ok(self.link.browsers())
+        Ok(self.browsers_now())
     }
 
     fn answer_browser_save(&self, question: u32, choice: u32) -> Result<Browsers, ProviderError> {
         self.link.answer_save(question, choice);
-        Ok(self.link.browsers())
+        Ok(self.browsers_now())
     }
 
     fn forget_browser(&self, peer: &str) -> Result<Browsers, ProviderError> {
         self.link
             .forget(peer)
             .map_err(|error| ProviderError::refused(&error.to_string()))?;
-        Ok(self.link.browsers())
+        Ok(self.browsers_now())
     }
 
     fn browser_setup(&self) -> Result<BrowserSetup, ProviderError> {
@@ -1186,17 +1225,17 @@ impl App for AppProvider {
     }
 
     fn sharing(&self) -> Result<Sharing, ProviderError> {
-        Ok(self.sharer.sharing())
+        Ok(self.sharing_now())
     }
 
     fn answer_request(&self, request: u32, yes: bool) -> Result<Sharing, ProviderError> {
         self.sharer.answer(request, yes);
-        Ok(self.sharer.sharing())
+        Ok(self.sharing_now())
     }
 
     fn refuse_requests(&self, request: u32) -> Result<Sharing, ProviderError> {
         self.sharer.refuse_all(request);
-        Ok(self.sharer.sharing())
+        Ok(self.sharing_now())
     }
 
     fn serve_keys(&self, on: bool) -> Result<Saved, ProviderError> {
@@ -1359,7 +1398,7 @@ impl App for AppProvider {
             confirm: ask,
         };
         self.sharer.allow(request, given);
-        Ok(self.sharer.sharing())
+        Ok(self.sharing_now())
     }
 
     fn programs(&self) -> Result<Programs, ProviderError> {
