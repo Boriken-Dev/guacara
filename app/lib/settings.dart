@@ -20,18 +20,9 @@ const _schema = {
       'oneOf': [
         {'const': 'never', 'title': 'Only when I lock them'},
         {'const': 'locked', 'title': 'When the screen locks'},
-        {
-          'const': '5',
-          'title': 'When the screen locks, or after 5 minutes without a touch',
-        },
-        {
-          'const': '15',
-          'title': 'When the screen locks, or after 15 minutes without a touch',
-        },
-        {
-          'const': '60',
-          'title': 'When the screen locks, or after an hour without a touch',
-        },
+        {'const': '5', 'title': 'When the screen locks, or 5 minutes idle'},
+        {'const': '15', 'title': 'When the screen locks, or 15 minutes idle'},
+        {'const': '60', 'title': 'When the screen locks, or an hour idle'},
       ],
       'default': '15',
     },
