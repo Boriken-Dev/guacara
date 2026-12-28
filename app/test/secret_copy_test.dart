@@ -160,7 +160,7 @@ void main() {
       MaterialApp(
         home: Material(
           child: SingleChildScrollView(
-            child: SecretCopies.ofForm(child: IntakeFormView(model: model)),
+            child: IntakeFormView(model: model, copySecret: copyPrivately),
           ),
         ),
       ),
@@ -176,6 +176,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     await copyAll(tester);
+    await expectPrivate(tester, _secret);
+
+    // Its menu copies and cuts the same way.
+    final password = find.byKey(const Key('form-field-password'));
+    await ctrl(tester, LogicalKeyboardKey.keyA);
+    await rightClick(tester, password);
+    expect(find.text('Search Web'), findsNothing);
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    await expectPrivate(tester, _secret);
+    await ctrl(tester, LogicalKeyboardKey.keyA);
+    await rightClick(tester, password);
+    await tester.tap(find.text('Cut'));
+    await tester.pumpAndSettle();
+    expect(model.text('password') ?? '', isEmpty);
     await expectPrivate(tester, _secret);
   }, variant: onADesktop);
 

@@ -256,11 +256,10 @@ class _UnlockViewState extends State<UnlockView> {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 16),
-                  SecretCopies.ofForm(
-                    child: IntakeFormView(
-                      model: create,
-                      onSubmitted: (_) => _makeStore(),
-                    ),
+                  IntakeFormView(
+                    model: create,
+                    copySecret: copyPrivately,
+                    onSubmitted: (_) => _makeStore(),
                   ),
                   const SizedBox(height: 16),
                   FilledButton(
@@ -269,11 +268,10 @@ class _UnlockViewState extends State<UnlockView> {
                     child: const Text('Create'),
                   ),
                 ] else if (form != null) ...[
-                  SecretCopies.ofForm(
-                    child: IntakeFormView(
-                      model: form,
-                      onSubmitted: (_) => _unlock(),
-                    ),
+                  IntakeFormView(
+                    model: form,
+                    copySecret: copyPrivately,
+                    onSubmitted: (_) => _unlock(),
                   ),
                   const SizedBox(height: 16),
                   FilledButton(

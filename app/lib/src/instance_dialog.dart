@@ -388,21 +388,20 @@ class _InstanceDialogState extends State<InstanceDialog> {
             ),
             const SizedBox(height: 8),
             if (form != null)
-              SecretCopies.ofForm(
-                child: IntakeFormView(
-                  model: form,
-                  // A secret setting holds a reference to where it is kept: text to read, with a picker.
-                  fieldBuilder: (context, slot, standard) =>
-                      isReferenceSetting(slot)
-                      ? ReferenceField(
-                          key: ValueKey('$_provider ${slot.path}'),
-                          slot: slot,
-                          vault: widget.vault,
-                          placeholder: stored?.placeholder,
-                          except: stored?.name,
-                        )
-                      : standard,
-                ),
+              IntakeFormView(
+                model: form,
+                copySecret: copyPrivately,
+                // A secret setting holds a reference to where it is kept: text to read, with a picker.
+                fieldBuilder: (context, slot, standard) =>
+                    isReferenceSetting(slot)
+                    ? ReferenceField(
+                        key: ValueKey('$_provider ${slot.path}'),
+                        slot: slot,
+                        vault: widget.vault,
+                        placeholder: stored?.placeholder,
+                        except: stored?.name,
+                      )
+                    : standard,
               )
             else
               Text(

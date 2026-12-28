@@ -309,7 +309,7 @@ class _ItemDetailState extends State<ItemDetail> {
           listenable: model,
           builder: (context, _) => ShellDialog(
             title: title,
-            body: SecretCopies.ofForm(child: IntakeFormView(model: model)),
+            body: IntakeFormView(model: model, copySecret: copyPrivately),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
