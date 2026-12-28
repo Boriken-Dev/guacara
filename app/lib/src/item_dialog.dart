@@ -15,6 +15,7 @@ Future<void> addItem(BuildContext context, Vault vault) async {
     vault,
     maxWidth: 640,
     label: 'Add an item',
+    dismissible: notFromOutside,
     builder: (context) => ItemDialog(vault: vault, instance: row.name),
   );
   if (reference == null) return;
@@ -36,6 +37,7 @@ Future<bool?> editItem(
     vault,
     maxWidth: 640,
     label: 'Edit ${item.title ?? item.id}',
+    dismissible: notFromOutside,
     builder: (context) => ItemDialog(
       vault: vault,
       instance: row.name,

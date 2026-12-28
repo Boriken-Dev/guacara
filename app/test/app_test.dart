@@ -637,6 +637,10 @@ void main() {
       tester.widget<TextField>(field).controller!.text,
       'secret:vault/mail#password',
     );
+    // A press beside the form does not throw away what was typed.
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(field, findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
     expect(core.saved!.settings, {'password': 'secret:vault/mail#password'});

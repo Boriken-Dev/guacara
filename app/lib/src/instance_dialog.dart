@@ -43,6 +43,7 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
     vault,
     maxWidth: 620,
     label: name == null ? 'Add a vault' : 'Edit $name',
+    dismissible: notFromOutside,
     builder: (context) => InstanceDialog(
       vault: vault,
       providers: offered,

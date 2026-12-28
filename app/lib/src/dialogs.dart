@@ -23,6 +23,9 @@ Future<T?> showVaultDialog<T>(
   );
 }
 
+/// For a dialog with a form: a press beside it leaves it open, since what was typed would be lost.
+bool notFromOutside(ShellDismissal cause) => cause != ShellDismissal.outside;
+
 /// A [ChangeNotifier] that tells its listeners something happened.
 class Signal extends ChangeNotifier {
   void fire() => notifyListeners();
