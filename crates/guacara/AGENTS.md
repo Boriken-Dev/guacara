@@ -249,8 +249,8 @@ The `agents` settings (all refuse by default; unknown keys are refused; a tool t
 | `agents.run` | `"never"` | `use_secret` to run a program: `"allowlist"` (only the strings in `agents.programs`, matched exactly as the agent names the program) or `"any"`; refused, the answer names the setting |
 | `agents.programs` | `[]` | with `run = "allowlist"`, the programs: a bare name, looked for in the absolute folders of the server's own `PATH` and never in the current directory (on Windows a `.bat` or `.cmd` with its extension), or an absolute path. The file found is what starts |
 | `agents.variables` | `[]` | with `run = "allowlist"`, the names `env` and `files` may use, exactly (on Windows in any letter case); with `"any"`, every name |
-| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries, the item by its stored id letter for letter; refused, the answer names the setting and suggests `use_secret`. Once it names anything, a `reference` in `add_item` and `update_item` is accepted only for what it names, wherever the copy goes |
-| `agents.write` | `[]` | writing: `"<instance>"` (`add_item`, and `update_item` of any item) or `"<instance>/<item>"` (`update_item` of the item stored under exactly that id) |
+| `agents.reveal` | `[]` | `read_secret` to give a value: `"<instance>"` or `"<instance>/<item>"` entries, the item by its stored id letter for letter, or `"<instance>/<vault>/"` for all of one vault of another machine's; refused, the answer names the setting and suggests `use_secret`. Once it names anything, a `reference` in `add_item` and `update_item` is accepted only for what it names, wherever the copy goes |
+| `agents.write` | `[]` | writing: `"<instance>"` (`add_item`, and `update_item` of any item) or `"<instance>/<item>"` (`update_item` of the item stored under exactly that id), or `"<instance>/<vault>/"` (`update_item` of any item of that vault of another machine's) |
 | `agents.hosts` | `false` | `hosts` in `add_item` and `update_item`, also an empty list: an item's hosts decide which sites its login is filled in on |
 
 The command's `mcp` subcommand serves on standard input and output with the configuration's `agents` settings; an
@@ -271,7 +271,8 @@ pub enum Access { None /* default */, Read, Modify, Full }              // Ord: 
 pub struct PeerSettings { pub id: String, pub address: Option<String>, pub certificate: Option<String>, pub access: Access, pub keys: Vec<String> /* [] */,
                           pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                           pub confirm: bool /* true */ }
-pub struct Rule { pub on: String /* <vault> or <vault>/<item id> */, pub allow: Vec<String> /* [] */, pub deny: Vec<String> /* [] */ }
+// An entry of `keys`, `secrets` or `write`, and `on`: `<vault>`, `<vault>/<item id>`, or `<vault>/<path>/` for all beneath, such as one vault of another machine's
+pub struct Rule { pub on: String, pub allow: Vec<String> /* [] */, pub deny: Vec<String> /* [] */ }
 pub struct ProgramSettings { pub id: String, pub by_key: bool /* false: over the link */, pub runs_programs: bool /* false */, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
                              pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                              pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
@@ -381,7 +382,7 @@ pub const MAX_MESSAGE: usize = 256 KiB; MAX_CONNECTIONS: usize = 32;
 
 It answers `SSH_AGENTC_REQUEST_IDENTITIES` and `SSH_AGENTC_SIGN_REQUEST`; every other request, a malformed one and one
 past `MAX_MESSAGE` is `SSH_AGENT_FAILURE`, decided by its number before anything is decoded. `keys` and `confirm` name
-an instance (`vault`: every item of kind `key`) or one item (`vault/github`, its id letter for letter as it is stored);
+an instance (`vault`: every item of kind `key`) one item (`vault/github`, its id letter for letter as it is stored), or one vault of another machine's (`desk/lab/`);
 an identity's comment is `<instance>/<item>`. A `keys` entry a provider finds by a title or another spelling offers
 nothing, and the log names the stored id. A `confirm` entry that is no stored id asks about every key of its instance,
 one that names no instance, or one that is locked or does not answer, about every key, and a key two entries hold is

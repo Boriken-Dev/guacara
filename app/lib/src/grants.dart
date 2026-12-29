@@ -15,10 +15,16 @@ bool holdsPrivateKey(Item item) =>
           (field.kind == 'key' && field.public != true),
     );
 
+/// Whether [grant] is of everything in a vault of another machine: `lab/`.
+bool isInnerVault(Grant grant) => grant.item?.endsWith('/') ?? false;
+
 /// What a grant is called: its item's title while its vault is open, else the id it is kept by.
 String grantName(Vault vault, Grant grant, {required String whole}) {
   final id = grant.item;
   if (id == null) return whole;
+  if (isInnerVault(grant)) {
+    return '${oneLine(id.substring(0, id.length - 1), most: 80)}: $whole';
+  }
   final item = vault
       .listedOf(grant.vault)
       ?.items
@@ -84,7 +90,9 @@ class GrantGroup extends StatelessWidget {
     return SettingsRow(
       key: ValueKey('grant ${grant.vault}/${grant.item ?? ''}'),
       leading: Icon(
-        grant.item == null ? Icons.shield_outlined : Icons.lock_outline,
+        grant.item == null || isInnerVault(grant)
+            ? Icons.shield_outlined
+            : Icons.lock_outline,
         size: 18,
       ),
       title: name,
@@ -411,6 +419,19 @@ class _GrantPickerState extends State<_GrantPicker> {
     }
   }
 
+  /// The vaults of the other machine that [name] is, as its places and its items' ids begin; none for a vault of this computer.
+  List<String> _inner(String name) {
+    final vault = widget.vault;
+    if (vault.rowOf(name)?.relays != true) return const [];
+    return {
+      for (final place in vault.placesOf(name))
+        if (place.segments case [final within]) within,
+      for (final item in vault.listedOf(name)?.items ?? const <Item>[])
+        if (item.id.indexOf('/') case final at when at > 0)
+          item.id.substring(0, at),
+    }.toList()..sort();
+  }
+
   /// Beside the colour, which not everyone sees.
   static const _chosenMark = Icon(Icons.check, size: 18);
 
@@ -434,7 +455,12 @@ class _GrantPickerState extends State<_GrantPicker> {
     final warnings = [
       if (widget.privateKeyWarning case final warning?
           when items.any(
-            (item) => (_whole || item.id == _item) && holdsPrivateKey(item),
+            (item) =>
+                (_whole ||
+                    item.id == _item ||
+                    (_item?.endsWith('/') ?? false) &&
+                        item.id.startsWith(_item!)) &&
+                holdsPrivateKey(item),
           ))
         warning,
     ];
@@ -492,7 +518,7 @@ class _GrantPickerState extends State<_GrantPicker> {
           else if (items.isEmpty && widget.whole == null)
             Text(widget.nothing, style: TextStyle(color: look.muted))
           else
-            _list(theme, items),
+            _list(theme, items, _inner(name)),
         ],
       ),
       actions: warnings.isEmpty
@@ -518,51 +544,69 @@ class _GrantPickerState extends State<_GrantPicker> {
     );
   }
 
-  Widget _list(ThemeData theme, List<Item> items) => DecoratedBox(
-    decoration: BoxDecoration(
-      border: Border.all(color: theme.dividerColor),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 240),
-      child: ListView(
-        shrinkWrap: items.length < 8,
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        children: [
-          if (widget.whole case final whole?)
-            ListTile(
-              key: const Key('grant-whole'),
-              dense: true,
-              leading: const Icon(Icons.shield_outlined, size: 18),
-              title: Text(whole),
-              subtitle: const Text('What is added to it later too'),
-              selected: _whole,
-              trailing: _whole ? _chosenMark : null,
-              onTap: () => setState(() {
-                _whole = true;
-                _item = null;
-              }),
-            ),
-          for (final each in items)
-            ListTile(
-              key: Key('grant-item-${each.id}'),
-              dense: true,
-              leading: Icon(kindIcon(each.kind), size: 18),
-              title: Text(
-                oneLine(each.title ?? each.id),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(kindLabel(each.kind)),
-              selected: _item == each.id,
-              trailing: _item == each.id ? _chosenMark : null,
-              onTap: () => setState(() {
-                _whole = false;
-                _item = each.id;
-              }),
-            ),
-        ],
-      ),
-    ),
-  );
+  Widget _list(ThemeData theme, List<Item> items, List<String> inner) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.dividerColor),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: ListView(
+            shrinkWrap: items.length < 8,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            children: [
+              if (widget.whole case final whole?)
+                ListTile(
+                  key: const Key('grant-whole'),
+                  dense: true,
+                  leading: const Icon(Icons.shield_outlined, size: 18),
+                  title: Text(whole),
+                  subtitle: const Text('What is added to it later too'),
+                  selected: _whole,
+                  trailing: _whole ? _chosenMark : null,
+                  onTap: () => setState(() {
+                    _whole = true;
+                    _item = null;
+                  }),
+                ),
+              if (widget.whole case final whole?)
+                for (final within in inner)
+                  ListTile(
+                    key: Key('grant-inner-$within'),
+                    dense: true,
+                    leading: const Icon(Icons.shield_outlined, size: 18),
+                    title: Text('${oneLine(within, most: 80)}: $whole'),
+                    subtitle: const Text(
+                      'Only this vault of the other machine',
+                    ),
+                    selected: _item == '$within/',
+                    trailing: _item == '$within/' ? _chosenMark : null,
+                    onTap: () => setState(() {
+                      _whole = false;
+                      _item = '$within/';
+                    }),
+                  ),
+              for (final each in items)
+                ListTile(
+                  key: Key('grant-item-${each.id}'),
+                  dense: true,
+                  leading: Icon(kindIcon(each.kind), size: 18),
+                  title: Text(
+                    oneLine(each.title ?? each.id),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(kindLabel(each.kind)),
+                  selected: _item == each.id,
+                  trailing: _item == each.id ? _chosenMark : null,
+                  onTap: () => setState(() {
+                    _whole = false;
+                    _item = each.id;
+                  }),
+                ),
+            ],
+          ),
+        ),
+      );
 }

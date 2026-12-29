@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format is based on
   `remote` instance is the hash to expect there. The keys of both machines are proven inside the link as before.
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
+- A machine or a program can be let into one vault of another machine and not its others: an entry `desk/lab/`, chosen in the app
+  beside the whole and the single items.
 - `Guacara::ways` tells which vaults are one, reached in more than one way: a file named by two instances, or a vault of this
   computer that another machine shares too. The app shows what such a vault holds once, and its quick search finds each item once.
 - What was refused whatever the settings said can be chosen, with the same defaults: a rule may allow `session.use`, for items of kind
@@ -27,7 +29,7 @@ All notable changes to this project are documented here. The format is based on
   `serve.most_links` (32) and `serve.most_links_of_one` (4) say how many links there may be; `runs_programs` of a
   program with a key (`guacara clients add --runs-programs`) lets an agent over HTTP run what `agents` allows; `passes_on_keys`
   lets the keys of another machine sign for those this one serves; `serve.most_through` says how many machines a request may
-  have come through (3). The app has a switch or a field for each, under Advanced.
+  have come through (3). The app has a switch or a field for each.
 - `guacara serve --http 127.0.0.1:7723` (`serve.http`) answers scripts over HTTP, each with a key that `guacara clients add` makes:
   it lists, reads and writes within the same grants, rules and questions as a paired machine. An agent finds the tools for its key at
   `/mcp` there. Off by default. Any address can be given (HTTP is not encrypted, and the command says so on one that others reach);

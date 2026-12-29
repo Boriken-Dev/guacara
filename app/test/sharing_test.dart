@@ -457,7 +457,7 @@ void main() {
     tester,
   ) async {
     await open(tester, 'Other machines');
-    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Limits and certificate'));
     expect(find.textContaining('at most: 32, as usual.'), findsOneWidget);
     await press(tester, find.bySemanticsLabel('Change: Links at once'));
     await tester.enterText(find.byKey(const Key('number')), 'many');
@@ -789,6 +789,34 @@ void main() {
     await press(tester, find.text('Advanced'));
     await press(tester, find.text('Add a key'));
     expect(find.byKey(const Key('grant-vault-far')), findsOneWidget);
+  });
+
+  testWidgets('one vault of another machine is granted without its others', (
+    tester,
+  ) async {
+    core.paired.add(_laptop);
+    core.add(
+      'far',
+      unlocked: true,
+      relays: true,
+      passesOn: true,
+      holds: [
+        FakeItem('lab/mail', title: 'Mail', values: {'password': 'x'}),
+        FakeItem('safe/bank', title: 'Bank', values: {'password': 'x'}),
+      ],
+    );
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Add a secret'));
+    expect(find.byKey(const Key('grant-inner-lab')), findsNothing);
+    await press(tester, find.byKey(const Key('grant-vault-far')));
+    expect(find.byKey(const Key('grant-inner-safe')), findsOneWidget);
+    await press(tester, find.byKey(const Key('grant-inner-lab')));
+    await press(tester, find.text('Add it'));
+    expect(find.text('lab: Everything in it'), findsOneWidget);
+    final given = core.paired.single.secrets.last;
+    expect((given.vault, given.item), ('far', 'lab/'));
   });
 
   testWidgets('the library is asked only while something is on', (

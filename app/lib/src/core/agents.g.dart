@@ -157,7 +157,7 @@ final class AgentsRevealItem {
   /// The vault.
   final String vault;
 
-  /// The item, by its id; absent is every item, now and later.
+  /// The item, by its id; absent is every item, now and later. One that ends with `/` is every item whose id begins so: a vault of the other machine, where `vault` is another machine's.
   final String? item;
 
   /// This as plain Dart: a map of what is written.
@@ -239,7 +239,7 @@ final class AgentsWriteItem {
   /// The vault.
   final String vault;
 
-  /// The item, by its id; absent is every item, now and later.
+  /// The item, by its id; absent is every item, now and later. One that ends with `/` is every item whose id begins so: a vault of the other machine, where `vault` is another machine's.
   final String? item;
 
   /// This as plain Dart: a map of what is written.

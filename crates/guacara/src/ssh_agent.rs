@@ -23,7 +23,7 @@ use ssh_key::public::KeyData;
 use ssh_key::{Algorithm, PublicKey, Signature};
 use zeroize::Zeroizing;
 
-use crate::agents::names;
+use crate::agents::{is_beneath, names};
 use crate::confirm::Confirmed;
 use crate::settings::SshAgentSettings;
 use crate::{Error, Guacara, KeyInfo};
@@ -204,7 +204,12 @@ impl<'a> SshAgent<'a> {
                 tracing::warn!(instance, "not offered: its items are another machine's");
                 continue;
             }
-            for key in self.guacara.public_keys(instance, item, &self.caller) {
+            let beneath = item.filter(|item| is_beneath(item));
+            let one = item.filter(|_| beneath.is_none());
+            for key in self.guacara.public_keys(instance, one, &self.caller) {
+                if beneath.is_some_and(|within| !key.item.starts_with(within)) {
+                    continue;
+                }
                 let Ok(public) = PublicKey::from_openssh(&key.public_key) else {
                     continue;
                 };
@@ -246,6 +251,10 @@ impl<'a> SshAgent<'a> {
                 Some((instance, item)) => (instance, Some(item)),
                 None => (entry.as_str(), None),
             };
+            let is_named =
+                |key: &KeyInfo| names(core::slice::from_ref(entry), &key.instance, &key.item);
+            let beneath = item.is_some_and(is_beneath);
+            let names_none = beneath && !held.iter().any(|each| is_named(&each.key));
             let mut within = |marked: &dyn Fn(&KeyInfo) -> bool| {
                 for each in held.iter_mut().filter(|each| marked(&each.key)) {
                     each.confirm = true;
@@ -259,7 +268,7 @@ impl<'a> SshAgent<'a> {
                 within(&|_| true);
                 continue;
             }
-            let found = item.map(|item| {
+            let found = item.filter(|_| !beneath).map(|item| {
                 self.guacara
                     .find(instance, item, &self.caller)
                     .map(|looked| looked.outcome)
@@ -280,8 +289,14 @@ impl<'a> SshAgent<'a> {
                     "ssh_agent.confirm names what does not answer now: every key is asked about"
                 );
                 within(&|_| true);
+            } else if names_none {
+                tracing::warn!(
+                    entry,
+                    "ssh_agent.confirm names a vault that holds no key offered: every key of the instance is asked about"
+                );
+                within(&|key| key.instance == instance);
             } else if found.is_none_or(|found| found.is_ok_and(|outcome| outcome.is_done())) {
-                within(&|key| names(core::slice::from_ref(entry), &key.instance, &key.item));
+                within(&is_named);
             } else {
                 tracing::warn!(
                     entry,

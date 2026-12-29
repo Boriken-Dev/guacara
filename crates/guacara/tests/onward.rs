@@ -294,6 +294,32 @@ fn what_another_machine_shares_is_used_through_this_one() {
 }
 
 #[test]
+fn one_vault_of_another_machine_is_given_without_its_others() {
+    let three = Three::new("one", true);
+    {
+        let mut here = three.here.lock().unwrap();
+        here.access = Access::None;
+        here.secrets = vec!["far/lab/".to_owned()];
+        here.write = vec!["far/lab/".to_owned()];
+    }
+    let link = three.link();
+    assert!(done(&read(&link, "far/lab/mail").0));
+    assert_eq!(read(&link, "far/safe/bank").0, Outcome::Refused);
+    assert_eq!(read(&link, "own/note").0, Outcome::Refused);
+    assert_eq!(listed(&link), ["far/lab/mail", "far/lab/wifi"]);
+    assert_eq!(told(&link), [("far/lab".to_owned(), LockState::Unlocked)]);
+    for (vault, outcome) in [("far/lab/", Outcome::Done), ("far/safe/", Outcome::Refused)] {
+        let mut writing = Writing::default();
+        writing.item = Some(vault.to_owned());
+        writing.title = Some("New".to_owned());
+        writing.kind = Some("login".to_owned());
+        writing.fields = vec![Field::new("password", "fresh")];
+        let written = link.write(writing, None).expect("an answer");
+        assert_eq!(written.outcome, outcome, "{vault}: {written:?}");
+    }
+}
+
+#[test]
 fn both_machines_decide() {
     let three = Three::new("both", true);
     let link = three.link();

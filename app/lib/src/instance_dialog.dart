@@ -224,7 +224,11 @@ class _InstanceDialogState extends State<InstanceDialog> {
       ?..setValue(asks.address, machine.address ?? '')
       ..setValue(asks.id, machine.id);
     if (asks.certificate case final shows?) {
-      _form?.setValue(shows, machine.certificate);
+      if (machine.certificate case final hash?) {
+        _form?.setValue(shows, hash);
+      } else {
+        _form?.remove(shows);
+      }
     }
   });
 

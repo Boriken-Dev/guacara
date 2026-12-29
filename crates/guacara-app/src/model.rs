@@ -841,7 +841,8 @@ impl From<serve::Question> for Request {
 pub struct Grant {
     /// The vault.
     pub vault: String,
-    /// The item, by its id; absent is every item, now and later.
+    /// The item, by its id; absent is every item, now and later. One that ends with `/` is every item whose id begins so: a vault
+    /// of the other machine, where `vault` is another machine's.
     pub item: Option<String>,
 }
 

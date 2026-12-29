@@ -23,6 +23,11 @@ fn split(entry: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// Whether `line` names something in what `entry` names, a vault another machine keeps: `desk/lab/`.
+fn is_in(line: &str, entry: &str) -> bool {
+    entry.ends_with('/') && line.starts_with(entry)
+}
+
 fn entry(vault: &str, item: Option<&str>) -> Result<String, String> {
     if vault.is_empty() || vault.contains('/') || item.is_some_and(str::is_empty) {
         return Err(format!("{vault:?} is no vault that can be named here"));
@@ -182,6 +187,7 @@ pub(crate) fn offered(settings: &SshAgentSettings, is_vault: impl Fn(&str) -> bo
             let (of, item) = split(entry);
             entry == line
                 || entry == vault
+                || is_in(line, entry)
                 || !is_vault(of)
                 || (of == vault && item.is_some() && !offers(entry) && !offers(vault))
         })
@@ -221,7 +227,7 @@ pub(crate) fn offer(settings: &mut SshAgentSettings, wanted: &SshKeys) -> Result
         item.is_some()
             && !settings.keys.contains(line)
             && !keys.contains(line)
-            && keys.iter().any(|key| key == vault)
+            && keys.iter().any(|key| key == vault || is_in(line, key))
     });
     confirm.extend(hidden.cloned());
     settings.keys = keys;
@@ -391,7 +397,7 @@ mod tests {
 
     #[test]
     fn a_line_survives_the_page() {
-        let written = lines(&["home", "home/a", "work/folder/deep"]);
+        let written = lines(&["home", "home/a", "work/folder/deep", "desk/lab/"]);
         assert_eq!(entries(&grants(&written)).unwrap(), written);
         let odd = Grant {
             vault: "a/b".to_owned(),

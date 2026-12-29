@@ -8,7 +8,7 @@ use batey::acts::{
 };
 use guacara_api::VaultInfo;
 
-use crate::agents::{names, names_whole};
+use crate::agents::names_whole;
 use crate::settings::{Access, PeerSettings, Rule};
 
 /// The acts a [`Rule`] names, beside the roles `read`, `modify` and `full`.
@@ -135,11 +135,24 @@ impl<'a> May<'a> {
     }
 
     /// The list around what is at `path` in `instance`, whose own is `vault`: what is denied of a path is denied of all beneath
-    /// it, so that a vault of another machine (`desk/personal`) is kept back by its name. An allow is about its path alone.
-    fn around(&self, vault: Acl, instance: &str, path: &str) -> Acl {
+    /// it, so that a vault of another machine (`desk/personal`) is kept back by its name. An allow is about its path alone, unless
+    /// it ends with `/` (`desk/personal/`), which is about all beneath it. `key` is the entry that granted signing.
+    fn around(&self, vault: Acl, instance: &str, path: &str, key: Option<&str>) -> Acl {
         path.match_indices('/').fold(vault, |outer, (at, _)| {
             let on = format!("{instance}/{}", &path[..at]);
+            let beneath = format!("{on}/");
+            let is_named = |entries: &[String]| entries.contains(&beneath);
             let mut own = list();
+            own.entries.extend(self.rules(&beneath));
+            if is_named(&self.settings.secrets) {
+                own.entries.push(allow(OF_SECRETS));
+            }
+            if is_named(&self.settings.write) {
+                own.entries.push(allow(OF_WRITE));
+            }
+            if key == Some(beneath.as_str()) {
+                own.entries.push(allow([KEY_USE]));
+            }
             let about = self.settings.rules.iter().filter(|rule| rule.on == on);
             own.entries.extend(
                 about
@@ -154,13 +167,13 @@ impl<'a> May<'a> {
         })
     }
 
-    fn list_of_item(&self, vault: Acl, instance: &str, item: &str, key: bool) -> Acl {
-        let around = self.around(vault, instance, item);
+    /// The list of `item`; `key` is the entry that granted signing, where it is not the instance's name.
+    fn list_of_item(&self, vault: Acl, instance: &str, item: &str, key: Option<&str>) -> Acl {
+        let around = self.around(vault, instance, item, key);
+        let on = format!("{instance}/{item}");
         let mut own = list();
-        own.entries
-            .extend(self.rules(&format!("{instance}/{item}")));
-        let named =
-            |entries: &[String]| !names_whole(entries, instance) && names(entries, instance, item);
+        own.entries.extend(self.rules(&on));
+        let named = |entries: &[String]| !names_whole(entries, instance) && entries.contains(&on);
         if named(&self.settings.secrets) {
             own.entries.push(allow(OF_SECRETS));
         }
@@ -168,7 +181,7 @@ impl<'a> May<'a> {
         if named(&self.settings.write) {
             own.entries.push(allow([SEE, CHANGE]));
         }
-        if key {
+        if key.is_some_and(|entry| !entry.ends_with('/')) {
             own.entries.push(allow([KEY_USE]));
         }
         inherited(&around, Child::Item, &own, None)
@@ -179,12 +192,12 @@ impl<'a> May<'a> {
         let vault = self.list_of(instance, false);
         self.allowed(&match within {
             "" => vault,
-            within => self.around(vault, instance, &format!("{within}/")),
+            within => self.around(vault, instance, &format!("{within}/"), None),
         })
     }
 
     fn item(&self, instance: &str, item: &str) -> Allowed {
-        self.allowed(&self.list_of_item(self.list_of(instance, false), instance, item, false))
+        self.allowed(&self.list_of_item(self.list_of(instance, false), instance, item, None))
     }
 
     pub(crate) fn read(&self, instance: &str, item: &str) -> bool {
@@ -237,11 +250,11 @@ impl<'a> May<'a> {
     }
 
     /// Whether it may sign with the key `item` of `instance`, which `entry` of its grants found: a grant may name a key by its
-    /// title, and a rule names it by its id.
+    /// title, and a rule names it by its id. An entry for all beneath a path signs only with what is there.
     pub(crate) fn sign(&self, entry: &str, instance: &str, item: &str) -> bool {
         let whole = !entry.contains('/');
         let vault = self.list_of(instance, whole);
-        self.allowed(&self.list_of_item(vault, instance, item, !whole))
+        self.allowed(&self.list_of_item(vault, instance, item, (!whole).then_some(entry)))
             .holds(KEY_USE)
     }
 
@@ -350,6 +363,7 @@ fn unreadable(acts: &Acts, rule: &Rule) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::names;
 
     fn words(words: &[&str]) -> Vec<String> {
         words.iter().map(|word| (*word).to_owned()).collect()
@@ -501,6 +515,50 @@ mod tests {
             ..PeerSettings::default()
         };
         assert!(!May::new(None, &full).read("home", "x"));
+    }
+
+    /// `desk/lab/` is one vault of another machine, in every list, and no other of them.
+    #[test]
+    fn a_vault_within_another_machines_is_granted_alone() {
+        let acts = acts().unwrap();
+        let settings = PeerSettings {
+            secrets: words(&["desk/lab/"]),
+            write: words(&["desk/lab/"]),
+            keys: words(&["desk/lab/"]),
+            rules: vec![
+                rule("desk/lab/bank", &[], &["full"]),
+                rule("desk/lab/deep", &[], &["full"]),
+                rule("desk/safe/", &["read"], &[]),
+            ],
+            ..PeerSettings::default()
+        };
+        let may = May::new(Some(&acts), &settings);
+        assert!(may.read("desk", "lab/mail") && may.read("desk", "lab/a/b"));
+        assert!(may.change("desk", "lab/mail") && !may.remove("desk", "lab/mail"));
+        assert!(may.add("desk", "lab/") && !may.add("desk", "") && !may.add("desk", "safe/"));
+        assert!(may.read("desk", "safe/mail") && !may.change("desk", "safe/mail"));
+        for kept in [
+            "lab",
+            "lab/bank",
+            "lab/deep/x",
+            "laboratory/mail",
+            "other/mail",
+        ] {
+            assert!(!may.see("desk", kept) && !may.read("desk", kept), "{kept}");
+            assert!(!may.sign("desk/lab/", "desk", kept), "{kept}");
+        }
+        assert!(
+            may.sign("desk/lab/", "desk", "lab/key") && !may.sign("desk/lab/", "home", "lab/key")
+        );
+        assert!(may.know("desk", "") && may.know("desk", "lab") && may.know("desk", "safe"));
+        assert!(!may.know("desk", "other") && !may.know("home", ""));
+        // Kept back by its name, whatever is granted beside it.
+        let settings = PeerSettings {
+            secrets: words(&["desk/lab/"]),
+            rules: vec![rule("desk/lab", &[], &["full"])],
+            ..PeerSettings::default()
+        };
+        assert!(!May::new(Some(&acts), &settings).read("desk", "lab/mail"));
     }
 
     #[test]
