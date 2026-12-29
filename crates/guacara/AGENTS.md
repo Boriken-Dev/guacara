@@ -23,7 +23,7 @@ MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (fe
 forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Library`, `Settings`, `InstanceSettings`, `CacheSettings`,
-`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ProgramSettings`, `Access`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
+`CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ProgramSettings`, `Access`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, with `http` `fetch_through`, with `share` `Identity` and `PeerId` of `guacara-link` (`Identity::open_or_create(path)?.peer_id()` is the id another machine knows this one by), and the crate
 `guacara_api` (which re-exports `guatiao`). The module `view` describes an item
 without its values but a public user name; an agent (`mcp`) and a paired machine (`peers`) are not given that either
 (`view::without_username`). The library reads no environment variable of its own.
@@ -615,6 +615,8 @@ five redirects and only within the URL's origin (scheme, host and port; another 
 answer), and applies `timeout_ms` (default 60 s) to the whole exchange and `max_response_bytes` (default 64 MiB) to
 the body. A name that does not resolve, a refused connection, a proxy or certificate failure is `error::unreachable`;
 the time limit is `timed_out`; the size limit is `too_large`; no message quotes the server. Any status is an answer.
+`guacara::fetch_through(&ureq::Agent, Fetch) -> Result<Value, ProviderError>` does the same through an agent of the program's own
+(`ureq` 3), for a `Host` with its own proxy or certificates: the agent's are used, its limits of time and redirects are not.
 It starts no async runtime. `ureq` hands every byte it sends and receives, passwords and tokens included, to the `log`
 crate at level `trace`: a host that forwards `log` records (`tracing-log`, `env_logger`) must leave out the target
 `ureq_proto`, whatever level its user asks for. Without the feature, `fetch` is the kind's default: unsupported.

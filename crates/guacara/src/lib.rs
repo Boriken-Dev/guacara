@@ -57,7 +57,13 @@ pub use cache::CacheState;
 pub use error::Error;
 pub use guacara::{Builder, Changes, Guacara, Library};
 pub use host::ProcessHost;
+#[cfg(feature = "http")]
+#[cfg_attr(docsrs, doc(cfg(feature = "http")))]
+pub use fetch::fetch_through;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
+#[cfg(feature = "share")]
+#[cfg_attr(docsrs, doc(cfg(feature = "share")))]
+pub use guacara_link::{Identity, PeerId};
 pub use resolve::field_of;
 pub use settings::{
     Access, CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ProgramSettings,
