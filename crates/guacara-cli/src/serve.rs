@@ -80,15 +80,13 @@ pub(crate) fn announce(
     }
 }
 
-/// This machine's identity and the directory it is kept in.
-pub(crate) fn identity(settings: &ServeSettings) -> Result<(Identity, PathBuf), Fail> {
+/// This machine's identity.
+pub(crate) fn identity(settings: &ServeSettings) -> Result<Identity, Fail> {
     let path = match &settings.identity {
         Some(path) => path.clone(),
         None => Identity::default_path().map_err(failed)?,
     };
-    let identity = Identity::open_or_create(&path).map_err(failed)?;
-    let dir = path.parent().map(PathBuf::from).unwrap_or_default();
-    Ok((identity, dir))
+    Identity::open_or_create(&path).map_err(failed)
 }
 
 /// The grants of the file as it is now; nothing is granted while it cannot be read.
@@ -125,7 +123,7 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     let machines = http.is_none() || args.listen.is_some() || context.serve.listen.is_some();
     let link = match machines {
         true => {
-            let (identity, _) = identity(&context.serve)?;
+            let identity = identity(&context.serve)?;
             Some((bind(args.listen.as_deref(), &context.serve)?, identity))
         }
         false => None,

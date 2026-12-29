@@ -11,6 +11,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::PeerStore;
+use coqui_peer::storage::Folder;
 use guacara::Guacara;
 use guacara_api::{Caller, ItemInfo, LockState, Looked, Looking, Outcome, Read, Reading, Writing};
 use guacara_browser::pairings::Pairings;
@@ -215,8 +216,9 @@ impl Link {
     fn start(&self, library: &Arc<RwLock<Opened>>) -> Result<Host, String> {
         std::fs::create_dir_all(&self.folder)
             .map_err(|error| format!("{} could not be made: {error}", self.folder.display()))?;
-        let identity = Identity::open_or_create(&self.folder.join("app.key"), Method::Noise)
-            .map_err(|error| format!("the app's own key could not be read: {error}"))?;
+        let identity =
+            Identity::open_or_create(&Folder::at(&self.folder), "app.key", Method::Noise)
+                .map_err(|error| format!("the app's own key could not be read: {error}"))?;
         let name = match &self.door {
             Some(text) => door::named(text),
             None => door::name(),

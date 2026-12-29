@@ -214,7 +214,7 @@ same:
 | `0.0.0.0:7722` | `desk:7722` | one network |
 | `ws://127.0.0.1:7722/guacara` | `wss://desk.example.org/guacara` | behind a web server that has the certificate |
 | `wss://0.0.0.0:443/guacara` | `wss://desk.example.org/guacara` | where only web traffic passes; `serve.certificate` and `serve.certificate_key` name the PEM files |
-| `webtransport://0.0.0.0:7722` | `webtransport://desk:7722` | networks that lose packets (UDP). `desk` shows the hash of its certificate, for `--certificate`; without `serve.certificate` it is another at each start |
+| `webtransport://0.0.0.0:7722` | `webtransport://desk:7722` | networks that lose packets (UDP). `desk` shows the hash of its certificate, for `--certificate`; without `serve.certificate` it changes every few days |
 | `serial://COM3?baud=115200` | `serial:///dev/ttyUSB0?baud=115200` | a cable; one link at a time |
 
 A rule is about one instance (`work`) or one item by its id (`work/github`). `allow` and `deny` name levels (`read`, `modify`,

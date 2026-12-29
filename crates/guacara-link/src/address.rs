@@ -1,15 +1,15 @@
 //! Where a machine is, and where this one listens, as text: every carrier this build has says the same things over it.
 
-use alloc::sync::{Arc, Weak};
 use core::fmt;
 use core::net::SocketAddr;
 use core::time::Duration;
 use std::io;
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
 
 use cabuya::address::{self, Address, Arrival, Carrier, Carriers, ListenEvent, Opening, Told};
+#[cfg(feature = "web")]
+use coqui_peer::storage::Folder;
 use coqui_transport_pipe::PipeName;
 
 use crate::wire::{Wire, unreachable};
@@ -132,8 +132,11 @@ fn is_taken(address: &Address) -> bool {
 #[derive(Debug, Clone)]
 pub struct Listening {
     /// PEM files with the certificate chain and its key: needed for `wss`, and used by `webtransport` where they are given, which makes
-    /// one for itself at every start without them.
+    /// one for itself without them.
     pub certificate: Option<(PathBuf, PathBuf)>,
+    /// The file that one is kept in, with its key, so that its hash is the same after a restart; absent, it is another at every start.
+    /// It is replaced when half its time is over, some days.
+    pub made: Option<PathBuf>,
     /// The most links of proven peers at once: [`MAX_LINKS`].
     pub links: usize,
     /// The most of those of one peer: [`MAX_LINKS_OF_A_PEER`].
@@ -144,6 +147,7 @@ impl Default for Listening {
     fn default() -> Self {
         Self {
             certificate: None,
+            made: None,
             links: MAX_LINKS,
             links_of_a_peer: MAX_LINKS_OF_A_PEER,
         }
@@ -153,130 +157,42 @@ impl Default for Listening {
 /// An address this machine listens on until this is dropped.
 #[derive(Debug)]
 pub struct Listener {
-    on: On,
+    on: address::Listener,
     links: (usize, usize),
 }
 
-#[derive(Debug)]
-enum On {
-    Many(Box<address::Listener>),
-    One(Box<Line>),
-}
-
-/// A carrier with one other end, such as a serial line: nobody arrives, so it is opened, answered on until that ends, and opened
-/// again.
-struct Line {
-    at: Address,
-    open: Box<dyn Fn() -> Result<Wire, Error> + Send + Sync>,
-    state: Mutex<LineState>,
-}
-
-#[derive(Default)]
-struct LineState {
-    /// Opened and not answered on yet.
-    ready: Option<Wire>,
-    /// The one that is answered on, while it is.
-    used: Weak<Wire>,
-    /// Whether it could not be opened the last time, which is told once.
-    gone: bool,
-}
-
-impl fmt::Debug for Line {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Line({})", self.at)
-    }
-}
-
-impl Line {
-    fn new(
-        at: Address,
-        open: impl Fn() -> Result<Wire, Error> + Send + Sync + 'static,
-    ) -> Result<Self, Error> {
-        let state = LineState {
-            ready: Some(open()?),
-            ..LineState::default()
-        };
-        Ok(Self {
-            at,
-            open: Box::new(open),
-            state: Mutex::new(state),
-        })
-    }
-
-    fn next(&self) -> Option<Arc<Wire>> {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if state.used.strong_count() > 0 {
-            return None;
-        }
-        let wire = match state.ready.take().map_or_else(|| (self.open)(), Ok) {
-            Ok(wire) => Arc::new(wire),
-            Err(error) => {
-                if !state.gone {
-                    tracing::warn!("{} is not there now: {error}", self.at);
-                }
-                state.gone = true;
-                return None;
-            }
-        };
-        state.gone = false;
-        state.used = Arc::downgrade(&wire);
-        Some(wire)
-    }
-}
-
 /// One other end that may be answered. It has proven nothing.
-pub(crate) enum Arrived {
-    Came(Box<Arrival>),
-    OnLine(Arc<Wire>),
+pub(crate) struct Arrived {
+    arrival: Arrival,
+    line: bool,
 }
 
 impl Arrived {
     pub(crate) fn source(&self) -> Option<SocketAddr> {
-        match self {
-            Self::Came(arrival) => arrival.source(),
-            Self::OnLine(_) => None,
-        }
+        self.arrival.source()
     }
 
     /// The process of this computer it is, where the system says.
     pub(crate) fn process(&self) -> Option<u32> {
-        match self {
-            Self::Came(arrival) => arrival.program()?.process,
-            Self::OnLine(_) => None,
-        }
+        self.arrival.program()?.process
     }
 
-    /// Whether it is a line, where silence is no failure: it only means that nobody asks.
+    /// Whether it is a serial line, where silence is no failure: it only means that nobody asks.
     pub(crate) const fn is_line(&self) -> bool {
-        matches!(self, Self::OnLine(_))
+        self.line
     }
 
     /// Ends it from another thread, without waiting.
     pub(crate) fn ender(&self) -> Box<dyn FnOnce() + Send> {
-        match self {
-            Self::Came(arrival) => {
-                let ender = arrival.ender();
-                Box::new(move || ender.end())
-            }
-            Self::OnLine(wire) => {
-                let wire = Arc::downgrade(wire);
-                // Closing waits for what was sent to go.
-                Box::new(move || {
-                    std::thread::spawn(move || wire.upgrade().map(|wire| wire.close()));
-                })
-            }
-        }
+        let ender = self.arrival.ender();
+        Box::new(move || ender.end())
     }
 
     /// Its channel. A line is free for the next one once this is dropped.
-    pub(crate) fn open(self) -> Result<Arc<Wire>, Error> {
-        match self {
-            Self::Came(arrival) => arrival
-                .open()
-                .map(Arc::new)
-                .map_err(|error| unreachable(error.to_string())),
-            Self::OnLine(wire) => Ok(wire),
-        }
+    pub(crate) fn open(self) -> Result<Wire, Error> {
+        self.arrival
+            .open()
+            .map_err(|error| unreachable(error.to_string()))
     }
 }
 
@@ -291,35 +207,36 @@ impl Listener {
         let at = read(address)?;
         let mut how = address::Listening::default();
         how.sockets = sockets();
+        how.carriers = Carriers::default().and(Carrier::Serial);
         how.certificate.clone_from(&listening.certificate);
+        #[cfg(feature = "web")]
+        if let Some(file) = &listening.made {
+            let (folder, name) = Folder::of_file(file).map_err(|error| Error::Listen {
+                why: format!("{}: {error}", file.display()),
+            })?;
+            how.made.keep = Some((alloc::sync::Arc::new(folder), name));
+        }
         how.told = Told::new(|event| match event {
             ListenEvent::CertificateRenewed(hash) => {
                 tracing::warn!(
                     "the certificate was renewed, and who pins it needs the new hash: {hash}"
                 );
             }
+            ListenEvent::LineLost(why) => tracing::warn!("the serial line is not there now: {why}"),
             ListenEvent::NotTaken(why) => tracing::debug!("a connection was let go: {why}"),
             event => tracing::warn!(?event, "the listener"),
         });
-        let bound = match address::Listener::bind(&at, &how) {
-            Err(address::ListenError::OneEnd(_)) => {
-                let route = Route::new(address);
-                On::One(Box::new(Line::new(at, move || route.open())?))
-            }
-            bound => On::Many(Box::new(bound.map_err(|error| match error {
-                address::ListenError::Bind(why) => Error::Listen {
-                    why: match is_taken(&at) {
-                        true => {
-                            format!("{}: another program already listens there", address.trim())
-                        }
-                        false => format!("{}: {why}", address.trim()),
-                    },
+        let bound = address::Listener::bind(&at, &how).map_err(|error| match error {
+            address::ListenError::Bind(why) => Error::Listen {
+                why: match is_taken(&at) {
+                    true => format!("{}: another program already listens there", address.trim()),
+                    false => format!("{}: {why}", address.trim()),
                 },
-                error => Error::Address {
-                    why: error.to_string(),
-                },
-            })?)),
-        };
+            },
+            error => Error::Address {
+                why: error.to_string(),
+            },
+        })?;
         Ok(Self {
             on: bound,
             links: (listening.links, listening.links_of_a_peer),
@@ -329,10 +246,7 @@ impl Listener {
     /// Where it listens, with the port it got, as a person gives it to the other machine.
     #[must_use]
     pub fn at(&self) -> String {
-        match &self.on {
-            On::Many(listener) => shown(listener.address()),
-            On::One(line) => shown(&line.at),
-        }
+        shown(self.on.address())
     }
 
     /// The address and port, when it listens on TCP: what the local network can be told.
@@ -344,10 +258,7 @@ impl Listener {
     /// The hash of the certificate a `webtransport` listener presents, for the other machine to be given.
     #[must_use]
     pub fn certificate(&self) -> Option<String> {
-        match &self.on {
-            On::Many(listener) => listener.certificate_hash(),
-            On::One(_) => None,
-        }
+        self.on.certificate_hash()
     }
 
     /// The most links at once, and of one peer.
@@ -356,18 +267,9 @@ impl Listener {
     }
 
     pub(crate) fn accept(&self, wait: Duration) -> io::Result<Option<Arrived>> {
-        match &self.on {
-            On::Many(listener) => Ok(listener
-                .accept(wait)?
-                .map(|arrival| Arrived::Came(Box::new(arrival)))),
-            On::One(line) => {
-                let wire = line.next();
-                if wire.is_none() {
-                    std::thread::sleep(wait);
-                }
-                Ok(wire.map(Arrived::OnLine))
-            }
-        }
+        let line = self.on.address().carrier() == Carrier::Serial;
+        let arrival = self.on.accept(wait)?;
+        Ok(arrival.map(|arrival| Arrived { arrival, line }))
     }
 }
 
@@ -380,44 +282,6 @@ impl fmt::Display for Listener {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pipe;
-
-    #[test]
-    fn a_line_is_answered_by_one_at_a_time_and_opened_again() {
-        let ends = Arc::new(Mutex::new(Vec::new()));
-        let far = Arc::clone(&ends);
-        let at = Address::parse("tcp://line:1").unwrap();
-        let line = Line::new(at, move || {
-            let mut far = far.lock().unwrap();
-            if far.len() == 2 {
-                return Err(unreachable("it was pulled out"));
-            }
-            let (near, other) = pipe()?;
-            far.push(other);
-            Ok(near)
-        });
-        let listener = Listener {
-            on: On::One(Box::new(line.unwrap())),
-            links: (1, 1),
-        };
-        let wait = Duration::from_millis(1);
-        let first = listener.accept(wait).unwrap().expect("the line");
-        assert!(first.is_line() && first.source().is_none());
-        assert!(listener.accept(wait).unwrap().is_none(), "it is in use");
-        first.ender()();
-        drop(first.open().unwrap());
-        // The one that ended it may hold it a moment longer.
-        let until = std::time::Instant::now() + Duration::from_secs(10);
-        let second = loop {
-            match listener.accept(wait).unwrap() {
-                Some(line) => break line,
-                None => assert!(std::time::Instant::now() < until, "it is free again"),
-            }
-        };
-        assert_eq!(ends.lock().unwrap().len(), 2);
-        drop(second);
-        assert!(listener.accept(wait).unwrap().is_none(), "it is not there");
-    }
 
     #[test]
     fn an_address_without_a_carrier_is_over_tcp_and_shown_as_it_is_written() {

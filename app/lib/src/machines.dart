@@ -205,7 +205,7 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
           children: [
             SettingsRow(
               title: 'Certificate',
-              description: held.certificate ?? 'None. An address with wss:// needs one; webtransport:// makes one for itself at each start.',
+              description: held.certificate ?? 'None. An address with wss:// needs one; webtransport:// makes one for itself, another every few days.',
               control: TextButton(
                 onPressed: () async {
                   final next = await showVaultDialog<(String?, String?)>(

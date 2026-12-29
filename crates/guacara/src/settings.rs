@@ -262,8 +262,8 @@ pub struct ServeSettings {
     /// The address and port `guacara serve` and the desktop app listen on, such as `0.0.0.0:7722`. There is no default.
     /// `ws://`, `wss://` and `webtransport://` before it carry the link over those.
     pub listen: Option<String>,
-    /// The PEM file with the certificate chain for `wss`, and for `webtransport`, which makes one for itself at every start
-    /// without it. A relative path read from a file is relative to that file's directory, for the key's as well.
+    /// The PEM file with the certificate chain for `wss`, and for `webtransport`, which makes one for itself without it,
+    /// kept beside the identity as `webtransport.pem` and replaced every few days. A relative path read from a file is relative to that file's directory, for the key's as well.
     pub certificate: Option<PathBuf>,
     /// The PEM file with that certificate's key. Absent, it is in the same file.
     pub certificate_key: Option<PathBuf>,
@@ -314,6 +314,11 @@ impl ServeSettings {
         let usual = guacara_link::Listening::default();
         guacara_link::Listening {
             certificate: self.certificate.clone().zip(key.cloned()),
+            made: self
+                .identity
+                .clone()
+                .or_else(|| guacara_link::Identity::default_path().ok())
+                .map(|identity| identity.with_file_name("webtransport.pem")),
             links: most(self.most_links, usual.links),
             links_of_a_peer: most(self.most_links_of_one, usual.links_of_a_peer),
         }

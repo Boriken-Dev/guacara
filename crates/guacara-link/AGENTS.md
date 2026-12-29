@@ -18,6 +18,7 @@ Identity::generate() -> Result<Identity, Error>
 Identity::default_path() -> Result<PathBuf, Error>                    // <user configuration directory>/guacara/identity.pem
 Identity::program_path() -> Result<PathBuf, Error>                    // .../guacara/programs/<name of the program's file>.pem
 Identity::open_or_create(&Path) -> Result<Identity, Error>            // Unix: 0600, and 0700 for a directory it makes
+Identity::kept_in(&impl Storage, name: &str) -> Result<Identity, Error>   // coqui_peer::storage: a program that keeps its own records
 Identity::peer_id(&self) -> PeerId
 pub use coqui_peer::PeerId;                                           // Display and FromStr: sha256:<hex>
 
@@ -26,7 +27,7 @@ Route::new(address: impl Into<String>) -> Route                       // read wh
 Route::certificate(self, hash: Option<String>) -> Route               // sha256:<hex> that wss or webtransport must find; None: the system's authorities
 Route::address(&self) -> &str
 Route::check(&self) -> Result<(), Error>                              // Address: not one this build can use; opens nothing
-pub struct Listening { pub certificate: Option<(PathBuf, PathBuf)> /* PEM: chain, key */,
+pub struct Listening { pub certificate: Option<(PathBuf, PathBuf)> /* PEM: chain, key */, pub made: Option<PathBuf> /* the one webtransport made */,
                        pub links: usize /* MAX_LINKS */, pub links_of_a_peer: usize /* MAX_LINKS_OF_A_PEER */ }   // Default
 pub struct Listener;                                                  // Display as at(); listens until dropped
 Listener::bind(address: &str, &Listening) -> Result<Listener, Error>  // Address, Listen; port 0: one the system picks
@@ -35,8 +36,8 @@ Listener::socket(&self) -> Option<SocketAddr>                         // over TC
 Listener::certificate(&self) -> Option<String>                        // the hash to give the other machine, over webtransport
 
 pub struct Shown<'a> { pub pin: &'a str, pub seconds: u64, pub wrong: u32 /* PINs a wrong guess spent before it */ }   // non_exhaustive; Debug hides the PIN
-pub fn pair_answer(&Listener, &Identity, work: &Path, stop: &Arc<AtomicBool>, show: impl FnMut(Shown<'_>)) -> Result<PeerId, Error>
-pub fn pair_join(impl Into<Route>, &Identity, pin: &str, work: &Path) -> Result<PeerId, Error>
+pub fn pair_answer(&Listener, &Identity, stop: &Arc<AtomicBool>, show: impl FnMut(Shown<'_>)) -> Result<PeerId, Error>
+pub fn pair_join(impl Into<Route>, &Identity, pin: &str) -> Result<PeerId, Error>
 
 pub enum Protocol { SshAgent /* "ssh-agent/1" */, Secrets /* "guacara-secrets/1" */ }   // non_exhaustive; Display
 Protocol::ALL; Protocol::name(self) -> &'static str
@@ -86,7 +87,7 @@ pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PRO
 
 - **Addresses**: `HOST:PORT` or `tcp://HOST:PORT`; `pipe://NAME`, `pipe:///PATH` and `unix:PATH` on this computer; with `web`,
   `ws://HOST/PATH`, `wss://HOST/PATH` and `webtransport://HOST:PORT`; with `serial`, `serial://PORT?baud=115200`, a line with one other
-  end: `Listener` opens it, answers one link at a time and opens it again. `wss` listens with a certificate given in `Listening`; `webtransport` makes one at every start without it, whose
+  end: `Listener` opens it, answers one link at a time and opens it again. `wss` listens with a certificate given in `Listening`; `webtransport` makes one without it and keeps it in `Listening::made`, or makes another at every start, whose
   hash `Listener::certificate` tells. No page of a browser is let in. Whatever carries a link, both keys are proven inside it: a
   carrier's certificate says nothing of who the peer is.
 - **On the wire**: over TCP and pipes, messages under a `u32` big-endian length; over the others, the carrier's own messages. Then a Noise handshake that proves both keys, then named
@@ -121,7 +122,7 @@ pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PRO
 - `pair_answer` pairs one machine. A PIN is good for one guess: after a wrong one `show` is called again with another
   and `Shown::wrong` counting, `MAX_PINS` in all, then `Error::Pairing` says that wrong PINs ended it and where the last
   came from. While whoever spent a PIN is still being answered, new connections are closed. It keeps nothing: the id it
-  answers is the caller's to keep. `work` holds a directory with the other's public key while it runs.
+  answers is the caller's to keep.
 - **Before the proof** (`serve`, `pair_answer`): a connection holds one of `MAX_UNPROVEN` seats, of which one address (of
   IPv6 a /64) has `MAX_UNPROVEN_OF_A_SOURCE`, for 5 seconds (10 to pair). One more ends the oldest of its address, or,
   with every seat taken, the oldest of an address that holds the most. `MAX_LINKS` counts proven links only, so what

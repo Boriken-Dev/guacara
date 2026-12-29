@@ -11,9 +11,13 @@ All notable changes to this project are documented here. The format is based on
 - Paired machines frame their messages as `cabuya` does (a big-endian length), so both ends of a pairing need a build from this
   change on. `guacara_link::serve` and `pair_answer` take a `guacara_link::Listener`, and `Link::dial`, `Dialer::to` and `pair_join`
   a `Route`.
+- `guacara_link::pair_answer` and `pair_join` take no `work` directory: a pairing keeps the other's public key in memory.
+- A machine that listens on `webtransport://` with no certificate of its own keeps the one it makes, in `webtransport.pem` beside the
+  identity, so its hash outlives a restart. It is replaced every few days, and who pins it then needs the new one.
 
 ### Added
 
+- `guacara_link::Identity::kept_in`: an identity in the records of the program that uses the library, by `coqui_peer::storage`.
 - Paired machines reach each other over a WebSocket (`ws://`, `wss://`), WebTransport (`webtransport://`) and a serial line
   (`serial://`) as well as TCP, wherever an address is given: `serve.listen`, `peers.<name>.address`, `guacara peers pair` and the
   `remote` provider. `serve.certificate` and `serve.certificate_key` name the listener's certificate; `certificate` of a machine or of a

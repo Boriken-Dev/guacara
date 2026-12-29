@@ -294,7 +294,7 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
             "a machine named {name:?} is already paired: remove it first"
         )));
     }
-    let (identity, work) = identity(&context.serve)?;
+    let identity = identity(&context.serve)?;
     let failed = |error: guacara_link::Error| {
         Fail::from(Error::Serve {
             why: error.to_string(),
@@ -309,14 +309,14 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
         peer.address = Some(args.address.clone().unwrap_or_else(|| to.clone()));
         peer.certificate.clone_from(&args.certificate);
         let route = Route::new(to).certificate(args.certificate.clone());
-        pair_join(route, &identity, pin.expose(), &work).map_err(failed)?
+        pair_join(route, &identity, pin.expose()).map_err(failed)?
     } else {
         let listener = bind(args.listen.as_deref(), &context.serve)?;
         let _announced = announce(context, &listener, args.announce)?;
         context.stop_on_interrupt();
         let stop = alloc::sync::Arc::clone(&context.interrupted);
         let mut told = Ok(());
-        let paired = pair_answer(&listener, &identity, &work, &stop, |shown| {
+        let paired = pair_answer(&listener, &identity, &stop, |shown| {
             if shown.wrong > 0 {
                 let _ = writeln!(
                     context.err,

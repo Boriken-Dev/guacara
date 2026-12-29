@@ -3,15 +3,12 @@
 
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
-use core::time::Duration;
-use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
-use std::thread;
 
 use cabuya::peers::{PeerRecord, PeerStore};
-use coqui_peer::file::{self, Access};
+use coqui_peer::storage::{Access, Folder, Storage as _};
 use guatiao::{FromValue, Schema, ToValue};
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -66,26 +63,16 @@ impl Pairings {
     }
 
     fn read(&self) -> io::Result<Kept> {
-        let text = match self.text() {
-            Ok(text) => text,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Kept::default()),
-            Err(error) => return Err(error),
+        let (folder, name) = Folder::of_file(&self.path)?;
+        let Some(kept) = folder.read(&name)? else {
+            return Ok(Kept::default());
         };
-        json::from_str_as(&text, Presentation::new())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "it is not a list of browsers"))
-    }
-
-    /// The file's text. On Windows opening it fails at the moment it is replaced, and is tried again.
-    fn text(&self) -> io::Result<String> {
-        for _ in 0..200 {
-            match fs::read_to_string(&self.path) {
-                Err(error) if cfg!(windows) && error.kind() == io::ErrorKind::PermissionDenied => {
-                    thread::sleep(Duration::from_millis(5));
-                }
-                done => return done,
-            }
-        }
-        fs::read_to_string(&self.path)
+        core::str::from_utf8(&kept)
+            .ok()
+            .and_then(|text| json::from_str_as(text, Presentation::new()).ok())
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "it is not a list of browsers")
+            })
     }
 
     fn change(&self, change: impl FnOnce(&mut Vec<KeptBrowser>)) -> io::Result<()> {
@@ -95,7 +82,8 @@ impl Pairings {
         let mut text = json::to_string_pretty_of(&kept, Presentation::new())
             .map_err(|error| io::Error::other(error.to_string()))?;
         text.push('\n');
-        file::replace(&self.path, text.as_bytes(), Access::Default)
+        let (folder, name) = Folder::of_file(&self.path)?;
+        folder.replace(&name, text.as_bytes(), Access::Default)
     }
 }
 

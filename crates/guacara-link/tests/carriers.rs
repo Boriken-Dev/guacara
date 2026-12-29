@@ -51,8 +51,7 @@ fn work(name: &str) -> PathBuf {
 }
 
 /// Pairs over `address` and then asks over it, each time at the port the system picks.
-fn pairs_and_answers(name: &str, address: &str) {
-    let dir = work(name);
+fn pairs_and_answers(address: &str) {
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
     let route = |listener: &Listener| Route::new(listener.at()).certificate(listener.certificate());
 
@@ -61,14 +60,14 @@ fn pairs_and_answers(name: &str, address: &str) {
     std::thread::scope(|scope| {
         let _stops = Stops(&stop);
         let (told, pin) = mpsc::channel();
-        let (listener, here, dir, stop) = (&listener, &here, &dir, &stop);
+        let (listener, here, stop) = (&listener, &here, &stop);
         let answer = scope.spawn(move || {
-            pair_answer(listener, here, dir, stop, |shown| {
+            pair_answer(listener, here, stop, |shown| {
                 told.send(shown.pin.to_owned()).unwrap();
             })
         });
         let pin = pin.recv().expect("a PIN");
-        let joined = pair_join(route(listener), &there, &pin, dir);
+        let joined = pair_join(route(listener), &there, &pin);
         assert_eq!(joined.expect(address), here.peer_id());
         assert_eq!(answer.join().unwrap().expect(address), there.peer_id());
     });
@@ -88,17 +87,34 @@ fn pairs_and_answers(name: &str, address: &str) {
         let wrong = Link::dial(route(&listener), &there, other);
         assert!(matches!(wrong, Err(Error::NotProven { .. })), "{wrong:?}");
     });
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn over_a_web_socket() {
-    pairs_and_answers("ws", "ws://127.0.0.1:0/");
+    pairs_and_answers("ws://127.0.0.1:0/");
 }
 
 #[test]
 fn over_web_transport_with_the_certificate_it_shows() {
-    pairs_and_answers("webtransport", "webtransport://127.0.0.1:0/");
+    pairs_and_answers("webtransport://127.0.0.1:0/");
+}
+
+#[test]
+fn the_certificate_made_for_web_transport_is_the_same_after_a_restart_where_a_file_keeps_it() {
+    let dir = work("made");
+    let hash = |made: Option<PathBuf>| {
+        let listening = Listening {
+            made,
+            ..Listening::default()
+        };
+        let listener = Listener::bind("webtransport://127.0.0.1:0/", &listening).unwrap();
+        listener.certificate().expect("a hash")
+    };
+    let file = dir.join("webtransport.pem");
+    let first = hash(Some(file.clone()));
+    assert_eq!(hash(Some(file)), first);
+    assert_ne!(hash(None), first);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -109,7 +125,7 @@ fn over_a_pipe_named_as_an_address() {
     } else {
         format!("unix:{}", work("pipe").join("s").display())
     };
-    pairs_and_answers("pipe-work", &address);
+    pairs_and_answers(&address);
 }
 
 #[test]

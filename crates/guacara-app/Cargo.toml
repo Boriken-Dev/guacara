@@ -18,6 +18,7 @@ guacara-api = { workspace = true }
 # The link a browser's extension asks for a login over, and the app's own key for it.
 guacara-browser = { workspace = true }
 cabuya = { workspace = true }
+coqui-peer = { workspace = true }
 # The link paired machines ask this one over.
 guacara-link = { workspace = true, features = ["web", "serial"] }
 # The kind, its models and the provider derive.

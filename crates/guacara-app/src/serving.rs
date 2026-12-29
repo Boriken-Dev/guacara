@@ -179,13 +179,7 @@ impl Shared {
     }
 
     /// Serves the listener until `stop`, showing a PIN on it when one is asked for.
-    fn listen(
-        self: &Arc<Self>,
-        listener: &Listener,
-        identity: &Identity,
-        work: &std::path::Path,
-        stop: &Arc<AtomicBool>,
-    ) {
+    fn listen(self: &Arc<Self>, listener: &Listener, identity: &Identity, stop: &Arc<AtomicBool>) {
         while !stop.load(Ordering::SeqCst) {
             self.pause.store(false, Ordering::SeqCst);
             // Whoever raised it first wrote what is wanted, which is looked at from here on.
@@ -196,7 +190,7 @@ impl Shared {
                 stop: given_up,
             }) = showing
             {
-                let shown = pair_answer(listener, identity, work, &given_up, |shown| {
+                let shown = pair_answer(listener, identity, &given_up, |shown| {
                     let mut paired = lock(&self.pairing);
                     if Arc::ptr_eq(&paired.stop, &given_up) {
                         paired.ends = Some(Instant::now() + Duration::from_secs(shown.seconds));
@@ -251,18 +245,14 @@ fn identity_path(settings: &ServeSettings) -> Result<PathBuf, String> {
     }
 }
 
-fn identity(settings: &ServeSettings) -> Result<(Identity, PathBuf), String> {
+fn identity(settings: &ServeSettings) -> Result<Identity, String> {
     let path = identity_path(settings)?;
-    let identity = Identity::open_or_create(&path).map_err(|error| error.to_string())?;
-    Ok((
-        identity,
-        path.parent().map(PathBuf::from).unwrap_or_default(),
-    ))
+    Identity::open_or_create(&path).map_err(|error| error.to_string())
 }
 
 /// This machine's id, its key made when there is none.
 pub(crate) fn own_id(settings: &ServeSettings) -> Result<String, String> {
-    identity(settings).map(|(identity, _)| identity.peer_id().to_string())
+    identity(settings).map(|identity| identity.peer_id().to_string())
 }
 
 /// This machine's id, when its key was made; looking makes none.
@@ -398,7 +388,7 @@ impl Sharer {
             return;
         }
         let begun = (|| {
-            let (identity, _) = identity(&settings.serve)?;
+            let identity = identity(&settings.serve)?;
             let name = match settings.serve.door.as_deref() {
                 Some(named) => door::named(named),
                 None => door::name("programs"),
@@ -520,13 +510,13 @@ impl Sharer {
                 .listen
                 .as_deref()
                 .ok_or("no address to listen on was given")?;
-            let (identity, work) = identity(&settings.serve)?;
+            let identity = identity(&settings.serve)?;
             let listener = Listener::bind(address, &settings.serve.listening())
                 .map_err(|error| error.to_string())?;
             let at = listener.at();
-            Ok::<_, String>((listener, identity, work, at))
+            Ok::<_, String>((listener, identity, at))
         })();
-        let (listener, identity, work, at) = match begun {
+        let (listener, identity, at) = match begun {
             Ok(begun) => begun,
             Err(why) => {
                 service.told.why = Some(why);
@@ -539,7 +529,7 @@ impl Sharer {
         let (shared, raised) = (Arc::clone(&self.shared), Arc::clone(&stop));
         service.thread = Some(Thread {
             stop,
-            handle: std::thread::spawn(move || shared.listen(&listener, &identity, &work, &raised)),
+            handle: std::thread::spawn(move || shared.listen(&listener, &identity, &raised)),
         });
     }
 
@@ -673,10 +663,10 @@ impl Sharer {
             Some((to, certificate)) => {
                 let shared = Arc::clone(&self.shared);
                 let joining = std::thread::spawn(move || {
-                    let paired = identity(&serve).and_then(|(identity, work)| {
+                    let paired = identity(&serve).and_then(|identity| {
                         let pin = pin.as_ref().map_or("", |pin| pin.expose());
                         let route = Route::new(to.as_str()).certificate(certificate.clone());
-                        pair_join(route, &identity, pin, &work).map_err(|error| error.to_string())
+                        pair_join(route, &identity, pin).map_err(|error| error.to_string())
                     });
                     // Given up while the other was asked: it may have kept this machine, and this one keeps nothing.
                     if stop.load(Ordering::SeqCst) {

@@ -72,7 +72,6 @@ impl Serving for Echo {
 
 #[test]
 fn a_pin_pairs_one_machine_and_a_wrong_one_pairs_none() {
-    let dir = work("pair");
     for right in [true, false] {
         let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
         let listener = listener();
@@ -81,21 +80,21 @@ fn a_pin_pairs_one_machine_and_a_wrong_one_pairs_none() {
         let stop = Arc::new(AtomicBool::new(false));
         let (answer, joined) = std::thread::scope(|scope| {
             let answer = scope.spawn(|| {
-                pair_answer(&listener, &here, &dir, &stop, |shown| {
+                pair_answer(&listener, &here, &stop, |shown| {
                     assert!(!format!("{shown:?}").contains(shown.pin));
                     told.send(shown.pin.to_owned()).unwrap();
                 })
             });
             let mut pin = pin.recv().unwrap();
             assert!(matches!(
-                pair_join(at.as_str(), &there, "not a pin", &dir),
+                pair_join(at.as_str(), &there, "not a pin"),
                 Err(Error::Pairing { .. })
             ));
             if !right {
                 let first = if pin.starts_with('0') { "1" } else { "0" };
                 pin.replace_range(..1, first);
             }
-            let joined = pair_join(at.as_str(), &there, &pin, &dir);
+            let joined = pair_join(at.as_str(), &there, &pin);
             stop.store(!right, Ordering::SeqCst);
             (answer.join().unwrap(), joined)
         });
@@ -107,9 +106,6 @@ fn a_pin_pairs_one_machine_and_a_wrong_one_pairs_none() {
             assert!(matches!(joined, Err(Error::Pairing { .. })));
         }
     }
-    let left = std::fs::read_dir(&dir).unwrap().count();
-    assert_eq!(left, 0, "a pairing leaves no key behind");
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Another PIN than `pin`.
@@ -120,7 +116,6 @@ fn wrong(pin: &str) -> String {
 
 #[test]
 fn a_strangers_wrong_pin_does_not_end_the_pairing() {
-    let dir = work("stranger");
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
     let listener = listener();
     let at = listener.socket().unwrap();
@@ -129,7 +124,7 @@ fn a_strangers_wrong_pin_does_not_end_the_pairing() {
     let (answer, joined) = std::thread::scope(|scope| {
         let answer = scope.spawn(|| {
             let told = told;
-            pair_answer(&listener, &here, &dir, &stop, |shown| {
+            pair_answer(&listener, &here, &stop, |shown| {
                 told.send((shown.pin.to_owned(), shown.wrong)).unwrap();
             })
         });
@@ -138,23 +133,21 @@ fn a_strangers_wrong_pin_does_not_end_the_pairing() {
         // Connections that say nothing take nobody's place.
         let _silent: Vec<TcpStream> = (0..40).map(|_| TcpStream::connect(at).unwrap()).collect();
         let stranger = Identity::generate().unwrap();
-        assert!(pair_join(at.to_string(), &stranger, &wrong(&first), &dir).is_err());
+        assert!(pair_join(at.to_string(), &stranger, &wrong(&first)).is_err());
         let joined = pins
             .recv_timeout(Duration::from_secs(30))
             .map(|(second, wrong)| {
                 assert_eq!(wrong, 1);
-                pair_join(at.to_string(), &there, &second, &dir)
+                pair_join(at.to_string(), &there, &second)
             });
         (answer.join().unwrap(), joined)
     });
     assert_eq!(answer.unwrap(), there.peer_id());
     assert_eq!(joined.unwrap().unwrap(), here.peer_id());
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
 fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
-    let dir = work("guesses");
     let here = Identity::generate().unwrap();
     let listener = listener();
     let at = listener.at();
@@ -163,14 +156,14 @@ fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
     let (answer, tries) = std::thread::scope(|scope| {
         let answer = scope.spawn(|| {
             let told = told;
-            pair_answer(&listener, &here, &dir, &stop, |shown| {
+            pair_answer(&listener, &here, &stop, |shown| {
                 told.send(shown.pin.to_owned()).unwrap();
             })
         });
         let mut tries = 0;
         while let Ok(pin) = pins.recv() {
             let stranger = Identity::generate().unwrap();
-            assert!(pair_join(at.as_str(), &stranger, &wrong(&pin), &dir).is_err());
+            assert!(pair_join(at.as_str(), &stranger, &wrong(&pin)).is_err());
             tries += 1;
         }
         (answer.join().unwrap(), tries)
@@ -183,7 +176,6 @@ fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
         why.contains("wrong PIN") && why.contains("127.0.0.1"),
         "{why}"
     );
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -334,6 +326,16 @@ fn an_identity_is_kept_and_nothing_prints_its_key() {
         Err(Error::Identity { .. })
     ));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_program_keeps_its_identity_in_records_of_its_own() {
+    let records = coqui_peer::storage::Memory::default();
+    let made = Identity::kept_in(&records, "vaults/identity").unwrap();
+    let again = Identity::kept_in(&records, "vaults/identity").unwrap();
+    assert_eq!(made.peer_id(), again.peer_id());
+    let other = Identity::kept_in(&records, "vaults/other").unwrap();
+    assert_ne!(made.peer_id(), other.peer_id());
 }
 
 #[test]

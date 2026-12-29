@@ -2,15 +2,15 @@
 
 use alloc::sync::Arc;
 use core::net::SocketAddr;
-use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
-use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Instant, SystemTime};
 
 use cabuya::auth::{Proof, Trust};
 use cabuya::pairing::{self, Answered, Ended, PairingHost};
 use coqui_peer::pair::{CodeAlphabet, PairingDesk, Pin};
+use coqui_peer::storage::Memory;
 use coqui_peer::{PeerId, TrustStore};
 use coqui_transport::Channel as _;
 
@@ -47,34 +47,13 @@ fn failed(error: impl core::fmt::Display) -> Error {
     }
 }
 
-/// Where a pairing keeps the other's public key while it runs: a directory of its own, gone with it. Who is paired is
-/// the caller's to keep.
-struct Keys {
-    dir: PathBuf,
-    store: TrustStore,
-}
-
-impl Keys {
-    fn new(beside: &Path) -> Result<Self, Error> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let dir = beside.join(format!(
-            "pairing-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::SeqCst)
-        ));
-        let store = TrustStore::open(&dir).map_err(failed)?;
-        Ok(Self { dir, store })
-    }
-}
-
-impl Drop for Keys {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
+/// Where a pairing keeps the other's public key while it runs. Who is paired is the caller's to keep.
+fn keys() -> TrustStore {
+    TrustStore::open(Memory::default())
 }
 
 /// Shows a PIN through `show` and waits at `listener` for the machine it is typed at, until it expires or `stop` is
-/// raised. Answers that machine's id. `work` is a directory to keep its public key in meanwhile.
+/// raised. Answers that machine's id.
 ///
 /// A PIN is good for one guess. A wrong one, which may be a stranger's, spends it and `show` gets another, [`MAX_PINS`]
 /// in all.
@@ -85,13 +64,12 @@ impl Drop for Keys {
 pub fn pair_answer(
     listener: &Listener,
     identity: &Identity,
-    work: &Path,
     stop: &Arc<AtomicBool>,
     mut show: impl FnMut(Shown<'_>),
 ) -> Result<PeerId, Error> {
     let desk = Arc::new(Desk {
         identity: identity.clone(),
-        keys: Keys::new(work)?,
+        keys: keys(),
         pins: pairing::desk().map_err(failed)?,
         seats: seats(),
     });
@@ -128,7 +106,7 @@ pub fn pair_answer(
 /// What a pairing runs with, shared by the threads of its connections.
 struct Desk {
     identity: Identity,
-    keys: Keys,
+    keys: TrustStore,
     pins: PairingDesk,
     seats: Seats,
 }
@@ -218,11 +196,11 @@ impl Desk {
             .map_err(|error| other(error.to_string()))?;
         let host = PairingHost {
             identity: &self.identity.0,
-            store: &self.keys.store,
+            store: &self.keys,
             desk: &self.pins,
         };
         let answered = pairing::answer(
-            &*wire,
+            &wire,
             &proof,
             PROOF_MESSAGE,
             Some(host),
@@ -247,22 +225,16 @@ struct Failed {
     why: String,
 }
 
-/// Pairs with the machine that shows `pin` where `route` says and answers its id. `work` is as in [`pair_answer`].
+/// Pairs with the machine that shows `pin` where `route` says and answers its id.
 ///
 /// # Errors
 ///
 /// [`Error::Address`]; [`Error::Unreachable`]; [`Error::Pairing`] for a PIN that is not one, is wrong or is spent.
-pub fn pair_join(
-    route: impl Into<Route>,
-    identity: &Identity,
-    pin: &str,
-    work: &Path,
-) -> Result<PeerId, Error> {
+pub fn pair_join(route: impl Into<Route>, identity: &Identity, pin: &str) -> Result<PeerId, Error> {
     let pin =
         Pin::parse(&CodeAlphabet::pin(), pin.trim()).map_err(|_| failed("that is not a PIN"))?;
-    let keys = Keys::new(work)?;
     let wire = route.into().open()?;
-    let paired = pairing::join_shared(&wire, &identity.0, pin, &keys.store, PROOF_WITHIN);
+    let paired = pairing::join_shared(&wire, &identity.0, pin, &keys(), PROOF_WITHIN);
     wire.close();
     paired.map(|paired| paired.peer.id()).map_err(failed)
 }
