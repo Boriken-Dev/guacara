@@ -24,6 +24,10 @@ class _Main implements MainWindowHandle {
   MainClosing closing = MainClosing.hides;
   @override
   bool minimizeHides = false;
+  @override
+  String title = 'Guácara';
+  @override
+  void setTitle(String title) => this.title = title;
 
   @override
   void show() => shown.value = true;
