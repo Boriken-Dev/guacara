@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 2133623939,
+      "floor_hash": 1126953281,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -782,6 +782,22 @@
           },
           "sensitive": true,
           "doc": "Makes a key for a script or an agent to be called `name`: a [`KeyMade`](crate::KeyMade), the only time the key is told. From then on it is\none of [`App::programs`]."
+        },
+        {
+          "name": "save_serving",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Keeps what else is said about letting machines in, and listens again by it."
         }
       ]
     }

@@ -22,7 +22,7 @@ use guacara::near::{self, Announced, Change, Look, Near, Network};
 use guacara::serve::{Given, Keeper, Question, Questions, Shares, Shown, Verdict};
 use guacara::ssh_agent;
 use guacara::{Guacara, PeerSettings, ServeSettings, Settings};
-use guacara_link::{Identity, Listener, PeerId, door, pair_answer, pair_join};
+use guacara_link::{Identity, Listener, PeerId, Route, door, pair_answer, pair_join};
 use guatiao::Secret;
 
 use crate::model::{NearMachine, Nearby, Pairing, PairingStep, Request, Served, Sharing};
@@ -87,6 +87,9 @@ struct Service {
     thread: Option<Thread>,
 }
 
+/// Where a machine listens, and the hash of the certificate it shows there.
+type There = (String, Option<String>);
+
 /// A pairing by a PIN shown here, for the thread that listens.
 struct Showing {
     name: String,
@@ -148,11 +151,13 @@ impl Shared {
     }
 
     /// Keeps the machine paired as `name`, with what it was given.
-    fn keep(&self, name: &str, given: Given, id: PeerId, address: Option<String>) -> Pairing {
+    fn keep(&self, name: &str, given: Given, id: PeerId, there: Option<There>) -> Pairing {
         let mut opened = self.library.write().unwrap_or_else(PoisonError::into_inner);
+        let (address, certificate) = there.unzip();
         let peer = PeerSettings {
             id: id.to_string(),
             address,
+            certificate: certificate.flatten(),
             access: given.access,
             confirm: given.confirm,
             ..PeerSettings::default()
@@ -529,6 +534,7 @@ impl Sharer {
             }
         };
         service.told.at = Some(at);
+        service.told.certificate = listener.certificate();
         let stop = Arc::<AtomicBool>::default();
         let (shared, raised) = (Arc::clone(&self.shared), Arc::clone(&stop));
         service.thread = Some(Thread {
@@ -637,7 +643,7 @@ impl Sharer {
         &self,
         name: &str,
         given: Given,
-        to: Option<String>,
+        to: Option<There>,
         pin: Option<Secret<String>>,
     ) {
         self.stop_pairing();
@@ -664,19 +670,20 @@ impl Sharer {
                 *lock(&self.shared.showing) = Some(Showing { name, given, stop });
                 self.shared.pause.store(true, Ordering::SeqCst);
             }
-            Some(to) => {
+            Some((to, certificate)) => {
                 let shared = Arc::clone(&self.shared);
                 let joining = std::thread::spawn(move || {
                     let paired = identity(&serve).and_then(|(identity, work)| {
                         let pin = pin.as_ref().map_or("", |pin| pin.expose());
-                        pair_join(&to, &identity, pin, &work).map_err(|error| error.to_string())
+                        let route = Route::new(to.as_str()).certificate(certificate.clone());
+                        pair_join(route, &identity, pin, &work).map_err(|error| error.to_string())
                     });
                     // Given up while the other was asked: it may have kept this machine, and this one keeps nothing.
                     if stop.load(Ordering::SeqCst) {
                         return;
                     }
                     let end = match paired {
-                        Ok(id) => shared.keep(&name, given, id, Some(to)),
+                        Ok(id) => shared.keep(&name, given, id, Some((to, certificate))),
                         Err(why) => failed(why),
                     };
                     shared.end_pairing(&stop, end);

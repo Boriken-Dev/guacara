@@ -31,6 +31,7 @@ import 'providers.g.dart';
 import 'removing.g.dart';
 import 'revealed.g.dart' as w;
 import 'saved.g.dart' as w;
+import 'serving.g.dart';
 import 'sharing.g.dart';
 import 'ssh_keys.g.dart';
 import 'unlocked.g.dart';
@@ -48,6 +49,7 @@ export 'nearby.g.dart';
 export 'pairing.g.dart';
 export 'pairing_request.g.dart';
 export 'program.g.dart';
+export 'serving.g.dart';
 export 'sharing.g.dart';
 export 'ssh_keys.g.dart';
 export 'web.g.dart';
@@ -158,6 +160,9 @@ abstract interface class Core {
 
   /// Tells the local network of this machine while it lets machines in, or no longer.
   Future<InstanceSaved> announceMachines(bool on);
+
+  /// Keeps what else is said about letting machines in, and listens again by it.
+  Future<InstanceSaved> saveServing(Serving serving);
 
   /// The machines on the local network that say they share vaults: those heard since the first call. It listens until it is
   /// asked with false.
@@ -587,12 +592,17 @@ class NativeCore implements Core {
       machines: [
         for (final each in answer.machines) Machine.fromDart(each.toDart()),
       ],
+      serving: Serving.fromDart(answer.serving?.toDart() ?? const {}),
     );
   }
 
   @override
   Future<InstanceSaved> announceMachines(bool on) =>
       _saved('announce_machines', [on]);
+
+  @override
+  Future<InstanceSaved> saveServing(Serving serving) =>
+      _saved('save_serving', [serving.toDart()]);
 
   @override
   Future<Nearby> near(bool listen) async =>
@@ -814,6 +824,7 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'serve_machines' => app.serveMachines(a[0]! as bool, a[1]! as String),
       'machines' => app.machines(),
       'announce_machines' => app.announceMachines(a[0]! as bool),
+      'save_serving' => app.saveServing(a[0]),
       'near' => app.near(a[0]! as bool),
       'save_machine' => app.saveMachine(a[0]),
       'remove_machine' => app.removeMachine(a[0]! as String),

@@ -126,6 +126,7 @@ final class SharingKeys {
     required this.on,
     this.at,
     this.why,
+    this.certificate,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -140,6 +141,12 @@ final class SharingKeys {
       on: g.required(map, 'on', path, g.readBool),
       at: g.optional<String?>(map, 'at', path, g.nullable(g.readString)),
       why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
     );
   }
 
@@ -152,11 +159,15 @@ final class SharingKeys {
   /// Why it does not, when it was turned on.
   final String? why;
 
+  /// The hash of the certificate it shows, where the address has one: what another machine is given to know it by.
+  final String? certificate;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'on': on,
     'at': ?at,
     'why': ?why,
+    'certificate': ?certificate,
   };
 
   /// This as a value.
@@ -168,7 +179,8 @@ final class SharingKeys {
       other is SharingKeys &&
           g.equal(on, other.on) &&
           g.equal(at, other.at) &&
-          g.equal(why, other.why);
+          g.equal(why, other.why) &&
+          g.equal(certificate, other.certificate);
 
   @override
   int get hashCode => g.hashAll([
@@ -176,13 +188,15 @@ final class SharingKeys {
     on,
     at,
     why,
+    certificate,
   ]);
 
   @override
   String toString() =>
       'SharingKeys(on: $on, '
       'at: $at, '
-      'why: $why)';
+      'why: $why, '
+      'certificate: $certificate)';
 }
 
 /// The listener for paired machines.
@@ -191,6 +205,7 @@ final class SharingMachines {
     required this.on,
     this.at,
     this.why,
+    this.certificate,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -205,6 +220,12 @@ final class SharingMachines {
       on: g.required(map, 'on', path, g.readBool),
       at: g.optional<String?>(map, 'at', path, g.nullable(g.readString)),
       why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
     );
   }
 
@@ -217,11 +238,15 @@ final class SharingMachines {
   /// Why it does not, when it was turned on.
   final String? why;
 
+  /// The hash of the certificate it shows, where the address has one: what another machine is given to know it by.
+  final String? certificate;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'on': on,
     'at': ?at,
     'why': ?why,
+    'certificate': ?certificate,
   };
 
   /// This as a value.
@@ -233,7 +258,8 @@ final class SharingMachines {
       other is SharingMachines &&
           g.equal(on, other.on) &&
           g.equal(at, other.at) &&
-          g.equal(why, other.why);
+          g.equal(why, other.why) &&
+          g.equal(certificate, other.certificate);
 
   @override
   int get hashCode => g.hashAll([
@@ -241,13 +267,15 @@ final class SharingMachines {
     on,
     at,
     why,
+    certificate,
   ]);
 
   @override
   String toString() =>
       'SharingMachines(on: $on, '
       'at: $at, '
-      'why: $why)';
+      'why: $why, '
+      'certificate: $certificate)';
 }
 
 /// The door other programs of this user ask at.
@@ -256,6 +284,7 @@ final class SharingPrograms {
     required this.on,
     this.at,
     this.why,
+    this.certificate,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -270,6 +299,12 @@ final class SharingPrograms {
       on: g.required(map, 'on', path, g.readBool),
       at: g.optional<String?>(map, 'at', path, g.nullable(g.readString)),
       why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
     );
   }
 
@@ -282,11 +317,15 @@ final class SharingPrograms {
   /// Why it does not, when it was turned on.
   final String? why;
 
+  /// The hash of the certificate it shows, where the address has one: what another machine is given to know it by.
+  final String? certificate;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'on': on,
     'at': ?at,
     'why': ?why,
+    'certificate': ?certificate,
   };
 
   /// This as a value.
@@ -298,7 +337,8 @@ final class SharingPrograms {
       other is SharingPrograms &&
           g.equal(on, other.on) &&
           g.equal(at, other.at) &&
-          g.equal(why, other.why);
+          g.equal(why, other.why) &&
+          g.equal(certificate, other.certificate);
 
   @override
   int get hashCode => g.hashAll([
@@ -306,13 +346,15 @@ final class SharingPrograms {
     on,
     at,
     why,
+    certificate,
   ]);
 
   @override
   String toString() =>
       'SharingPrograms(on: $on, '
       'at: $at, '
-      'why: $why)';
+      'why: $why, '
+      'certificate: $certificate)';
 }
 
 /// Where scripts and agents with a key ask over HTTP.
@@ -321,6 +363,7 @@ final class SharingWeb {
     required this.on,
     this.at,
     this.why,
+    this.certificate,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -335,6 +378,12 @@ final class SharingWeb {
       on: g.required(map, 'on', path, g.readBool),
       at: g.optional<String?>(map, 'at', path, g.nullable(g.readString)),
       why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
     );
   }
 
@@ -347,11 +396,15 @@ final class SharingWeb {
   /// Why it does not, when it was turned on.
   final String? why;
 
+  /// The hash of the certificate it shows, where the address has one: what another machine is given to know it by.
+  final String? certificate;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'on': on,
     'at': ?at,
     'why': ?why,
+    'certificate': ?certificate,
   };
 
   /// This as a value.
@@ -363,7 +416,8 @@ final class SharingWeb {
       other is SharingWeb &&
           g.equal(on, other.on) &&
           g.equal(at, other.at) &&
-          g.equal(why, other.why);
+          g.equal(why, other.why) &&
+          g.equal(certificate, other.certificate);
 
   @override
   int get hashCode => g.hashAll([
@@ -371,13 +425,15 @@ final class SharingWeb {
     on,
     at,
     why,
+    certificate,
   ]);
 
   @override
   String toString() =>
       'SharingWeb(on: $on, '
       'at: $at, '
-      'why: $why)';
+      'why: $why, '
+      'certificate: $certificate)';
 }
 
 /// The request to put to the person now. It stays the same one until it is answered or withdrawn.

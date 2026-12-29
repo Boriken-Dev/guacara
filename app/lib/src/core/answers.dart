@@ -1,4 +1,5 @@
 import 'machine.g.dart';
+import 'serving.g.dart';
 import 'instance_row.g.dart';
 import 'item.g.dart';
 import 'places.g.dart';
@@ -207,6 +208,15 @@ class InstanceSaved extends Answer {
 /// What is granted: one item of a vault, or all of it where [item] is null.
 typedef Grant = ({String vault, String? item});
 
+/// What a machine or a program may do with [grant] that no level includes.
+typedef Beyond = ({
+  Grant grant,
+  bool sessions,
+  bool places,
+  bool options,
+  bool leases,
+});
+
 /// This machine as others know it, and the ones paired with it.
 class KnownMachines {
   const KnownMachines({
@@ -216,6 +226,7 @@ class KnownMachines {
     this.announces = false,
     this.notAnnounced,
     this.machines = const [],
+    this.serving = const Serving(),
   });
 
   final String? name;
@@ -230,4 +241,7 @@ class KnownMachines {
   final bool announces;
   final String? notAnnounced;
   final List<Machine> machines;
+
+  /// What else is said about letting machines in.
+  final Serving serving;
 }

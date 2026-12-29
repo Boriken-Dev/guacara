@@ -205,11 +205,23 @@ class ProgramView extends StatelessWidget {
       (vault: each.vault, item: each.item),
   ];
 
+  List<Beyond> get _beyond => [
+    for (final each in program.beyond ?? const <ProgramBeyondItem>[])
+      (
+        grant: (vault: each.vault, item: each.item),
+        sessions: each.sessions,
+        places: each.places,
+        options: each.options,
+        leases: each.leases,
+      ),
+  ];
+
   void _change({
     MachineAccess? access,
     List<Grant>? secrets,
     List<Grant>? write,
     List<Grant>? kept,
+    List<Beyond>? beyond,
     bool? ask,
     bool? runs,
   }) => onChanged(
@@ -231,6 +243,17 @@ class ProgramView extends StatelessWidget {
       keptFrom: [
         for (final each in kept ?? _kept)
           ProgramKeptFromItem(vault: each.vault, item: each.item),
+      ],
+      beyond: [
+        for (final each in beyond ?? _beyond)
+          ProgramBeyondItem(
+            vault: each.grant.vault,
+            item: each.grant.item,
+            sessions: each.sessions,
+            places: each.places,
+            options: each.options,
+            leases: each.leases,
+          ),
       ],
       otherRules: program.otherRules,
       ask: ask ?? program.ask,
@@ -314,6 +337,7 @@ class ProgramView extends StatelessWidget {
             _secrets.isNotEmpty ||
             _write.isNotEmpty ||
             _kept.isNotEmpty ||
+            _beyond.isNotEmpty ||
             (program.runsPrograms ?? false) ||
             (program.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
@@ -381,6 +405,11 @@ class ProgramView extends StatelessWidget {
       onAdd: () => _addPlace(context),
       onRemove: (grant) =>
           _change(write: [..._write.where((each) => each != grant)]),
+    ),
+    BeyondGroup(
+      vault: vault,
+      held: _beyond,
+      onChanged: (beyond) => _change(beyond: beyond),
     ),
     KeptGroup(
       vault: vault,

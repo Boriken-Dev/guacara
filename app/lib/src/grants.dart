@@ -158,6 +158,151 @@ class KeptGroup extends StatelessWidget {
   );
 }
 
+/// What a machine or a program may do that no level includes, vault by vault and item by item.
+class BeyondGroup extends StatefulWidget {
+  const BeyondGroup({
+    super.key,
+    required this.vault,
+    required this.held,
+    required this.onChanged,
+  });
+
+  final Vault vault;
+  final List<Beyond> held;
+  final ValueChanged<List<Beyond>> onChanged;
+
+  @override
+  State<BeyondGroup> createState() => _BeyondGroupState();
+}
+
+class _BeyondGroupState extends State<BeyondGroup> {
+  /// Chosen here, with nothing given for it yet: only what gives something is kept.
+  final _new = <Grant>[];
+
+  static Beyond _nothing(Grant grant) => (
+    grant: grant,
+    sessions: false,
+    places: false,
+    options: false,
+    leases: false,
+  );
+
+  List<Beyond> get _all => [
+    ...widget.held,
+    for (final grant in _new)
+      if (!widget.held.any((each) => each.grant == grant)) _nothing(grant),
+  ];
+
+  void _keep(List<Beyond> all) => widget.onChanged([
+    for (final each in all)
+      if (each.sessions || each.places || each.options || each.leases) each,
+  ]);
+
+  Future<void> _add() async {
+    final grant = await pickGrant(
+      context,
+      widget.vault,
+      title: 'Allow something special',
+      whole: 'Everything in it',
+      served: true,
+    );
+    if (grant == null || !mounted || _new.contains(grant)) return;
+    setState(() => _new.add(grant));
+  }
+
+  void _remove(Grant grant) {
+    setState(() => _new.remove(grant));
+    if (widget.held.any((each) => each.grant == grant)) {
+      _keep([...widget.held.where((each) => each.grant != grant)]);
+    }
+  }
+
+  void _change(Beyond next) {
+    // It stays on the page when its last switch goes off.
+    if (!_new.contains(next.grant)) _new.add(next.grant);
+    _keep([for (final each in _all) each.grant == next.grant ? next : each]);
+  }
+
+  @override
+  Widget build(BuildContext context) => GrantGroup(
+    title: 'What no level includes',
+    description:
+        'Each is off until you allow it, also for one that may do everything.',
+    vault: widget.vault,
+    grants: [for (final each in _all) each.grant],
+    whole: 'Everything in it',
+    empty: 'Nothing special',
+    addLabel: 'Allow something special',
+    onAdd: _add,
+    onRemove: _remove,
+    below: (grant) => _switches(_all.firstWhere((each) => each.grant == grant)),
+  );
+
+  Widget _switches(Beyond held) {
+    Widget one(String title, String about, bool on, Beyond Function(bool) to) =>
+        SettingsSwitch(
+          title: title,
+          description: about,
+          value: on,
+          indented: true,
+          onChanged: (on) => _change(to(on)),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        one(
+          'Use sessions',
+          'Items that keep somebody signed in, such as a browser’s, as far as it may use the others.',
+          held.sessions,
+          (on) => (
+            grant: held.grant,
+            sessions: on,
+            places: held.places,
+            options: held.options,
+            leases: held.leases,
+          ),
+        ),
+        one(
+          'Say where an item is kept',
+          'A folder or a collection others see shares the item with them.',
+          held.places,
+          (on) => (
+            grant: held.grant,
+            sessions: held.sessions,
+            places: on,
+            options: held.options,
+            leases: held.leases,
+          ),
+        ),
+        one(
+          'Set the vault’s own options',
+          'What this type of vault takes beside the fields.',
+          held.options,
+          (on) => (
+            grant: held.grant,
+            sessions: held.sessions,
+            places: held.places,
+            options: on,
+            leases: held.leases,
+          ),
+        ),
+        one(
+          'Borrow for a time',
+          'Read under a lease, which can lock others out until it ends.',
+          held.leases,
+          (on) => (
+            grant: held.grant,
+            sessions: held.sessions,
+            places: held.places,
+            options: held.options,
+            leases: on,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// How many exceptions there are, to follow what a machine or a program may do; empty for none.
 String exceptions(int count) => switch (count) {
   0 => '',
@@ -175,6 +320,7 @@ Future<Grant?> pickGrant(
   String? whole,
   bool ownOnly = false,
   bool served = false,
+  bool signs = false,
   String? privateKeyWarning,
 }) => showVaultDialog<Grant>(
   context,
@@ -188,6 +334,7 @@ Future<Grant?> pickGrant(
     whole: whole,
     ownOnly: ownOnly,
     served: served,
+    signs: signs,
     privateKeyWarning: privateKeyWarning,
   ),
 );
@@ -201,6 +348,7 @@ class _GrantPicker extends StatefulWidget {
     this.whole,
     required this.ownOnly,
     required this.served,
+    required this.signs,
     this.privateKeyWarning,
   });
 
@@ -214,11 +362,14 @@ class _GrantPicker extends StatefulWidget {
   /// What choosing a whole vault gives; null where only an item can be chosen.
   final String? whole;
 
-  /// Whether a vault whose items are another machine's is left out, as for a key: signing is not passed on.
+  /// Whether a vault whose items are another machine's is left out.
   final bool ownOnly;
 
   /// Whether what is chosen is for a machine or a program: a vault of another machine is then left out unless it is passed on.
   final bool served;
+
+  /// With [served], whether it is to sign with: the keys of another machine are passed on by a switch of their own.
+  final bool signs;
 
   /// What to say when what is chosen hands over a private key.
   final String? privateKeyWarning;
@@ -235,7 +386,9 @@ class _GrantPickerState extends State<_GrantPicker> {
   List<InstanceRow> get _rows => [
     for (final row in widget.vault.rows ?? const <InstanceRow>[])
       if (row.relays != true ||
-          !(widget.ownOnly || widget.served && row.passesOn != true))
+          !(widget.ownOnly ||
+              widget.served && row.passesOn != true ||
+              widget.signs && row.passesOnKeys != true))
         row,
   ];
 

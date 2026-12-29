@@ -146,8 +146,110 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
             ),
         ],
       ),
+      _more(held.serving),
     ],
   );
+
+  /// What few need: each says what holds while nothing is set.
+  Widget _more(Serving held) {
+    Future<void> save(Serving next) => change(() => _core.saveServing(next));
+    Serving but({
+      (int?,)? through,
+      (int?,)? links,
+      (int?,)? ofOne,
+      (String?, String?)? certificate,
+    }) => Serving(
+      certificate: certificate == null ? held.certificate : certificate.$1,
+      certificateKey: certificate == null
+          ? held.certificateKey
+          : certificate.$2,
+      mostThrough: through == null ? held.mostThrough : through.$1,
+      mostLinks: links == null ? held.mostLinks : links.$1,
+      mostLinksOfOne: ofOne == null ? held.mostLinksOfOne : ofOne.$1,
+    );
+    Widget number(
+      String title,
+      String about,
+      int? value,
+      int usual,
+      Serving Function((int?,) next) to,
+    ) => SettingsRow(
+      title: title,
+      description:
+          '$about ${value ?? usual}${value == null ? ', as usual' : ''}.',
+      control: TextButton(
+        onPressed: () async {
+          final next = await showVaultDialog<(int?,)>(
+            context,
+            widget.vault,
+            label: title,
+            builder: (context) => _NumberDialog(title, value, usual),
+          );
+          if (next != null && mounted) await save(to(next));
+        },
+        child: Text('Change', semanticsLabel: 'Change: $title'),
+      ),
+    );
+    return ExpansionTile(
+      key: const PageStorageKey('advanced machines'),
+      tilePadding: EdgeInsets.zero,
+      initiallyExpanded: held != const Serving(),
+      title: const Text('Limits and certificate'),
+      subtitle: const Text(
+        'How many machines at once, how far a request may come, and the certificate shown to them',
+      ),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsGroup(
+          title: 'Letting machines in',
+          children: [
+            SettingsRow(
+              title: 'Certificate',
+              description: held.certificate ?? 'None. An address with wss:// needs one; webtransport:// makes one for itself at each start.',
+              control: TextButton(
+                onPressed: () async {
+                  final next = await showVaultDialog<(String?, String?)>(
+                    context,
+                    widget.vault,
+                    label: 'Certificate',
+                    builder: (context) => _CertificateDialog(held),
+                  );
+                  if (next != null && mounted) {
+                    await save(but(certificate: next));
+                  }
+                },
+                child: const Text(
+                  'Change',
+                  semanticsLabel: 'Change the certificate',
+                ),
+              ),
+            ),
+            number(
+              'Links at once',
+              'How many links of all machines are open at the same time, at most:',
+              held.mostLinks,
+              32,
+              (next) => but(links: next),
+            ),
+            number(
+              'Links of one machine',
+              'How many of those one machine may have, at most:',
+              held.mostLinksOfOne,
+              4,
+              (next) => but(ofOne: next),
+            ),
+            number(
+              'How far a request may come',
+              'A machine may pass on what another asks, where a vault lets it. Machines it may have come through, at most:',
+              held.mostThrough,
+              3,
+              (next) => but(through: next),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
   static String _summary(Machine machine) {
     final others = machine.otherRules ?? const <String>[];
@@ -194,6 +296,12 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
             answering: 'Listening at',
             onRetry: _retry,
           ),
+        if (served?.certificate case final hash? when on)
+          SettingsRow(
+            title: 'The certificate it shows',
+            description: 'Give it to the other machine beside the address.',
+            content: SelectableText(hash, style: monospace(context)),
+          ),
         if (on)
           SettingsSwitch(
             title: 'Tell this network that it is here',
@@ -220,6 +328,65 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
         ),
       ],
     );
+  }
+}
+
+/// Whether a machine at [address] shows a certificate.
+bool showsCertificate(String address) => switch (address.trim()) {
+  final at => at.startsWith('wss://') || at.startsWith('webtransport://'),
+};
+
+/// Asks for the hash of the certificate a machine shows, while [address] is one that has any.
+class CertificateField extends StatelessWidget {
+  const CertificateField({
+    super.key,
+    required this.address,
+    required this.certificate,
+    this.enabled = true,
+  });
+
+  final TextEditingController address;
+  final TextEditingController certificate;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: address,
+    builder: (context, _) => showsCertificate(address.text)
+        ? Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: TextField(
+              key: const Key('machine-certificate'),
+              controller: certificate,
+              enabled: enabled,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(
+                labelText: 'The certificate it shows',
+                helperText: 'sha256:…, as that machine shows it. Empty for one this computer trusts already',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          )
+        : const SizedBox.shrink(),
+  );
+}
+
+/// What letting machines in at [address] opens, over any carrier, in words; null when it is no address.
+String? whatLettingInOpens(String address) {
+  final (carrier, rest) = switch (address.indexOf('://')) {
+    < 0 => ('tcp', address),
+    final at => (address.substring(0, at), address.substring(at + 3)),
+  };
+  switch (carrier) {
+    case 'tcp' || 'ws' || 'wss' || 'webtransport':
+      return whatListeningOpens(rest.split('/').first);
+    case 'serial' when rest.isNotEmpty:
+      return 'Whatever is at the other end of that serial line can reach it there, and nothing else.';
+    case 'pipe' when rest.isNotEmpty:
+      return 'Only this computer can reach it there: no other machine can.';
+    default:
+      return null;
   }
 }
 
@@ -259,7 +426,7 @@ class _ListenDialogState extends State<_ListenDialog> {
 
   void _listen() {
     final address = _address.text.trim();
-    if (whatListeningOpens(address) != null) {
+    if (whatLettingInOpens(address) != null) {
       Navigator.of(context).pop(address);
     }
   }
@@ -268,7 +435,7 @@ class _ListenDialogState extends State<_ListenDialog> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _address,
     builder: (context, _) {
-      final opens = whatListeningOpens(_address.text.trim());
+      final opens = whatLettingInOpens(_address.text.trim());
       return ShellDialog(
         title: 'Let paired machines in',
         body: Column(
@@ -283,7 +450,8 @@ class _ListenDialogState extends State<_ListenDialog> {
               onSubmitted: (_) => _listen(),
               decoration: InputDecoration(
                 labelText: 'Address and port to listen at',
-                helperText: '0.0.0.0 is every network this computer is on',
+                helperText: '0.0.0.0 is every network this computer is on. Before it, ws://, wss:// or webtransport:// go over those',
+                helperMaxLines: 2,
                 errorText: opens == null
                     ? 'Write it as an address and a port: 0.0.0.0:$_port'
                     : null,
@@ -312,6 +480,144 @@ class _ListenDialogState extends State<_ListenDialog> {
         ],
       );
     },
+  );
+}
+
+/// Asks for a number, or for the usual one by leaving it empty.
+class _NumberDialog extends StatefulWidget {
+  const _NumberDialog(this.title, this.value, this.usual);
+
+  final String title;
+  final int? value;
+  final int usual;
+
+  @override
+  State<_NumberDialog> createState() => _NumberDialogState();
+}
+
+class _NumberDialogState extends State<_NumberDialog> {
+  late final _typed = TextEditingController(text: '${widget.value ?? ''}');
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  /// What is typed; null when it is no number.
+  (int?,)? get _next {
+    final typed = _typed.text.trim();
+    if (typed.isEmpty) return (null,);
+    final number = int.tryParse(typed);
+    return number == null || number < 0 || number > 0xffffffff
+        ? null
+        : (number,);
+  }
+
+  void _save() {
+    if (_next case final next?) Navigator.of(context).pop(next);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _typed,
+    builder: (context, _) => ShellDialog(
+      title: widget.title,
+      body: TextField(
+        key: const Key('number'),
+        controller: _typed,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        onSubmitted: (_) => _save(),
+        decoration: InputDecoration(
+          labelText: 'At most',
+          helperText: 'Empty for the usual, ${widget.usual}',
+          errorText: _next == null ? 'Write a whole number' : null,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _next == null ? null : _save,
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Asks where this machine's certificate and its key are kept.
+class _CertificateDialog extends StatefulWidget {
+  const _CertificateDialog(this.held);
+
+  final Serving held;
+
+  @override
+  State<_CertificateDialog> createState() => _CertificateDialogState();
+}
+
+class _CertificateDialogState extends State<_CertificateDialog> {
+  late final _file = TextEditingController(text: widget.held.certificate);
+  late final _key = TextEditingController(text: widget.held.certificateKey);
+
+  @override
+  void dispose() {
+    _file.dispose();
+    _key.dispose();
+    super.dispose();
+  }
+
+  static String? _path(TextEditingController typed) =>
+      switch (typed.text.trim()) {
+        '' => null,
+        final path => path,
+      };
+
+  @override
+  Widget build(BuildContext context) => ShellDialog(
+    title: 'Certificate',
+    body: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('certificate-file'),
+          controller: _file,
+          autofocus: true,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'File with the certificate',
+            helperText: 'The whole path of a PEM file. Empty for none',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const Key('certificate-key'),
+          controller: _key,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'File with its key',
+            helperText: 'Empty when it is in the same file',
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.of(context).pop((_path(_file), _path(_key))),
+        child: const Text('Save'),
+      ),
+    ],
   );
 }
 
@@ -349,19 +655,33 @@ class MachineView extends StatelessWidget {
       (vault: each.vault, item: each.item),
   ];
 
+  List<Beyond> get _beyond => [
+    for (final each in machine.beyond ?? const <MachineBeyondItem>[])
+      (
+        grant: (vault: each.vault, item: each.item),
+        sessions: each.sessions,
+        places: each.places,
+        options: each.options,
+        leases: each.leases,
+      ),
+  ];
+
   void _change({
     MachineAccess? access,
     List<Grant>? keys,
     List<Grant>? secrets,
     List<Grant>? write,
     List<Grant>? kept,
+    List<Beyond>? beyond,
     bool? ask,
     String? address,
+    String? certificate,
   }) => onChanged(
     Machine(
       name: machine.name,
       id: machine.id,
       address: address ?? machine.address,
+      certificate: certificate ?? machine.certificate,
       access: access ?? machine.access,
       keys: [
         for (final each in keys ?? _keys)
@@ -379,6 +699,17 @@ class MachineView extends StatelessWidget {
         for (final each in kept ?? _kept)
           MachineKeptFromItem(vault: each.vault, item: each.item),
       ],
+      beyond: [
+        for (final each in beyond ?? _beyond)
+          MachineBeyondItem(
+            vault: each.grant.vault,
+            item: each.grant.item,
+            sessions: each.sessions,
+            places: each.places,
+            options: each.options,
+            leases: each.leases,
+          ),
+      ],
       otherRules: machine.otherRules,
       ask: ask ?? machine.ask,
     ),
@@ -391,7 +722,8 @@ class MachineView extends StatelessWidget {
       title: 'Let it sign in with a key',
       where: (item) => item.kind == 'key',
       nothing: 'It holds no item of the kind Key.',
-      ownOnly: true,
+      served: true,
+      signs: true,
     );
     if (grant != null && !_keys.contains(grant)) {
       _change(keys: [..._keys, grant]);
@@ -430,13 +762,16 @@ class MachineView extends StatelessWidget {
   }
 
   Future<void> _address(BuildContext context) async {
-    final address = await showVaultDialog<String>(
+    final there = await showVaultDialog<(String, String)>(
       context,
       vault,
       label: 'Where it listens',
-      builder: (context) => _AddressDialog(machine.address ?? ''),
+      builder: (context) =>
+          _AddressDialog(machine.address ?? '', machine.certificate ?? ''),
     );
-    if (address != null) _change(address: address);
+    if (there case (final address, final certificate)) {
+      _change(address: address, certificate: certificate);
+    }
   }
 
   @override
@@ -478,6 +813,7 @@ class MachineView extends StatelessWidget {
             _secrets.isNotEmpty ||
             _write.isNotEmpty ||
             _kept.isNotEmpty ||
+            _beyond.isNotEmpty ||
             (machine.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
         subtitle: const Text(
@@ -523,6 +859,11 @@ class MachineView extends StatelessWidget {
             ),
           ),
         ),
+        if (machine.certificate case final hash?)
+          SettingsRow(
+            title: 'The certificate it shows',
+            content: SelectableText(hash, style: monospace(context)),
+          ),
       ],
     ),
     GrantGroup(
@@ -561,6 +902,11 @@ class MachineView extends StatelessWidget {
       onRemove: (grant) =>
           _change(write: [..._write.where((each) => each != grant)]),
     ),
+    BeyondGroup(
+      vault: vault,
+      held: _beyond,
+      onChanged: (beyond) => _change(beyond: beyond),
+    ),
     KeptGroup(
       vault: vault,
       kept: _kept,
@@ -571,9 +917,10 @@ class MachineView extends StatelessWidget {
 }
 
 class _AddressDialog extends StatefulWidget {
-  const _AddressDialog(this.address);
+  const _AddressDialog(this.address, this.certificate);
 
   final String address;
+  final String certificate;
 
   @override
   State<_AddressDialog> createState() => _AddressDialogState();
@@ -581,29 +928,41 @@ class _AddressDialog extends StatefulWidget {
 
 class _AddressDialogState extends State<_AddressDialog> {
   late final _address = TextEditingController(text: widget.address);
+  late final _certificate = TextEditingController(text: widget.certificate);
 
   @override
   void dispose() {
     _address.dispose();
+    _certificate.dispose();
     super.dispose();
   }
 
-  void _save() => Navigator.of(context).pop(_address.text.trim());
+  void _save() => Navigator.of(context).pop((
+    _address.text.trim(),
+    showsCertificate(_address.text) ? _certificate.text.trim() : '',
+  ));
 
   @override
   Widget build(BuildContext context) => ShellDialog(
     title: 'Where it listens',
-    body: TextField(
-      key: const Key('machine-address'),
-      controller: _address,
-      autofocus: true,
-      autocorrect: false,
-      onSubmitted: (_) => _save(),
-      decoration: const InputDecoration(
-        labelText: 'Its address and port',
-        helperText: 'Such as 192.168.1.20:$_port, as that machine shows it',
-        border: OutlineInputBorder(),
-      ),
+    body: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('machine-address'),
+          controller: _address,
+          autofocus: true,
+          autocorrect: false,
+          onSubmitted: (_) => _save(),
+          decoration: const InputDecoration(
+            labelText: 'Its address and port',
+            helperText: 'Such as 192.168.1.20:$_port, as that machine shows it',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        CertificateField(address: _address, certificate: _certificate),
+      ],
     ),
     actions: [
       TextButton(

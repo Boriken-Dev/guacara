@@ -48,6 +48,7 @@ pub trait App: Send + Sync {
     fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError>;
     fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError>; // "" keeps the address held
     fn announce_machines(&self, on: bool) -> Result<Saved, ProviderError>;            // name and port, on the local network (mDNS)
+    fn save_serving(&self, request: Serving) -> Result<Saved, ProviderError>;         // the whole of it; it listens again
     fn near(&self, listen: bool) -> Result<Nearby, ProviderError>;                    // who announces so; true: listens on, and those heard so far; false: stops
     fn machines(&self) -> Result<Machines, ProviderError>;
     fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError>;         // by name; missing when not paired
@@ -97,14 +98,14 @@ pub struct Config { pub path: String, pub problem: Option<String>, pub libraries
 pub struct Providers { pub providers: Vec<ProviderRow> }
 pub struct ProviderRow { pub id, pub name: String, pub available: bool, pub why: Option<String>, pub settings: Option<Value> /* schema, $refs inlined */,
     pub machine: Option<MachineSettings>, pub demonstration: bool }                    // as its settings say (SettingUse)
-pub struct MachineSettings { pub id: String, pub address: String }                     // the names of those settings
+pub struct MachineSettings { pub id: String, pub certificate: Option<String>, pub address: String }                     // the names of those settings
 pub struct Action { pub name: String, pub title: Option<String>, pub form: Option<Value>, pub needs_approval: bool }
 pub struct Instances { pub instances: Vec<InstanceRow> }
 pub struct InstanceRow { pub name, pub provider, pub provider_name: String, pub title: Option<String>, pub state: State,
     pub why: Option<String>, pub takes_secret, pub can_list, pub can_write, pub can_lock, pub can_act, pub can_place,
     pub can_write_places: bool,
     pub locks_in: Option<u32>, pub actions: Vec<Action>, pub pending: bool /* a second unlock step is held */,
-    pub relays: bool /* its items are another machine's */, pub passes_on: bool /* and others reach them through this one */ }
+    pub relays: bool /* its items are another machine's */, pub passes_on, pub passes_on_keys: bool /* and others reach them through this one, and sign with its keys */ }
 pub struct Unlocking { pub secret: Option<Secret<String>>, pub input: Option<Value> }
 pub struct Unlocked { pub outcome: Outcome, pub why: Option<String>, pub form: Option<Value>, pub instance: Option<InstanceRow> }
 pub struct Listing { pub query: Option<String>, pub under: Option<String> /* a place's text; "/" the top */, pub deep: bool }
@@ -129,13 +130,15 @@ pub struct Acting { pub item: Option<String>, pub action: String, pub input: Opt
 pub struct Acted { pub outcome, pub why, pub needs_person, pub item: Option<Item>, pub form: Option<Value>, pub leased: bool, pub lease_ends_in: Option<u32> }
 pub struct Generating { pub length: u32 /* 20 */, pub lower, pub upper, pub digits, pub symbols: bool /* true */ }
 pub struct Generated { pub value: Secret<String> }
-pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String>, pub passes_on: bool }
+pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String>,
+    pub passes_on, pub passes_on_keys, pub signs_sha1: bool }
 pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String>,
-    pub passes_on: Option<bool> /* None: as it was */ }
+    pub passes_on, pub passes_on_keys, pub signs_sha1: Option<bool> /* None: as it was */ }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 pub struct Sharing { pub keys, pub machines, pub programs, pub web: Served, pub question: Option<Request>, pub behind, pub same: u32,
     pub changes: u32 /* as in Browsers */ }
-pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
+pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */,
+    pub certificate: Option<String> /* the hash another machine knows it by, over wss and webtransport */ }
 pub enum Wants { Sign, Read, Add, Change, Remove }
 pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program, pub program_id,
     pub program_path: Option<String> /* where it runs from now */,
@@ -146,19 +149,24 @@ pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id,
 pub struct Grant { pub vault: String, pub item: Option<String> /* none: every item */ }
 pub struct OfferedKey { pub vault: String, pub item: Option<String>, pub ask: bool }
 pub struct SshKeys { pub keys: Vec<OfferedKey> }
-pub struct Machines { pub name, pub id, pub listen: Option<String>, pub announces: bool, pub not_announced: Option<String> /* why, although it is on */, pub machines: Vec<Machine> }
+pub struct Machines { pub name, pub id, pub listen: Option<String>, pub announces: bool, pub not_announced: Option<String> /* why, although it is on */, pub machines: Vec<Machine>,
+    pub serving: Serving }
+pub struct Serving { pub certificate, pub certificate_key: Option<String> /* whole paths */, pub most_through, pub most_links, pub most_links_of_one: Option<u32> }   // None: the library's
+pub struct Beyond { pub vault: String, pub item: Option<String>, pub sessions, pub places, pub options, pub leases: bool }   // session.use, item.place, .options, .lease
 pub enum Access { None, Read, Modify, Full }                                            // guacara's: over every vault
 pub struct Nearby { pub machines: Vec<NearMachine>, pub why: Option<String> };  pub struct NearMachine { pub name, pub address: String }   // what each says of itself: no proof
-pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>,
+pub struct Machine { pub name, pub id: String, pub address: Option<String>,
+    pub certificate: Option<String> /* None: as it was; "": none */, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>,
     pub kept_from: Option<Vec<Grant>>,      // denied whatever else is granted; absent in a save: as it was
+    pub beyond: Option<Vec<Beyond>>,        // what no level includes; absent in a save: as it was
     pub other_rules: Vec<String>,           // the finer rules of the file, to show; a save leaves them
     pub ask: bool }
 pub struct Program { pub name, pub id: String, pub path: Option<String>, pub access: Access, pub secrets, pub write: Vec<Grant>,
-    pub kept_from: Option<Vec<Grant>>, pub other_rules: Vec<String>, pub ask: bool,
+    pub kept_from: Option<Vec<Grant>>, pub beyond: Option<Vec<Beyond>>, pub other_rules: Vec<String>, pub ask: bool,
     pub by_key: bool /* over HTTP; a save leaves it */, pub runs_programs: Option<bool> /* absent in a save: as it was */ }
 pub struct Web { pub on: bool, pub address: String, pub hosts, pub origins: Vec<String> }
 pub struct KeyMade { pub outcome: Outcome, pub why: Option<String>, pub key: Option<Secret<String>> }
-pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>>, pub access: Access /* None */, pub ask: Option<bool> /* none: asked */ }
+pub struct PairingRequest { pub name: String, pub to: Option<String>, pub certificate: Option<String> /* the one it shows */, pub pin: Option<Secret<String>>, pub access: Access /* None */, pub ask: Option<bool> /* none: asked */ }
 pub enum PairingStep { None, Working, Shown, Done, Failed }
 pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String>,
     pub wrong: u32 /* PINs a wrong guess has spent */ }

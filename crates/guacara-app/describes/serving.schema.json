@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "certificate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The PEM file with the certificate for `wss://` and `webtransport://`."
+    },
+    "certificate_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The PEM file with its key, when that is another file."
+    },
+    "most_through": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The most machines and programs a request may have come through before the one that asks."
+    },
+    "most_links": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The most links at once."
+    },
+    "most_links_of_one": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The most of those of one machine."
+    }
+  },
+  "additionalProperties": false
+}

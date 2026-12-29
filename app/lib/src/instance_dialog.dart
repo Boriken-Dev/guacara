@@ -169,6 +169,8 @@ class _InstanceDialogState extends State<InstanceDialog> {
   late String? _provider =
       widget.stored?.provider ?? _firstChoice(widget.providers);
   late bool _passesOn = widget.stored?.passesOn ?? false;
+  late bool _passesOnKeys = widget.stored?.passesOnKeys ?? false;
+  late bool _signsSha1 = widget.stored?.signsSha1 ?? false;
   FormModel? _form;
   String? _said;
   var _busy = false;
@@ -221,6 +223,9 @@ class _InstanceDialogState extends State<InstanceDialog> {
     _form
       ?..setValue(asks.address, machine.address ?? '')
       ..setValue(asks.id, machine.id);
+    if (asks.certificate case final shows?) {
+      _form?.setValue(shows, machine.certificate);
+    }
   });
 
   /// The paired machines in place of the address and the id that pairing with them gave.
@@ -279,6 +284,17 @@ class _InstanceDialogState extends State<InstanceDialog> {
           value: _passesOn,
           onChanged: (on) => setState(() => _passesOn = on),
         ),
+        if (_passesOn)
+          SwitchListTile(
+            key: const Key('passes-on-keys'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('And sign in with its keys'),
+            subtitle: const Text(
+              'Those you let sign in with a key of it here. That machine is not told who asks: to it, this computer signs.',
+            ),
+            value: _passesOnKeys,
+            onChanged: (on) => setState(() => _passesOnKeys = on),
+          ),
       ],
     );
   }
@@ -313,6 +329,8 @@ class _InstanceDialogState extends State<InstanceDialog> {
           settings: form?.value(placeholder: placeholder),
           unlockWith: _unlockWith.text.trim(),
           passesOn: _asks == null ? null : _passesOn,
+          passesOnKeys: _asks == null ? null : _passesOnKeys,
+          signsSha1: _signsSha1,
         ),
       );
     } on CoreFailure catch (failure) {
@@ -453,6 +471,24 @@ class _InstanceDialogState extends State<InstanceDialog> {
               ],
             ),
           ],
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            initiallyExpanded: _signsSha1,
+            title: const Text('SSH keys'),
+            children: [
+              SwitchListTile(
+                key: const Key('signs-sha1'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Sign for very old SSH servers'),
+                subtitle: const Text(
+                  'Its RSA keys then sign with SHA-1 where a server takes nothing newer. SHA-1 is broken: a signature '
+                  'made with it can be made to hold for something else.',
+                ),
+                value: _signsSha1,
+                onChanged: (on) => setState(() => _signsSha1 = on),
+              ),
+            ],
+          ),
           if (_said case final said?) ...[
             const SizedBox(height: 12),
             Text(said, style: TextStyle(color: look.danger)),

@@ -14,6 +14,8 @@ final class SavingInstance {
     this.settings,
     this.unlockWith,
     this.passesOn,
+    this.passesOnKeys,
+    this.signsSha1,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -46,6 +48,18 @@ final class SavingInstance {
         path,
         g.nullable(g.readBool),
       ),
+      passesOnKeys: g.optional<bool?>(
+        map,
+        'passes_on_keys',
+        path,
+        g.nullable(g.readBool),
+      ),
+      signsSha1: g.optional<bool?>(
+        map,
+        'signs_sha1',
+        path,
+        g.nullable(g.readBool),
+      ),
     );
   }
 
@@ -67,6 +81,12 @@ final class SavingInstance {
   /// Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was.
   final bool? passesOn;
 
+  /// Whether they may be let sign in with its keys too. Absent leaves it as it was.
+  final bool? passesOnKeys;
+
+  /// Whether its RSA keys sign with SHA-1 for a program that asks for that. Absent leaves it as it was.
+  final bool? signsSha1;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': ?name,
@@ -75,6 +95,8 @@ final class SavingInstance {
     'settings': ?settings,
     'unlock_with': ?unlockWith,
     'passes_on': ?passesOn,
+    'passes_on_keys': ?passesOnKeys,
+    'signs_sha1': ?signsSha1,
   };
 
   /// This as a value.
@@ -89,7 +111,9 @@ final class SavingInstance {
           g.equal(provider, other.provider) &&
           g.equal(settings, other.settings) &&
           g.equal(unlockWith, other.unlockWith) &&
-          g.equal(passesOn, other.passesOn);
+          g.equal(passesOn, other.passesOn) &&
+          g.equal(passesOnKeys, other.passesOnKeys) &&
+          g.equal(signsSha1, other.signsSha1);
 
   @override
   int get hashCode => g.hashAll([
@@ -100,6 +124,8 @@ final class SavingInstance {
     settings,
     unlockWith,
     passesOn,
+    passesOnKeys,
+    signsSha1,
   ]);
 
   @override
@@ -109,5 +135,7 @@ final class SavingInstance {
       'provider: $provider, '
       'settings: [any value], '
       'unlockWith: $unlockWith, '
-      'passesOn: $passesOn)';
+      'passesOn: $passesOn, '
+      'passesOnKeys: $passesOnKeys, '
+      'signsSha1: $signsSha1)';
 }

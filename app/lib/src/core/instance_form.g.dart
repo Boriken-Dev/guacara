@@ -14,6 +14,8 @@ final class InstanceForm {
     required this.placeholder,
     this.unlockWith,
     this.passesOn,
+    this.passesOnKeys,
+    this.signsSha1,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -36,6 +38,8 @@ final class InstanceForm {
         g.nullable(g.readString),
       ),
       passesOn: g.optional(map, 'passes_on', path, g.readBool),
+      passesOnKeys: g.optional(map, 'passes_on_keys', path, g.readBool),
+      signsSha1: g.optional(map, 'signs_sha1', path, g.readBool),
     );
   }
 
@@ -57,6 +61,12 @@ final class InstanceForm {
   /// Whether paired machines and programs reach another machine's items through this one.
   final bool? passesOn;
 
+  /// With `passes_on`, whether they may be let sign in with its keys too.
+  final bool? passesOnKeys;
+
+  /// Whether its RSA keys sign with SHA-1 for a program that asks for that.
+  final bool? signsSha1;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': name,
@@ -65,6 +75,8 @@ final class InstanceForm {
     'placeholder': placeholder,
     'unlock_with': ?unlockWith,
     'passes_on': ?passesOn,
+    'passes_on_keys': ?passesOnKeys,
+    'signs_sha1': ?signsSha1,
   };
 
   /// This as a value.
@@ -79,7 +91,9 @@ final class InstanceForm {
           g.equal(settings, other.settings) &&
           g.equal(placeholder, other.placeholder) &&
           g.equal(unlockWith, other.unlockWith) &&
-          g.equal(passesOn, other.passesOn);
+          g.equal(passesOn, other.passesOn) &&
+          g.equal(passesOnKeys, other.passesOnKeys) &&
+          g.equal(signsSha1, other.signsSha1);
 
   @override
   int get hashCode => g.hashAll([
@@ -90,6 +104,8 @@ final class InstanceForm {
     placeholder,
     unlockWith,
     passesOn,
+    passesOnKeys,
+    signsSha1,
   ]);
 
   @override
@@ -99,5 +115,7 @@ final class InstanceForm {
       'settings: [any value], '
       'placeholder: $placeholder, '
       'unlockWith: $unlockWith, '
-      'passesOn: $passesOn)';
+      'passesOn: $passesOn, '
+      'passesOnKeys: $passesOnKeys, '
+      'signsSha1: $signsSha1)';
 }

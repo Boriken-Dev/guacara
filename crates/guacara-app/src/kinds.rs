@@ -12,8 +12,8 @@ use guatiao::library::kind::{Describe, Kind};
 use crate::model::{
     Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
     Instances, Items, Listing, Looked, Machine, Machines, Nearby, PairingRequest, Places, Program,
-    Programs, Providers, Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Web,
-    Writing, Written,
+    Programs, Providers, Removing, Saved, SavingInstance, Serving, Sharing, SshKeys, Unlocking,
+    Web, Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -222,4 +222,7 @@ pub trait App: Send + Sync {
     /// one of [`App::programs`].
     #[sensitive]
     fn add_key(&self, name: &str, access: Access, ask: bool) -> Result<Value, ProviderError>;
+
+    /// Keeps what else is said about letting machines in, and listens again by it.
+    fn save_serving(&self, request: Serving) -> Result<Saved, ProviderError>;
 }

@@ -39,6 +39,7 @@ const _types = [
   ('machines', 'Machines'),
   ('nearby', 'Nearby'),
   ('machine', 'Machine'),
+  ('serving', 'Serving'),
   ('program', 'Program'),
   ('programs', 'Programs'),
   ('pairing_request', 'PairingRequest'),

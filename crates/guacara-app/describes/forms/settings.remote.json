@@ -22,7 +22,8 @@
         "null"
       ],
       "title": "Certificate",
-      "description": "The hash of the certificate it has there over `wss` or `webtransport`, `sha256:...`. Left out, the system's authorities say. Its own key is proven besides."
+      "description": "The hash of the certificate it has there over `wss` or `webtransport`, `sha256:...`. Left out, the system's authorities say. Its own key is proven besides.",
+      "x-guacara-use": "machine_certificate"
     },
     "identity": {
       "type": [

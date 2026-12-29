@@ -318,8 +318,8 @@ page a `Listing` asks for from infos in the order of their ids, starting after `
 ## What a provider says of its settings (`guacara_api::SettingUse`)
 
 ```rust
-pub enum SettingUse { MachineId, MachineAddress, MachineIdentity, DemonstrationItems }   // non_exhaustive; Copy
-SettingUse::KEY == "x-guacara-use";   SettingUse::{MACHINE_ID, MACHINE_ADDRESS, MACHINE_IDENTITY, DEMONSTRATION_ITEMS}: &str
+pub enum SettingUse { MachineId, MachineAddress, MachineCertificate, MachineIdentity, DemonstrationItems }   // non_exhaustive; Copy
+SettingUse::KEY == "x-guacara-use";   SettingUse::{MACHINE_ID, MACHINE_ADDRESS, MACHINE_CERTIFICATE, MACHINE_IDENTITY, DEMONSTRATION_ITEMS}: &str
 SettingUse::word(self) -> &'static str
 SettingUse::find(self, schema: &Value) -> Option<String>   // the name of the top-level setting said to be for this
 ```

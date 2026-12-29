@@ -10,6 +10,7 @@ final class PairingRequest {
   const PairingRequest({
     this.name,
     this.to,
+    this.certificate,
     this.pin,
     this.access,
     this.ask,
@@ -26,6 +27,12 @@ final class PairingRequest {
     return PairingRequest(
       name: g.optional(map, 'name', path, g.readString),
       to: g.optional<String?>(map, 'to', path, g.nullable(g.readString)),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
       pin: g.optional<String?>(map, 'pin', path, g.nullable(g.readString)),
       access: g.optional(map, 'access', path, PairingRequestAccess.fromDart),
       ask: g.optional<bool?>(map, 'ask', path, g.nullable(g.readBool)),
@@ -35,8 +42,11 @@ final class PairingRequest {
   /// What to call it here: letters, digits, `-` and `_`, at most 64.
   final String? name;
 
-  /// The machine that shows a PIN, `HOST:PORT`. Absent: this one shows it.
+  /// The machine that shows a PIN, `HOST:PORT` or `CARRIER://...`. Absent: this one shows it.
   final String? to;
+
+  /// With `to`: the hash of the certificate it shows, for `wss://` and `webtransport://`.
+  final String? certificate;
 
   /// With `to`: the PIN it shows.
   final String? pin;
@@ -51,6 +61,7 @@ final class PairingRequest {
   Map<String, Object?> toDart() => {
     'name': ?name,
     'to': ?to,
+    'certificate': ?certificate,
     'pin': ?pin,
     if (access case final v?) 'access': v.wire,
     'ask': ?ask,
@@ -65,6 +76,7 @@ final class PairingRequest {
       other is PairingRequest &&
           g.equal(name, other.name) &&
           g.equal(to, other.to) &&
+          g.equal(certificate, other.certificate) &&
           g.equal(pin, other.pin) &&
           g.equal(access, other.access) &&
           g.equal(ask, other.ask);
@@ -74,6 +86,7 @@ final class PairingRequest {
     PairingRequest,
     name,
     to,
+    certificate,
     pin,
     access,
     ask,
@@ -83,6 +96,7 @@ final class PairingRequest {
   String toString() =>
       'PairingRequest(name: $name, '
       'to: $to, '
+      'certificate: $certificate, '
       'pin: [sensitive], '
       'access: $access, '
       'ask: $ask)';

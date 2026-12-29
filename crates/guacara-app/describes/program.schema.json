@@ -108,6 +108,53 @@
       },
       "description": "What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was."
     },
+    "beyond": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item's id; absent for the whole vault."
+          },
+          "sessions": {
+            "type": "boolean",
+            "description": "Use sessions, such as a browser's, and items whose vault does not say their kind, as far as it may use the others."
+          },
+          "places": {
+            "type": "boolean",
+            "description": "Say where an item is kept, which may share it with whoever sees that place."
+          },
+          "options": {
+            "type": "boolean",
+            "description": "Set what the vault takes beside the fields."
+          },
+          "leases": {
+            "type": "boolean",
+            "description": "Read under a lease, and be told it."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault",
+          "sessions",
+          "places",
+          "options",
+          "leases"
+        ]
+      },
+      "description": "What it may do besides that no level includes. Absent in a save: as it was."
+    },
     "other_rules": {
       "type": "array",
       "items": {

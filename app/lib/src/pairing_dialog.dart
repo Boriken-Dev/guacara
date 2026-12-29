@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'access.dart';
 import 'core/core.dart';
+import 'machines.dart' show CertificateField, showsCertificate;
 import 'plain_text.dart';
 import 'sharing.dart';
 
@@ -30,6 +31,7 @@ class _PairingDialogState extends State<PairingDialog> {
   final _name = TextEditingController();
   final _to = TextEditingController();
   final _pin = TextEditingController();
+  final _certificate = TextEditingController();
 
   /// Whether the PIN is shown here, or typed here.
   var _shows = true;
@@ -62,6 +64,7 @@ class _PairingDialogState extends State<PairingDialog> {
     _name.dispose();
     _to.dispose();
     _pin.dispose();
+    _certificate.dispose();
     super.dispose();
   }
 
@@ -94,6 +97,9 @@ class _PairingDialogState extends State<PairingDialog> {
           PairingRequest(
             name: _name.text.trim(),
             to: _shows ? null : _to.text.trim(),
+            certificate: _shows || !showsCertificate(_to.text)
+                ? null
+                : _certificate.text.trim(),
             pin: _shows ? null : pin,
             access: PairingRequestAccess.values.byName(_access.name),
             ask: _asks,
@@ -256,6 +262,11 @@ class _PairingDialogState extends State<PairingDialog> {
                 helperText: 'Such as 192.168.1.20:7722',
                 border: OutlineInputBorder(),
               ),
+            ),
+            CertificateField(
+              address: _to,
+              certificate: _certificate,
+              enabled: !works,
             ),
             const SizedBox(height: 16),
             TextField(

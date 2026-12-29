@@ -32,7 +32,10 @@ pub struct RemoteSettings {
     pub peer: String,
     /// The hash of the certificate it has there over `wss` or `webtransport`, `sha256:...`. Left out, the system's authorities say.
     /// Its own key is proven besides.
-    #[schema(title = "Certificate")]
+    #[schema(
+        title = "Certificate",
+        annotate("x-guacara-use", SettingUse::MACHINE_CERTIFICATE)
+    )]
     pub certificate: Option<String>,
     /// The file that holds the identity to ask as, made when it is not there. Absent, `guacara/identity.pem` in the user's
     /// configuration directory, which pairing uses too, and on this computer `guacara/programs/NAME.pem` by the name of the program.

@@ -403,6 +403,8 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
             settings: Some(form.settings.clone_in(guatiao::Alloc::rust()).unwrap()),
             unlock_with: None,
             passes_on: None,
+            passes_on_keys: None,
+            signs_sha1: None,
         },
     );
     assert_eq!(renamed.outcome, Outcome::Done, "{:?}", renamed.why);
@@ -432,6 +434,8 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
             settings: Some(vault.settings.clone_in(guatiao::Alloc::rust()).unwrap()),
             unlock_with: None,
             passes_on: None,
+            passes_on_keys: None,
+            signs_sha1: None,
         },
     );
     assert_eq!(again.outcome, Outcome::Refused);

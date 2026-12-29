@@ -15,6 +15,7 @@ final class Program {
     required this.secrets,
     required this.write,
     this.keptFrom,
+    this.beyond,
     this.otherRules,
     required this.ask,
     this.byKey,
@@ -52,6 +53,12 @@ final class Program {
         path,
         g.nullable(g.listOf(ProgramKeptFromItem.fromDart)),
       ),
+      beyond: g.optional<List<ProgramBeyondItem>?>(
+        map,
+        'beyond',
+        path,
+        g.nullable(g.listOf(ProgramBeyondItem.fromDart)),
+      ),
       otherRules: g.optional(map, 'other_rules', path, g.listOf(g.readString)),
       ask: g.required(map, 'ask', path, g.readBool),
       byKey: g.optional(map, 'by_key', path, g.readBool),
@@ -85,6 +92,9 @@ final class Program {
   /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
   final List<ProgramKeptFromItem>? keptFrom;
 
+  /// What it may do besides that no level includes. Absent in a save: as it was.
+  final List<ProgramBeyondItem>? beyond;
+
   /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
   final List<String>? otherRules;
 
@@ -106,6 +116,7 @@ final class Program {
     'secrets': [for (final x2 in secrets) x2.toDart()],
     'write': [for (final x4 in write) x4.toDart()],
     if (keptFrom case final v?) 'kept_from': [for (final x6 in v) x6.toDart()],
+    if (beyond case final v?) 'beyond': [for (final x9 in v) x9.toDart()],
     'other_rules': ?otherRules,
     'ask': ask,
     'by_key': ?byKey,
@@ -126,6 +137,7 @@ final class Program {
           g.equal(secrets, other.secrets) &&
           g.equal(write, other.write) &&
           g.equal(keptFrom, other.keptFrom) &&
+          g.equal(beyond, other.beyond) &&
           g.equal(otherRules, other.otherRules) &&
           g.equal(ask, other.ask) &&
           g.equal(byKey, other.byKey) &&
@@ -141,6 +153,7 @@ final class Program {
     secrets,
     write,
     keptFrom,
+    beyond,
     otherRules,
     ask,
     byKey,
@@ -156,6 +169,7 @@ final class Program {
       'secrets: $secrets, '
       'write: $write, '
       'keptFrom: $keptFrom, '
+      'beyond: $beyond, '
       'otherRules: $otherRules, '
       'ask: $ask, '
       'byKey: $byKey, '
@@ -354,4 +368,95 @@ final class ProgramKeptFromItem {
   String toString() =>
       'ProgramKeptFromItem(vault: $vault, '
       'item: $item)';
+}
+
+final class ProgramBeyondItem {
+  const ProgramBeyondItem({
+    required this.vault,
+    this.item,
+    required this.sessions,
+    required this.places,
+    required this.options,
+    required this.leases,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory ProgramBeyondItem.fromValue(guatiao.Ref value) =>
+      ProgramBeyondItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory ProgramBeyondItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return ProgramBeyondItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      item: g.optional<String?>(map, 'item', path, g.nullable(g.readString)),
+      sessions: g.required(map, 'sessions', path, g.readBool),
+      places: g.required(map, 'places', path, g.readBool),
+      options: g.required(map, 'options', path, g.readBool),
+      leases: g.required(map, 'leases', path, g.readBool),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The item's id; absent for the whole vault.
+  final String? item;
+
+  /// Use sessions, such as a browser's, and items whose vault does not say their kind, as far as it may use the others.
+  final bool sessions;
+
+  /// Say where an item is kept, which may share it with whoever sees that place.
+  final bool places;
+
+  /// Set what the vault takes beside the fields.
+  final bool options;
+
+  /// Read under a lease, and be told it.
+  final bool leases;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'item': ?item,
+    'sessions': sessions,
+    'places': places,
+    'options': options,
+    'leases': leases,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProgramBeyondItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(item, other.item) &&
+          g.equal(sessions, other.sessions) &&
+          g.equal(places, other.places) &&
+          g.equal(options, other.options) &&
+          g.equal(leases, other.leases);
+
+  @override
+  int get hashCode => g.hashAll([
+    ProgramBeyondItem,
+    vault,
+    item,
+    sessions,
+    places,
+    options,
+    leases,
+  ]);
+
+  @override
+  String toString() =>
+      'ProgramBeyondItem(vault: $vault, '
+      'item: $item, '
+      'sessions: $sessions, '
+      'places: $places, '
+      'options: $options, '
+      'leases: $leases)';
 }

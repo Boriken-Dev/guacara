@@ -35,6 +35,20 @@
         "null"
       ],
       "description": "Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was."
+    },
+    "passes_on_keys": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether they may be let sign in with its keys too. Absent leaves it as it was."
+    },
+    "signs_sha1": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether its RSA keys sign with SHA-1 for a program that asks for that. Absent leaves it as it was."
     }
   },
   "additionalProperties": false

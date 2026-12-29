@@ -13,7 +13,7 @@ use guacara::Access;
 use guacara_api::{Read, Reading};
 use guacara_app::*;
 use guacara_link::{Error, Identity, Link, PeerId, door};
-use guatiao::{FromValue, Map, Secret, Value};
+use guatiao::{FromValue, Map, Secret, TryAsRef, Value};
 use signature::Verifier as _;
 use ssh_agent_lib::proto::{PublicCredential, Request as Message, Response, SignRequest};
 use ssh_encoding::{Decode as _, Decoder, Encode as _};
@@ -372,6 +372,7 @@ fn begin_with(app: &AppProvider, name: &str, to: Option<&str>, pin: Option<&str>
     let request = PairingRequest {
         name: name.to_owned(),
         to: to.map(str::to_owned),
+        certificate: None,
         pin: pin.map(|pin| Secret::new(pin.to_owned())),
         access,
         ask: None,
@@ -516,6 +517,21 @@ fn what_another_machine_shares_goes_on_once_it_is_turned_on() {
     save(Some(true));
     save(None);
     assert!(form().passes_on, "a save that does not say leaves it");
+    assert!(!form().passes_on_keys && !form().signs_sha1);
+    let answer = laptop.app.save_instance(SavingInstance {
+        name: "far".to_owned(),
+        previous: Some("far".to_owned()),
+        provider: "remote".to_owned(),
+        settings: Some(form().settings),
+        passes_on_keys: Some(true),
+        signs_sha1: Some(true),
+        ..SavingInstance::default()
+    });
+    done(Ok(
+        Saved::from_value(&answer.expect("answers")).expect("a Saved")
+    ));
+    assert!(form().passes_on && form().passes_on_keys && form().signs_sha1);
+    assert!(laptop.app.state("far").unwrap().passes_on_keys);
     assert!(laptop.app.state("far").unwrap().passes_on);
     let answer = read(&tablet, far);
     let question = desk.answer(true);
@@ -648,6 +664,67 @@ fn a_pairing_that_cannot_be_says_why_and_one_given_up_leaves_nothing() {
     done(taken.serve_machines(true, &at));
     let why = taken.sharing().unwrap().machines.why.expect("why");
     assert!(why.contains("another program already listens"), "{why}");
+}
+
+#[test]
+fn what_else_is_said_of_a_machine_and_of_letting_machines_in_is_kept() {
+    let (desk, laptop) = (Computer::unlocked("else"), Computer::new("else_laptop"));
+    paired(&desk, &laptop, Access::Read);
+    let held = || desk.app.machines().expect("answers");
+    let machine = || held().machines.remove(0);
+    assert_eq!(machine().beyond, Some(Vec::new()));
+    let sessions = Beyond {
+        vault: "home".to_owned(),
+        sessions: true,
+        ..Beyond::default()
+    };
+    done(desk.app.save_machine(Machine {
+        beyond: Some(Vec::from([sessions.clone()])),
+        certificate: Some("sha256:c1".to_owned()),
+        ..machine()
+    }));
+    done(desk.app.save_machine(Machine {
+        beyond: None,
+        certificate: None,
+        ..machine()
+    }));
+    assert_eq!(machine().beyond, Some(Vec::from([sessions])));
+    assert_eq!(machine().certificate.as_deref(), Some("sha256:c1"));
+    done(desk.app.save_machine(Machine {
+        certificate: Some(String::new()),
+        ..machine()
+    }));
+    assert_eq!(machine().certificate, None);
+
+    // A vault kept by that machine is asked for by the certificate it is known by now.
+    let there = laptop.app.machines().expect("answers").machines.remove(0);
+    done(laptop.app.save_machine(Machine {
+        certificate: Some("sha256:c2".to_owned()),
+        ..there
+    }));
+    let form = laptop.app.instance_settings("far").expect("answers");
+    let settings = Map::from_value(&form.settings).expect("a map");
+    let shown: Option<&str> = settings
+        .get("certificate")
+        .and_then(|held| held.try_as_ref());
+    assert_eq!(shown, Some("sha256:c2"));
+
+    assert_eq!(held().serving, Serving::default());
+    let more = Serving {
+        most_through: Some(0),
+        most_links: Some(8),
+        most_links_of_one: Some(2),
+        ..Serving::default()
+    };
+    done(desk.app.save_serving(more.clone()));
+    assert_eq!(held().serving, more);
+    assert!(desk.sharing().machines.at.is_some(), "it listens again");
+    let refused = desk.app.save_serving(Serving {
+        certificate: Some("chain.pem".to_owned()),
+        ..more.clone()
+    });
+    assert_eq!(refused.expect("answers").outcome, Outcome::Refused);
+    assert_eq!(held().serving, more);
 }
 
 #[test]

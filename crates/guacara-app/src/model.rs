@@ -236,6 +236,8 @@ pub struct ProviderRow {
 pub struct MachineSettings {
     /// The name of the setting that takes its id.
     pub id: String,
+    /// The name of the one that takes the hash of its certificate, when there is one.
+    pub certificate: Option<String>,
     /// The name of the setting that takes its address.
     pub address: String,
 }
@@ -311,6 +313,9 @@ pub struct InstanceRow {
     /// Of one whose items are another machine's: whether paired machines and programs reach them through this one.
     #[map(default)]
     pub passes_on: bool,
+    /// With `passes_on`, whether they may be let sign in with its keys too.
+    #[map(default)]
+    pub passes_on_keys: bool,
 }
 
 /// What unlocking is given. A token for a second step is the library's to carry.
@@ -653,6 +658,12 @@ pub struct InstanceForm {
     /// Whether paired machines and programs reach another machine's items through this one.
     #[map(default)]
     pub passes_on: bool,
+    /// With `passes_on`, whether they may be let sign in with its keys too.
+    #[map(default)]
+    pub passes_on_keys: bool,
+    /// Whether its RSA keys sign with SHA-1 for a program that asks for that.
+    #[map(default)]
+    pub signs_sha1: bool,
 }
 
 /// An instance to keep in the configuration file.
@@ -672,6 +683,10 @@ pub struct SavingInstance {
     pub unlock_with: Option<String>,
     /// Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was.
     pub passes_on: Option<bool>,
+    /// Whether they may be let sign in with its keys too. Absent leaves it as it was.
+    pub passes_on_keys: Option<bool>,
+    /// Whether its RSA keys sign with SHA-1 for a program that asks for that. Absent leaves it as it was.
+    pub signs_sha1: Option<bool>,
 }
 
 /// How a change to the configuration ended.
@@ -715,6 +730,8 @@ pub struct Served {
     pub at: Option<String>,
     /// Why it does not, when it was turned on.
     pub why: Option<String>,
+    /// The hash of the certificate it shows, where the address has one: what another machine is given to know it by.
+    pub certificate: Option<String>,
 }
 
 /// What a request asks for.
@@ -862,6 +879,42 @@ pub struct Machines {
     pub not_announced: Option<String>,
     /// The paired machines, by name.
     pub machines: Vec<Machine>,
+    /// What else the settings say about letting machines in.
+    #[map(default)]
+    pub serving: Serving,
+}
+
+/// How machines are let in, beside the address. Each is the library's own choice where it is absent.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+pub struct Serving {
+    /// The PEM file with the certificate for `wss://` and `webtransport://`.
+    pub certificate: Option<String>,
+    /// The PEM file with its key, when that is another file.
+    pub certificate_key: Option<String>,
+    /// The most machines and programs a request may have come through before the one that asks.
+    pub most_through: Option<u32>,
+    /// The most links at once.
+    pub most_links: Option<u32>,
+    /// The most of those of one machine.
+    pub most_links_of_one: Option<u32>,
+}
+
+/// What a machine or a program may do with one vault or one item that no [`Access`] and no list gives.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Beyond {
+    /// The vault.
+    pub vault: String,
+    /// The item's id; absent for the whole vault.
+    pub item: Option<String>,
+    /// Use sessions, such as a browser's, and items whose vault does not say their kind, as far as it may use the others.
+    pub sessions: bool,
+    /// Say where an item is kept, which may share it with whoever sees that place.
+    pub places: bool,
+    /// Set what the vault takes beside the fields.
+    pub options: bool,
+    /// Read under a lease, and be told it.
+    pub leases: bool,
 }
 
 /// The machines on the local network that say they share vaults. Anybody can say so.
@@ -891,6 +944,8 @@ pub struct Machine {
     pub id: String,
     /// Where it listens, `HOST:PORT`, when this machine asks it for something.
     pub address: Option<String>,
+    /// The hash of the certificate it has there, for `wss://` and `webtransport://`. Absent in a save: as it was; empty: none.
+    pub certificate: Option<String>,
     /// What it may do with every vault.
     pub access: Access,
     /// The SSH keys it may sign with besides.
@@ -901,6 +956,8 @@ pub struct Machine {
     pub write: Vec<Grant>,
     /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
     pub kept_from: Option<Vec<Grant>>,
+    /// What it may do besides that no level includes. Absent in a save: as it was.
+    pub beyond: Option<Vec<Beyond>>,
     /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
     #[map(default)]
     pub other_rules: Vec<String>,
@@ -933,6 +990,8 @@ pub struct Program {
     pub write: Vec<Grant>,
     /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
     pub kept_from: Option<Vec<Grant>>,
+    /// What it may do besides that no level includes. Absent in a save: as it was.
+    pub beyond: Option<Vec<Beyond>>,
     /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
     #[map(default)]
     pub other_rules: Vec<String>,
@@ -976,8 +1035,10 @@ pub struct KeyMade {
 pub struct PairingRequest {
     /// What to call it here: letters, digits, `-` and `_`, at most 64.
     pub name: String,
-    /// The machine that shows a PIN, `HOST:PORT`. Absent: this one shows it.
+    /// The machine that shows a PIN, `HOST:PORT` or `CARRIER://...`. Absent: this one shows it.
     pub to: Option<String>,
+    /// With `to`: the hash of the certificate it shows, for `wss://` and `webtransport://`.
+    pub certificate: Option<String>,
     /// With `to`: the PIN it shows.
     pub pin: Option<Secret<String>>,
     /// What the other machine may do with every vault here.

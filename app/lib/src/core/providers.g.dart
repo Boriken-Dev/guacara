@@ -34,7 +34,7 @@ final class Providers {
 
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
-    'providers': [for (final x2 in providers) x2.toDart()],
+    'providers': [for (final x3 in providers) x3.toDart()],
   };
 
   /// This as a value.
@@ -166,6 +166,7 @@ final class ProvidersProvidersItem {
 final class ProvidersProvidersItemMachine {
   const ProvidersProvidersItemMachine({
     required this.id,
+    this.certificate,
     required this.address,
   });
 
@@ -179,6 +180,12 @@ final class ProvidersProvidersItemMachine {
     final map = g.readMap(plain, path);
     return ProvidersProvidersItemMachine(
       id: g.required(map, 'id', path, g.readString),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
       address: g.required(map, 'address', path, g.readString),
     );
   }
@@ -186,12 +193,16 @@ final class ProvidersProvidersItemMachine {
   /// The name of the setting that takes its id.
   final String id;
 
+  /// The name of the one that takes the hash of its certificate, when there is one.
+  final String? certificate;
+
   /// The name of the setting that takes its address.
   final String address;
 
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'id': id,
+    'certificate': ?certificate,
     'address': address,
   };
 
@@ -203,17 +214,20 @@ final class ProvidersProvidersItemMachine {
       identical(this, other) ||
       other is ProvidersProvidersItemMachine &&
           g.equal(id, other.id) &&
+          g.equal(certificate, other.certificate) &&
           g.equal(address, other.address);
 
   @override
   int get hashCode => g.hashAll([
     ProvidersProvidersItemMachine,
     id,
+    certificate,
     address,
   ]);
 
   @override
   String toString() =>
       'ProvidersProvidersItemMachine(id: $id, '
+      'certificate: $certificate, '
       'address: $address)';
 }

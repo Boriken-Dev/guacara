@@ -405,6 +405,85 @@ void main() {
     },
   );
 
+  testWidgets('what no level includes is allowed act by act', (tester) async {
+    core.paired.add(_laptop);
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Allow something special'));
+    await press(tester, find.byKey(const Key('grant-whole')));
+    await press(tester, find.text('Add it'));
+    expect(core.paired.single.beyond ?? const [], isEmpty);
+    expect(isOn(tester, 'Use sessions'), isFalse);
+    await press(tester, find.text('Use sessions'));
+    await press(tester, find.text('Borrow for a time'));
+    final given = core.paired.single.beyond!.single;
+    expect((given.vault, given.item), ('personal', null));
+    expect(
+      (given.sessions, given.places, given.options, given.leases),
+      (true, false, false, true),
+    );
+    await press(tester, find.text('Use sessions'));
+    await press(tester, find.text('Borrow for a time'));
+    expect(core.paired.single.beyond, isEmpty);
+    expect(isOn(tester, 'Use sessions'), isFalse);
+    await press(tester, find.bySemanticsLabel('Remove Everything in it'));
+    expect(find.text('Use sessions'), findsNothing);
+  });
+
+  testWidgets('a machine over wss is known by its certificate', (tester) async {
+    core.paired.add(_laptop);
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.bySemanticsLabel('Change where it listens'));
+    expect(find.byKey(const Key('machine-certificate')), findsNothing);
+    await tester.enterText(
+      find.byKey(const Key('machine-address')),
+      'wss://laptop.example.org:7722',
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('machine-certificate')),
+      ' sha256:c1 ',
+    );
+    await press(tester, find.text('Save'));
+    expect(core.paired.single.address, 'wss://laptop.example.org:7722');
+    expect(core.paired.single.certificate, 'sha256:c1');
+    expect(find.text('sha256:c1'), findsOneWidget);
+  });
+
+  testWidgets('how machines are let in has a usual way and a person’s own', (
+    tester,
+  ) async {
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Advanced'));
+    expect(find.textContaining('at most: 32, as usual.'), findsOneWidget);
+    await press(tester, find.bySemanticsLabel('Change: Links at once'));
+    await tester.enterText(find.byKey(const Key('number')), 'many');
+    await tester.pumpAndSettle();
+    expect(find.text('Write a whole number'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('number')), '200');
+    await press(tester, find.text('Save'));
+    expect(core.serving, const Serving(mostLinks: 200));
+    expect(find.textContaining('at most: 200.'), findsOneWidget);
+
+    await press(tester, find.bySemanticsLabel('Change the certificate'));
+    await tester.enterText(
+      find.byKey(const Key('certificate-file')),
+      '/etc/desk.pem',
+    );
+    await press(tester, find.text('Save'));
+    expect(
+      core.serving,
+      const Serving(certificate: '/etc/desk.pem', mostLinks: 200),
+    );
+    await press(tester, find.bySemanticsLabel('Change: Links at once'));
+    await tester.enterText(find.byKey(const Key('number')), '');
+    await press(tester, find.text('Save'));
+    expect(core.serving, const Serving(certificate: '/etc/desk.pem'));
+  });
+
   testWidgets('one item is kept from a machine that may read the rest', (
     tester,
   ) async {
@@ -678,9 +757,14 @@ void main() {
     await press(tester, find.text('Edit'));
     final others = find.byKey(const Key('passes-on'));
     expect(tester.widget<SwitchListTile>(others).value, isFalse);
+    final keys = find.byKey(const Key('passes-on-keys'));
+    expect(keys, findsNothing);
     await press(tester, others);
+    expect(tester.widget<SwitchListTile>(keys).value, isFalse);
     await press(tester, find.widgetWithText(FilledButton, 'Save'));
     expect(core.saved?.passesOn, isTrue);
+    expect(core.saved?.passesOnKeys, isFalse);
+    expect(core.saved?.signsSha1, isFalse);
 
     core.add('far', unlocked: true, relays: true, passesOn: true);
     await open(tester, 'Other machines');
@@ -690,6 +774,20 @@ void main() {
     expect(find.byKey(const Key('grant-vault-far')), findsNothing);
     await press(tester, find.text('Cancel'));
     await press(tester, find.text('Add a secret'));
+    expect(find.byKey(const Key('grant-vault-far')), findsOneWidget);
+    await press(tester, find.text('Cancel'));
+
+    core.add(
+      'far',
+      unlocked: true,
+      relays: true,
+      passesOn: true,
+      passesOnKeys: true,
+    );
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Add a key'));
     expect(find.byKey(const Key('grant-vault-far')), findsOneWidget);
   });
 
@@ -718,6 +816,17 @@ void main() {
     expect(whatListeningOpens('10.1.2.3:7722'), contains('10.1.2.3'));
     for (final wrong in ['', ':7722', '10.1.2.3', 'desk:port', 'desk:70000']) {
       expect(whatListeningOpens(wrong), isNull, reason: wrong);
+    }
+  });
+
+  test('what letting machines in opens is told for every carrier', () {
+    expect(whatLettingInOpens('0.0.0.0:7722'), contains('Every network'));
+    expect(whatLettingInOpens('wss://0.0.0.0:7722/vaults'), contains('Every'));
+    expect(whatLettingInOpens('webtransport://127.0.0.1:1'), contains('Only'));
+    expect(whatLettingInOpens('serial://COM3'), contains('serial line'));
+    expect(whatLettingInOpens('pipe://vaults'), contains('Only this'));
+    for (final wrong in ['', 'serial://', 'ftp://desk:1', 'wss://desk']) {
+      expect(whatLettingInOpens(wrong), isNull, reason: wrong);
     }
   });
 

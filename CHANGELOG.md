@@ -23,8 +23,9 @@ All notable changes to this project are documented here. The format is based on
 - What was refused whatever the settings said can be chosen, with the same defaults: a rule may allow `session.use`, for items of kind
   `session`, `item.place`, `item.options` and `item.lease`; `signs_sha1` of an instance lets its RSA keys sign with SHA-1;
   `serve.most_links` (32) and `serve.most_links_of_one` (4) say how many links there may be; `runs_programs` of a
-  program with a key (`guacara clients add --runs-programs`) lets an agent over HTTP run what `agents` allows; `passes_on_keys` lets the keys of another machine sign for those this one serves; `serve.most_through` says how many
-  machines a request may have come through (3).
+  program with a key (`guacara clients add --runs-programs`) lets an agent over HTTP run what `agents` allows; `passes_on_keys`
+  lets the keys of another machine sign for those this one serves; `serve.most_through` says how many machines a request may
+  have come through (3). The app has a switch or a field for each, under Advanced.
 - `guacara serve --http 127.0.0.1:7723` (`serve.http`) answers scripts over HTTP, each with a key that `guacara clients add` makes:
   it lists, reads and writes within the same grants, rules and questions as a paired machine. An agent finds the tools for its key at
   `/mcp` there. Off by default. Any address can be given (HTTP is not encrypted, and the command says so on one that others reach);

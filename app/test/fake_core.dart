@@ -105,6 +105,7 @@ class FakeCore implements Core {
     bool unmade = false,
     bool relays = false,
     bool passesOn = false,
+    bool passesOnKeys = false,
     InstanceRowState? state,
     String? why,
     List<FakeItem> holds = const [],
@@ -121,6 +122,7 @@ class FakeCore implements Core {
       unmade: unmade,
       relays: relays,
       passesOn: passesOn,
+      passesOnKeys: passesOnKeys,
       why: why,
     );
   }
@@ -140,6 +142,7 @@ class FakeCore implements Core {
     bool unmade = false,
     bool relays = false,
     bool passesOn = false,
+    bool passesOnKeys = false,
     String? why,
   }) => InstanceRow(
     name: name,
@@ -167,6 +170,7 @@ class FakeCore implements Core {
     pending: false,
     relays: relays,
     passesOn: passesOn,
+    passesOnKeys: passesOnKeys,
   );
 
   InstanceRow _with(String name, InstanceRowState state) {
@@ -180,6 +184,7 @@ class FakeCore implements Core {
       unmade: unmade.contains(name),
       relays: row.relays ?? false,
       passesOn: row.passesOn ?? false,
+      passesOnKeys: row.passesOnKeys ?? false,
       why: row.why,
     );
   }
@@ -283,7 +288,11 @@ class FakeCore implements Core {
       name: 'Another Guácara',
       available: true,
       settings: _form('settings.remote'),
-      machine: const ProviderRowMachine(id: 'peer', address: 'address'),
+      machine: const ProviderRowMachine(
+        id: 'peer',
+        address: 'address',
+        certificate: 'certificate',
+      ),
     ),
     const ProviderRow(
       id: 'guacara_secrets_memory',
@@ -732,7 +741,16 @@ class FakeCore implements Core {
     listen: listen,
     announces: announces,
     machines: [...paired],
+    serving: serving,
   );
+
+  var serving = const Serving();
+
+  @override
+  Future<InstanceSaved> saveServing(Serving serving) async {
+    this.serving = serving;
+    return const InstanceSaved(Outcome.done);
+  }
 
   var announces = false;
 

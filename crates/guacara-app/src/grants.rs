@@ -4,12 +4,16 @@ use alloc::borrow::ToOwned;
 use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
+use std::path::PathBuf;
 
 use guacara::{
-    AgentSettings, PeerSettings, ProgramSettings, Rule, RunPolicy, Settings, SshAgentSettings,
+    AgentSettings, PeerSettings, ProgramSettings, Rule, RunPolicy, ServeSettings, Settings,
+    SshAgentSettings,
 };
 
-use crate::model::{Agents, Grant, Machine, OfferedKey, Program, Running, SshKeys};
+use crate::model::{
+    Agents, Beyond, Grant, Machine, OfferedKey, Program, Running, Serving, SshKeys,
+};
 
 /// The vault and the item a line names.
 fn split(entry: &str) -> (&str, Option<&str>) {
@@ -60,6 +64,62 @@ fn keeps_all(rule: &Rule) -> bool {
     rule.allow.is_empty() && matches!(rule.deny.as_slice(), [deny] if deny == "full")
 }
 
+/// The acts no level includes, which the app draws and writes each by its own switch.
+const SESSIONS: &str = "session.use";
+const PLACES: &str = "item.place";
+const OPTIONS: &str = "item.options";
+const LEASES: &str = "item.lease";
+
+/// Whether a rule allows such acts and says nothing else.
+fn goes_beyond(rule: &Rule) -> bool {
+    let beyond = |act: &String| [SESSIONS, PLACES, OPTIONS, LEASES].contains(&act.as_str());
+    rule.deny.is_empty() && !rule.allow.is_empty() && rule.allow.iter().all(beyond)
+}
+
+fn beyond(rules: &[Rule]) -> Vec<Beyond> {
+    let mut all: Vec<Beyond> = Vec::new();
+    for rule in rules.iter().filter(|rule| goes_beyond(rule)) {
+        let (vault, item) = split(&rule.on);
+        let held = all
+            .iter()
+            .position(|held| held.vault == vault && held.item.as_deref() == item);
+        let at = held.unwrap_or_else(|| {
+            all.push(Beyond {
+                vault: vault.to_owned(),
+                item: item.map(str::to_owned),
+                ..Beyond::default()
+            });
+            all.len() - 1
+        });
+        let allows = |act: &str| rule.allow.iter().any(|allowed| allowed == act);
+        all[at].sessions |= allows(SESSIONS);
+        all[at].places |= allows(PLACES);
+        all[at].options |= allows(OPTIONS);
+        all[at].leases |= allows(LEASES);
+    }
+    all
+}
+
+/// The rule `beyond` is written as; none where it gives nothing.
+fn ruled(beyond: &Beyond) -> Result<Option<Rule>, String> {
+    let allow: Vec<String> = [
+        (beyond.sessions, SESSIONS),
+        (beyond.places, PLACES),
+        (beyond.options, OPTIONS),
+        (beyond.leases, LEASES),
+    ]
+    .iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, act)| (*act).to_owned())
+    .collect();
+    let on = entry(&beyond.vault, beyond.item.as_deref())?;
+    Ok((!allow.is_empty()).then(|| Rule {
+        on,
+        allow,
+        deny: Vec::new(),
+    }))
+}
+
 fn kept_from(rules: &[Rule]) -> Vec<Grant> {
     let kept: Vec<String> = rules
         .iter()
@@ -80,23 +140,36 @@ fn other_rules(rules: &[Rule]) -> Vec<String> {
     };
     rules
         .iter()
-        .filter(|rule| !keeps_all(rule))
+        .filter(|rule| !keeps_all(rule) && !goes_beyond(rule))
         .map(said)
         .collect()
 }
 
-/// `rules` with `kept_from` as the vaults and items kept back whole; the finer ones stay, and all do where it is absent.
-pub(crate) fn rules(rules: &[Rule], kept_from: Option<&[Grant]>) -> Result<Vec<Rule>, String> {
-    let Some(kept_from) = kept_from else {
-        return Ok(rules.to_vec());
+/// `held` with `kept_from` as the vaults and items kept back whole and `beyond` as what goes beyond the levels, each only where it is
+/// said; the finer rules stay.
+pub(crate) fn rules(
+    held: &[Rule],
+    kept_from: Option<&[Grant]>,
+    beyond: Option<&[Beyond]>,
+) -> Result<Vec<Rule>, String> {
+    let replaced = |rule: &&Rule| {
+        (kept_from.is_some() && keeps_all(rule)) || (beyond.is_some() && goes_beyond(rule))
     };
-    let finer = rules.iter().filter(|rule| !keeps_all(rule)).cloned();
-    let kept = entries(kept_from)?.into_iter().map(|on| Rule {
+    let mut rules: Vec<Rule> = held
+        .iter()
+        .filter(|rule| !replaced(rule))
+        .cloned()
+        .collect();
+    let kept = entries(kept_from.unwrap_or_default())?;
+    rules.extend(kept.into_iter().map(|on| Rule {
         on,
         allow: Vec::new(),
         deny: Vec::from(["full".to_owned()]),
-    });
-    Ok(finer.chain(kept).collect())
+    }));
+    for beyond in beyond.unwrap_or_default() {
+        rules.extend(ruled(beyond)?);
+    }
+    Ok(rules)
 }
 
 /// The keys the agent offers. One is asked about when its own line or its vault's is in `confirm`, and wherever the agent
@@ -161,14 +234,45 @@ pub(crate) fn machine(name: &str, peer: &PeerSettings) -> Machine {
         name: name.to_owned(),
         id: peer.id.clone(),
         address: peer.address.clone(),
+        certificate: peer.certificate.clone(),
         access: peer.access,
         keys: grants(&peer.keys),
         secrets: grants(&peer.secrets),
         write: grants(&peer.write),
         kept_from: Some(kept_from(&peer.rules)),
+        beyond: Some(beyond(&peer.rules)),
         other_rules: other_rules(&peer.rules),
         ask: peer.confirm,
     }
+}
+
+pub(crate) fn serving(settings: &ServeSettings) -> Serving {
+    let shown = |path: &Option<PathBuf>| path.as_ref().map(|path| path.display().to_string());
+    Serving {
+        certificate: shown(&settings.certificate),
+        certificate_key: shown(&settings.certificate_key),
+        most_through: settings.most_through,
+        most_links: settings.most_links,
+        most_links_of_one: settings.most_links_of_one,
+    }
+}
+
+pub(crate) fn serve(settings: &mut ServeSettings, wanted: &Serving) -> Result<(), String> {
+    let path = |typed: &Option<String>| {
+        let typed = typed.as_deref().map(str::trim).unwrap_or_default();
+        let path = PathBuf::from(typed);
+        match typed {
+            "" => Ok(None),
+            _ if path.is_absolute() => Ok(Some(path)),
+            _ => Err(format!("{typed:?} is not a whole path")),
+        }
+    };
+    settings.certificate = path(&wanted.certificate)?;
+    settings.certificate_key = path(&wanted.certificate_key)?;
+    settings.most_through = wanted.most_through;
+    settings.most_links = wanted.most_links;
+    settings.most_links_of_one = wanted.most_links_of_one;
+    Ok(())
 }
 
 pub(crate) fn program(name: &str, program: &ProgramSettings) -> Program {
@@ -180,6 +284,7 @@ pub(crate) fn program(name: &str, program: &ProgramSettings) -> Program {
         secrets: grants(&program.secrets),
         write: grants(&program.write),
         kept_from: Some(kept_from(&program.rules)),
+        beyond: Some(beyond(&program.rules)),
         other_rules: other_rules(&program.rules),
         ask: program.confirm,
         by_key: program.by_key,
@@ -408,14 +513,57 @@ mod tests {
             vault: "home".to_owned(),
             item: Some("pin".to_owned()),
         };
-        let saved = rules(&held, Some(core::slice::from_ref(&item))).unwrap();
+        let saved = rules(&held, Some(core::slice::from_ref(&item)), None).unwrap();
         assert_eq!(saved, [held[1].clone(), rule("home/pin", &[], &["full"])]);
         assert_eq!(kept_from(&saved), [item]);
-        assert_eq!(rules(&held, None).unwrap(), held);
+        assert_eq!(rules(&held, None, None).unwrap(), held);
         let nameless = Grant {
             vault: String::new(),
             item: None,
         };
-        assert!(rules(&held, Some(&[nameless])).is_err());
+        assert!(rules(&held, Some(&[nameless]), None).is_err());
+    }
+
+    #[test]
+    fn what_goes_beyond_the_levels_is_drawn_by_vault_and_item_and_the_rest_stays() {
+        let rule = |on: &str, allow: &[&str], deny: &[&str]| Rule {
+            on: on.to_owned(),
+            allow: lines(allow),
+            deny: lines(deny),
+        };
+        let held = [
+            rule("work", &["session.use"], &[]),
+            rule("home/bank", &["item.read", "item.lease"], &[]),
+            rule("home", &[], &["full"]),
+            rule("work", &["item.place"], &[]),
+        ];
+        let mut drawn = beyond(&held);
+        assert_eq!(drawn.len(), 1);
+        assert!(drawn[0].sessions && drawn[0].places && !drawn[0].options && !drawn[0].leases);
+        assert_eq!(
+            other_rules(&held),
+            ["home/bank: allow item.read, item.lease"]
+        );
+        drawn[0].places = false;
+        drawn.push(Beyond {
+            vault: "home".to_owned(),
+            item: Some("tv".to_owned()),
+            leases: true,
+            ..Beyond::default()
+        });
+        drawn.push(Beyond {
+            vault: "work".to_owned(),
+            item: Some("off".to_owned()),
+            ..Beyond::default()
+        });
+        let saved = rules(&held, None, Some(&drawn)).unwrap();
+        let kept = [
+            held[1].clone(),
+            held[2].clone(),
+            held[0].clone(),
+            rule("home/tv", &["item.lease"], &[]),
+        ];
+        assert_eq!(saved, kept);
+        assert_eq!(rules(&held, None, None).unwrap(), held);
     }
 }

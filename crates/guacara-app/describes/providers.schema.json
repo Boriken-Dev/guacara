@@ -40,6 +40,13 @@
                 "type": "string",
                 "description": "The name of the setting that takes its id."
               },
+              "certificate": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The name of the one that takes the hash of its certificate, when there is one."
+              },
               "address": {
                 "type": "string",
                 "description": "The name of the setting that takes its address."

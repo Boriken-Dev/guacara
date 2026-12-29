@@ -117,6 +117,8 @@ fn a_provider_nobody_named_works_as_one_built_in() {
             settings: Some(map(&[("room", text("kitchen")), ("shelf", text("lower"))])),
             unlock_with: None,
             passes_on: None,
+            passes_on_keys: None,
+            signs_sha1: None,
         })
         .expect("answers");
     let saved = Saved::from_value(&saved).expect("a Saved");
@@ -207,6 +209,8 @@ fn a_secret_written_in_the_file_does_not_follow_a_changed_address() {
             ])),
             unlock_with: None,
             passes_on: None,
+            passes_on_keys: None,
+            signs_sha1: None,
         };
         let saved = Saved::from_value(&app.save_instance(request).expect("answers"));
         let saved = saved.expect("a Saved");
@@ -248,6 +252,8 @@ fn an_entry_of_a_list_is_not_given_the_secret_of_the_one_beside_it() {
         ])),
         unlock_with: None,
         passes_on: None,
+        passes_on_keys: None,
+        signs_sha1: None,
     };
     let saved = Saved::from_value(&app.save_instance(request).expect("answers")).expect("a Saved");
     assert_eq!(saved.outcome, Outcome::Refused);

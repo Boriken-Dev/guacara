@@ -197,6 +197,9 @@ abstract interface class GuacaraApp {
   /// Makes a key for a script or an agent to be called `name`: a [`KeyMade`](crate::KeyMade), the only time the key is told. From then on it is
   /// one of [`App::programs`].
   Object? addKey(String name, Ref access, bool ask);
+
+  /// Keeps what else is said about letting machines in, and listens again by it.
+  Object? saveServing(Ref request);
 }
 
 /// Answers a browser's save question with the index of a vault, or of an update counted after the vaults.
@@ -1316,6 +1319,27 @@ final class GuacaraAppRemote extends KindRemote
       c.close();
     }
   }
+
+  /// Keeps what else is said about letting machines in, and listens again by it.
+  @override
+  Value saveServing(Object? request) {
+    final c = CallScope();
+    try {
+      final request$ = c.borrowValue(request);
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(51)
+          .cast<NativeFunction<_GuacaraAppSaveServingC>>()
+          .asFunction<_GuacaraAppSaveServingD>();
+      gateEnter();
+      final status = fn(ctx, request$, out, err);
+      gateLeave();
+      c.check(status, err, 'save_serving');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -1323,7 +1347,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 2133623939,
+        floorHash: 1126953281,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -1397,6 +1421,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('web', required: true, fallible: true),
           KindSlot('serve_web', required: true, fallible: true),
           KindSlot('add_key', required: true, fallible: true, sensitive: true),
+          KindSlot('save_serving', required: true, fallible: true),
         ],
       );
 
@@ -1462,6 +1487,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     48 => target is GuacaraApp,
     49 => target is GuacaraApp,
     50 => target is GuacaraApp,
+    51 => target is GuacaraApp,
     _ => false,
   };
 
@@ -1518,6 +1544,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     48 => <T>[] is List<GuacaraApp>,
     49 => <T>[] is List<GuacaraApp>,
     50 => <T>[] is List<GuacaraApp>,
+    51 => <T>[] is List<GuacaraApp>,
     _ => false,
   };
 
@@ -1574,6 +1601,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     48 => _serve_GuacaraAppWeb.cast(),
     49 => _serve_GuacaraAppServeWeb.cast(),
     50 => _serve_GuacaraAppAddKey.cast(),
+    51 => _serve_GuacaraAppSaveServing.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -1630,6 +1658,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     48 => 'u(ppp)',
     49 => 'u(pppp)',
     50 => 'u(p{pz}papp)',
+    51 => 'u(pppp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -2243,6 +2272,18 @@ typedef _GuacaraAppAddKeyD = int Function(
   guatiao_str,
   Pointer<guatiao_value>,
   bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveServingC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveServingD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
   Pointer<guatiao_value>,
   Pointer<guatiao_provider_error>,
 );
@@ -3489,6 +3530,31 @@ int _serve_GuacaraAppAddKeyBody(
     s.running();
     final result = target.addKey(name$, access$, ask$);
     s.valueAnswer(out, result, sensitive: true);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppSaveServingC>>
+_serve_GuacaraAppSaveServing = Pointer.fromFunction<_GuacaraAppSaveServingC>(
+  _serve_GuacaraAppSaveServingBody,
+  100,
+);
+
+int _serve_GuacaraAppSaveServingBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
+  final s = ServeScope('guacara_app.save_serving', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    final request$ = s.borrowedValue(request)!;
+    s.running();
+    final result = target.saveServing(request$);
+    s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);
   }

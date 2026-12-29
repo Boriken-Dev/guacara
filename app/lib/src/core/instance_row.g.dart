@@ -26,6 +26,7 @@ final class InstanceRow {
     this.pending,
     this.relays,
     this.passesOn,
+    this.passesOnKeys,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -60,6 +61,7 @@ final class InstanceRow {
       pending: g.optional(map, 'pending', path, g.readBool),
       relays: g.optional(map, 'relays', path, g.readBool),
       passesOn: g.optional(map, 'passes_on', path, g.readBool),
+      passesOnKeys: g.optional(map, 'passes_on_keys', path, g.readBool),
     );
   }
 
@@ -117,6 +119,9 @@ final class InstanceRow {
   /// Of one whose items are another machine's: whether paired machines and programs reach them through this one.
   final bool? passesOn;
 
+  /// With `passes_on`, whether they may be let sign in with its keys too.
+  final bool? passesOnKeys;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': name,
@@ -137,6 +142,7 @@ final class InstanceRow {
     'pending': ?pending,
     'relays': ?relays,
     'passes_on': ?passesOn,
+    'passes_on_keys': ?passesOnKeys,
   };
 
   /// This as a value.
@@ -163,7 +169,8 @@ final class InstanceRow {
           g.equal(actions, other.actions) &&
           g.equal(pending, other.pending) &&
           g.equal(relays, other.relays) &&
-          g.equal(passesOn, other.passesOn);
+          g.equal(passesOn, other.passesOn) &&
+          g.equal(passesOnKeys, other.passesOnKeys);
 
   @override
   int get hashCode => g.hashAll([
@@ -186,6 +193,7 @@ final class InstanceRow {
     pending,
     relays,
     passesOn,
+    passesOnKeys,
   ]);
 
   @override
@@ -207,7 +215,8 @@ final class InstanceRow {
       'actions: $actions, '
       'pending: $pending, '
       'relays: $relays, '
-      'passesOn: $passesOn)';
+      'passesOn: $passesOn, '
+      'passesOnKeys: $passesOnKeys)';
 }
 
 /// Whether it can be read now.

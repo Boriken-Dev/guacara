@@ -55,6 +55,13 @@
             ],
             "description": "Where it listens, `HOST:PORT`, when this machine asks it for something."
           },
+          "certificate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The hash of the certificate it has there, for `wss://` and `webtransport://`. Absent in a save: as it was; empty: none."
+          },
           "access": {
             "type": "string",
             "enum": [
@@ -170,6 +177,53 @@
             },
             "description": "What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was."
           },
+          "beyond": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "vault": {
+                  "type": "string",
+                  "description": "The vault."
+                },
+                "item": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The item's id; absent for the whole vault."
+                },
+                "sessions": {
+                  "type": "boolean",
+                  "description": "Use sessions, such as a browser's, and items whose vault does not say their kind, as far as it may use the others."
+                },
+                "places": {
+                  "type": "boolean",
+                  "description": "Say where an item is kept, which may share it with whoever sees that place."
+                },
+                "options": {
+                  "type": "boolean",
+                  "description": "Set what the vault takes beside the fields."
+                },
+                "leases": {
+                  "type": "boolean",
+                  "description": "Read under a lease, and be told it."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "vault",
+                "sessions",
+                "places",
+                "options",
+                "leases"
+              ]
+            },
+            "description": "What it may do besides that no level includes. Absent in a save: as it was."
+          },
           "other_rules": {
             "type": "array",
             "items": {
@@ -195,6 +249,55 @@
         ]
       },
       "description": "The paired machines, by name."
+    },
+    "serving": {
+      "type": "object",
+      "properties": {
+        "certificate": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The PEM file with the certificate for `wss://` and `webtransport://`."
+        },
+        "certificate_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The PEM file with its key, when that is another file."
+        },
+        "most_through": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The most machines and programs a request may have come through before the one that asks."
+        },
+        "most_links": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The most links at once."
+        },
+        "most_links_of_one": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The most of those of one machine."
+        }
+      },
+      "additionalProperties": false,
+      "description": "What else the settings say about letting machines in.",
+      "default": {}
     }
   },
   "additionalProperties": false,

@@ -70,9 +70,10 @@ guacara.exe --config demo.toml
 - **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is
   paired by a PIN that one shows and the other is given (**Find it on this network** lists the ones that say they are there, which each
   does only once that is turned on), and with it you choose what it may do here: none, read, modify or
-  full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides, and keeps
-  whole vaults or single items from it. You are asked at each use unless you turn that off. A vault that is another machine's is
-  left out of all of it unless its own form says that others may reach it through this computer.
+  full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides, keeps
+  whole vaults or single items from it, and allows what no level includes: sessions, saying where an item is kept, a vault's own
+  options, and leases. How many may connect, how far a request may come and the certificate are under Limits and certificate. You are asked at each use unless you turn that off. A vault that is another machine's is
+  left out of all of it unless its own form says that others may reach it through this computer, and its keys unless the form says that too.
 - **Settings, Scripts:** off until it is turned on; then scripts and agents ask over HTTP at the address you choose, this
   computer's own at first, each with a key you make there and see once. A key has a page like a machine's, and one more switch, off:
   to let an agent run the programs you allow under Agents. On an address other computers reach it says that HTTP is not encrypted.

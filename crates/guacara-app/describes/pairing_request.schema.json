@@ -12,7 +12,14 @@
         "string",
         "null"
       ],
-      "description": "The machine that shows a PIN, `HOST:PORT`. Absent: this one shows it."
+      "description": "The machine that shows a PIN, `HOST:PORT` or `CARRIER://...`. Absent: this one shows it."
+    },
+    "certificate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "With `to`: the hash of the certificate it shows, for `wss://` and `webtransport://`."
     },
     "pin": {
       "type": [

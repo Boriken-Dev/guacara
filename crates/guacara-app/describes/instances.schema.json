@@ -142,6 +142,11 @@
             "type": "boolean",
             "description": "Of one whose items are another machine's: whether paired machines and programs reach them through this one.",
             "default": false
+          },
+          "passes_on_keys": {
+            "type": "boolean",
+            "description": "With `passes_on`, whether they may be let sign in with its keys too.",
+            "default": false
           }
         },
         "additionalProperties": false,

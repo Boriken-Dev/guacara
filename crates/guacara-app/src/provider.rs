@@ -29,7 +29,8 @@ use crate::model::{
     Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, KeyMade, Listing,
     Looked, Machine, MachineSettings, Machines, Nearby, Outcome, PairingRequest, PlaceRow, Places,
     Program, Programs, ProviderRow, Providers, PublicField, Removing, Revealed, Saved,
-    SavingInstance, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Web, Writing, Written,
+    SavingInstance, Serving, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Web, Writing,
+    Written,
 };
 use crate::registering::Registering;
 use crate::serving::{Sharer, WEB, is_name, machine_id, own_id};
@@ -436,6 +437,7 @@ impl AppProvider {
             pending: self.held().unlock.contains_key(name),
             relays: false,
             passes_on: settings.passes_on,
+            passes_on_keys: settings.passes_on_keys,
         };
         let caller = caller();
         match guacara.describe(name, &caller) {
@@ -478,11 +480,12 @@ impl AppProvider {
             .as_deref()
             .and_then(|previous| opened.settings.instances.get(previous))
             .filter(|stored| stored.provider == request.provider);
-        let stored_passes_on_keys = stored.is_some_and(|stored| stored.passes_on_keys);
-        let signs_sha1 = stored.is_some_and(|stored| stored.signs_sha1);
-        let passes_on = request
-            .passes_on
-            .unwrap_or_else(|| stored.is_some_and(|stored| stored.passes_on));
+        let kept = |said: Option<bool>, held: fn(&InstanceSettings) -> bool| {
+            said.unwrap_or_else(|| stored.is_some_and(held))
+        };
+        let passes_on = kept(request.passes_on, |stored| stored.passes_on);
+        let passes_on_keys = kept(request.passes_on_keys, |stored| stored.passes_on_keys);
+        let signs_sha1 = kept(request.signs_sha1, |stored| stored.signs_sha1);
         let stored = stored
             .map(|stored| stored.settings.clone_in(Alloc::wiping()))
             .transpose()
@@ -519,7 +522,7 @@ impl AppProvider {
             settings: map,
             unlock_with,
             passes_on,
-            passes_on_keys: stored_passes_on_keys,
+            passes_on_keys,
             signs_sha1,
         })
     }
@@ -597,7 +600,11 @@ impl App for AppProvider {
                 ProviderRow {
                     machine: setting(SettingUse::MachineId)
                         .zip(setting(SettingUse::MachineAddress))
-                        .map(|(id, address)| MachineSettings { id, address }),
+                        .map(|(id, address)| MachineSettings {
+                            id,
+                            certificate: setting(SettingUse::MachineCertificate),
+                            address,
+                        }),
                     demonstration: setting(SettingUse::DemonstrationItems).is_some(),
                     // Inlined: a form reads one schema with no references in it.
                     settings: schema.as_ref().and_then(|schema| inline_refs(schema).ok()),
@@ -1069,6 +1076,8 @@ impl App for AppProvider {
             placeholder: PLACEHOLDER.to_owned(),
             unlock_with: stored.unlock_with.as_ref().map(ToString::to_string),
             passes_on: stored.passes_on,
+            passes_on_keys: stored.passes_on_keys,
+            signs_sha1: stored.signs_sha1,
         })
     }
 
@@ -1305,6 +1314,17 @@ impl App for AppProvider {
         Ok(ended(changed))
     }
 
+    fn save_serving(&self, request: Serving) -> Result<Saved, ProviderError> {
+        let changed = self
+            .write_opened()
+            .change(|settings| grants::serve(&mut settings.serve, &request));
+        if changed.is_ok() {
+            let settings = self.read().settings.clone();
+            self.sharer.run_machines(&settings);
+        }
+        Ok(ended(changed))
+    }
+
     fn near(&self, listen: bool) -> Result<Nearby, ProviderError> {
         Ok(self.sharer.near(listen))
     }
@@ -1321,12 +1341,13 @@ impl App for AppProvider {
             id: machine_id(&settings.serve),
             announces: settings.serve.announce,
             not_announced: self.sharer.not_announced(),
-            listen: settings.serve.listen,
+            listen: settings.serve.listen.clone(),
             machines: settings
                 .peers
                 .iter()
                 .map(|(name, peer)| grants::machine(name, peer))
                 .collect(),
+            serving: grants::serving(&settings.serve),
         })
     }
 
@@ -1338,13 +1359,14 @@ impl App for AppProvider {
             .filter(|address| !address.is_empty())
             .map(str::to_owned);
         let mut opened = self.write_opened();
-        let Some(id) = opened
-            .settings
-            .peers
-            .get(&request.name)
-            .map(|peer| peer.id.clone())
-        else {
+        let Some(held) = opened.settings.peers.get(&request.name) else {
             return Ok(not_paired(&request.name));
+        };
+        let id = held.id.clone();
+        let certificate = match request.certificate.as_deref().map(str::trim) {
+            None => held.certificate.clone(),
+            Some("") => None,
+            Some(hash) => Some(hash.to_owned()),
         };
         // The vaults that machine keeps are asked for where it listens now.
         let moved: Vec<(String, InstanceSettings)> = opened
@@ -1355,10 +1377,21 @@ impl App for AppProvider {
                 let address = address.as_deref()?;
                 let machine = opened.setting(&held.provider, SettingUse::MachineId)?;
                 let listens = opened.setting(&held.provider, SettingUse::MachineAddress)?;
+                let shows = opened.setting(&held.provider, SettingUse::MachineCertificate);
                 let there = text_of(&held.settings, &machine) == Some(id.as_str());
-                (there && text_of(&held.settings, &listens) != Some(address)).then(|| {
+                let same = text_of(&held.settings, &listens) == Some(address)
+                    && shows.as_ref().is_none_or(|shows| {
+                        text_of(&held.settings, shows) == certificate.as_deref()
+                    });
+                (there && !same).then(|| {
                     let mut held = held.clone();
                     held.settings.set(&listens, address);
+                    if let Some(shows) = &shows {
+                        match &certificate {
+                            Some(hash) => held.settings.set(shows, hash.as_str()),
+                            None => drop(held.settings.remove(shows)),
+                        }
+                    }
                     (name.clone(), held)
                 })
             })
@@ -1368,10 +1401,15 @@ impl App for AppProvider {
                 peer.keys = grants::entries(&request.keys)?;
                 peer.secrets = grants::entries(&request.secrets)?;
                 peer.write = grants::entries(&request.write)?;
-                peer.rules = grants::rules(&peer.rules, request.kept_from.as_deref())?;
+                peer.rules = grants::rules(
+                    &peer.rules,
+                    request.kept_from.as_deref(),
+                    request.beyond.as_deref(),
+                )?;
                 peer.access = request.access;
                 peer.confirm = request.ask;
                 peer.address = address;
+                peer.certificate = certificate;
             }
             settings.instances.extend(moved.iter().cloned());
             Ok(())
@@ -1450,7 +1488,11 @@ impl App for AppProvider {
                 .ok_or_else(|| format!("no program named {:?} is known", request.name))?;
             program.secrets = grants::entries(&request.secrets)?;
             program.write = grants::entries(&request.write)?;
-            program.rules = grants::rules(&program.rules, request.kept_from.as_deref())?;
+            program.rules = grants::rules(
+                &program.rules,
+                request.kept_from.as_deref(),
+                request.beyond.as_deref(),
+            )?;
             program.access = request.access;
             program.confirm = request.ask;
             if let Some(runs) = request.runs_programs {
@@ -1561,6 +1603,11 @@ impl App for AppProvider {
             access: request.access,
             confirm: request.ask.unwrap_or(true),
         };
+        let certificate = request
+            .certificate
+            .map(|hash| hash.trim().to_owned())
+            .filter(|hash| !hash.is_empty());
+        let to = to.map(|to| (to, certificate));
         self.sharer
             .pair(request.name.trim(), given, to, request.pin);
         wiped(&self.sharer.pairing())

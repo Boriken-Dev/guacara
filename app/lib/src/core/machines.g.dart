@@ -14,6 +14,7 @@ final class Machines {
     this.announces,
     this.notAnnounced,
     required this.machines,
+    this.serving,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -46,6 +47,7 @@ final class Machines {
         path,
         g.listOf(MachinesMachinesItem.fromDart),
       ),
+      serving: g.optional(map, 'serving', path, MachinesServing.fromDart),
     );
   }
 
@@ -67,6 +69,9 @@ final class Machines {
   /// The paired machines, by name.
   final List<MachinesMachinesItem> machines;
 
+  /// What else the settings say about letting machines in.
+  final MachinesServing? serving;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': ?name,
@@ -74,7 +79,8 @@ final class Machines {
     'listen': ?listen,
     'announces': ?announces,
     'not_announced': ?notAnnounced,
-    'machines': [for (final x15 in machines) x15.toDart()],
+    'machines': [for (final x19 in machines) x19.toDart()],
+    if (serving case final v?) 'serving': v.toDart(),
   };
 
   /// This as a value.
@@ -89,7 +95,8 @@ final class Machines {
           g.equal(listen, other.listen) &&
           g.equal(announces, other.announces) &&
           g.equal(notAnnounced, other.notAnnounced) &&
-          g.equal(machines, other.machines);
+          g.equal(machines, other.machines) &&
+          g.equal(serving, other.serving);
 
   @override
   int get hashCode => g.hashAll([
@@ -100,6 +107,7 @@ final class Machines {
     announces,
     notAnnounced,
     machines,
+    serving,
   ]);
 
   @override
@@ -109,7 +117,8 @@ final class Machines {
       'listen: $listen, '
       'announces: $announces, '
       'notAnnounced: $notAnnounced, '
-      'machines: $machines)';
+      'machines: $machines, '
+      'serving: $serving)';
 }
 
 final class MachinesMachinesItem {
@@ -117,11 +126,13 @@ final class MachinesMachinesItem {
     required this.name,
     required this.id,
     this.address,
+    this.certificate,
     required this.access,
     required this.keys,
     required this.secrets,
     required this.write,
     this.keptFrom,
+    this.beyond,
     this.otherRules,
     required this.ask,
   });
@@ -140,6 +151,12 @@ final class MachinesMachinesItem {
       address: g.optional<String?>(
         map,
         'address',
+        path,
+        g.nullable(g.readString),
+      ),
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
         path,
         g.nullable(g.readString),
       ),
@@ -173,6 +190,12 @@ final class MachinesMachinesItem {
         path,
         g.nullable(g.listOf(MachinesMachinesItemKeptFromItem.fromDart)),
       ),
+      beyond: g.optional<List<MachinesMachinesItemBeyondItem>?>(
+        map,
+        'beyond',
+        path,
+        g.nullable(g.listOf(MachinesMachinesItemBeyondItem.fromDart)),
+      ),
       otherRules: g.optional(map, 'other_rules', path, g.listOf(g.readString)),
       ask: g.required(map, 'ask', path, g.readBool),
     );
@@ -186,6 +209,9 @@ final class MachinesMachinesItem {
 
   /// Where it listens, `HOST:PORT`, when this machine asks it for something.
   final String? address;
+
+  /// The hash of the certificate it has there, for `wss://` and `webtransport://`. Absent in a save: as it was; empty: none.
+  final String? certificate;
 
   /// What it may do with every vault.
   final MachinesMachinesItemAccess access;
@@ -202,6 +228,9 @@ final class MachinesMachinesItem {
   /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
   final List<MachinesMachinesItemKeptFromItem>? keptFrom;
 
+  /// What it may do besides that no level includes. Absent in a save: as it was.
+  final List<MachinesMachinesItemBeyondItem>? beyond;
+
   /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
   final List<String>? otherRules;
 
@@ -213,11 +242,13 @@ final class MachinesMachinesItem {
     'name': name,
     'id': id,
     'address': ?address,
+    'certificate': ?certificate,
     'access': access.wire,
-    'keys': [for (final x6 in keys) x6.toDart()],
-    'secrets': [for (final x8 in secrets) x8.toDart()],
-    'write': [for (final x10 in write) x10.toDart()],
-    if (keptFrom case final v?) 'kept_from': [for (final x12 in v) x12.toDart()],
+    'keys': [for (final x7 in keys) x7.toDart()],
+    'secrets': [for (final x9 in secrets) x9.toDart()],
+    'write': [for (final x11 in write) x11.toDart()],
+    if (keptFrom case final v?) 'kept_from': [for (final x13 in v) x13.toDart()],
+    if (beyond case final v?) 'beyond': [for (final x16 in v) x16.toDart()],
     'other_rules': ?otherRules,
     'ask': ask,
   };
@@ -232,11 +263,13 @@ final class MachinesMachinesItem {
           g.equal(name, other.name) &&
           g.equal(id, other.id) &&
           g.equal(address, other.address) &&
+          g.equal(certificate, other.certificate) &&
           g.equal(access, other.access) &&
           g.equal(keys, other.keys) &&
           g.equal(secrets, other.secrets) &&
           g.equal(write, other.write) &&
           g.equal(keptFrom, other.keptFrom) &&
+          g.equal(beyond, other.beyond) &&
           g.equal(otherRules, other.otherRules) &&
           g.equal(ask, other.ask);
 
@@ -246,11 +279,13 @@ final class MachinesMachinesItem {
     name,
     id,
     address,
+    certificate,
     access,
     keys,
     secrets,
     write,
     keptFrom,
+    beyond,
     otherRules,
     ask,
   ]);
@@ -260,11 +295,13 @@ final class MachinesMachinesItem {
       'MachinesMachinesItem(name: $name, '
       'id: $id, '
       'address: $address, '
+      'certificate: $certificate, '
       'access: $access, '
       'keys: $keys, '
       'secrets: $secrets, '
       'write: $write, '
       'keptFrom: $keptFrom, '
+      'beyond: $beyond, '
       'otherRules: $otherRules, '
       'ask: $ask)';
 }
@@ -516,4 +553,203 @@ final class MachinesMachinesItemKeptFromItem {
   String toString() =>
       'MachinesMachinesItemKeptFromItem(vault: $vault, '
       'item: $item)';
+}
+
+final class MachinesMachinesItemBeyondItem {
+  const MachinesMachinesItemBeyondItem({
+    required this.vault,
+    this.item,
+    required this.sessions,
+    required this.places,
+    required this.options,
+    required this.leases,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory MachinesMachinesItemBeyondItem.fromValue(guatiao.Ref value) =>
+      MachinesMachinesItemBeyondItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory MachinesMachinesItemBeyondItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return MachinesMachinesItemBeyondItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      item: g.optional<String?>(map, 'item', path, g.nullable(g.readString)),
+      sessions: g.required(map, 'sessions', path, g.readBool),
+      places: g.required(map, 'places', path, g.readBool),
+      options: g.required(map, 'options', path, g.readBool),
+      leases: g.required(map, 'leases', path, g.readBool),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The item's id; absent for the whole vault.
+  final String? item;
+
+  /// Use sessions, such as a browser's, and items whose vault does not say their kind, as far as it may use the others.
+  final bool sessions;
+
+  /// Say where an item is kept, which may share it with whoever sees that place.
+  final bool places;
+
+  /// Set what the vault takes beside the fields.
+  final bool options;
+
+  /// Read under a lease, and be told it.
+  final bool leases;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'item': ?item,
+    'sessions': sessions,
+    'places': places,
+    'options': options,
+    'leases': leases,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MachinesMachinesItemBeyondItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(item, other.item) &&
+          g.equal(sessions, other.sessions) &&
+          g.equal(places, other.places) &&
+          g.equal(options, other.options) &&
+          g.equal(leases, other.leases);
+
+  @override
+  int get hashCode => g.hashAll([
+    MachinesMachinesItemBeyondItem,
+    vault,
+    item,
+    sessions,
+    places,
+    options,
+    leases,
+  ]);
+
+  @override
+  String toString() =>
+      'MachinesMachinesItemBeyondItem(vault: $vault, '
+      'item: $item, '
+      'sessions: $sessions, '
+      'places: $places, '
+      'options: $options, '
+      'leases: $leases)';
+}
+
+/// What else the settings say about letting machines in.
+final class MachinesServing {
+  const MachinesServing({
+    this.certificate,
+    this.certificateKey,
+    this.mostThrough,
+    this.mostLinks,
+    this.mostLinksOfOne,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory MachinesServing.fromValue(guatiao.Ref value) =>
+      MachinesServing.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory MachinesServing.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return MachinesServing(
+      certificate: g.optional<String?>(
+        map,
+        'certificate',
+        path,
+        g.nullable(g.readString),
+      ),
+      certificateKey: g.optional<String?>(
+        map,
+        'certificate_key',
+        path,
+        g.nullable(g.readString),
+      ),
+      mostThrough: g.optional<int?>(
+        map,
+        'most_through',
+        path,
+        g.nullable(g.readInt),
+      ),
+      mostLinks: g.optional<int?>(
+        map,
+        'most_links',
+        path,
+        g.nullable(g.readInt),
+      ),
+      mostLinksOfOne: g.optional<int?>(
+        map,
+        'most_links_of_one',
+        path,
+        g.nullable(g.readInt),
+      ),
+    );
+  }
+
+  /// The PEM file with the certificate for `wss://` and `webtransport://`.
+  final String? certificate;
+
+  /// The PEM file with its key, when that is another file.
+  final String? certificateKey;
+
+  /// The most machines and programs a request may have come through before the one that asks.
+  final int? mostThrough;
+
+  /// The most links at once.
+  final int? mostLinks;
+
+  /// The most of those of one machine.
+  final int? mostLinksOfOne;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'certificate': ?certificate,
+    'certificate_key': ?certificateKey,
+    'most_through': ?mostThrough,
+    'most_links': ?mostLinks,
+    'most_links_of_one': ?mostLinksOfOne,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MachinesServing &&
+          g.equal(certificate, other.certificate) &&
+          g.equal(certificateKey, other.certificateKey) &&
+          g.equal(mostThrough, other.mostThrough) &&
+          g.equal(mostLinks, other.mostLinks) &&
+          g.equal(mostLinksOfOne, other.mostLinksOfOne);
+
+  @override
+  int get hashCode => g.hashAll([
+    MachinesServing,
+    certificate,
+    certificateKey,
+    mostThrough,
+    mostLinks,
+    mostLinksOfOne,
+  ]);
+
+  @override
+  String toString() =>
+      'MachinesServing(certificate: $certificate, '
+      'certificateKey: $certificateKey, '
+      'mostThrough: $mostThrough, '
+      'mostLinks: $mostLinks, '
+      'mostLinksOfOne: $mostLinksOfOne)';
 }
