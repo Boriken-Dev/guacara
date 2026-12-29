@@ -18,6 +18,8 @@ mod guacara;
 mod host;
 #[cfg(feature = "inject")]
 pub mod inject;
+#[cfg(feature = "peers")]
+mod may;
 #[cfg(feature = "mcp")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mcp")))]
 pub mod mcp;
@@ -51,7 +53,7 @@ pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
 pub use settings::{
     Access, CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ProgramSettings,
-    ServeSettings, Settings, SshAgentSettings,
+    Rule, ServeSettings, Settings, SshAgentSettings,
 };
 #[cfg(feature = "sign")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sign")))]

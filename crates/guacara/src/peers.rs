@@ -11,6 +11,7 @@ use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use batey::acts::Acts;
 use batey::rests::{RestLimits, Rests};
 use guacara_api::guatiao::{Alloc, ToValue as _, TryAsRef, Value};
 use guacara_api::model::PRIVATE_KEY;
@@ -21,9 +22,9 @@ use guacara_api::{
 };
 use guacara_link::{Asking, PeerId, Protocol, Serving};
 
-use crate::agents::{names, names_whole};
 use crate::ask::{Ask, Asked as Said, Asker};
 use crate::confirm::Confirmed;
+use crate::may::{self, May};
 use crate::settings::{Access, PeerSettings, ProgramSettings, SshAgentSettings};
 use crate::ssh_agent::{SERVED, SshAgent, failure};
 use crate::view::without_username;
@@ -83,6 +84,8 @@ pub struct Peers {
     caller: Caller,
     now: Now,
     memory: Memory,
+    /// The acts a grant names; without them nothing is allowed.
+    acts: Option<Acts>,
 }
 
 /// Where the listings of one peer go on, by the number it was given.
@@ -198,59 +201,6 @@ fn crosses(kind: &str) -> bool {
 
 const CHANGED: &str = "what is granted changed meanwhile";
 
-impl PeerSettings {
-    fn may_read(&self, instance: &str, item: &str) -> bool {
-        self.access >= Access::Read || names(&self.secrets, instance, item)
-    }
-
-    /// Whether it may read a private key: by full access, or where it is granted the item by name.
-    fn may_read_keys(&self, instance: &str, item: &str) -> bool {
-        self.access == Access::Full || names(&self.secrets, instance, item)
-    }
-
-    fn may_change(&self, instance: &str, item: &str) -> bool {
-        self.access >= Access::Modify || names(&self.write, instance, item)
-    }
-
-    fn may_add(&self, instance: &str) -> bool {
-        self.access >= Access::Modify || names_whole(&self.write, instance)
-    }
-
-    /// Whether it may know that the vault is there: it may do something with the whole of it or with an item in it.
-    fn may_know(&self, instance: &str) -> bool {
-        let within = |entry: &String| {
-            entry
-                .strip_prefix(instance)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        };
-        self.access >= Access::Read || self.secrets.iter().chain(&self.write).any(within)
-    }
-
-    /// Leaves of `vault`, this machine's own, what this peer may do with every item of it, and which vault and content it is
-    /// only when it may read them all.
-    fn limit(&self, instance: &str, vault: &mut VaultInfo) {
-        let reads = self.access >= Access::Read || names_whole(&self.secrets, instance);
-        let changes = self.may_add(instance);
-        vault.may.retain(|act| match act.as_str() {
-            VaultInfo::READ => reads,
-            VaultInfo::USE => self.access == Access::Full,
-            VaultInfo::ADD | VaultInfo::CHANGE => changes,
-            VaultInfo::REMOVE => self.access == Access::Full,
-            _ => false,
-        });
-        if !reads {
-            vault.id = None;
-            vault.revision = None;
-            vault.changed_at = None;
-        }
-    }
-
-    /// Whether it may know that the item is there.
-    fn may_see(&self, instance: &str, item: &str) -> bool {
-        self.may_read(instance, item) || self.may_change(instance, item)
-    }
-}
-
 /// Whether reading `fields` of `item` hands over a private key. A field of kind `key` is one, also when its vault calls it
 /// public: it is what a signature is made with.
 #[must_use]
@@ -351,6 +301,7 @@ struct Asked<'a> {
     name: &'a str,
     id: &'a PeerId,
     settings: &'a PeerSettings,
+    may: May<'a>,
     /// The library, asking a person for this peer.
     library: Guacara,
 }
@@ -403,6 +354,7 @@ impl Peers {
             caller,
             now: Box::new(now),
             memory: Memory::default(),
+            acts: may::acts().ok(),
         }
     }
 
@@ -506,14 +458,14 @@ impl Peers {
     }
 
     /// The item a request names, once the peer may use it.
-    fn item<'n>(
-        asked: &Asked<'_>,
+    fn item<'a, 'n>(
+        asked: &Asked<'a>,
         name: &'n str,
         caller: &Caller,
-        may: fn(&PeerSettings, &str, &str) -> bool,
+        may: fn(&May<'a>, &str, &str) -> bool,
     ) -> Result<(&'n str, ItemInfo), Not> {
         let (instance, item) = parts(name).ok_or_else(not_granted)?;
-        if !may(asked.settings, instance, item) {
+        if !may(&asked.may, instance, item) {
             return Err(not_granted());
         }
         if asked.library.is_relay(instance, caller) {
@@ -524,13 +476,18 @@ impl Peers {
             .find(instance, item, caller)
             .map_err(|error| stopped(instance, &error))?;
         let Some(found) = looked.item.filter(|_| looked.outcome.is_done()) else {
-            return Err(Not {
-                outcome: match looked.outcome {
-                    Outcome::Done => Outcome::Missing,
-                    other => other,
+            return Err(match looked.outcome {
+                // The same words whether nothing is there or an item has that title: it may be one that is kept from the peer.
+                Outcome::Done | Outcome::Missing => Not {
+                    outcome: Outcome::Missing,
+                    why: "no such item".to_owned(),
+                    needs_person: false,
                 },
-                why: looked.why.unwrap_or_default(),
-                needs_person: looked.needs_person,
+                outcome => Not {
+                    outcome,
+                    why: looked.why.unwrap_or_default(),
+                    needs_person: looked.needs_person,
+                },
             });
         };
         if !crosses(&found.kind) {
@@ -546,7 +503,7 @@ impl Peers {
             asked,
             &looking.item,
             &self.asking_nobody(asked.name),
-            PeerSettings::may_see,
+            May::see,
         ) {
             Ok((instance, item)) => Looked::of(shown(instance, item)),
             Err(not) => {
@@ -577,8 +534,8 @@ impl Peers {
         }
         let named = core::mem::take(&mut reading.item);
         let caller = self.caller(asked.name);
-        let (instance, item) = Self::item(asked, &named, &caller, PeerSettings::may_read)?;
-        let keys = asked.settings.may_read_keys(instance, &item.id);
+        let (instance, item) = Self::item(asked, &named, &caller, May::read)?;
+        let keys = asked.may.read_keys(instance, &item.id);
         let no_key = || refused("a private key is not given to who asks");
         if !keys && reads_private_key(&item, &reading.fields) {
             return Err(no_key());
@@ -625,7 +582,7 @@ impl Peers {
             .map_err(|error| stopped(instance, &error))?;
         // The value may be another item's than the one decided on: one that took its id while a person was asked.
         if read.outcome.is_done() {
-            let (_, now) = Self::item(asked, &named, &reading_again, PeerSettings::may_read)?;
+            let (_, now) = Self::item(asked, &named, &reading_again, May::read)?;
             if now.id != found.id || now.kind != found.kind || now.title != found.title {
                 return Err(changed_meanwhile());
             }
@@ -651,7 +608,7 @@ impl Peers {
     /// The vault a new item goes to when the request names none: the one the peer may add to, when there is one.
     fn only_vault(asked: &Asked<'_>, caller: &Caller) -> Result<String, Not> {
         let mut open = vaults(&asked.library)
-            .filter(|name| asked.settings.may_add(name) && !asked.library.is_relay(name, caller));
+            .filter(|name| asked.may.add(name) && !asked.library.is_relay(name, caller));
         match (open.next(), open.next()) {
             (Some(one), None) => Ok(one),
             (None, _) => Err(not_granted()),
@@ -726,14 +683,14 @@ impl Peers {
         let found = if item.is_empty() {
             None
         } else {
-            match Self::item(asked, &name, &caller, PeerSettings::may_change) {
+            match Self::item(asked, &name, &caller, May::change) {
                 Ok((_, found)) => Some(found),
                 Err(not) if not.outcome == Outcome::Missing => None,
                 Err(not) => return Err(not),
             }
         };
         if found.is_none() {
-            if !asked.settings.may_add(instance) {
+            if !asked.may.add(instance) {
                 return Err(not_granted());
             }
             if asked.library.is_relay(instance, &caller) {
@@ -822,10 +779,9 @@ impl Peers {
     }
 
     fn remove(&self, asked: &Asked<'_>, mut removing: Removing) -> Result<Written, Not> {
-        let may = |settings: &PeerSettings, _: &str, _: &str| settings.access == Access::Full;
         let caller = self.caller(asked.name);
         let name = core::mem::take(&mut removing.item);
-        let (instance, item) = Self::item(asked, &name, &caller, may)?;
+        let (instance, item) = Self::item(asked, &name, &caller, May::remove)?;
         let question = format!(
             "Let {} {:?} remove {} from {instance:?}?",
             asked.who.called(),
@@ -853,7 +809,7 @@ impl Peers {
     fn vaults(&self, asked: &Asked<'_>) -> Vaulted {
         let caller = self.asking_nobody(asked.name);
         let told = vaults(&asked.library)
-            .filter(|name| asked.settings.may_know(name))
+            .filter(|name| asked.may.know(name))
             .filter(|name| !asked.library.is_relay(name, &caller))
             .map(|name| {
                 let unavailable = || VaultInfo::new("", LockState::Unavailable);
@@ -862,7 +818,7 @@ impl Peers {
                     _ => None,
                 }
                 .unwrap_or_else(unavailable);
-                asked.settings.limit(&name, &mut vault);
+                asked.may.limit(&name, &mut vault);
                 vault.name = name;
                 vault
             });
@@ -875,15 +831,12 @@ impl Peers {
         } else {
             Vec::new()
         };
-        let named = asked.settings.secrets.iter().chain(&asked.settings.write);
-        let instances: BTreeSet<&str> = named
-            .map(|entry| {
-                entry
-                    .split_once('/')
-                    .map_or(entry.as_str(), |(name, _)| name)
-            })
-            .filter(|name| !name.is_empty())
+        let instances: BTreeSet<&str> = asked
+            .may
+            .named()
+            .map(|entry| entry.split_once('/').map_or(entry, |(name, _)| name))
             .chain(own.iter().map(String::as_str))
+            .filter(|name| !name.is_empty() && asked.may.know(name))
             .collect();
         let (mut at, mut after) = match listing.after.take() {
             None => (0, None),
@@ -936,9 +889,7 @@ impl Peers {
                         listed
                             .items
                             .into_iter()
-                            .filter(|item| {
-                                crosses(&item.kind) && asked.settings.may_see(instance, &item.id)
-                            })
+                            .filter(|item| crosses(&item.kind) && asked.may.see(instance, &item.id))
                             .filter_map(|item| without_username(&listing, item))
                             .map(|item| shown(instance, item)),
                     );
@@ -1002,12 +953,13 @@ impl Serving for Peers {
     }
 
     fn grants(&self, peer: &PeerId, protocol: Protocol) -> bool {
-        self.peer(peer).is_some_and(|(_, peer)| match protocol {
-            Protocol::SshAgent => !peer.keys.is_empty() || peer.access == Access::Full,
-            Protocol::Secrets => {
-                peer.access >= Access::Read || !peer.secrets.is_empty() || !peer.write.is_empty()
+        self.peer(peer).is_some_and(|(_, peer)| {
+            let may = May::new(self.acts.as_ref(), &peer);
+            match protocol {
+                Protocol::SshAgent => may.signatures(),
+                Protocol::Secrets => may.secrets(),
+                _ => false,
             }
-            _ => false,
         })
     }
 
@@ -1015,16 +967,14 @@ impl Serving for Peers {
         let Some((name, settings)) = self.peer(peer) else {
             return failure();
         };
-        let mut keys = settings.keys.clone();
-        if settings.access == Access::Full {
-            keys.extend(vaults(&self.guacara));
-        }
+        let may = May::new(self.acts.as_ref(), &settings);
         let offered = SshAgentSettings {
-            keys,
+            keys: may.keys(vaults(&self.guacara)),
             ..SshAgentSettings::default()
         };
         let answer = SshAgent::new(&self.library(peer), offered, self.caller(&name))
             .without_relaying()
+            .only(|entry, key| may.sign(entry, &key.instance, &key.item))
             .confirming_every_use(settings.confirm)
             .answer(&format!("{} {name:?}, {peer}", self.who.called()), request);
         if self.stands(peer, &name, &settings) {
@@ -1042,6 +992,7 @@ impl Serving for Peers {
             name: &name,
             id: peer,
             settings: &settings,
+            may: May::new(self.acts.as_ref(), &settings),
             library: self.library(peer),
         };
         let answer = match asking {

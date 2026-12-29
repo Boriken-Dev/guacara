@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `rules` for a paired machine and a program (`guacara::Rule`): exceptions that allow or deny levels and single acts on one
+  instance or one item, so a machine may read every instance but one. `guacara peers list` shows them.
 - `guacara-api`: the Guatiao kind `guacara_secrets` (`SecretProvider`: `describe`, `read`, `state`, `unlock`, `lock`,
   `list`, `look`, `write`, `remove`, `act`; `state` and `lock` take a `Stating` and a `Locking` naming the caller) and
   the object kind `guacara_host` (`Host::run`), with the models that cross them. Missing, locked, unavailable,

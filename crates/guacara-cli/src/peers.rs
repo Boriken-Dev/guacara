@@ -10,7 +10,7 @@ use super::output::print;
 use super::serve::{bind, identity};
 use super::{Context, Fail, Run, prompt};
 use guacara::replace_file as replace;
-use guacara::{Access, Error, PeerSettings, Settings};
+use guacara::{Access, Error, PeerSettings, Rule, Settings};
 
 /// The machines this one is paired with. Pairing says who may connect; what a machine may use is what its table
 /// `[peers.<name>]` in the configuration file grants: the level chosen at pairing, and what is named there.
@@ -95,6 +95,7 @@ struct PeerOut {
     keys: Vec<String>,
     secrets: Vec<String>,
     write: Vec<String>,
+    rules: Vec<Rule>,
     confirm: bool,
 }
 
@@ -107,6 +108,7 @@ impl PeerOut {
             keys: peer.keys.clone(),
             secrets: peer.secrets.clone(),
             write: peer.write.clone(),
+            rules: peer.rules.clone(),
             access: peer.access,
             confirm: peer.confirm,
         }
@@ -140,6 +142,10 @@ fn list(context: &mut Context<'_>) -> Run {
             writeln!(w, "  keys: {}", named(&peer.keys))?;
             writeln!(w, "  secrets: {}", named(&peer.secrets))?;
             writeln!(w, "  write: {}", named(&peer.write))?;
+            for rule in &peer.rules {
+                let (allow, deny) = (named(&rule.allow), named(&rule.deny));
+                writeln!(w, "  rule on {}: allow {allow}; deny {deny}", rule.on)?;
+            }
             writeln!(w, "  confirm: {}", peer.confirm)?;
         }
         Ok(())
@@ -216,17 +222,18 @@ fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
     write(path, &text, &settings, name)
 }
 
-/// `text` without the table `[peers.<name>]`: its header and the lines up to the next one.
+/// `text` without the table `[peers.<name>]` and those of its rules: each header and the lines up to the next one.
 fn without(text: &str, name: &str) -> String {
-    let header = format!("[peers.{name}]");
+    let headers = [format!("[peers.{name}]"), format!("[[peers.{name}.rules]]")];
     let mut inside = false;
     text.split_inclusive('\n')
         .filter(|line| {
             let line = line.trim();
             if line.starts_with('[') {
-                inside = line
-                    .strip_prefix(&header)
-                    .is_some_and(|rest| rest.is_empty() || rest.trim_start().starts_with('#'));
+                inside = headers
+                    .iter()
+                    .filter_map(|header| line.strip_prefix(header.as_str()))
+                    .any(|rest| rest.is_empty() || rest.trim_start().starts_with('#'));
             }
             !inside
         })
@@ -356,6 +363,11 @@ mod tests {
 
     #[test]
     fn a_table_is_taken_out_and_the_other_lines_stay() {
+        let ruled = format!("{TEXT}\n[[peers.a.rules]]\non = \"work\"\ndeny = [\"full\"]\n");
+        assert_eq!(
+            without(&ruled, "a").trim_end(),
+            without(TEXT, "a").trim_end()
+        );
         let left = without(TEXT, "a");
         assert_eq!(
             left,

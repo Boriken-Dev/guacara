@@ -56,9 +56,13 @@ pub struct SshAgent<'a> {
     relays: bool,
     /// Whether every use of every key is asked about, whatever the settings name.
     confirms: bool,
+    /// Which of the keys the settings name are offered; absent, all.
+    may: Option<May<'a>>,
     /// The keys last listed, so a signature does not list every item again.
     listed: Mutex<Vec<Offered>>,
 }
+
+type May<'a> = Box<dyn Fn(&str, &KeyInfo) -> bool + Send + Sync + 'a>;
 
 #[derive(Clone)]
 struct Offered {
@@ -125,6 +129,7 @@ impl<'a> SshAgent<'a> {
             caller,
             relays: true,
             confirms: false,
+            may: None,
             listed: Mutex::default(),
         }
     }
@@ -133,6 +138,13 @@ impl<'a> SshAgent<'a> {
     #[must_use]
     pub fn without_relaying(mut self) -> Self {
         self.relays = false;
+        self
+    }
+
+    /// This, offering only the keys `may` lets: it is given the entry of the settings that found the key, and the key.
+    #[cfg(feature = "peers")]
+    pub(crate) fn only(mut self, may: impl Fn(&str, &KeyInfo) -> bool + Send + Sync + 'a) -> Self {
+        self.may = Some(Box::new(may));
         self
     }
 
@@ -193,6 +205,9 @@ impl<'a> SshAgent<'a> {
                 let Ok(public) = PublicKey::from_openssh(&key.public_key) else {
                     continue;
                 };
+                if self.may.as_ref().is_some_and(|may| !may(entry, &key)) {
+                    continue;
+                }
                 held.push(Offered {
                     key,
                     public,

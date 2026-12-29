@@ -118,6 +118,20 @@ pub enum Access {
     Full,
 }
 
+/// What a paired machine or a program may do with one vault or one item, whatever is granted more widely. A rule about an item
+/// wins over one about its vault, and a deny over an allow about the same. Unknown keys are refused.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
+pub struct Rule {
+    /// The vault (`work`), or the item by its id (`work/github`).
+    pub on: String,
+    /// What it may do there: `read`, `modify` or `full`, or single acts: `item.see`, `item.read`, `item.add`, `item.change`,
+    /// `item.remove`, `key.read` (read a private key), `key.use` (sign with it).
+    pub allow: Vec<String>,
+    /// What it may not do there, by the same names. `full` is everything.
+    pub deny: Vec<String>,
+}
+
 /// A paired machine: how it is known, and what it may use here. Unknown keys are refused.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
@@ -136,6 +150,8 @@ pub struct PeerSettings {
     /// Where it may add and change: an instance (`vault`, new items included) or one item by its id (`vault/github`, its
     /// changes only). It sees those items, and reads none by this. Empty, nowhere.
     pub write: Vec<String>,
+    /// Exceptions about one vault or one item, nearer than everything above. One that cannot be read leaves the machine nothing.
+    pub rules: Vec<Rule>,
     /// Whether a person is asked about every signature, read, change and removal. With nobody to ask, they are refused.
     pub confirm: bool,
 }
@@ -149,6 +165,7 @@ impl Default for PeerSettings {
             keys: Vec::new(),
             secrets: Vec::new(),
             write: Vec::new(),
+            rules: Vec::new(),
             confirm: true,
         }
     }
@@ -170,6 +187,8 @@ pub struct ProgramSettings {
     pub secrets: Vec<String>,
     /// Where it may add and change, as in [`PeerSettings::write`]. Empty, nowhere.
     pub write: Vec<String>,
+    /// Exceptions about one vault or one item, nearer than everything above. One that cannot be read leaves the program nothing.
+    pub rules: Vec<Rule>,
     /// Whether a person is asked about every read, change and removal. With nobody to ask, they are refused.
     pub confirm: bool,
 }
@@ -182,6 +201,7 @@ impl Default for ProgramSettings {
             access: Access::None,
             secrets: Vec::new(),
             write: Vec::new(),
+            rules: Vec::new(),
             confirm: true,
         }
     }
@@ -199,6 +219,7 @@ impl ProgramSettings {
             keys: Vec::new(),
             secrets: self.secrets.clone(),
             write: self.write.clone(),
+            rules: self.rules.clone(),
             confirm: self.confirm,
         }
     }

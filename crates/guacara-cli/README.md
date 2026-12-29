@@ -191,6 +191,7 @@ access = "read"                      # none, read, modify or full, over every in
 keys = ["vault/github"]              # SSH keys it may sign with: an instance, or one item by its id
 secrets = ["vault/deploy"]           # secrets it may read whole, a private key's field too
 write = ["lab"]                      # where it may add and change; one item (`lab/box`) is that item's changes only
+rules = [{ on = "work", deny = ["full"] }]   # exceptions, nearer than all of the above
 confirm = true                       # the default: asked on desk's terminal at every signature, read, change and removal
 ```
 
@@ -198,6 +199,13 @@ confirm = true                       # the default: asked on desk's terminal at 
 desk$   guacara serve
 laptop$ guacara ssh-agent --from desk                          # SSH_AUTH_SOCK=...: desk's keys, used from here
 ```
+
+A rule is about one instance (`work`) or one item by its id (`work/github`). `allow` and `deny` name levels (`read`, `modify`,
+`full`) or single acts: `item.see`, `item.read`, `item.add`, `item.change`, `item.remove`, `key.read` (read a private key) and
+`key.use` (sign with it). A rule about an item wins over one about its instance, and either over `access`; of two about the
+same, a deny wins. So `access = "read"` with the rule above is "every instance but `work`", and a second rule
+`{ on = "work/wifi", allow = ["read"] }` gives that one item of it back. A machine with a rule that cannot be read, such as one
+with an act misspelled, may do nothing until it is mended.
 
 With `confirm`, a use is refused when nobody is at `desk`'s terminal, when the question is not answered within two
 minutes, and while another question for the same machine waits. Looking at a granted item and listing what is granted

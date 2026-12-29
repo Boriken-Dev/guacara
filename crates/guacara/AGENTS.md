@@ -263,9 +263,12 @@ pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cac
                       pub serve: ServeSettings, pub programs: BTreeMap<String, ProgramSettings>, pub libraries: Vec<PathBuf> }
 pub enum Access { None /* default */, Read, Modify, Full }              // Ord: each gives what the one before gives
 pub struct PeerSettings { pub id: String, pub address: Option<String>, pub access: Access, pub keys: Vec<String> /* [] */,
-                          pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }
+                          pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
+                          pub confirm: bool /* true */ }
+pub struct Rule { pub on: String /* <vault> or <vault>/<item id> */, pub allow: Vec<String> /* [] */, pub deny: Vec<String> /* [] */ }
 pub struct ProgramSettings { pub id: String, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
-                             pub write: Vec<String> /* [] */, pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
+                             pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
+                             pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */,
                            pub programs_in_app: bool /* false */, pub door: Option<String>,
@@ -414,6 +417,11 @@ key its link proved; two entries with one id are refused both.
 - `access` is over every instance, those added later too. `Read`: list, look and read, but no private key. `Modify`: add
   and change items as well. `Full`: remove items, read private keys and sign with them as well. `keys`, `secrets` and
   `write` give more, each where it names; a removal needs `Full`.
+- `rules` are exceptions about one instance or one item by its id, nearer than all of these: the item's over the instance's, the
+  instance's over `access`, and of two about the same a deny over an allow. They name `read`, `modify`, `full` or the acts
+  `item.see`, `item.read`, `item.add`, `item.change`, `item.remove`, `key.read`, `key.use`. With one that cannot be read (an unknown
+  act, an `on` that names neither, nothing allowed or denied) the peer may do nothing, and the log says which. An item kept back
+  is refused by its id, and by its title it is `Missing`, as one that is not there.
 - `write` names an instance (its items and new ones) or one item (changes of it only). It shows those items and reads
   none. A change is written with `create_only` when it is a new item, so nothing that came meanwhile is replaced. Refused:
   a write with `options` or `places` (a place may share an item), one of kind `session` or of an empty kind, one that names no instance

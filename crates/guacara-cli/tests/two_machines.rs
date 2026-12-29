@@ -280,4 +280,24 @@ fn a_machine_paired_with_a_level_does_what_the_level_says() {
     assert_eq!(text(&given.stdout), "made-over-there\n");
     let removed = asks.run(&["remove", "--yes", "secret:desk/vault%2Fmade"], None);
     assert_eq!(removed.status.code(), Some(6), "{}", text(&removed.stderr));
+
+    // Kept back while it runs, and the machine is still taken out of the file whole.
+    holds.append("\n[[peers.laptop.rules]]\non = \"vault/github\"\ndeny = [\"full\"]\n");
+    let listed = text(&holds.run(&["peers", "list"], None).stdout);
+    assert!(
+        listed.contains("rule on vault/github: allow none; deny full"),
+        "{listed}"
+    );
+    let kept = asks.run(
+        &["get", "--show", "secret:desk/vault%2Fgithub#password"],
+        None,
+    );
+    let said = text(&kept.stdout) + &text(&kept.stderr);
+    assert!(!kept.status.success() && said.contains("refused"), "{said}");
+    assert!(!said.contains(SECRET));
+    let given = asks.run(&["get", "--show", made], None);
+    assert_eq!(text(&given.stdout), "made-over-there\n");
+    let gone = holds.run(&["peers", "remove", "laptop"], None);
+    assert!(gone.status.success(), "{}", text(&gone.stderr));
+    assert!(!text(&holds.run(&["peers", "list"], None).stdout).contains("rule on"));
 }

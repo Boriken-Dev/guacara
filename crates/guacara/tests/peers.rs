@@ -13,7 +13,7 @@ use std::sync::Mutex;
 use common::keys::{item, made};
 use common::{instance, registry};
 use guacara::peers::{KEPT_FOR, MAX_SITES, Memory, Peers, sites_in_question};
-use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Settings};
+use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Rule, Settings};
 use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
 use guacara_api::{
     Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Read, Reading, Removing, VaultInfo,
@@ -1220,5 +1220,65 @@ fn two_questions_in_one_are_refused() {
     assert_eq!(
         Listed::from_value(&answer).unwrap().outcome,
         Outcome::Refused
+    );
+}
+
+fn rule(on: &str, allow: &[&str], deny: &[&str]) -> Rule {
+    let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
+    Rule {
+        on: on.to_owned(),
+        allow: words(allow),
+        deny: words(deny),
+    }
+}
+
+#[test]
+fn an_item_that_is_kept_back_is_not_found_by_its_title_either() {
+    let two = Two::at(Access::Full, false);
+    two.change(|peer| peer.rules = vec![rule("loose/mail", &[], &["full"])]);
+    let link = two.link();
+    let answer = read(&link, "loose/mail").expect("answered");
+    assert_eq!(answer.outcome, Outcome::Refused);
+    assert_eq!(look(&link, "loose/mail"), Outcome::Refused);
+    assert_eq!(write(&link, "loose/mail").outcome, Outcome::Refused);
+    assert_eq!(remove(&link, "loose/mail"), Outcome::Refused);
+    // By its title it answers as one that is not there, and no change reaches it.
+    let (hidden, nothing) = ("loose/title of mail", "loose/title of nothing");
+    let (answer, none) = (read(&link, hidden).unwrap(), read(&link, nothing).unwrap());
+    assert_eq!((answer.outcome, answer.why), (none.outcome, none.why));
+    assert_eq!(look(&link, hidden), Outcome::Missing);
+    assert_eq!(remove(&link, hidden), Outcome::Missing);
+    // The vault would find it by that title: it is not taken for a new item's place.
+    assert_eq!(write(&link, hidden).outcome, Outcome::Conflict);
+    let listed = ids(&link);
+    assert!(!listed.contains(&"loose/mail".to_owned()), "{listed:?}");
+    assert!(listed.contains(&"loose/abc".to_owned()), "{listed:?}");
+    assert_eq!(read(&link, "vault/github").unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn a_vault_that_is_kept_back_is_not_there_and_signs_nothing() {
+    let two = Two::at(Access::Full, false);
+    assert!(two.sign(&two.link()));
+    // The same key is held by both.
+    two.change(|peer| {
+        peer.rules = vec![
+            rule("vault", &[], &["full"]),
+            rule("loose/abc", &[], &["key.use"]),
+        ];
+    });
+    let link = two.link();
+    assert!(!two.sign(&link));
+    assert_eq!(ids(&link), ["loose/abc", "loose/mail"]);
+    let told: Vec<_> = vaults(&link).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(told, ["loose"]);
+    assert_eq!(
+        read(&link, "vault/github").unwrap().outcome,
+        Outcome::Refused
+    );
+    two.change(|peer| peer.rules = vec![rule("vault", &[], &["everything"])]);
+    assert!(
+        !two.sign(&two.link()),
+        "a rule that cannot be read leaves nothing"
     );
 }

@@ -408,6 +408,7 @@ fn refused_enough(settings: &Settings, path: Option<&str>) -> bool {
             && held.access == Access::None
             && held.secrets.is_empty()
             && held.write.is_empty()
+            && held.rules.is_empty()
     });
     refused.count() >= MOST_REFUSED
 }
