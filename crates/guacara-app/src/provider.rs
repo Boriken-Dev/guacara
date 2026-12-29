@@ -476,7 +476,9 @@ impl AppProvider {
             .previous
             .as_deref()
             .and_then(|previous| opened.settings.instances.get(previous))
-            .filter(|stored| stored.provider == request.provider)
+            .filter(|stored| stored.provider == request.provider);
+        let passes_on = stored.is_some_and(|stored| stored.passes_on);
+        let stored = stored
             .map(|stored| stored.settings.clone_in(Alloc::wiping()))
             .transpose()
             .map_err(|_| "the stored settings could not be copied".to_owned())?
@@ -511,6 +513,8 @@ impl AppProvider {
             provider: request.provider.clone(),
             settings: map,
             unlock_with,
+            // The form does not have it: a save leaves it as it was, for the same provider.
+            passes_on,
         })
     }
 }

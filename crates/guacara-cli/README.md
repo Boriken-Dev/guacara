@@ -218,6 +218,19 @@ To use the items, `laptop` names `desk` as an instance of the provider
 sets `secret:desk/vault%2Fnpm#token`. `guacara peers list` shows what each machine may use, and `guacara peers remove laptop`
 ends it.
 
+What `desk` lets `laptop` use goes no further, unless `laptop` says so beside the instance:
+
+```toml
+[instances.desk]
+provider = "remote"
+passes_on = true              # machines paired with this one, and programs let in here, reach desk through it
+```
+
+A `tablet` paired with `laptop` then reads `laptop`'s `desk/vault/github`, when `laptop` gives it that and `desk` gives it to `laptop`:
+both decide, and `desk` need not know `tablet`. `desk` is told that `tablet` asked first, which its question and its log name, as `laptop`
+tells it. A rule about `desk/vault` keeps all of that vault back. Keys do not sign this way. When `laptop`
+and `desk` both ask somebody, both have to answer within the two and a half minutes that `tablet` waits.
+
 What is protected, and what is not:
 
 - **A machine that read a secret has it.** `confirm` decides when a value is given, not what happens to it after, and

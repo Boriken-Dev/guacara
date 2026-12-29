@@ -8,7 +8,7 @@ use coqui_peer::PeerId;
 use coqui_transport::{Channel as _, Failure};
 use guacara_api::guatiao::FromValue;
 use guacara_api::{
-    Listed, Listing, Looked, Looking, Read, Reading, Removing, Vaulted, Writing, Written,
+    Listed, Listing, Looked, Looking, Read, Reading, Removing, Vaulted, Vaulting, Writing, Written,
 };
 use zeroize::Zeroizing;
 
@@ -207,8 +207,8 @@ impl Link {
     /// # Errors
     ///
     /// As [`Link::request`].
-    pub fn vaults(&self, within: Option<Duration>) -> Result<Vaulted, Error> {
-        self.ask(&Asking::vaults(), within)
+    pub fn vaults(&self, vaulting: Vaulting, within: Option<Duration>) -> Result<Vaulted, Error> {
+        self.ask(&Asking::vaults(vaulting), within)
     }
 
     /// Removes an item. When the link ends before the answer, it may have been done.

@@ -127,7 +127,19 @@ fn one(
     }
 }
 
-fn services(serving: &Arc<dyn Serving>, place: &Arc<Place>) -> Services {
+/// Whether a request that is passed on may be answered by the machine `here`: not one that came through it already, which
+/// would go round.
+fn goes_on(asking: &Asking, here: &PeerId, peer: &PeerId) -> Result<(), Error> {
+    let through = asking.came_through()?;
+    if through.contains(here) || through.contains(peer) {
+        return Err(Error::Refused {
+            why: "the request came through here already".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn services(serving: &Arc<dyn Serving>, place: &Arc<Place>, here: PeerId) -> Services {
     let (agent, secrets) = (Arc::clone(serving), Arc::clone(serving));
     let (for_agent, for_secrets) = (Arc::clone(place), Arc::clone(place));
     Services::default()
@@ -151,6 +163,10 @@ fn services(serving: &Arc<dyn Serving>, place: &Arc<Place>) -> Services {
                             tracing::warn!(%peer, "a request was refused: it is malformed");
                             return None;
                         };
+                        if let Err(error) = goes_on(&asking, &here, peer) {
+                            tracing::warn!(%peer, "a request was refused: {error}");
+                            return None;
+                        }
                         encoded(&secrets.secrets(peer, asking)?).ok()
                     },
                 );
@@ -233,7 +249,7 @@ fn link<S>(
         &peer.to_string(),
         &Host {
             store: &Peers(Arc::clone(serving)),
-            services: &services(serving, &place),
+            services: &services(serving, &place, identity.peer_id()),
             events: &Log,
         },
     );

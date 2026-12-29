@@ -277,7 +277,8 @@ pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: 
                            pub programs_id: Option<String> /* the app's id, written by the app */ }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
                               pub endpoint: Option<PathBuf>, pub in_app: bool /* false */ }
-pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference> }
+pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference>,
+                              pub passes_on: bool /* false */ }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
                            pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */,
                            pub file: Option<CacheFileSettings>, pub file_allowed: bool /* true */,
@@ -406,7 +407,7 @@ Shares::new(name: &str, Arc<dyn Keeper>) -> Shares                    // callers
     .forget_program(&self, path: Option<&str>)                        // may be asked about again at once
 pub enum Wants { Sign, Read, Add, Change, Remove, Allow }
 pub struct Question { id: u32, wants, machine, machine_id: Option<PeerId>, program, program_id: Option<PeerId>, program_path,
-    instance: String, item: String, title, renamed, sites, becomes, kind, fields, dropped, private_key: bool }   // non_exhaustive
+    asked_first: Option<PeerId> /* of a request who asks passes on, as it told */, instance: String, item: String, title, renamed, sites, becomes, kind, fields, dropped, private_key: bool }   // non_exhaustive
 pub enum Verdict { Yes, Allowed(Given), No, TimedOut, Withdrawn }     // non_exhaustive
 pub struct Given { pub access: Access, pub confirm: bool }
 pub struct Questions;                                                 // Default, Debug: a queue a Keeper may ask through
@@ -470,7 +471,13 @@ key its link proved; two entries with one id are refused both.
   a provider finds by its title or another spelling is refused, with a warning that names the stored id. `keys` opens
   signing only, `secrets` reading only, and every field of it.
 - Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
-  `relays` (or that cannot be described), an item of kind `session` or whose kind its vault leaves empty, a read that names a lease, over 32 fields.
+  `relays` (or that cannot be described) and whose `passes_on` is off, an item of kind `session` or whose kind its vault leaves empty, a read that names a lease, over 32 fields.
+- `passes_on` (off): an instance over another machine or program is served like one of this machine's own, its items as
+  `<instance>/<their vault>/<item>`, within what is granted here and what the other side gives this machine. No key of it
+  signs. `Caller::through` and `Asking::through` carry the ids a request came through, who asked first at the front, which a question names
+  and the record keeps (`first`); only the machine that asks is proven, the rest is what it told. A request that came through
+  the machine it reaches, or through more than `MOST_THROUGH`, is refused. What a rule denies of a path (`desk/personal`) it
+  denies of all beneath it, unless a rule about the item allows it; an allow is about its path alone.
 - `confirm`: asked through the `Asker` at every signature, read, change and removal, naming the machine, its id, the item
   and the fields (`fields_in_question`), and of a change every field it sets or
   removes, its new kind and title and its sites, by host; one with over `MAX_SITES` new sites is refused unasked; refused unless the answer is

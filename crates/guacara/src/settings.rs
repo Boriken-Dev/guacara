@@ -47,6 +47,10 @@ pub struct InstanceSettings {
     /// The secret of another instance that unlocks this one, asked for whenever this one answers locked.
     #[map(as_text)]
     pub unlock_with: Option<Reference>,
+    /// Of an instance whose items are another machine's or program's: whether those paired with this one, and the programs let
+    /// in here, may reach them through it, by what is granted to them of it. Off, they are told of nothing in it. The other side is told
+    /// who asked first, and answers what it lets this machine use.
+    pub passes_on: bool,
 }
 
 impl fmt::Debug for InstanceSettings {
@@ -55,6 +59,7 @@ impl fmt::Debug for InstanceSettings {
         f.debug_struct("InstanceSettings")
             .field("provider", &self.provider)
             .field("unlock_with", &self.unlock_with)
+            .field("passes_on", &self.passes_on)
             .finish_non_exhaustive()
     }
 }

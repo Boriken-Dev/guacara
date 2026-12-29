@@ -28,7 +28,8 @@ pub enum Protocol { SshAgent /* "ssh-agent/1" */, Secrets /* "guacara-secrets/1"
 Protocol::ALL; Protocol::name(self) -> &'static str
 pub struct Asking { pub list: Option<Listing>, pub look: Option<Looking>, pub read: Option<Reading>,
                     pub write: Option<Writing>, pub remove: Option<Removing>, pub vaults: Option<Vaulting> }   // non_exhaustive, Default
-Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Removing), vaults()} -> Asking   // each empties `caller`
+Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Removing), vaults(Vaulting)} -> Asking   // each empties `caller`, and keeps its `through`
+    .came_through(&self) -> Result<Vec<PeerId>, Error>               // Refused: no id, or more than MOST_THROUGH
 
 pub struct Link;                                                      // Debug; closes on drop
 Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only
@@ -62,7 +63,7 @@ pub fn serve_link(Wire, source: Option<SocketAddr>, &Identity, &Arc<dyn Serving>
 pub type Wire = Box<dyn coqui_transport::Channel>;
 pub fn pipe() -> Result<(Wire, Wire), Error>
 
-pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; ANSWER_WITHIN = 150 s;
+pub const MAX_REQUEST = 256 KiB; MAX_ANSWER = 1 MiB; MAX_STREAMS = 8; MAX_LINKS = 32; MAX_LINKS_OF_A_PEER = 4; MOST_THROUGH = 3; ANSWER_WITHIN = 150 s;
 pub const MAX_UNPROVEN = 16; MAX_UNPROVEN_OF_A_SOURCE = 4; MAX_PINS = 3;
 pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PROCESS = 2; IDLE_AT_A_DOOR = 60 s;   // at a door
 #[non_exhaustive] pub enum Error { Identity { why }, Unreachable { why }, NotProven { why }, Refused { why }, TimedOut,

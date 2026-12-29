@@ -20,6 +20,7 @@ pub struct RemoteSettings { pub address: String, pub peer: String /* sha256:... 
   otherwise. A `GUACARA_SOCK` that names no place, or one where nobody answers, is the answer: nothing else is tried.
 - `identity`: the file with the key to ask as, made on first use. Absent, `guacara_link::Identity::default_path()` for a machine,
   `Identity::program_path()` on this computer. Whoever shares there asks the person about this key the first time.
+- `Caller::through` of a request goes along to the other side.
 - `describe`: `can_list`, `can_look`, `can_write`, `relays`; it writes and removes, and every slot not named here is unsupported.
   Whether this machine may is the other's to say: `Refused`. A write or a removal is asked for once; `Unreachable` then
   says that it may have been done. `state` is always unlocked: the locks are

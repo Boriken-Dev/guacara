@@ -217,7 +217,7 @@ impl SecretProvider for Remote {
         let within = within(&request.caller);
         let mut told = self
             .far
-            .ask(|link| link.vaults(within))
+            .ask(|link| link.vaults(request.clone(), within))
             .unwrap_or_else(|error| {
                 let (outcome, why) = unanswered(&error);
                 Vaulted::not(outcome, why)

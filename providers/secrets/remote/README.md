@@ -16,7 +16,8 @@ such as the desktop app, lets this one use, asked over a proven link each time. 
 - The other machine decides every request: what is not granted is `Refused`, and a use its owner must confirm waits for
   them.
 - Nothing is kept here. A host's own cache may keep a value until the end it carries.
-- It says that it relays, so a host that serves other machines does not serve its items onwards.
+- It says that it relays, so a host that serves other machines serves its items onwards only where its settings say so (`passes_on`);
+  the other side is then told who asked first.
 
 ## Installation
 

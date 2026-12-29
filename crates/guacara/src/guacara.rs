@@ -605,6 +605,13 @@ impl Guacara {
             .map_or(true, |info| info.relays)
     }
 
+    /// Whether an instance is kept from peers: its items are another machine's, and its settings do not pass them on.
+    #[cfg(feature = "peers")]
+    pub(crate) fn is_held_back(&self, instance: &str, caller: &Caller) -> bool {
+        let passes_on = |settings: &InstanceSettings| settings.passes_on;
+        !self.instance_settings(instance).is_some_and(passes_on) && self.is_relay(instance, caller)
+    }
+
     /// Checks one instance's settings as [`Guacara::set_instance`] would keep them, without building anything: the
     /// provider is offered and available here, the settings pass its schema, and every setting the schema marks
     /// sensitive is a reference (`secret:<instance>/<item>#<field>`) to another instance, never a value. A program that gave

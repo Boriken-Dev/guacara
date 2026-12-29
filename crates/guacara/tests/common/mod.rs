@@ -327,7 +327,7 @@ pub fn instance(provider: &str, settings: Value) -> guacara::InstanceSettings {
         )
         .expect("a map")
         .clone(),
-        unlock_with: None,
+        ..guacara::InstanceSettings::default()
     }
 }
 

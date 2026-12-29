@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format is based on
 
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
+- `passes_on` for an instance over another machine or program (`remote`): machines paired with this one and programs let in here
+  reach it through this one, within what both grant. Off by default. Who asked first is told along the way (`Caller::through`), named in
+  the question and the record, and a request does not go round. A rule that denies `desk/personal` denies what is in it.
 - `rules` for a paired machine and a program (`guacara::Rule`): exceptions that allow or deny levels and single acts on one
   instance or one item, so a machine may read every instance but one. `guacara peers list` shows them. In the app, the
   page of a machine or a program keeps whole vaults and single items from it (`kept_from`) and shows the finer rules of

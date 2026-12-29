@@ -118,7 +118,28 @@ impl<'a> May<'a> {
         inherited(&outer, Child::Container, &own, None)
     }
 
-    fn list_of_item(&self, vault: &Acl, instance: &str, item: &str, key: bool) -> Acl {
+    /// The list around what is at `path` in `instance`, whose own is `vault`: what is denied of a path is denied of all beneath
+    /// it, so that a vault of another machine (`desk/personal`) is kept back by its name. An allow is about its path alone.
+    fn around(&self, vault: Acl, instance: &str, path: &str) -> Acl {
+        path.match_indices('/').fold(vault, |outer, (at, _)| {
+            let on = format!("{instance}/{}", &path[..at]);
+            let mut own = list();
+            let about = self.settings.rules.iter().filter(|rule| rule.on == on);
+            own.entries.extend(
+                about
+                    .filter(|rule| !rule.deny.is_empty())
+                    .map(|rule| Entry::deny(Principal::Everyone, rule.deny.iter().cloned()))
+                    .map(inside),
+            );
+            if own.entries.is_empty() {
+                return outer;
+            }
+            inherited(&outer, Child::Container, &own, None)
+        })
+    }
+
+    fn list_of_item(&self, vault: Acl, instance: &str, item: &str, key: bool) -> Acl {
+        let around = self.around(vault, instance, item);
         let mut own = list();
         own.entries
             .extend(self.rules(&format!("{instance}/{item}")));
@@ -134,15 +155,20 @@ impl<'a> May<'a> {
         if key {
             own.entries.push(allow([KEY_USE]));
         }
-        inherited(vault, Child::Item, &own, None)
+        inherited(&around, Child::Item, &own, None)
     }
 
-    fn vault(&self, instance: &str) -> Allowed {
-        self.allowed(&self.list_of(instance, false))
+    /// What it may do with the whole of `instance`, or of the vault `within` it that another machine keeps.
+    fn vault(&self, instance: &str, within: &str) -> Allowed {
+        let vault = self.list_of(instance, false);
+        self.allowed(&match within {
+            "" => vault,
+            within => self.around(vault, instance, &format!("{within}/")),
+        })
     }
 
     fn item(&self, instance: &str, item: &str) -> Allowed {
-        self.allowed(&self.list_of_item(&self.list_of(instance, false), instance, item, false))
+        self.allowed(&self.list_of_item(self.list_of(instance, false), instance, item, false))
     }
 
     pub(crate) fn read(&self, instance: &str, item: &str) -> bool {
@@ -162,8 +188,10 @@ impl<'a> May<'a> {
         self.item(instance, item).holds(REMOVE)
     }
 
-    pub(crate) fn add(&self, instance: &str) -> bool {
-        self.vault(instance).holds(ADD)
+    /// Whether it may add `item`, or one that is named there where it is empty or ends with `/`.
+    pub(crate) fn add(&self, instance: &str, item: &str) -> bool {
+        let within = item.rsplit_once('/').map_or("", |(within, _)| within);
+        self.vault(instance, within).holds(ADD)
     }
 
     /// Whether it may know that the item is there.
@@ -187,7 +215,7 @@ impl<'a> May<'a> {
     pub(crate) fn sign(&self, entry: &str, instance: &str, item: &str) -> bool {
         let whole = !entry.contains('/');
         let vault = self.list_of(instance, whole);
-        self.allowed(&self.list_of_item(&vault, instance, item, !whole))
+        self.allowed(&self.list_of_item(vault, instance, item, !whole))
             .holds(KEY_USE)
     }
 
@@ -220,27 +248,35 @@ impl<'a> May<'a> {
     }
 
     /// Whether it may know that the vault is there: it may do something with the whole of it or with an item in it.
-    pub(crate) fn know(&self, instance: &str) -> bool {
-        let within = |entry: &str| {
+    pub(crate) fn know(&self, instance: &str, within: &str) -> bool {
+        let seen = |entry: &str| {
             let item = entry.strip_prefix(instance)?.strip_prefix('/')?;
-            Some(self.see(instance, item))
+            let inside = within.is_empty()
+                || item
+                    .strip_prefix(within)
+                    .is_some_and(|rest| rest.starts_with('/'));
+            Some(inside && self.see(instance, item))
         };
-        let vault = self.vault(instance);
+        let vault = self.vault(instance, within);
         [SEE, READ, ADD, CHANGE, REMOVE]
             .iter()
             .any(|act| vault.holds(act))
-            || self.named().any(|entry| within(entry) == Some(true))
+            || self.named().any(|entry| seen(entry) == Some(true))
     }
 
-    /// Leaves of `vault`, this machine's own, what this peer may do with every item of it, and which vault and content it is
-    /// only when it may read them all.
+    /// Leaves of `vault`, which is `instance` or the vault it names within it, what this peer may do with every item of it,
+    /// and which vault and content it is only when it may read them all.
     pub(crate) fn limit(&self, instance: &str, vault: &mut VaultInfo) {
-        let may = self.vault(instance);
+        let within = match vault.name.as_str() {
+            "" => String::new(),
+            within => format!("{within}/"),
+        };
+        let may = self.vault(instance, &vault.name);
         let kept_from = |act: &str| {
             let rules = self.settings.rules.iter();
             let mut items =
                 rules.filter_map(|rule| rule.on.strip_prefix(instance)?.strip_prefix('/'));
-            items.any(|item| !self.item(instance, item).holds(act))
+            items.any(|item| item.starts_with(&within) && !self.item(instance, item).holds(act))
         };
         let every = |act: &str| may.holds(act) && !kept_from(act);
         vault.may.retain(|act| match act.as_str() {
@@ -335,13 +371,13 @@ mod tests {
                         assert_eq!(may.read_keys(vault, item), keys, "{what}");
                         assert_eq!(may.remove(vault, item), access == Access::Full, "{what}");
                         let add = access >= Access::Modify || names_whole(&settings.write, vault);
-                        assert_eq!(may.add(vault), add, "{what}");
+                        assert_eq!(may.add(vault, ""), add, "{what}");
                         let within = |entry: &String| {
                             entry == vault || entry.starts_with(&format!("{vault}/"))
                         };
                         let know = access >= Access::Read
                             || settings.secrets.iter().chain(&settings.write).any(within);
-                        assert_eq!(may.know(vault), know, "{what}");
+                        assert_eq!(may.know(vault, ""), know, "{what}");
                     }
                 }
             }
@@ -362,9 +398,9 @@ mod tests {
             ..PeerSettings::default()
         };
         let may = May::new(Some(&acts), &settings);
-        assert!(!may.see("work", "x") && !may.read("work", "x") && !may.add("work"));
+        assert!(!may.see("work", "x") && !may.read("work", "x") && !may.add("work", ""));
         assert!(may.read("work", "shared") && !may.change("work", "shared"));
-        assert!(may.know("work"), "for the one item");
+        assert!(may.know("work", ""), "for the one item");
         assert!(may.read("home", "x") && may.remove("home", "x"));
         assert!(
             !may.see("home", "bank") && !may.read("home", "bank") && !may.read_keys("home", "bank")
@@ -431,7 +467,7 @@ mod tests {
                 ..PeerSettings::default()
             };
             let may = May::new(Some(&acts), &settings);
-            assert!(!may.read("home", "x") && !may.know("home"), "{wrong:?}");
+            assert!(!may.read("home", "x") && !may.know("home", ""), "{wrong:?}");
             assert!(!may.sign("work", "work", "x") && !may.secrets() && !may.signatures());
         }
         let full = PeerSettings {
@@ -439,5 +475,43 @@ mod tests {
             ..PeerSettings::default()
         };
         assert!(!May::new(None, &full).read("home", "x"));
+    }
+
+    #[test]
+    fn what_is_denied_of_a_path_is_denied_of_all_beneath_it() {
+        let acts = acts().unwrap();
+        let settings = PeerSettings {
+            access: Access::Modify,
+            rules: vec![
+                rule("desk/personal", &[], &["full"]),
+                rule("desk/personal/wifi", &["read"], &[]),
+                rule("desk/open", &["key.read"], &[]),
+            ],
+            ..PeerSettings::default()
+        };
+        let may = May::new(Some(&acts), &settings);
+        assert!(!may.see("desk", "personal/mail") && !may.see("desk", "personal/a/b"));
+        assert!(!may.add("desk", "personal/") && !may.add("desk", "personal/new"));
+        assert!(may.read("desk", "personal/wifi"), "its own rule is nearer");
+        for (item, reads) in [("personally/mail", true), ("work/mail", true)] {
+            assert_eq!(may.read("desk", item), reads, "{item}");
+        }
+        assert!(may.add("desk", "work/") && may.add("desk", ""));
+        assert!(
+            !may.read_keys("desk", "open/key"),
+            "an allow is about its path"
+        );
+        assert!(may.know("desk", "work") && may.know("desk", "personal"));
+        let mut told = VaultInfo::new("personal", guacara_api::LockState::Unlocked)
+            .allowing([VaultInfo::READ, VaultInfo::ADD]);
+        may.limit("desk", &mut told);
+        assert!(told.may.is_empty());
+        let mut told = VaultInfo::new("work", guacara_api::LockState::Unlocked).allowing([
+            VaultInfo::READ,
+            VaultInfo::ADD,
+            VaultInfo::REMOVE,
+        ]);
+        may.limit("desk", &mut told);
+        assert_eq!(told.may, [VaultInfo::READ, VaultInfo::ADD]);
     }
 }

@@ -86,6 +86,8 @@ pub struct Question {
     pub program_id: Option<PeerId>,
     /// Where that program runs from now, as the system says.
     pub program_path: Option<String>,
+    /// Of a request that who asks passes on: the id of who asked first, as it was told.
+    pub asked_first: Option<PeerId>,
     /// The instance.
     pub instance: String,
     /// The item's id; empty for one that has none yet.
@@ -119,6 +121,7 @@ impl Question {
             program: None,
             program_id: None,
             program_path: None,
+            asked_first: None,
             instance: String::new(),
             item: String::new(),
             title: None,
@@ -173,6 +176,7 @@ struct Asks {
     program: Option<String>,
     program_id: Option<PeerId>,
     program_path: Option<String>,
+    asked_first: Option<PeerId>,
     fields: Vec<String>,
     /// The fields a change removes.
     dropped: Vec<String>,
@@ -193,6 +197,7 @@ impl Asks {
             program: None,
             program_id: None,
             program_path: None,
+            asked_first: None,
             fields: Vec::new(),
             dropped: Vec::new(),
             kind: None,
@@ -202,6 +207,14 @@ impl Asks {
     }
 
     fn of(asking: &Asking) -> Self {
+        let through = asking.came_through().unwrap_or_default();
+        Self {
+            asked_first: through.first().copied(),
+            ..Self::parts(asking)
+        }
+    }
+
+    fn parts(asking: &Asking) -> Self {
         if let Some(writing) = &asking.write {
             return Self {
                 fields: writing.fields.iter().map(|f| f.name.clone()).collect(),
@@ -290,6 +303,7 @@ impl Asker for Person {
             program: self.asks.program.clone(),
             program_id: self.asks.program_id,
             program_path: self.asks.program_path.clone(),
+            asked_first: self.asks.asked_first,
             private_key,
             title,
             renamed,

@@ -1108,6 +1108,7 @@ dependencies = [
  "guacara-sealed",
  "guacara-secrets-memory",
  "guacara-secrets-memory-plugin",
+ "guacara-secrets-remote",
  "guatiao",
  "guatiao-serde",
  "process-wrap",
