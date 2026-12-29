@@ -99,7 +99,7 @@ pub struct InstanceRow { pub name, pub provider, pub provider_name: String, pub 
     pub why: Option<String>, pub takes_secret, pub can_list, pub can_write, pub can_lock, pub can_act, pub can_place,
     pub can_write_places: bool,
     pub locks_in: Option<u32>, pub actions: Vec<Action>, pub pending: bool /* a second unlock step is held */,
-    pub relays: bool /* its items are another machine's */ }
+    pub relays: bool /* its items are another machine's */, pub passes_on: bool /* and others reach them through this one */ }
 pub struct Unlocking { pub secret: Option<Secret<String>>, pub input: Option<Value> }
 pub struct Unlocked { pub outcome: Outcome, pub why: Option<String>, pub form: Option<Value>, pub instance: Option<InstanceRow> }
 pub struct Listing { pub query: Option<String>, pub under: Option<String> /* a place's text; "/" the top */, pub deep: bool }
@@ -124,15 +124,17 @@ pub struct Acting { pub item: Option<String>, pub action: String, pub input: Opt
 pub struct Acted { pub outcome, pub why, pub needs_person, pub item: Option<Item>, pub form: Option<Value>, pub leased: bool, pub lease_ends_in: Option<u32> }
 pub struct Generating { pub length: u32 /* 20 */, pub lower, pub upper, pub digits, pub symbols: bool /* true */ }
 pub struct Generated { pub value: Secret<String> }
-pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String> }
-pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String> }
+pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String>, pub passes_on: bool }
+pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String>,
+    pub passes_on: Option<bool> /* None: as it was */ }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32,
     pub changes: u32 /* as in Browsers */ }
 pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
 pub enum Wants { Sign, Read, Add, Change, Remove }
 pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program, pub program_id,
-    pub program_path: Option<String> /* where it runs from now */, pub vault, pub item: String,
+    pub program_path: Option<String> /* where it runs from now */,
+    pub asked_first: Option<String> /* the id whose request is passed on, as the one that asks tells it */, pub vault, pub item: String,
     pub title, pub renamed: Option<String>, pub sites: Option<Vec<String>>, pub kind: Option<String>,
     pub fields: Vec<String> /* read or set; [] of a read: the main one */, pub dropped: Vec<String>,
     pub becomes: Option<String> /* another kind */, pub private_key: bool }

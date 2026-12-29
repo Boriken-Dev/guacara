@@ -612,6 +612,14 @@ _Words _request(SharingQuestion question) {
       ],
       if (question.machineId ?? question.programId case final id?)
         Fact('Its id', [oneLine(id)]),
+      if (question.askedFirst case final id?)
+        Fact(
+          'Passes on what is asked by',
+          [oneLine(id)],
+          note: machine == null
+              ? 'as this program says'
+              : 'as that machine says',
+        ),
     ],
   );
 }

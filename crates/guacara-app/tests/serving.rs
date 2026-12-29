@@ -482,6 +482,49 @@ fn two_machines_pair_and_one_reads_what_the_other_grants() {
 }
 
 #[test]
+fn what_another_machine_shares_goes_on_once_it_is_turned_on() {
+    let (desk, laptop) = (Computer::unlocked("on-desk"), Computer::new("on-laptop"));
+    let tablet = Computer::new("on-tablet");
+    paired(&desk, &laptop, Access::Read);
+    paired(&laptop, &tablet, Access::Read);
+    let known = laptop.app.machines().unwrap().machines;
+    let mut machine = known.into_iter().find(|one| one.name == "laptop").unwrap();
+    let id = machine.id.clone();
+    machine.ask = false;
+    done(laptop.app.save_machine(machine));
+    let far = "secret:far/far/home/mail#password";
+    let refused = read(&tablet, far).recv_timeout(WAIT).unwrap();
+    assert_eq!(refused.outcome, Outcome::Refused, "it is off at first");
+    assert!(desk.sharing().question.is_none());
+
+    let form = || laptop.app.instance_settings("far").unwrap();
+    assert!(!form().passes_on);
+    let save = |passes_on| {
+        let form = form();
+        let saving = SavingInstance {
+            name: "far".to_owned(),
+            previous: Some("far".to_owned()),
+            provider: form.provider,
+            settings: Some(form.settings),
+            passes_on,
+            ..SavingInstance::default()
+        };
+        let saved = laptop.app.save_instance(saving).expect("answers");
+        done(Ok(Saved::from_value(&saved).expect("a Saved")));
+    };
+    save(Some(true));
+    save(None);
+    assert!(form().passes_on, "a save that does not say leaves it");
+    assert!(laptop.app.state("far").unwrap().passes_on);
+    let answer = read(&tablet, far);
+    let question = desk.answer(true);
+    assert_eq!(question.machine.as_deref(), Some("laptop"));
+    assert_eq!(question.asked_first, Some(id));
+    let answer = answer.recv_timeout(WAIT).unwrap();
+    assert_eq!(answer.value.expect("a value").expose(), SEEDED);
+}
+
+#[test]
 fn a_machine_paired_to_modify_changes_what_the_person_reads_and_removes_nothing() {
     let (desk, laptop) = (
         Computer::unlocked("level-desk"),

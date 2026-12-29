@@ -316,6 +316,7 @@ final class SharingQuestion {
     this.program,
     this.programId,
     this.programPath,
+    this.askedFirst,
     required this.vault,
     required this.item,
     this.title,
@@ -369,6 +370,12 @@ final class SharingQuestion {
         path,
         g.nullable(g.readString),
       ),
+      askedFirst: g.optional<String?>(
+        map,
+        'asked_first',
+        path,
+        g.nullable(g.readString),
+      ),
       vault: g.required(map, 'vault', path, g.readString),
       item: g.required(map, 'item', path, g.readString),
       title: g.optional<String?>(map, 'title', path, g.nullable(g.readString)),
@@ -418,6 +425,9 @@ final class SharingQuestion {
   /// Where that program runs from now, as the system says.
   final String? programPath;
 
+  /// Of what the one that asks passes on: the id of who asked first, as that one tells it.
+  final String? askedFirst;
+
   /// The vault.
   final String vault;
 
@@ -457,6 +467,7 @@ final class SharingQuestion {
     'program': ?program,
     'program_id': ?programId,
     'program_path': ?programPath,
+    'asked_first': ?askedFirst,
     'vault': vault,
     'item': item,
     'title': ?title,
@@ -483,6 +494,7 @@ final class SharingQuestion {
           g.equal(program, other.program) &&
           g.equal(programId, other.programId) &&
           g.equal(programPath, other.programPath) &&
+          g.equal(askedFirst, other.askedFirst) &&
           g.equal(vault, other.vault) &&
           g.equal(item, other.item) &&
           g.equal(title, other.title) &&
@@ -504,6 +516,7 @@ final class SharingQuestion {
     program,
     programId,
     programPath,
+    askedFirst,
     vault,
     item,
     title,
@@ -525,6 +538,7 @@ final class SharingQuestion {
       'program: $program, '
       'programId: $programId, '
       'programPath: $programPath, '
+      'askedFirst: $askedFirst, '
       'vault: $vault, '
       'item: $item, '
       'title: $title, '

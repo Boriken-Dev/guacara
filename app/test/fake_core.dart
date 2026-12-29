@@ -103,6 +103,8 @@ class FakeCore implements Core {
     bool canWrite = true,
     bool places = false,
     bool unmade = false,
+    bool relays = false,
+    bool passesOn = false,
     InstanceRowState? state,
     String? why,
     List<FakeItem> holds = const [],
@@ -117,6 +119,8 @@ class FakeCore implements Core {
       canWrite: canWrite,
       places: places,
       unmade: unmade,
+      relays: relays,
+      passesOn: passesOn,
       why: why,
     );
   }
@@ -134,6 +138,8 @@ class FakeCore implements Core {
     bool canWrite = true,
     bool places = false,
     bool unmade = false,
+    bool relays = false,
+    bool passesOn = false,
     String? why,
   }) => InstanceRow(
     name: name,
@@ -159,6 +165,8 @@ class FakeCore implements Core {
         ),
     ],
     pending: false,
+    relays: relays,
+    passesOn: passesOn,
   );
 
   InstanceRow _with(String name, InstanceRowState state) {
@@ -170,6 +178,8 @@ class FakeCore implements Core {
       canWrite: row.canWrite ?? true,
       places: row.canPlace ?? false,
       unmade: unmade.contains(name),
+      relays: row.relays ?? false,
+      passesOn: row.passesOn ?? false,
       why: row.why,
     );
   }

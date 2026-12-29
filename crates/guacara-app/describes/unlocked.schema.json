@@ -176,7 +176,12 @@
         },
         "relays": {
           "type": "boolean",
-          "description": "Whether its items are another machine's: they are not passed on to a third.",
+          "description": "Whether its items are another machine's.",
+          "default": false
+        },
+        "passes_on": {
+          "type": "boolean",
+          "description": "Of one whose items are another machine's: whether paired machines and programs reach them through this one.",
           "default": false
         }
       },

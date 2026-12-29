@@ -25,6 +25,7 @@ SharingQuestion _read({
   int id = 1,
   String machine = 'laptop',
   bool privateKey = false,
+  String? askedFirst,
 }) => SharingQuestion(
   id: id,
   wants: SharingQuestionWants.read,
@@ -35,6 +36,7 @@ SharingQuestion _read({
   title: 'Mail',
   fields: const ['password'],
   privateKey: privateKey,
+  askedFirst: askedFirst,
 );
 
 BrowsersQuestion _fill({
@@ -302,6 +304,19 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(core.answeredRequests, [(1, false)]);
+  });
+
+  testWidgets('who asked first is told beside the machine that passes it on', (
+    tester,
+  ) async {
+    await start(tester);
+    final first = 'sha256:${'c3' * 32}';
+    core.sharedWith(question: _read(askedFirst: first));
+    await polled(tester);
+    await settled(tester);
+    expect(find.text('Passes on what is asked by'), findsOneWidget);
+    expect(find.text(oneLine(first)), findsOneWidget);
+    expect(find.text('as that machine says'), findsOneWidget);
   });
 
   testWidgets('without a warning yes is the prominent one', (tester) async {

@@ -153,6 +153,13 @@
           ],
           "description": "Where that program runs from now, as the system says."
         },
+        "asked_first": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Of what the one that asks passes on: the id of who asked first, as that one tells it."
+        },
         "vault": {
           "type": "string",
           "description": "The vault."

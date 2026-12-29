@@ -547,6 +547,47 @@ void main() {
       'address': '192.168.1.20:7722',
       'peer': 'sha256:a1a1',
     });
+    expect(core.saved?.passesOn, isFalse);
+  });
+
+  testWidgets('what another machine keeps goes on only when it is turned on', (
+    tester,
+  ) async {
+    core.paired.add(_laptop);
+    core.add('far', unlocked: true, relays: true);
+    core.settingsOf['far'] = const InstanceForm(
+      name: 'far',
+      provider: 'remote',
+      settings: {'address': '192.168.1.20:7722', 'peer': 'sha256:a1a1'},
+      placeholder: '*',
+    );
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Add a secret'));
+    expect(find.byKey(const Key('grant-vault-personal')), findsOneWidget);
+    expect(find.byKey(const Key('grant-vault-far')), findsNothing);
+    await press(tester, find.text('Cancel'));
+
+    await tester.tap(find.byIcon(Icons.shield_outlined).first);
+    await tester.pumpAndSettle();
+    await press(tester, find.byTooltip('More for far'));
+    await press(tester, find.text('Edit'));
+    final others = find.byKey(const Key('passes-on'));
+    expect(tester.widget<SwitchListTile>(others).value, isFalse);
+    await press(tester, others);
+    await press(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(core.saved?.passesOn, isTrue);
+
+    core.add('far', unlocked: true, relays: true, passesOn: true);
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Add a key'));
+    expect(find.byKey(const Key('grant-vault-far')), findsNothing);
+    await press(tester, find.text('Cancel'));
+    await press(tester, find.text('Add a secret'));
+    expect(find.byKey(const Key('grant-vault-far')), findsOneWidget);
   });
 
   testWidgets('the library is asked only while something is on', (

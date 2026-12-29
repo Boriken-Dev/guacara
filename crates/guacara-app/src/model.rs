@@ -305,9 +305,12 @@ pub struct InstanceRow {
     /// Whether a second step of an unlock is waiting for input.
     #[map(default)]
     pub pending: bool,
-    /// Whether its items are another machine's: they are not passed on to a third.
+    /// Whether its items are another machine's.
     #[map(default)]
     pub relays: bool,
+    /// Of one whose items are another machine's: whether paired machines and programs reach them through this one.
+    #[map(default)]
+    pub passes_on: bool,
 }
 
 /// What unlocking is given. A token for a second step is the library's to carry.
@@ -647,6 +650,9 @@ pub struct InstanceForm {
     pub placeholder: String,
     /// The reference of the secret that unlocks it, when another instance holds it.
     pub unlock_with: Option<String>,
+    /// Whether paired machines and programs reach another machine's items through this one.
+    #[map(default)]
+    pub passes_on: bool,
 }
 
 /// An instance to keep in the configuration file.
@@ -664,6 +670,8 @@ pub struct SavingInstance {
     pub settings: Option<Value>,
     /// The reference of the secret that unlocks it.
     pub unlock_with: Option<String>,
+    /// Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was.
+    pub passes_on: Option<bool>,
 }
 
 /// How a change to the configuration ended.
@@ -742,6 +750,8 @@ pub struct Request {
     pub program_id: Option<String>,
     /// Where that program runs from now, as the system says.
     pub program_path: Option<String>,
+    /// Of what the one that asks passes on: the id of who asked first, as that one tells it.
+    pub asked_first: Option<String>,
     /// The vault.
     pub vault: String,
     /// The item's id; empty for one that has none yet.
@@ -791,6 +801,7 @@ impl From<serve::Question> for Request {
             program: question.program,
             program_id: question.program_id.map(|id| id.to_string()),
             program_path: question.program_path,
+            asked_first: question.asked_first.map(|id| id.to_string()),
             vault: question.instance,
             item: question.item,
             title: question.title,

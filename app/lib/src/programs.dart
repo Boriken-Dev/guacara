@@ -232,7 +232,7 @@ class ProgramView extends StatelessWidget {
       title: 'Let it read a secret',
       where: (item) => item.kind != 'session',
       whole: 'Everything in it',
-      ownOnly: true,
+      served: true,
       privateKeyWarning: 'This hands over the private key itself: the program can then use it for ever, without asking.',
     );
     if (grant != null && !_secrets.contains(grant)) {
@@ -247,7 +247,7 @@ class ProgramView extends StatelessWidget {
       title: 'Let it write',
       where: (item) => item.kind != 'session',
       whole: 'Everything in it, and new items',
-      ownOnly: true,
+      served: true,
     );
     if (grant != null && !_write.contains(grant)) {
       _change(write: [..._write, grant]);

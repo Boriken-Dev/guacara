@@ -13,6 +13,7 @@ final class SavingInstance {
     this.provider,
     this.settings,
     this.unlockWith,
+    this.passesOn,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -39,6 +40,12 @@ final class SavingInstance {
         path,
         g.nullable(g.readString),
       ),
+      passesOn: g.optional<bool?>(
+        map,
+        'passes_on',
+        path,
+        g.nullable(g.readBool),
+      ),
     );
   }
 
@@ -57,6 +64,9 @@ final class SavingInstance {
   /// The reference of the secret that unlocks it.
   final String? unlockWith;
 
+  /// Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was.
+  final bool? passesOn;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': ?name,
@@ -64,6 +74,7 @@ final class SavingInstance {
     'provider': ?provider,
     'settings': ?settings,
     'unlock_with': ?unlockWith,
+    'passes_on': ?passesOn,
   };
 
   /// This as a value.
@@ -77,7 +88,8 @@ final class SavingInstance {
           g.equal(previous, other.previous) &&
           g.equal(provider, other.provider) &&
           g.equal(settings, other.settings) &&
-          g.equal(unlockWith, other.unlockWith);
+          g.equal(unlockWith, other.unlockWith) &&
+          g.equal(passesOn, other.passesOn);
 
   @override
   int get hashCode => g.hashAll([
@@ -87,6 +99,7 @@ final class SavingInstance {
     provider,
     settings,
     unlockWith,
+    passesOn,
   ]);
 
   @override
@@ -95,5 +108,6 @@ final class SavingInstance {
       'previous: $previous, '
       'provider: $provider, '
       'settings: [any value], '
-      'unlockWith: $unlockWith)';
+      'unlockWith: $unlockWith, '
+      'passesOn: $passesOn)';
 }

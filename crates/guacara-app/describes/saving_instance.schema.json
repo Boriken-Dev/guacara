@@ -28,6 +28,13 @@
         "null"
       ],
       "description": "The reference of the secret that unlocks it."
+    },
+    "passes_on": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was."
     }
   },
   "additionalProperties": false

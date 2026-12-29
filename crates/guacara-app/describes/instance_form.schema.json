@@ -23,6 +23,11 @@
         "null"
       ],
       "description": "The reference of the secret that unlocks it, when another instance holds it."
+    },
+    "passes_on": {
+      "type": "boolean",
+      "description": "Whether paired machines and programs reach another machine's items through this one.",
+      "default": false
     }
   },
   "additionalProperties": false,

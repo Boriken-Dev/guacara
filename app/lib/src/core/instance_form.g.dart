@@ -13,6 +13,7 @@ final class InstanceForm {
     required this.settings,
     required this.placeholder,
     this.unlockWith,
+    this.passesOn,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -34,6 +35,7 @@ final class InstanceForm {
         path,
         g.nullable(g.readString),
       ),
+      passesOn: g.optional(map, 'passes_on', path, g.readBool),
     );
   }
 
@@ -52,6 +54,9 @@ final class InstanceForm {
   /// The reference of the secret that unlocks it, when another instance holds it.
   final String? unlockWith;
 
+  /// Whether paired machines and programs reach another machine's items through this one.
+  final bool? passesOn;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': name,
@@ -59,6 +64,7 @@ final class InstanceForm {
     'settings': settings,
     'placeholder': placeholder,
     'unlock_with': ?unlockWith,
+    'passes_on': ?passesOn,
   };
 
   /// This as a value.
@@ -72,7 +78,8 @@ final class InstanceForm {
           g.equal(provider, other.provider) &&
           g.equal(settings, other.settings) &&
           g.equal(placeholder, other.placeholder) &&
-          g.equal(unlockWith, other.unlockWith);
+          g.equal(unlockWith, other.unlockWith) &&
+          g.equal(passesOn, other.passesOn);
 
   @override
   int get hashCode => g.hashAll([
@@ -82,6 +89,7 @@ final class InstanceForm {
     settings,
     placeholder,
     unlockWith,
+    passesOn,
   ]);
 
   @override
@@ -90,5 +98,6 @@ final class InstanceForm {
       'provider: $provider, '
       'settings: [any value], '
       'placeholder: $placeholder, '
-      'unlockWith: $unlockWith)';
+      'unlockWith: $unlockWith, '
+      'passesOn: $passesOn)';
 }

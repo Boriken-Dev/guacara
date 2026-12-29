@@ -122,7 +122,7 @@ class KeptGroup extends StatelessWidget {
       title: 'Keep something from it',
       where: (item) => item.kind != 'session',
       whole: 'Everything in it',
-      ownOnly: true,
+      served: true,
     );
     if (grant != null && !kept.contains(grant)) onChanged([...kept, grant]);
   }
@@ -174,6 +174,7 @@ Future<Grant?> pickGrant(
   String nothing = 'It holds no item.',
   String? whole,
   bool ownOnly = false,
+  bool served = false,
   String? privateKeyWarning,
 }) => showVaultDialog<Grant>(
   context,
@@ -186,6 +187,7 @@ Future<Grant?> pickGrant(
     nothing: nothing,
     whole: whole,
     ownOnly: ownOnly,
+    served: served,
     privateKeyWarning: privateKeyWarning,
   ),
 );
@@ -198,6 +200,7 @@ class _GrantPicker extends StatefulWidget {
     required this.nothing,
     this.whole,
     required this.ownOnly,
+    required this.served,
     this.privateKeyWarning,
   });
 
@@ -211,8 +214,11 @@ class _GrantPicker extends StatefulWidget {
   /// What choosing a whole vault gives; null where only an item can be chosen.
   final String? whole;
 
-  /// Whether a vault whose items are another machine's is left out: they are not passed on.
+  /// Whether a vault whose items are another machine's is left out, as for a key: signing is not passed on.
   final bool ownOnly;
+
+  /// Whether what is chosen is for a machine or a program: a vault of another machine is then left out unless it is passed on.
+  final bool served;
 
   /// What to say when what is chosen hands over a private key.
   final String? privateKeyWarning;
@@ -228,7 +234,9 @@ class _GrantPickerState extends State<_GrantPicker> {
 
   List<InstanceRow> get _rows => [
     for (final row in widget.vault.rows ?? const <InstanceRow>[])
-      if (!(widget.ownOnly && row.relays == true)) row,
+      if (row.relays != true ||
+          !(widget.ownOnly || widget.served && row.passesOn != true))
+        row,
   ];
 
   @override

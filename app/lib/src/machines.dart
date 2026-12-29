@@ -394,8 +394,7 @@ class MachineView extends StatelessWidget {
       title: 'Let it read a secret',
       where: (item) => item.kind != 'session',
       whole: 'Everything in it',
-      // A secret of another machine is asked for there, by the one that wants it.
-      ownOnly: true,
+      served: true,
       privateKeyWarning:
           'This hands over the private key itself: that machine can then use it for ever, without asking. Adding it '
           'under “Keys it may sign in with” does not hand it over.',
@@ -412,7 +411,7 @@ class MachineView extends StatelessWidget {
       title: 'Let it write',
       where: (item) => item.kind != 'session',
       whole: 'Everything in it, and new items',
-      ownOnly: true,
+      served: true,
     );
     if (grant != null && !_write.contains(grant)) {
       _change(write: [..._write, grant]);

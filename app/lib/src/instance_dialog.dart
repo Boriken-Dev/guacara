@@ -168,6 +168,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
   );
   late String? _provider =
       widget.stored?.provider ?? _firstChoice(widget.providers);
+  late bool _passesOn = widget.stored?.passesOn ?? false;
   FormModel? _form;
   String? _said;
   var _busy = false;
@@ -267,6 +268,17 @@ class _InstanceDialogState extends State<InstanceDialog> {
           style: Theme.of(context).textTheme.bodySmall
               ?.copyWith(color: look.muted),
         ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          key: const Key('passes-on'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Others may reach it through this computer'),
+          subtitle: const Text(
+            'The machines and programs you let in here, each as far as you allow it. That machine is told who asks.',
+          ),
+          value: _passesOn,
+          onChanged: (on) => setState(() => _passesOn = on),
+        ),
       ],
     );
   }
@@ -300,6 +312,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
           provider: _provider,
           settings: form?.value(placeholder: placeholder),
           unlockWith: _unlockWith.text.trim(),
+          passesOn: _asks == null ? null : _passesOn,
         ),
       );
     } on CoreFailure catch (failure) {
