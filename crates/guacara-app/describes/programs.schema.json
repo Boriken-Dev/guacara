@@ -124,6 +124,18 @@
           "ask": {
             "type": "boolean",
             "description": "Whether the person is asked at every use."
+          },
+          "by_key": {
+            "type": "boolean",
+            "description": "Whether it asks over HTTP with a key. A save leaves it.",
+            "default": false
+          },
+          "runs_programs": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether one with a key may run the programs an agent may run here. Absent in a save: as it was."
           }
         },
         "additionalProperties": false,

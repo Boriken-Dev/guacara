@@ -274,6 +274,8 @@ pub struct ServeSettings {
     /// none. `127.0.0.1:7723` is for this computer alone. On an address other machines reach, such as `0.0.0.0:7723`, whoever is
     /// on the way reads the keys and the values, since HTTP is not encrypted.
     pub http: Option<String>,
+    /// Whether the app answers over HTTP while it runs, at `http` or, without it, at `127.0.0.1:7723`.
+    pub http_in_app: bool,
     /// The names HTTP is asked by besides `localhost` and an address, such as `desk.example.org`; `*` for any.
     pub http_hosts: Vec<String>,
     /// The web pages that may ask over HTTP, as `https://tools.example.org`; `*` for any. Empty, none.

@@ -144,7 +144,8 @@ comes with Windows opens it. The name stays the same from one run to the next.
 
 - It lists keys and signs. Adding, removing and locking keys and every extension are refused. An RSA
   signature with SHA-1, which some old servers still ask for, is made only for an instance with `signs_sha1 = true`: SHA-1 is broken,
-  and whoever can choose what is signed may make a signature that holds for something else. `public_key` is optional: without it the public half is worked out from the private key once.
+  and whoever can choose what is signed may make a signature that holds for something else. `public_key` is optional: without it the public half is
+  worked out from the private key once.
 - Only this user can connect. **Any program of this user can**, and can then sign with a key that is not in `confirm`
   for as long as the agent runs. It cannot take the key.
 - On Windows, another user of the machine can take the pipe's name while the agent is not running. The agent then says so

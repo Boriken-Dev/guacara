@@ -77,6 +77,7 @@ class SharingLink extends ChangeNotifier {
       _now?.keys.on,
       _now?.machines.on,
       _now?.programs.on,
+      _now?.web?.on,
     ].contains(true);
     _next = on ? Timer(every, refresh) : null;
   }

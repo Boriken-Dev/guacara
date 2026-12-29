@@ -16,6 +16,7 @@ import 'generated.g.dart';
 import 'instances.g.dart';
 import 'items.g.dart';
 import 'kinds.g.dart';
+import 'key_made.g.dart';
 import 'listing.g.dart';
 import 'looked.g.dart';
 import 'machine.g.dart';
@@ -34,12 +35,14 @@ import 'sharing.g.dart';
 import 'ssh_keys.g.dart';
 import 'unlocked.g.dart';
 import 'unlocking.g.dart' as w;
+import 'web.g.dart';
 import 'written.g.dart';
 
 export 'agents.g.dart';
 export 'answers.dart';
 export 'browser_setup.g.dart';
 export 'browsers.g.dart';
+export 'key_made.g.dart';
 export 'machine.g.dart';
 export 'nearby.g.dart';
 export 'pairing.g.dart';
@@ -47,6 +50,7 @@ export 'pairing_request.g.dart';
 export 'program.g.dart';
 export 'sharing.g.dart';
 export 'ssh_keys.g.dart';
+export 'web.g.dart';
 
 /// What the app asks of the library. Every answer is data: a locked instance, a refusal and a missing item are
 /// outcomes, and a call throws [CoreFailure] only when the library could not answer at all.
@@ -176,6 +180,15 @@ abstract interface class Core {
 
   /// Forgets a program: the person is asked about it when it next asks.
   Future<InstanceSaved> removeProgram(String name);
+
+  /// How scripts and agents ask over HTTP.
+  Future<Web> web();
+
+  /// Keeps [web] and answers there, now and when the app next starts, or no longer. On again tries again.
+  Future<InstanceSaved> serveWeb(Web web);
+
+  /// Makes a key for a script to be called [name], told this once. It is one of [programs] from then on.
+  Future<KeyMade> addKey(String name, MachineAccess access, bool ask);
 
   /// Begins to pair with a machine, at once: [pairing] says how it goes on.
   Future<Pairing> pairMachine(PairingRequest request);
@@ -612,6 +625,17 @@ class NativeCore implements Core {
       _saved('remove_program', [name]);
 
   @override
+  Future<Web> web() async => Web.fromDart(await _ask('web'));
+
+  @override
+  Future<InstanceSaved> serveWeb(Web web) =>
+      _saved('serve_web', [web.toDart()]);
+
+  @override
+  Future<KeyMade> addKey(String name, MachineAccess access, bool ask) async =>
+      KeyMade.fromDart(await _ask('add_key', [name, access.wire, ask]));
+
+  @override
   Future<Pairing> pairMachine(PairingRequest request) async =>
       Pairing.fromDart(await _ask('pair_machine', [request.toDart()]));
 
@@ -781,6 +805,9 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'programs' => app.programs(),
       'save_program' => app.saveProgram(a[0]),
       'remove_program' => app.removeProgram(a[0]! as String),
+      'web' => app.web(),
+      'serve_web' => app.serveWeb(a[0]),
+      'add_key' => app.addKey(a[0]! as String, a[1], a[2]! as bool),
       'serve_keys' => app.serveKeys(a[0]! as bool),
       'ssh_keys' => app.sshKeys(),
       'save_ssh_keys' => app.saveSshKeys(a[0]),

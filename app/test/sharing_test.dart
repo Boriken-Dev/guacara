@@ -468,6 +468,74 @@ void main() {
     );
   });
 
+  testWidgets(
+    'scripts are answered once turned on, each with a key made here',
+    (tester) async {
+      core.known.add(
+        const Program(
+          name: 'terminal',
+          id: 'sha256:b2b2',
+          access: ProgramAccess.read,
+          secrets: [],
+          write: [],
+          ask: false,
+        ),
+      );
+      await open(tester, 'Scripts');
+      expect(isOn(tester, 'Answer scripts that have a key'), isFalse);
+      expect(find.text('There is no key'), findsOneWidget);
+      expect(find.text('terminal'), findsNothing);
+      await press(tester, find.text('Answer scripts that have a key'));
+      expect(find.textContaining('Only this computer'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('web-address')),
+        '0.0.0.0:7723',
+      );
+      await tester.pump();
+      expect(find.textContaining('HTTP is not encrypted'), findsOneWidget);
+      await press(tester, find.text('Answer them'));
+      expect(
+        core.door.address,
+        '0.0.0.0:7723',
+        reason: 'warned of, not refused',
+      );
+      expect(find.text('http://0.0.0.0:7723/mcp'), findsOneWidget);
+      expect(find.textContaining('HTTP is not encrypted'), findsOneWidget);
+
+      await press(tester, find.text('Make a key'));
+      await tester.enterText(find.byKey(const Key('key-name')), 'terminal');
+      await tester.pump();
+      await press(tester, find.text('Make the key'));
+      expect(find.textContaining('with that name already'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('key-name')), 'backup');
+      await tester.pump();
+      await press(tester, find.text('Read'));
+      await press(tester, find.text('Make the key'));
+      expect(find.text('guacara_made'), findsOneWidget);
+      await press(tester, find.text('Done'));
+      expect(find.text('guacara_made'), findsNothing);
+
+      await press(tester, find.text('Advanced'));
+      await press(tester, find.text('Let it run programs on this computer'));
+      expect(core.known.last.runsPrograms, isTrue);
+      expect(core.known.last.byKey, isTrue);
+      await press(tester, find.text('Scripts').last);
+      expect(
+        find.text('May read every item, and asks you each time'),
+        findsOneWidget,
+      );
+
+      await press(tester, find.text('Advanced'));
+      await tester.enterText(find.byKey(const Key('add-origin')), '*');
+      await press(tester, find.text('Add the page'));
+      expect(core.door.origins, ['*']);
+      expect(core.door.on, isTrue);
+      await press(tester, find.text('Change'));
+      await press(tester, find.text('Remove this key'));
+      expect(core.known.single.name, 'terminal');
+    },
+  );
+
   testWidgets('an agent may do nothing until it is allowed', (tester) async {
     await open(tester, 'Agents');
     expect(find.text('It may read no secret'), findsOneWidget);
@@ -502,11 +570,11 @@ void main() {
 
     await press(tester, find.text('The ones I name'));
     expect(find.text('No program is named'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('agent-program')), ' git ');
+    await tester.enterText(find.byKey(const Key('add-program')), ' git ');
     await press(tester, find.text('Add the program'));
     expect(core.policy.programs, ['git']);
     expect(find.text('No variable is named'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('agent-variable')), 'TOKEN ');
+    await tester.enterText(find.byKey(const Key('add-variable')), 'TOKEN ');
     await press(tester, find.text('Add the variable'));
     expect(core.policy.variables, ['TOKEN']);
     expect(core.policy.programs, ['git'], reason: 'the rest stays');

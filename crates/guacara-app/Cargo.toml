@@ -11,7 +11,7 @@ readme = "README.md"
 exclude = [".*", "*.local.*"]
 
 [dependencies]
-guacara = { workspace = true, features = ["config-file", "http", "cache-file", "serve", "near"] }
+guacara = { workspace = true, features = ["config-file", "http", "cache-file", "serve", "near", "rest"] }
 # Every provider the app offers.
 guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote", "memory"] }
 guacara-api = { workspace = true }

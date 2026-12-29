@@ -169,6 +169,7 @@ enum SettingsPart {
   sshKeys('SSH keys', Icons.vpn_key_outlined),
   machines('Other machines', Icons.devices_outlined),
   programs('Other programs', Icons.apps_outlined),
+  scripts('Scripts', Icons.terminal_outlined),
   agents('Agents', Icons.smart_toy_outlined),
   providers('Providers', Icons.extension_outlined);
 

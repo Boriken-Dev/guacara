@@ -12,6 +12,7 @@ use core::fmt;
 use core::net::SocketAddr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
@@ -33,6 +34,9 @@ const NAME: &str = "guacara-app";
 pub const KEYS_CALLER: &str = "guacara-app-ssh-agent";
 /// Who the library is asked for when a paired machine uses something.
 pub const MACHINES_CALLER: &str = "guacara-app-machines";
+
+/// Where scripts and agents ask over HTTP where the settings name no address.
+pub(crate) const WEB: &str = "127.0.0.1:7723";
 
 /// How long turning something off waits for what it was serving.
 const STOPPED_WITHIN: Duration = Duration::from_secs(2);
@@ -215,13 +219,17 @@ impl Shared {
     }
 }
 
-/// Whether a machine named `name` may be added to `settings`.
-fn may_add(settings: &Settings, name: &str) -> Result<(), String> {
-    let plain = (1..=64).contains(&name.len())
+/// Whether `name` can name a machine or a program in the settings.
+pub(crate) fn is_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
         && name
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
-    if !plain {
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+/// Whether a machine named `name` may be added to `settings`.
+fn may_add(settings: &Settings, name: &str) -> Result<(), String> {
+    if !is_name(name) {
         return Err("a machine's name is letters, digits, - and _, at most 64".to_owned());
     }
     if settings.peers.contains_key(name) {
@@ -294,6 +302,7 @@ pub(crate) struct Sharer {
     agent: Mutex<Service>,
     machines: Mutex<Service>,
     programs: Mutex<Service>,
+    web: Mutex<Service>,
     /// This machine's announcement, or why there is none although there should be.
     announced: Mutex<Option<Result<Announced, String>>>,
     near: Mutex<Option<Listening>>,
@@ -331,6 +340,7 @@ impl Sharer {
             agent: Mutex::default(),
             machines: Mutex::default(),
             programs: Mutex::default(),
+            web: Mutex::default(),
             announced: Mutex::default(),
             near: Mutex::default(),
             ending: Mutex::default(),
@@ -343,6 +353,36 @@ impl Sharer {
         self.run_agent(&settings);
         self.run_machines(&settings);
         self.run_programs(&settings);
+        self.run_web(&settings);
+    }
+
+    pub(crate) fn run_web(&self, settings: &Settings) {
+        self.stop(&self.web, false);
+        let mut service = lock(&self.web);
+        service.told.on = settings.serve.http_in_app;
+        if !service.told.on {
+            return;
+        }
+        let address = settings.serve.http.as_deref().unwrap_or(WEB);
+        let bound = TcpListener::bind(address).and_then(|bound| Ok((bound.local_addr()?, bound)));
+        let (at, listener) = match bound {
+            Ok(bound) => bound,
+            Err(error) => {
+                service.told.why = Some(format!("cannot listen on {address}: {}", error.kind()));
+                return;
+            }
+        };
+        service.told.at = Some(at.to_string());
+        let stop = Arc::<AtomicBool>::default();
+        let (shares, raised) = (self.shared.shares.clone(), Arc::clone(&stop));
+        service.thread = Some(Thread {
+            stop,
+            handle: std::thread::spawn(move || {
+                if let Err(error) = shares.serve_http(listener, &raised) {
+                    tracing::warn!("{error}");
+                }
+            }),
+        });
     }
 
     pub(crate) fn run_programs(&self, settings: &Settings) {
@@ -537,6 +577,7 @@ impl Sharer {
             keys: lock(&self.agent).told.clone(),
             machines: lock(&self.machines).told.clone(),
             programs: lock(&self.programs).told.clone(),
+            web: lock(&self.web).told.clone(),
             question,
             behind,
             same,
@@ -653,6 +694,7 @@ impl Drop for Sharer {
         self.stop(&self.agent, false);
         self.stop(&self.machines, true);
         self.stop(&self.programs, false);
+        self.stop(&self.web, false);
         for thread in lock(&self.ending).drain(..) {
             let _ = thread.join();
         }

@@ -692,6 +692,9 @@ pub struct Sharing {
     pub machines: Served,
     /// The door other programs of this user ask at.
     pub programs: Served,
+    /// Where scripts and agents with a key ask over HTTP.
+    #[map(default)]
+    pub web: Served,
     /// The request to put to the person now. It stays the same one until it is answered or withdrawn.
     pub question: Option<Request>,
     /// How many more wait behind it.
@@ -935,6 +938,36 @@ pub struct Program {
     pub other_rules: Vec<String>,
     /// Whether the person is asked at every use.
     pub ask: bool,
+    /// Whether it asks over HTTP with a key. A save leaves it.
+    #[map(default)]
+    pub by_key: bool,
+    /// Whether one with a key may run the programs an agent may run here. Absent in a save: as it was.
+    pub runs_programs: Option<bool>,
+}
+
+/// How scripts and agents ask over HTTP.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+#[map(default)]
+pub struct Web {
+    /// Whether it is answered while the app runs.
+    pub on: bool,
+    /// Where, `HOST:PORT`.
+    pub address: String,
+    /// The names of this machine it answers to besides `localhost` and any address. `*` for every one.
+    pub hosts: Vec<String>,
+    /// The web pages that may ask, such as `https://tools.example.org`. `*` for every one.
+    pub origins: Vec<String>,
+}
+
+/// A key that was made, shown this once.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct KeyMade {
+    /// Done, conflict (the name is taken), refused (the name), unavailable (the file).
+    pub outcome: Outcome,
+    /// Why there is none.
+    pub why: Option<String>,
+    /// The key, kept nowhere.
+    pub key: Option<Secret<String>>,
 }
 
 /// A machine to pair with.

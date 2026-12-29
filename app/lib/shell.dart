@@ -13,6 +13,7 @@ import 'src/programs.dart';
 import 'src/providers.dart';
 import 'src/quick.dart';
 import 'src/questions.dart';
+import 'src/scripts.dart';
 import 'src/sharing.dart';
 import 'src/ssh_keys.dart';
 import 'src/tray.dart';
@@ -89,6 +90,10 @@ class _ShellState extends State<Shell> {
             sharing: widget.sharing,
           ),
           SettingsPart.programs => ProgramsPage(
+            vault: vault,
+            sharing: widget.sharing,
+          ),
+          SettingsPart.scripts => ScriptsPage(
             vault: vault,
             sharing: widget.sharing,
           ),

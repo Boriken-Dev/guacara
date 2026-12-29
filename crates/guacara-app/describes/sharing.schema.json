@@ -86,6 +86,37 @@
       ],
       "description": "The door other programs of this user ask at."
     },
+    "web": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean",
+          "description": "Whether the person turned it on."
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not."
+        },
+        "why": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it does not, when it was turned on."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on"
+      ],
+      "description": "Where scripts and agents with a key ask over HTTP.",
+      "default": {
+        "on": false
+      }
+    },
     "question": {
       "type": [
         "object",

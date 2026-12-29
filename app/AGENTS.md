@@ -29,7 +29,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/plain_text.dart` | `oneLine`, `endOf`, `Fact`, `Warnings`, `choices`: text of somebody else in a dialog, and its two ways out |
 | `lib/src/settings_page.dart` | `LoadedPageState`: a settings page over what the library keeps; `keep` says why a change was refused |
 | `lib/src/access.dart` | what a paired machine or a program may do (none, read, modify, full), chosen as it is let in and on its page |
-| `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/programs.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's and a program's own page |
+| `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/programs.dart`, `lib/src/scripts.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's and a program's own page, the latter also a key's; a new key is shown in its dialog alone |
 | `lib/src/pairing_dialog.dart` | pairing a machine by a PIN shown or typed here |
 | `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), and the picker of a vault's items (`pickGrant`) |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
@@ -74,7 +74,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   action `set_up` in its state: the locked pane draws that action's form and a Create button in place of "Unlock with
   the system".
 
-- **The browser link, the SSH agent, the paired machines and the programs** are served on threads of the library's own; the app only
+- **The browser link, the SSH agent, the paired machines, the programs and the scripts** are served on threads of the library's own; the app only
   turns them on and asks how they stand. Whether the browser link is on is the app's setting; whether the others are,
   and everything granted, is in the library's file and only read from it.
 - **A question** (`questions.dart`) is a dialog that comes by itself, so: one at a time, whoever asks; no key and no press

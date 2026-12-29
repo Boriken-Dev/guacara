@@ -182,6 +182,8 @@ pub(crate) fn program(name: &str, program: &ProgramSettings) -> Program {
         kept_from: Some(kept_from(&program.rules)),
         other_rules: other_rules(&program.rules),
         ask: program.confirm,
+        by_key: program.by_key,
+        runs_programs: Some(program.runs_programs),
     }
 }
 

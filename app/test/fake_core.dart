@@ -567,6 +567,7 @@ class FakeCore implements Core {
     keys: SharingKeys(on: false),
     machines: SharingMachines(on: false),
     programs: SharingPrograms(on: false),
+    web: SharingWeb(on: false),
     behind: 0,
     same: 0,
   );
@@ -583,6 +584,7 @@ class FakeCore implements Core {
     SharingKeys? keys,
     SharingMachines? machines,
     SharingPrograms? programs,
+    SharingWeb? web,
     SharingQuestion? question,
     int behind = 0,
     int same = 0,
@@ -590,6 +592,7 @@ class FakeCore implements Core {
     keys: keys ?? shared.keys,
     machines: machines ?? shared.machines,
     programs: programs ?? shared.programs,
+    web: web ?? shared.web,
     question: question,
     behind: behind,
     same: same,
@@ -670,6 +673,44 @@ class FakeCore implements Core {
   Future<InstanceSaved> removeProgram(String name) async {
     known.removeWhere((each) => each.name == name);
     return const InstanceSaved(Outcome.done);
+  }
+
+  var door = const Web(on: false, address: '127.0.0.1:7723');
+
+  @override
+  Future<Web> web() async => door;
+
+  @override
+  Future<InstanceSaved> serveWeb(Web web) async {
+    door = web;
+    final on = web.on ?? false;
+    sharedWith(
+      web: SharingWeb(on: on, at: on ? web.address : null),
+    );
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<KeyMade> addKey(String name, MachineAccess access, bool ask) async {
+    if (known.any((each) => each.name == name)) {
+      return const KeyMade(
+        outcome: KeyMadeOutcome.conflict,
+        why: 'there is a program with that name already',
+      );
+    }
+    known.add(
+      Program(
+        name: name,
+        id: 'sha256:d4d4',
+        access: ProgramAccess.fromDart(access.wire),
+        secrets: const [],
+        write: const [],
+        ask: ask,
+        byKey: true,
+        runsPrograms: false,
+      ),
+    );
+    return const KeyMade(outcome: KeyMadeOutcome.done, key: 'guacara_made');
   }
 
   String? listen;

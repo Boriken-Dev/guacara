@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "done",
+        "missing",
+        "locked",
+        "unavailable",
+        "unreachable",
+        "waiting",
+        "refused",
+        "conflict",
+        "needs_input",
+        "ambiguous",
+        "unknown"
+      ],
+      "x-enum-labels": {
+        "done": "It was done.",
+        "missing": "No such item.",
+        "locked": "The instance is locked.",
+        "unavailable": "The instance cannot answer here, or could not be built.",
+        "unreachable": "Not just now: try again later.",
+        "waiting": "Somebody else must act first; the system's window may be open.",
+        "refused": "Said no: a wrong secret, or the provider's rules.",
+        "conflict": "The item changed since it was read, or is there already.",
+        "needs_input": "More is needed: the answer holds a form.",
+        "ambiguous": "Several items answer the name.",
+        "unknown": "A word this build does not know. Not done."
+      },
+      "description": "Done, conflict (the name is taken), refused (the name), unavailable (the file)."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why there is none."
+    },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "writeOnly": true,
+      "x-sensitive": true,
+      "description": "The key, kept nowhere."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "outcome"
+  ]
+}

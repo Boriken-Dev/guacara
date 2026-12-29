@@ -76,6 +76,8 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("instance_form.schema.json", &schema::<InstanceForm>());
     held("saving_instance.schema.json", &schema::<SavingInstance>());
     held("saved.schema.json", &schema::<Saved>());
+    held("web.schema.json", &schema::<Web>());
+    held("key_made.schema.json", &schema::<KeyMade>());
     held("browsers.schema.json", &schema::<Browsers>());
     held("browser_setup.schema.json", &schema::<BrowserSetup>());
     held("sharing.schema.json", &schema::<Sharing>());

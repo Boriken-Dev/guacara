@@ -17,6 +17,8 @@ final class Program {
     this.keptFrom,
     this.otherRules,
     required this.ask,
+    this.byKey,
+    this.runsPrograms,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -52,6 +54,13 @@ final class Program {
       ),
       otherRules: g.optional(map, 'other_rules', path, g.listOf(g.readString)),
       ask: g.required(map, 'ask', path, g.readBool),
+      byKey: g.optional(map, 'by_key', path, g.readBool),
+      runsPrograms: g.optional<bool?>(
+        map,
+        'runs_programs',
+        path,
+        g.nullable(g.readBool),
+      ),
     );
   }
 
@@ -82,6 +91,12 @@ final class Program {
   /// Whether the person is asked at every use.
   final bool ask;
 
+  /// Whether it asks over HTTP with a key. A save leaves it.
+  final bool? byKey;
+
+  /// Whether one with a key may run the programs an agent may run here. Absent in a save: as it was.
+  final bool? runsPrograms;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'name': name,
@@ -93,6 +108,8 @@ final class Program {
     if (keptFrom case final v?) 'kept_from': [for (final x6 in v) x6.toDart()],
     'other_rules': ?otherRules,
     'ask': ask,
+    'by_key': ?byKey,
+    'runs_programs': ?runsPrograms,
   };
 
   /// This as a value.
@@ -110,7 +127,9 @@ final class Program {
           g.equal(write, other.write) &&
           g.equal(keptFrom, other.keptFrom) &&
           g.equal(otherRules, other.otherRules) &&
-          g.equal(ask, other.ask);
+          g.equal(ask, other.ask) &&
+          g.equal(byKey, other.byKey) &&
+          g.equal(runsPrograms, other.runsPrograms);
 
   @override
   int get hashCode => g.hashAll([
@@ -124,6 +143,8 @@ final class Program {
     keptFrom,
     otherRules,
     ask,
+    byKey,
+    runsPrograms,
   ]);
 
   @override
@@ -136,7 +157,9 @@ final class Program {
       'write: $write, '
       'keptFrom: $keptFrom, '
       'otherRules: $otherRules, '
-      'ask: $ask)';
+      'ask: $ask, '
+      'byKey: $byKey, '
+      'runsPrograms: $runsPrograms)';
 }
 
 /// What it may do with every vault. One that may do nothing, here and by the lists, was refused and is not asked about again.

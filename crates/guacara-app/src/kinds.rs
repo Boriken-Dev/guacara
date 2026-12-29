@@ -12,8 +12,8 @@ use guatiao::library::kind::{Describe, Kind};
 use crate::model::{
     Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
     Instances, Items, Listing, Looked, Machine, Machines, Nearby, PairingRequest, Places, Program,
-    Programs, Providers, Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Writing,
-    Written,
+    Programs, Providers, Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Web,
+    Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -210,4 +210,16 @@ pub trait App: Send + Sync {
 
     /// Forgets a program: the person is asked about it when it next asks.
     fn remove_program(&self, name: &str) -> Result<Saved, ProviderError>;
+
+    /// How scripts and agents ask over HTTP.
+    fn web(&self) -> Result<Web, ProviderError>;
+
+    /// Keeps `request` and answers there, or stops, now and when the app next starts. As with [`App::serve_keys`], why it does
+    /// not is in [`App::sharing`].
+    fn serve_web(&self, request: Web) -> Result<Saved, ProviderError>;
+
+    /// Makes a key for a script or an agent to be called `name`: a [`KeyMade`](crate::KeyMade), the only time the key is told. From then on it is
+    /// one of [`App::programs`].
+    #[sensitive]
+    fn add_key(&self, name: &str, access: Access, ask: bool) -> Result<Value, ProviderError>;
 }

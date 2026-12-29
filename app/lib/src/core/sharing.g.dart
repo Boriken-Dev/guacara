@@ -11,6 +11,7 @@ final class Sharing {
     required this.keys,
     required this.machines,
     required this.programs,
+    this.web,
     this.question,
     required this.behind,
     required this.same,
@@ -29,6 +30,7 @@ final class Sharing {
       keys: g.required(map, 'keys', path, SharingKeys.fromDart),
       machines: g.required(map, 'machines', path, SharingMachines.fromDart),
       programs: g.required(map, 'programs', path, SharingPrograms.fromDart),
+      web: g.optional(map, 'web', path, SharingWeb.fromDart),
       question: g.optional<SharingQuestion?>(
         map,
         'question',
@@ -50,6 +52,9 @@ final class Sharing {
   /// The door other programs of this user ask at.
   final SharingPrograms programs;
 
+  /// Where scripts and agents with a key ask over HTTP.
+  final SharingWeb? web;
+
   /// The request to put to the person now. It stays the same one until it is answered or withdrawn.
   final SharingQuestion? question;
 
@@ -67,6 +72,7 @@ final class Sharing {
     'keys': keys.toDart(),
     'machines': machines.toDart(),
     'programs': programs.toDart(),
+    if (web case final v?) 'web': v.toDart(),
     if (question case final v?) 'question': v.toDart(),
     'behind': behind,
     'same': same,
@@ -83,6 +89,7 @@ final class Sharing {
           g.equal(keys, other.keys) &&
           g.equal(machines, other.machines) &&
           g.equal(programs, other.programs) &&
+          g.equal(web, other.web) &&
           g.equal(question, other.question) &&
           g.equal(behind, other.behind) &&
           g.equal(same, other.same) &&
@@ -94,6 +101,7 @@ final class Sharing {
     keys,
     machines,
     programs,
+    web,
     question,
     behind,
     same,
@@ -105,6 +113,7 @@ final class Sharing {
       'Sharing(keys: $keys, '
       'machines: $machines, '
       'programs: $programs, '
+      'web: $web, '
       'question: $question, '
       'behind: $behind, '
       'same: $same, '
@@ -302,6 +311,71 @@ final class SharingPrograms {
   @override
   String toString() =>
       'SharingPrograms(on: $on, '
+      'at: $at, '
+      'why: $why)';
+}
+
+/// Where scripts and agents with a key ask over HTTP.
+final class SharingWeb {
+  const SharingWeb({
+    required this.on,
+    this.at,
+    this.why,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory SharingWeb.fromValue(guatiao.Ref value) =>
+      SharingWeb.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory SharingWeb.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return SharingWeb(
+      on: g.required(map, 'on', path, g.readBool),
+      at: g.optional<String?>(map, 'at', path, g.nullable(g.readString)),
+      why: g.optional<String?>(map, 'why', path, g.nullable(g.readString)),
+    );
+  }
+
+  /// Whether the person turned it on.
+  final bool on;
+
+  /// Where it answers now: the agent's endpoint, or the address listened on. Absent while it does not.
+  final String? at;
+
+  /// Why it does not, when it was turned on.
+  final String? why;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'on': on,
+    'at': ?at,
+    'why': ?why,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SharingWeb &&
+          g.equal(on, other.on) &&
+          g.equal(at, other.at) &&
+          g.equal(why, other.why);
+
+  @override
+  int get hashCode => g.hashAll([
+    SharingWeb,
+    on,
+    at,
+    why,
+  ]);
+
+  @override
+  String toString() =>
+      'SharingWeb(on: $on, '
       'at: $at, '
       'why: $why)';
 }

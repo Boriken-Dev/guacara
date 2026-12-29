@@ -128,6 +128,67 @@ class ServedRow extends StatelessWidget {
   };
 }
 
+/// The names of one list, each with its Remove, and a field for another.
+List<Widget> nameRows({
+  required String of,
+  required List<String> names,
+  required TextEditingController typed,
+  required String none,
+  required String another,
+  required String about,
+  required String label,
+  required String add,
+  required Future<void> Function(List<String> names) save,
+}) {
+  void keep() {
+    final name = typed.text.trim();
+    if (name.isEmpty) return;
+    typed.clear();
+    if (!names.contains(name)) save([...names, name]);
+  }
+
+  return [
+    for (final name in names)
+      SettingsRow(
+        key: ValueKey('$of $name'),
+        title: name,
+        indented: true,
+        control: TextButton(
+          onPressed: () => save([...names.where((each) => each != name)]),
+          child: Text('Remove', semanticsLabel: 'Remove $name'),
+        ),
+      ),
+    SettingsRow(
+      title: names.isEmpty ? none : another,
+      description: about,
+      indented: true,
+      below: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: Key('add-$of'),
+                controller: typed,
+                autocorrect: false,
+                enableSuggestions: false,
+                onSubmitted: (_) => keep(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: label,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(onPressed: keep, child: Text(add)),
+          ],
+        ),
+      ),
+    ),
+  ];
+}
+
 /// The style of a path, an address or an id.
 TextStyle? monospace(BuildContext context) => Theme.of(context)
     .textTheme

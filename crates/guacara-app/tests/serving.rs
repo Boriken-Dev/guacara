@@ -843,3 +843,87 @@ fn what_is_taken_away_is_gone_also_when_it_cannot_be_written() {
 fn asked_nothing(endpoint: &Path) -> bool {
     asked(endpoint, &Message::RequestIdentities).is_none()
 }
+
+/// The status and the text of the answer to `GET line` with `key`.
+fn get(at: &str, line: &str, key: &str) -> (u16, String) {
+    let mut stream = std::net::TcpStream::connect(at).expect("it answers");
+    let asked = format!(
+        "GET {line} HTTP/1.1\r\nHost: {at}\r\nAuthorization: Bearer {key}\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(asked.as_bytes()).expect("sent");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("an answer");
+    let status = answer.split(' ').nth(1).and_then(|code| code.parse().ok());
+    (status.expect("a status"), answer)
+}
+
+#[test]
+fn a_script_with_a_key_reads_over_http_what_it_may_until_the_key_is_removed() {
+    let computer = Computer::unlocked("web");
+    let app = &computer.app;
+    let first = app.web().expect("answers");
+    assert_eq!(
+        (first.on, first.address.as_str()),
+        (false, "127.0.0.1:7723")
+    );
+    assert!(!computer.sharing().web.on);
+    let wanted = Web {
+        on: true,
+        address: "127.0.0.1:0".to_owned(),
+        hosts: vec![" vaults.example.org ".to_owned(), String::new()],
+        ..Web::default()
+    };
+    let saved = app.serve_web(wanted).expect("answers");
+    assert_eq!(saved.outcome, Outcome::Done, "{:?}", saved.why);
+    assert_eq!(app.web().expect("answers").hosts, ["vaults.example.org"]);
+    let at = computer.sharing().web.at.expect("it listens");
+
+    let add = |name: &str| {
+        let made = app.add_key(name, Access::Read, false).expect("answers");
+        KeyMade::from_value(&made).expect("a KeyMade")
+    };
+    let made = add("backup");
+    assert_eq!(made.outcome, Outcome::Done, "{:?}", made.why);
+    let key = made.key.expect("a key").into_inner();
+    let kept = std::fs::read_to_string(&computer.config).expect("read");
+    assert!(kept.contains("backup") && !kept.contains(&key));
+    let again = add("backup");
+    assert!(again.outcome == Outcome::Conflict && again.key.is_none());
+    assert_eq!(add("no name").outcome, Outcome::Refused);
+
+    let line = "/v1/items/home%2Fmail/fields";
+    let (status, read) = get(&at, line, &key);
+    assert!(status == 200 && read.contains(SEEDED), "{status}");
+    assert_eq!(get(&at, line, "guacara_none").0, 401);
+
+    let program = || app.programs().expect("answers").programs.remove(0);
+    let mut held = program();
+    assert!(held.by_key && held.runs_programs == Some(false));
+    held.runs_programs = Some(true);
+    assert_eq!(
+        app.save_program(held).expect("answers").outcome,
+        Outcome::Done
+    );
+    let mut held = program();
+    held.runs_programs = None;
+    held.access = Access::None;
+    assert_eq!(
+        app.save_program(held).expect("answers").outcome,
+        Outcome::Done
+    );
+    assert_eq!(program().runs_programs, Some(true), "what is absent stays");
+    let (status, refused) = get(&at, line, &key);
+    assert!(status == 403 && !refused.contains(SEEDED));
+
+    assert_eq!(
+        app.remove_program("backup").expect("answers").outcome,
+        Outcome::Done
+    );
+    assert_eq!(get(&at, line, &key).0, 401);
+    assert_eq!(
+        app.serve_web(Web::default()).expect("answers").outcome,
+        Outcome::Done
+    );
+    assert!(std::net::TcpStream::connect(&at).is_err());
+    assert_eq!(app.web().expect("answers").address, "127.0.0.1:0");
+}

@@ -29,7 +29,7 @@ All notable changes to this project are documented here. The format is based on
   it lists, reads and writes within the same grants, rules and questions as a paired machine. An agent finds the tools for its key at
   `/mcp` there. Off by default. Any address can be given (HTTP is not encrypted, and the command says so on one that others reach);
   web pages and other host names are answered once `serve.http_origins` and `serve.http_hosts` name them. `guacara::rest` (feature
-  `rest`) for other programs.
+  `rest`) for other programs. In the app it is the settings page **Scripts** (`serve.http_in_app`), where keys are made and removed.
 - `guacara serve --announce` (`serve.announce`) tells the local network that this machine shares vaults, and `guacara peers near` lists
   those that do. Off by default: a name, an address and a port, no vault and no id. `guacara::near` (feature `near`) for other programs.
 - `passes_on` for an instance over another machine or program (`remote`): machines paired with this one and programs let in here

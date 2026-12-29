@@ -73,6 +73,9 @@ guacara.exe --config demo.toml
   full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides, and keeps
   whole vaults or single items from it. You are asked at each use unless you turn that off. A vault that is another machine's is
   left out of all of it unless its own form says that others may reach it through this computer.
+- **Settings, Scripts:** off until it is turned on; then scripts and agents ask over HTTP at the address you choose, this
+  computer's own at first, each with a key you make there and see once. A key has a page like a machine's, and one more switch, off:
+  to let an agent run the programs you allow under Agents. On an address other computers reach it says that HTTP is not encrypted.
 - **Settings, Agents:** what an agent may do through `guacara mcp`, all off at first, and the command to register.
 - **The tray:** closing the window does not end the app: it goes on beside its icon in the tray (the menu bar on macOS), and
   answers browsers, programs and machines. A click opens the window; the menu has Open, Quick search, Lock all, Settings and Quit. The

@@ -30,6 +30,8 @@ const _types = [
   ('instance_form', 'InstanceForm'),
   ('saving_instance', 'SavingInstance'),
   ('saved', 'Saved'),
+  ('web', 'Web'),
+  ('key_made', 'KeyMade'),
   ('browsers', 'Browsers'),
   ('browser_setup', 'BrowserSetup'),
   ('sharing', 'Sharing'),

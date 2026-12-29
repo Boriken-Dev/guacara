@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "on": {
+      "type": "boolean",
+      "description": "Whether it is answered while the app runs.",
+      "default": false
+    },
+    "address": {
+      "type": "string",
+      "description": "Where, `HOST:PORT`.",
+      "default": ""
+    },
+    "hosts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The names of this machine it answers to besides `localhost` and any address. `*` for every one.",
+      "default": []
+    },
+    "origins": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The web pages that may ask, such as `https://tools.example.org`. `*` for every one.",
+      "default": []
+    }
+  },
+  "additionalProperties": false
+}

@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 4040098744,
+      "floor_hash": 2133623939,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -731,6 +731,57 @@
             "type": "value"
           },
           "doc": "Forgets a program: the person is asked about it when it next asks."
+        },
+        {
+          "name": "web",
+          "required": true,
+          "fallible": true,
+          "args": [],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "How scripts and agents ask over HTTP."
+        },
+        {
+          "name": "serve_web",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "request",
+              "type": "value",
+              "pass": "borrowed"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Keeps `request` and answers there, or stops, now and when the app next starts. As with [`App::serve_keys`], why it does\nnot is in [`App::sharing`]."
+        },
+        {
+          "name": "add_key",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "name",
+              "type": "str"
+            },
+            {
+              "name": "access",
+              "type": "value",
+              "pass": "borrowed"
+            },
+            {
+              "name": "ask",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "sensitive": true,
+          "doc": "Makes a key for a script or an agent to be called `name`: a [`KeyMade`](crate::KeyMade), the only time the key is told. From then on it is\none of [`App::programs`]."
         }
       ]
     }

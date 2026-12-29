@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use guacara::serve::Given;
-use guacara::{Access, Changes, Error, Guacara, InstanceSettings, Settings};
+use guacara::{Access, Changes, Error, Guacara, InstanceSettings, ProgramSettings, Settings, rest};
 use guacara_api::{
     ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
     SettingUse,
@@ -26,13 +26,13 @@ use crate::grants;
 use crate::kinds::App;
 use crate::model::{
     Acted, Acting, Action, Agents, AppSettings, BrowserSetup, Browsers, Config, FieldRow,
-    Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked,
-    Machine, MachineSettings, Machines, Nearby, Outcome, PairingRequest, PlaceRow, Places, Program,
-    Programs, ProviderRow, Providers, PublicField, Removing, Revealed, Saved, SavingInstance,
-    Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
+    Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, KeyMade, Listing,
+    Looked, Machine, MachineSettings, Machines, Nearby, Outcome, PairingRequest, PlaceRow, Places,
+    Program, Programs, ProviderRow, Providers, PublicField, Removing, Revealed, Saved,
+    SavingInstance, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Web, Writing, Written,
 };
 use crate::registering::Registering;
-use crate::serving::{Sharer, machine_id, own_id};
+use crate::serving::{Sharer, WEB, is_name, machine_id, own_id};
 
 /// Who every call is made for.
 pub const CALLER: &str = "guacara-app";
@@ -1453,6 +1453,9 @@ impl App for AppProvider {
             program.rules = grants::rules(&program.rules, request.kept_from.as_deref())?;
             program.access = request.access;
             program.confirm = request.ask;
+            if let Some(runs) = request.runs_programs {
+                program.runs_programs = runs;
+            }
             Ok(())
         });
         Ok(ended(changed))
@@ -1471,6 +1474,82 @@ impl App for AppProvider {
             self.sharer.forget_program(held.path.as_deref());
         }
         Ok(ended(removed))
+    }
+
+    fn web(&self) -> Result<Web, ProviderError> {
+        let serve = &self.read().settings.serve;
+        Ok(Web {
+            on: serve.http_in_app,
+            address: serve.http.clone().unwrap_or_else(|| WEB.to_owned()),
+            hosts: serve.http_hosts.clone(),
+            origins: serve.http_origins.clone(),
+        })
+    }
+
+    fn serve_web(&self, request: Web) -> Result<Saved, ProviderError> {
+        let words = |lines: Vec<String>| -> Vec<String> {
+            let lines = lines.iter().map(|line| line.trim().to_owned());
+            lines.filter(|line| !line.is_empty()).collect()
+        };
+        let on = request.on;
+        let changed = self.switch(on, |settings| {
+            let address = request.address.trim();
+            settings.serve.http_in_app = on;
+            if !address.is_empty() && (address != WEB || settings.serve.http.is_some()) {
+                settings.serve.http = Some(address.to_owned());
+            }
+            settings.serve.http_hosts = words(request.hosts);
+            settings.serve.http_origins = words(request.origins);
+            Ok(())
+        });
+        if changed.is_ok() || !on {
+            let settings = self.read().settings.clone();
+            self.sharer.run_web(&settings);
+        }
+        Ok(ended(changed))
+    }
+
+    fn add_key(&self, name: &str, access: Access, ask: bool) -> Result<Value, ProviderError> {
+        let mut made = KeyMade {
+            outcome: Outcome::Unavailable,
+            why: None,
+            key: None,
+        };
+        let (key, id) = match rest::new_key() {
+            Ok(new) => new,
+            Err(error) => {
+                made.why = Some(error.to_string());
+                return wiped(&made);
+            }
+        };
+        let program = ProgramSettings {
+            id: id.to_string(),
+            by_key: true,
+            access,
+            confirm: ask,
+            ..ProgramSettings::default()
+        };
+        let mut opened = self.write_opened();
+        // The key is told once, so it is worth something only if its line is in the file.
+        let changed = if opened.settings.programs.contains_key(name) {
+            Err((
+                Outcome::Conflict,
+                format!("there is a program named {name:?} already"),
+            ))
+        } else if !is_name(name) {
+            let why = "a name is letters, digits, - and _, at most 64";
+            Err((Outcome::Refused, why.to_owned()))
+        } else {
+            opened.change(|settings| {
+                settings.programs.insert(name.to_owned(), program);
+                Ok(())
+            })
+        };
+        match changed {
+            Ok(()) => (made.outcome, made.key) = (Outcome::Done, Some(key)),
+            Err((outcome, why)) => (made.outcome, made.why) = (outcome, Some(why)),
+        }
+        wiped(&made)
     }
 
     fn pair_machine(&self, request: PairingRequest) -> Result<Value, ProviderError> {

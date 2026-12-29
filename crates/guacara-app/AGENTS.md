@@ -55,6 +55,9 @@ pub trait App: Send + Sync {
     #[sensitive] fn pair_machine(&self, request: PairingRequest) -> Result<Value, ProviderError>;       // a Pairing, at once
     #[sensitive] fn pairing(&self) -> Result<Value, ProviderError>;                                     // a Pairing: poll it
     #[sensitive] fn stop_pairing(&self) -> Result<Value, ProviderError>;                                // a Pairing
+    fn web(&self) -> Result<Web, ProviderError>;                                      // scripts and agents over HTTP
+    fn serve_web(&self, request: Web) -> Result<Saved, ProviderError>;                // an empty address keeps the one held
+    #[sensitive] fn add_key(&self, name: &str, access: Access, ask: bool) -> Result<Value, ProviderError>;   // a KeyMade; then one of programs()
     fn agents(&self) -> Result<Agents, ProviderError>;
     fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError>;           // `arguments` is not looked at
     fn answer_browser_save(&self, question: u32, choice: u32) -> Result<Browsers, ProviderError>;   // has a default
@@ -130,7 +133,7 @@ pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, p
 pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String>,
     pub passes_on: Option<bool> /* None: as it was */ }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
-pub struct Sharing { pub keys, pub machines: Served, pub question: Option<Request>, pub behind, pub same: u32,
+pub struct Sharing { pub keys, pub machines, pub programs, pub web: Served, pub question: Option<Request>, pub behind, pub same: u32,
     pub changes: u32 /* as in Browsers */ }
 pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */ }
 pub enum Wants { Sign, Read, Add, Change, Remove }
@@ -150,6 +153,11 @@ pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub 
     pub kept_from: Option<Vec<Grant>>,      // denied whatever else is granted; absent in a save: as it was
     pub other_rules: Vec<String>,           // the finer rules of the file, to show; a save leaves them
     pub ask: bool }
+pub struct Program { pub name, pub id: String, pub path: Option<String>, pub access: Access, pub secrets, pub write: Vec<Grant>,
+    pub kept_from: Option<Vec<Grant>>, pub other_rules: Vec<String>, pub ask: bool,
+    pub by_key: bool /* over HTTP; a save leaves it */, pub runs_programs: Option<bool> /* absent in a save: as it was */ }
+pub struct Web { pub on: bool, pub address: String, pub hosts, pub origins: Vec<String> }
+pub struct KeyMade { pub outcome: Outcome, pub why: Option<String>, pub key: Option<Secret<String>> }
 pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>>, pub access: Access /* None */, pub ask: Option<bool> /* none: asked */ }
 pub enum PairingStep { None, Working, Shown, Done, Failed }
 pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String>,
@@ -187,6 +195,10 @@ served from the moment the provider is made until it is dropped, on threads of i
   five times longer after each that follows, at most a day; `remove_program` ends the wait. Eight refused ones of a place are kept.
   `program` is where the process that knocked ran from, as the system says it; it is shown and kept, and proves nothing: a
   program is known by its key, and software that runs as this user can read that key.
+- `serve_web` answers scripts and agents over HTTP (`guacara::rest`) at `serve.http`, or `127.0.0.1:7723` where the file names none.
+  Any address is taken; HTTP is not encrypted, so say so to the person for one that others reach. `add_key` makes a key, tells it
+  this once and keeps its id in `programs`, only if the file could be written. Such a program is one of `programs` with `by_key`, is
+  never asked about as unknown, and runs programs through `/mcp` only with `runs_programs` and what `agents` allows.
 - What is turned off, forgotten or granted holds at once, also when the file cannot be written: the answer is then
   `unavailable` and says that it holds until the app is closed. Nothing is turned on that could not be written.
 - Nothing served opens a vault: a locked one offers no key, and a read of it answers `locked`.

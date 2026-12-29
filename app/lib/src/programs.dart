@@ -49,7 +49,10 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
   }
 
   @override
-  Future<List<Program>> read() => _core.programs();
+  Future<List<Program>> read() async => [
+    for (final each in await _core.programs())
+      if (!(each.byKey ?? false)) each,
+  ];
 
   Future<void> _serve(bool on) async {
     await change(() => _core.servePrograms(on));
@@ -71,6 +74,7 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
             key: ValueKey('program ${open.name}'),
             vault: widget.vault,
             program: open,
+            back: 'Other programs',
             onBack: () => setState(() => _open = null),
             onChanged: (program) => change(() => _core.saveProgram(program)),
             onForget: () => _forget(open),
@@ -92,7 +96,7 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
               key: ValueKey('program ${program.name}'),
               leading: const Icon(Icons.apps_outlined, size: 18),
               title: oneLine(program.name),
-              description: _summary(program),
+              description: whatItMay(program),
               control: TextButton(
                 onPressed: () => setState(() => _open = program.name),
                 child: Text(
@@ -105,29 +109,6 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
       ),
     ],
   );
-
-  static String _summary(Program program) {
-    final others = program.otherRules ?? const <String>[];
-    final kept = program.keptFrom?.length ?? 0;
-    String count(int n, String one, String many) => n == 1 ? one : '$n $many';
-    final parts = [
-      ?switch (_levelOf(program)) {
-        MachineAccess.none => null,
-        MachineAccess.read => 'read every item',
-        MachineAccess.modify => 'read and change every item',
-        MachineAccess.full => 'do everything',
-      },
-      if (_levelOf(program) != MachineAccess.full) ...[
-        if (program.secrets.isNotEmpty)
-          'read ${count(program.secrets.length, 'one secret', 'secrets')}',
-        if (program.write.isNotEmpty)
-          'write in ${count(program.write.length, 'one place', 'places')}',
-      ],
-    ];
-    if (parts.isEmpty && others.isEmpty) return 'Refused';
-    if (parts.isEmpty) return 'May do what the rules in the settings file say';
-    return 'May ${parts.join(', ')}${exceptions(others.length + kept)}${program.ask ? ', and asks you each time' : ', without asking you'}';
-  }
 
   Widget _served(SharingPrograms? served) {
     final on = served?.on ?? false;
@@ -161,6 +142,30 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
   }
 }
 
+/// What [program] may do, in a line; [nothing] where that is nothing.
+String whatItMay(Program program, {String nothing = 'Refused'}) {
+  final others = program.otherRules ?? const <String>[];
+  final kept = program.keptFrom?.length ?? 0;
+  String count(int n, String one, String many) => n == 1 ? one : '$n $many';
+  final parts = [
+    ?switch (_levelOf(program)) {
+      MachineAccess.none => null,
+      MachineAccess.read => 'read every item',
+      MachineAccess.modify => 'read and change every item',
+      MachineAccess.full => 'do everything',
+    },
+    if (_levelOf(program) != MachineAccess.full) ...[
+      if (program.secrets.isNotEmpty)
+        'read ${count(program.secrets.length, 'one secret', 'secrets')}',
+      if (program.write.isNotEmpty)
+        'write in ${count(program.write.length, 'one place', 'places')}',
+    ],
+  ];
+  if (parts.isEmpty && others.isEmpty) return nothing;
+  if (parts.isEmpty) return 'May do what the rules in the settings file say';
+  return 'May ${parts.join(', ')}${exceptions(others.length + kept)}${program.ask ? ', and asks you each time' : ', without asking you'}';
+}
+
 MachineAccess _levelOf(Program program) =>
     MachineAccess.fromDart(program.access.wire);
 
@@ -170,6 +175,7 @@ class ProgramView extends StatelessWidget {
     super.key,
     required this.vault,
     required this.program,
+    required this.back,
     required this.onBack,
     required this.onChanged,
     required this.onForget,
@@ -177,9 +183,14 @@ class ProgramView extends StatelessWidget {
 
   final Vault vault;
   final Program program;
+
+  /// The page [onBack] leads to.
+  final String back;
   final VoidCallback onBack;
   final ValueChanged<Program> onChanged;
   final VoidCallback onForget;
+
+  bool get _byKey => program.byKey ?? false;
 
   List<Grant> get _secrets => [
     for (final each in program.secrets) (vault: each.vault, item: each.item),
@@ -200,6 +211,7 @@ class ProgramView extends StatelessWidget {
     List<Grant>? write,
     List<Grant>? kept,
     bool? ask,
+    bool? runs,
   }) => onChanged(
     Program(
       name: program.name,
@@ -222,6 +234,8 @@ class ProgramView extends StatelessWidget {
       ],
       otherRules: program.otherRules,
       ask: ask ?? program.ask,
+      byKey: program.byKey,
+      runsPrograms: runs ?? program.runsPrograms,
     ),
   );
 
@@ -262,7 +276,7 @@ class ProgramView extends StatelessWidget {
         child: TextButton.icon(
           onPressed: onBack,
           icon: const Icon(Icons.arrow_back, size: 18),
-          label: const Text('Other programs'),
+          label: Text(back),
         ),
       ),
       SettingsGroup(
@@ -283,13 +297,14 @@ class ProgramView extends StatelessWidget {
             value: program.ask,
             onChanged: (ask) => _change(ask: ask),
           ),
-          SettingsRow(
-            title: 'Where it ran from, as the system said',
-            content: SelectableText(
-              endOf(program.path ?? 'Not known', most: 1000),
-              style: monospace(context),
+          if (!_byKey)
+            SettingsRow(
+              title: 'Where it ran from, as the system said',
+              content: SelectableText(
+                endOf(program.path ?? 'Not known', most: 1000),
+                style: monospace(context),
+              ),
             ),
-          ),
         ],
       ),
       ExpansionTile(
@@ -299,6 +314,7 @@ class ProgramView extends StatelessWidget {
             _secrets.isNotEmpty ||
             _write.isNotEmpty ||
             _kept.isNotEmpty ||
+            (program.runsPrograms ?? false) ||
             (program.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
         subtitle: const Text(
@@ -317,7 +333,7 @@ class ProgramView extends StatelessWidget {
         alignment: AlignmentDirectional.centerStart,
         child: OutlinedButton(
           onPressed: onForget,
-          child: const Text('Forget this program'),
+          child: Text(_byKey ? 'Remove this key' : 'Forget this program'),
         ),
       ),
     ],
@@ -325,8 +341,17 @@ class ProgramView extends StatelessWidget {
 
   List<Widget> _advanced(BuildContext context) => [
     SettingsGroup(
-      title: 'The program',
+      title: _byKey ? 'The key' : 'The program',
       children: [
+        if (_byKey)
+          SettingsSwitch(
+            title: 'Let it run programs on this computer',
+            description:
+                'An agent with this key can then have the programs you allow under Agents run here, with secrets it may '
+                'read. Whoever has the key can do what those programs can do.',
+            value: program.runsPrograms ?? false,
+            onChanged: (runs) => _change(runs: runs),
+          ),
         SettingsRow(
           title: 'Its id',
           content: SelectableText(program.id, style: monospace(context)),
