@@ -81,6 +81,11 @@ All notable changes to this project are documented here. The format is based on
   it, nothing by default, with a person asked at every use unless `confirm` is off. Each request is decided from the
   proven key and the file as it is then, and recorded; nothing of a third machine, no session and no item whose vault does not say its kind is served.
 - `guacara-secrets-remote`, with its plugin library: the provider `remote`, over what a paired machine lets this one read.
+- `guacara-secrets-remote` also reaches what a program shares on this computer, with no address and no id: at the place that
+  `GUACARA_SOCK` names (`pipe://NAME`, `pipe:///PATH`), else this user's usual one, or at one its `address` names. The system says
+  that what listens there is this user's. So a program that links the library uses the vaults open in the desktop app without
+  reading the app's configuration. `guacara-link`: `door::shared`, `Dialer::at_door`, `Link::peer`, `Identity::program_path`, and
+  `Link::knock` without an id.
 - `guacara-api`: places, where an item sits inside a vault. `Place` is a list of segments from the top (a folder
   path, an organisation and its collection), matched whole and exactly and never joined and split by the kind;
   `Place::parse` and `Display` write one for people (`/` between segments, `\/` inside one). `ItemInfo::places` (none

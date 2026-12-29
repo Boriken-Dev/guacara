@@ -334,12 +334,14 @@ fn a_door_answers_an_admitted_program_of_this_user_and_no_other_key() {
         let refused = Link::knock(&name, &stranger, here.peer_id())
             .and_then(|link| link.request(Protocol::SshAgent, b"hello", None));
         let other = Link::knock(&name, &there, stranger.peer_id());
+        let whoever = Link::knock(&name, &there, None).unwrap();
+        assert_eq!(whoever.peer(), here.peer_id());
         assert_eq!(said.unwrap().as_slice(), b"hello");
         assert!(refused.is_err());
         assert!(matches!(other, Err(Error::NotProven { .. })));
     });
     let knocked = knocked.into_inner().unwrap();
-    assert_eq!(knocked, [Some(std::process::id()); 3]);
+    assert_eq!(knocked, [Some(std::process::id()); 4]);
 }
 
 /// Lets every key in and knows one, as a host does that asks a person about the others.

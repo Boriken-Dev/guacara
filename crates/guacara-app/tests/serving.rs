@@ -12,7 +12,7 @@ use coqui_transport_pipe::{PipeName, Stream};
 use guacara::Access;
 use guacara_api::{Read, Reading};
 use guacara_app::*;
-use guacara_link::{Error, Identity, Link, door};
+use guacara_link::{Error, Identity, Link, PeerId, door};
 use guatiao::{FromValue, Map, Secret, Value};
 use signature::Verifier as _;
 use ssh_agent_lib::proto::{PublicCredential, Request as Message, Response, SignRequest};
@@ -200,7 +200,7 @@ fields = [{{ name = "password", value = "{SEEDED}", kind = "password" }}]
             let door = door::named(&door).map_err(|error| Error::Unreachable {
                 why: error.to_string(),
             })?;
-            Link::knock(&door, &tool, here.parse().expect("an id"))
+            Link::knock(&door, &tool, here.parse::<PeerId>().expect("an id"))
         }
     }
 

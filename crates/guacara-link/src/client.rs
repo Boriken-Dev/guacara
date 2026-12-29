@@ -41,19 +41,28 @@ impl Link {
         Self::over(connect(address)?, identity, peer)
     }
 
-    /// The same to `peer` at a [`door`] of this computer. What listens there and is not this user's is sent nothing.
+    /// The same at a [`door`] of this computer, to `peer`, or with none to whoever has the door: the system says that it is this
+    /// user's, and [`Link::peer`] which key it proved. What listens there and is not this user's is sent nothing.
     ///
     /// # Errors
     ///
     /// [`Error::Unreachable`] and [`Error::NotProven`].
-    pub fn knock(name: &door::PipeName, identity: &Identity, peer: PeerId) -> Result<Self, Error> {
+    pub fn knock(
+        name: &door::PipeName,
+        identity: &Identity,
+        peer: impl Into<Option<PeerId>>,
+    ) -> Result<Self, Error> {
         let stream = door::knock(name).map_err(|error| match error {
             door::DoorError::NotOurs => Error::NotProven {
                 why: error.to_string(),
             },
             error => unreachable(error.to_string()),
         })?;
-        Self::over(within(stream)?, identity, peer)
+        let trust = match peer.into() {
+            Some(peer) => Trust::pinned([peer]),
+            None => Trust::asked(|_, _, _| true),
+        };
+        Self::proven(within(stream)?, identity, trust)
     }
 
     /// The same over a connection already made.
@@ -62,8 +71,12 @@ impl Link {
     ///
     /// [`Error::NotProven`].
     pub fn over(wire: Wire, identity: &Identity, peer: PeerId) -> Result<Self, Error> {
+        Self::proven(wire, identity, Trust::pinned([peer]))
+    }
+
+    fn proven(wire: Wire, identity: &Identity, trust: Trust) -> Result<Self, Error> {
         let proven = Proof::builder(identity.0.clone())
-            .responders(Trust::pinned([peer]))
+            .responders(trust)
             .build()
             .and_then(|proof| prove_out(&proof, &wire, PROOF_WITHIN, PROOF_MESSAGE));
         let proven = match proven {
@@ -75,11 +88,18 @@ impl Link {
                 });
             }
         };
+        let peer = proven.peer;
         let sealed = Sealed::owning(wire, proven.session);
         Ok(Self {
             mux: Mux::start(sealed, Side::Dialed, limits(), None),
             peer,
         })
+    }
+
+    /// The id of the key the other end proved.
+    #[must_use]
+    pub const fn peer(&self) -> PeerId {
+        self.peer
     }
 
     /// Whether the link still stands.

@@ -9,7 +9,8 @@ use guacara_api::guatiao::{Alloc, ToValue, Value};
 use guacara_api::testing::{NoHost, Setup, suite};
 use guacara_api::{Answer, Looked, Outcome, Read, Reading, SecretProvider, Writing, Written};
 use guacara_link::{
-    Asking, Dialer, Error, Identity, Link, PeerId, Protocol, Serving, pipe, serve_link,
+    Asking, Dialer, Error, Identity, Link, PeerId, Protocol, Serving, door, pipe, serve_door,
+    serve_link,
 };
 use guacara_secrets_memory::{Memory, MemorySettings, SeedField, SeedItem};
 use guacara_secrets_remote::{Remote, RemoteSettings};
@@ -198,6 +199,75 @@ fn settings_name_an_address_and_an_id() {
         identity: None,
     };
     assert!(Remote::try_from(settings("host.example:7722", &id)).is_ok());
-    assert!(Remote::try_from(settings("", &id)).is_err());
+    assert!(Remote::try_from(settings("host.example:7722", "")).is_err());
+    assert!(Remote::try_from(settings("tcp://host.example:7722", &id)).is_ok());
+    assert!(Remote::try_from(settings("tcp://host.example:7722", "")).is_err());
+    assert!(Remote::try_from(settings("pipe://guacara-suite", "")).is_ok());
+    assert!(Remote::try_from(settings("pipe:guacara-suite", &id)).is_ok());
+    assert!(Remote::try_from(settings("pipe:no/door", "")).is_err());
+    assert!(Remote::try_from(settings("", "laptop")).is_err());
     assert!(Remote::try_from(settings("host.example:7722", "laptop")).is_err());
+}
+
+/// Raised when the test ends, also by a failure.
+struct Stops<'a>(&'a AtomicBool);
+
+impl Drop for Stops<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn what_is_shared_on_this_computer_is_asked_for_at_its_door_with_no_id() {
+    // Short: the path of a socket has little room.
+    let folder = std::env::temp_dir().join(format!("gr-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let address = if cfg!(windows) {
+        format!("pipe:guacara-remote-{}", std::process::id())
+    } else {
+        format!("unix:{}", folder.join("d").display())
+    };
+    let listener = door::listen(&door::named(&address).expect("a door")).expect("it listens");
+    let locked = MemorySettings {
+        password: Some("open sesame".to_owned().into()),
+        items: vec![seeded("vault/a")],
+        ..MemorySettings::default()
+    };
+    let settings = |peer: String| RemoteSettings {
+        address: address.clone(),
+        peer,
+        identity: Some(folder.join("program.pem")),
+    };
+    let here = Identity::generate().unwrap();
+    let another = Identity::generate().unwrap().peer_id().to_string();
+    let memory = MemorySettings {
+        items: vec![seeded("vault/a")],
+        ..MemorySettings::default()
+    };
+    let (open, shut) = (far(memory), far(locked));
+    let is_shut = AtomicBool::new(false);
+    let serving = |_: Option<u32>| -> Arc<dyn Serving> {
+        let shut_now = is_shut.load(Ordering::SeqCst);
+        Arc::clone(if shut_now { &shut } else { &open }) as _
+    };
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
+        scope.spawn(|| serve_door(&listener, &here, &serving, &stop));
+        let shared = Remote::try_from(settings(String::new())).expect("built");
+        assert_eq!(
+            *read(&shared, "vault/a").fields[0].value.expose(),
+            "seed-secret"
+        );
+        let other = Remote::try_from(settings(another)).expect("built");
+        assert_eq!(read(&other, "vault/a").outcome, Outcome::Refused);
+        is_shut.store(true, Ordering::SeqCst);
+        let shared = Remote::try_from(settings(String::new())).expect("built");
+        let answer = read(&shared, "vault/a");
+        assert_eq!(answer.outcome, Outcome::Unavailable);
+        assert!(answer.why.unwrap().contains("where it is shared from"));
+    });
+    drop(listener);
+    std::fs::remove_dir_all(&folder).expect("removed");
 }

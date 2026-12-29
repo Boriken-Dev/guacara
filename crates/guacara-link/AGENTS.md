@@ -12,6 +12,7 @@ blocks its thread.
 pub struct Identity;                                                  // Clone; Debug prints the id only
 Identity::generate() -> Result<Identity, Error>
 Identity::default_path() -> Result<PathBuf, Error>                    // <user configuration directory>/guacara/identity.pem
+Identity::program_path() -> Result<PathBuf, Error>                    // .../guacara/programs/<name of the program's file>.pem
 Identity::open_or_create(&Path) -> Result<Identity, Error>            // Unix: 0600, and 0700 for a directory it makes
 Identity::peer_id(&self) -> PeerId
 pub use coqui_peer::PeerId;                                           // Display and FromStr: sha256:<hex>
@@ -28,7 +29,9 @@ Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Rem
 
 pub struct Link;                                                      // Debug; closes on drop
 Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only
-Link::knock(&door::PipeName, &Identity, peer: PeerId) -> Result<Link, Error>  // at a door of this computer
+Link::knock(&door::PipeName, &Identity, peer: impl Into<Option<PeerId>>) -> Result<Link, Error>  // at a door of this computer;
+                                                                      // None: whoever has the door, which the system says is this user's
+Link::peer(&self) -> PeerId                                           // the key the other end proved
 Link::over(Wire, &Identity, peer: PeerId) -> Result<Link, Error>
 Link::is_up(&self) -> bool
 Link::request(&self, Protocol, &[u8], within: Option<Duration>) -> Result<Zeroizing<Vec<u8>>, Error>
@@ -37,6 +40,8 @@ Link::{write(Writing), remove(Removing)}(&self, .., within: Option<Duration>) ->
 pub struct Dialer;                                                    // Debug; one link, made at the first question and again when it ended
 Dialer::new(dial: impl Fn() -> Result<Link, Error> + Send + Sync + 'static) -> Dialer
 Dialer::to(address: String, peer: PeerId, identity: Option<PathBuf>) -> Dialer
+Dialer::at_door(chosen: Option<String>, peer: Option<PeerId>, identity: Option<PathBuf>) -> Dialer   // door::shared(chosen), looked up
+                                                                      // for each link; identity None: Identity::program_path
 Dialer::ask(&self, impl Fn(&Link) -> Result<T, Error>) -> Result<T, Error>     // may run the closure twice
 Dialer::ask_once(&self, impl FnOnce(&Link) -> Result<T, Error>) -> Result<T, Error>   // for what must not be done twice
 
@@ -71,12 +76,17 @@ pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PRO
   ```rust
   pub use coqui_transport_pipe::{Listener, PipeName, Stream};
   door::name(purpose: &str) -> Result<PipeName, DoorError>      // this user's own for that purpose: guacara-<purpose>-<user>
-  door::named(text: &str) -> Result<PipeName, DoorError>        // "pipe:NAME", or "unix:PATH" where there are sockets
+  door::named(text: &str) -> Result<PipeName, DoorError>        // "pipe://NAME", or "pipe:///PATH" where there are sockets
+  door::shared(chosen: Option<&str>) -> Result<PipeName, DoorError>   // where vaults are shared here: chosen, else the variable
+                                                                // GUACARA_SOCK (door::VARIABLE), else name("programs")
   door::listen(&PipeName) -> Result<Listener, DoorError>
   door::knock(&PipeName) -> Result<Stream, DoorError>           // a connection, once the system says it is this user's
   door::is_ours(&Stream) -> bool                                // not being told counts as no
   pub enum DoorError { NotRunning, NotOurs, Taken, Failed(String) }   // non_exhaustive
   ```
+
+  `door::shared` never goes on: a text that names no door, or a door where nobody answers, is the answer. Only programs that ask
+  read the variable; where the desktop app listens is in its settings.
 
   Both ends look who the system says is at the other: nothing is sent to another user's program, nor answered. It says
   nothing of which program it is; that is the proven key, as over TCP.

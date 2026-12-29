@@ -5,8 +5,8 @@
 [![License: MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-blue.svg)](https://github.com/Boriken-Dev/guacara/blob/main/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Boriken-Dev/guacara/test.yml)](https://github.com/Boriken-Dev/guacara/actions/workflows/test.yml)
 
-A Guácara provider over **another machine's Guácara**: the items a paired machine lets this one use, asked over a proven
-link each time. A reference names one as `secret:<instance>/<their instance>%2F<their item>#<field>`.
+A Guácara provider over **another Guácara**: the items that a paired machine, or a program that shares vaults on this computer
+such as the desktop app, lets this one use, asked over a proven link each time. A reference names one as `secret:<instance>/<their instance>%2F<their item>#<field>`.
 
 ## Features
 
@@ -46,6 +46,15 @@ peer = "sha256:..."                  # as `guacara peers list` shows it
 ```bash
 guacara list desk
 guacara get --show secret:desk/vault%2Fgithub#password
+```
+
+What is shared on this computer needs no address and no id. Where that is comes from the variable `GUACARA_SOCK`
+(`pipe://NAME`, `pipe:///PATH`), or else is this user's usual place; the desktop app shares there once `Let other programs ask`
+is on, and asks about each program the first time. It gives nothing from a vault that is locked.
+
+```toml
+[instances.here]
+provider = "remote"
 ```
 
 ## API overview

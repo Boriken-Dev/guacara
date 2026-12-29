@@ -35,7 +35,7 @@ nobody at the screen can go on instead of waiting.
 - **[`guacara-secrets-file`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/file)**: a provider
   that keeps items in an encrypted file opened by a password or a key, with a plugin library beside it.
 - **[`guacara-secrets-remote`](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/remote)**: a provider
-  over another machine's Guácara, with a plugin library beside it.
+  over another Guácara, of another machine or shared on this computer, with a plugin library beside it.
 - **[`guacara-link`](https://github.com/Boriken-Dev/guacara/tree/main/crates/guacara-link)**: the link between two
   machines: pairing by a PIN, proven keys, and signing, reading and writing over it. What a paired machine may do is
   chosen as it is paired: none, read, modify or full.
@@ -96,7 +96,7 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
 | `guacara-secrets-file` | the provider that keeps items in a sealed file |
 | `guacara-secrets-file-plugin` | that provider as a library a host loads |
-| `guacara-secrets-remote` | the provider over another machine's Guácara |
+| `guacara-secrets-remote` | the provider over another Guácara, of another machine or shared on this computer |
 | `guacara-secrets-remote-plugin` | that provider as a library a host loads |
 | `guacara-link` | the paired link between two machines |
 | `guacara-browser` | the browser link: pairing, which logins match a site, the relay a browser starts |

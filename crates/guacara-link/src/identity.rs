@@ -47,6 +47,23 @@ impl Identity {
             .map_err(|_| failed(&"no configuration directory was found: name the file"))
     }
 
+    /// Where a program's own is kept when nothing names a file: `guacara/programs/NAME.pem` in the user's configuration
+    /// directory, by the name of the program's file. Whoever shares vaults on this computer knows the program by it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Identity`] when the system names no such directory or not the program.
+    pub fn program_path() -> Result<PathBuf, Error> {
+        let program = std::env::current_exe().map_err(|error| failed(&error.kind()))?;
+        let name = program
+            .file_stem()
+            .ok_or_else(|| failed(&"the program's file has no name: name the file"))?;
+        let mut file = name.to_owned();
+        file.push(".pem");
+        let own = Self::default_path()?;
+        Ok(own.with_file_name("programs").join(file))
+    }
+
     /// The one `path` holds, made there when there is none. On Unix the file is its owner's alone, and so is a
     /// directory made for it; elsewhere it is as private as its directory.
     ///

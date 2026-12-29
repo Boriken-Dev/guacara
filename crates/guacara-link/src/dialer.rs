@@ -6,7 +6,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use coqui_peer::PeerId;
 
-use crate::{Error, Identity, Link};
+use crate::{Error, Identity, Link, door};
 
 type Dial = Box<dyn Fn() -> Result<Link, Error> + Send + Sync>;
 
@@ -35,17 +35,40 @@ impl Dialer {
     /// with no `path`, [`Identity::default_path`].
     #[must_use]
     pub fn to(address: String, peer: PeerId, path: Option<PathBuf>) -> Self {
+        Self::as_identity(path, Identity::default_path, move |identity| {
+            Link::dial(&address, identity, peer)
+        })
+    }
+
+    /// Knocks where vaults are shared on this computer, at the door `chosen` names or else as [`door::shared`] says, looked up
+    /// for each link. `peer` as in [`Link::knock`]; `path` as in [`Dialer::to`], but [`Identity::program_path`] with none.
+    #[must_use]
+    pub fn at_door(chosen: Option<String>, peer: Option<PeerId>, path: Option<PathBuf>) -> Self {
+        Self::as_identity(path, Identity::program_path, move |identity| {
+            let door = door::shared(chosen.as_deref()).map_err(|error| Error::Unreachable {
+                why: error.to_string(),
+            })?;
+            Link::knock(&door, identity, peer)
+        })
+    }
+
+    /// Makes each link with `link`, as the identity `path` holds, or else the file `usual` names.
+    fn as_identity(
+        path: Option<PathBuf>,
+        usual: fn() -> Result<PathBuf, Error>,
+        link: impl Fn(&Identity) -> Result<Link, Error> + Send + Sync + 'static,
+    ) -> Self {
         let identity = OnceLock::new();
         Self::new(move || {
             let identity = match identity.get() {
                 Some(identity) => identity,
                 None => {
-                    let path = path.clone().map_or_else(Identity::default_path, Ok)?;
+                    let path = path.clone().map_or_else(usual, Ok)?;
                     let opened = Identity::open_or_create(&path)?;
                     identity.get_or_init(|| opened)
                 }
             };
-            Link::dial(&address, identity, peer)
+            link(identity)
         })
     }
 
