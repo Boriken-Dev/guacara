@@ -35,15 +35,15 @@ PLACE]... [--no-place] [--show]`,
 `copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
 <reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
-`ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDR:PORT] [--announce]`, `peers list`, `peers near [--wait s]`,
-`peers pair <name> [[--listen ADDR:PORT] [--announce] | --to HOST:PORT [--address HOST:PORT]]`, `peers remove <name>`,
+`ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDR:PORT] [--announce] [--http ADDR:PORT]`, `peers list`, `peers near [--wait s]`,
+`peers pair <name> [[--listen ADDR:PORT] [--announce] | --to HOST:PORT [--address HOST:PORT]]`, `peers remove <name>`, `clients list`, `clients add <name> [--access LEVEL] [--unasked]`, `clients remove <name>`,
 `native install [--browser B]... [--extension ID]... [--profile DIR]`, `native uninstall`, `native status`, `native-host`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
   trailing newline dropped), else from a prompt that does not echo; never from an argument.
 - `get` prints state, field names, kinds and revision; with `--show` the value alone and one newline on standard
-  output (with `--format json` it is in the document). Nothing else prints a value. `act` never prints a lease or a
+  output (with `--format json` it is in the document). `clients add` prints the key it made, once. Nothing else prints a value. `act` never prints a lease or a
   token. `set` with no field in the reference writes the field `password`.
 - `set` builds a `Writing` from its flags. The value on standard input (or a prompt) is kept in the field `--field`
   names, else the reference's field, else `password`, and is read only when `--field` is given or no other flag gives

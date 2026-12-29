@@ -35,6 +35,10 @@ guacara-secrets-remote = { path = "providers/secrets/remote" }
 # revision of it: a host that links this pins the same one.
 guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "bb8157dae8ffe2aee6a101d6c907fe87e28730f3", features = ["provider"] }
 # Rests after a no: how often a person is asked about a peer or a program. It pins the same guatiao.
+# Making a key and its digest.
+coqui-access-kit = { git = "https://github.com/Boriken-Dev/coqui-access", rev = "41c797c6167194c0090be46ef8a889a498d10616" }
+axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
+tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread", "sync", "time"] }
 batey = { git = "https://github.com/Boriken-Dev/batey", rev = "32159bb8ea00a2a0ecdd962b3db0e7210bb75033" }
 # A reference's parts are percent-encoded, so an item's name may hold any character.
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }

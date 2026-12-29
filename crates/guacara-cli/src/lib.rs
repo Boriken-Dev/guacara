@@ -11,6 +11,7 @@ extern crate alloc;
 
 mod act;
 mod cache;
+mod clients;
 mod copy;
 mod get;
 mod instances;
@@ -31,6 +32,7 @@ mod serve;
 mod set;
 mod ssh_agent;
 mod state;
+mod tables;
 mod unlock;
 
 use alloc::sync::Arc;
@@ -148,6 +150,8 @@ pub enum Command {
     Serve(serve::Args),
     /// The paired machines: list, pair, remove.
     Peers(peers::Args),
+    /// The programs that ask over HTTP with a key of their own: list, add, remove.
+    Clients(clients::Args),
     /// Serve tools to an agent over standard input and output (the Model Context Protocol).
     Mcp(mcp::Args),
     /// Register this program with the browsers of this user, for the extension that fills logins from the desktop app.
@@ -369,6 +373,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Command::SshAgent(args) => ssh_agent::run(&mut context, args),
         Command::Serve(args) => serve::run(&mut context, args),
         Command::Peers(args) => peers::run(&mut context, args),
+        Command::Clients(args) => clients::run(&mut context, args),
         Command::Mcp(args) => mcp::run(&mut context, args),
         Command::Native(_) | Command::NativeHost => {
             unreachable!("answered before a vault is opened")

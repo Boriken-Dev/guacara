@@ -302,3 +302,54 @@ fn a_machine_paired_with_a_level_does_what_the_level_says() {
     assert!(gone.status.success(), "{}", text(&gone.stderr));
     assert!(!text(&holds.run(&["peers", "list"], None).stdout).contains("rule on"));
 }
+
+#[test]
+fn a_script_with_a_key_reads_over_http_and_not_once_it_is_taken_out() {
+    let holds = Machine::new(
+        "http",
+        &format!(
+            "[instances.vault]\nprovider = \"guacara_secrets_memory\"\n\
+             [[instances.vault.settings.items]]\nid = \"mail\"\n\
+             [[instances.vault.settings.items.fields]]\nname = \"password\"\nvalue = \"{SECRET}-mail\"\n"
+        ),
+    );
+    let made = holds.run(
+        &["clients", "add", "script", "--access", "read", "--unasked"],
+        None,
+    );
+    assert!(made.status.success(), "{}", text(&made.stderr));
+    let key = text(&made.stdout).trim_end().to_owned();
+    assert!(key.starts_with("guacara_") && !text(&made.stderr).contains(&key));
+    let kept = std::fs::read_to_string(holds.config()).expect("read");
+    assert!(kept.starts_with("# http") && !kept.contains(&key));
+    let listed = holds.run(&["clients", "list"], None);
+    assert!(text(&listed.stdout).starts_with("script\tread\tunasked\tsha256:"));
+    let again = holds.run(&["clients", "add", "script"], None);
+    assert_eq!(again.status.code(), Some(2));
+
+    let mut serving = holds.start(&["serve", "--http", "127.0.0.1:0"]);
+    serving.after("listening ");
+    serving.after("id ");
+    let at = serving.after("http ");
+    let read = || {
+        let mut stream = std::net::TcpStream::connect(&at).expect("it answers");
+        let request = format!(
+            "GET /v1/items/vault%2Fmail/fields HTTP/1.1\r\nHost: {at}\r\nAuthorization: Bearer {key}\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(request.as_bytes()).expect("sent");
+        let mut answer = String::new();
+        std::io::Read::read_to_string(&mut stream, &mut answer).expect("an answer");
+        answer
+    };
+    let answer = read();
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(&format!("{SECRET}-mail")));
+    let removed = holds.run(&["clients", "remove", "script"], None);
+    assert!(removed.status.success(), "{}", text(&removed.stderr));
+    let answer = read();
+    assert!(
+        answer.starts_with("HTTP/1.1 401") && !answer.contains(SECRET),
+        "{answer}"
+    );
+    let gone = holds.run(&["clients", "remove", "script"], None);
+    assert_eq!(gone.status.code(), Some(4));
+}

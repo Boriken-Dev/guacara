@@ -11,6 +11,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
 | `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
+| `rest` | `guacara::rest`: the vaults, and the tools for an agent, over HTTP, for programs with a key (axum, tokio); implies `serve` and `mcp` | off |
 | `sign` | `Guacara::sign` with the key an item holds, `Guacara::public_keys`, `KeyInfo` (`ssh-key`, `rsa`) | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
 | `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` and `share` | off |
@@ -269,10 +270,10 @@ pub struct PeerSettings { pub id: String, pub address: Option<String>, pub acces
                           pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                           pub confirm: bool /* true */ }
 pub struct Rule { pub on: String /* <vault> or <vault>/<item id> */, pub allow: Vec<String> /* [] */, pub deny: Vec<String> /* [] */ }
-pub struct ProgramSettings { pub id: String, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
+pub struct ProgramSettings { pub id: String, pub by_key: bool /* false: over the link */, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
                              pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                              pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
-pub struct ServeSettings { pub listen: Option<String> /* none */, pub announce: bool /* false */, pub identity: Option<PathBuf>,
+pub struct ServeSettings { pub listen: Option<String> /* none */, pub announce: bool /* false */, pub http: Option<String> /* none */, pub http_hosts: Vec<String> /* [] */, pub http_origins: Vec<String> /* [] */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */,
                            pub programs_in_app: bool /* false */, pub door: Option<String>,
                            pub programs_id: Option<String> /* the app's id, written by the app */ }
@@ -417,6 +418,7 @@ Shares::new(name: &str, Arc<dyn Keeper>) -> Shares                    // callers
     .serve_programs(&self, &pipe::Listener, &Identity, &Arc<AtomicBool>)       // guacara_link::door::listen; each blocks until the flag
     .serve_machines(&self, &TcpListener, &Identity, &Arc<AtomicBool>)
     .serve_keys(&self, &pipe::Listener, &Arc<AtomicBool>)                      // ssh_agent::listen
+    .serve_http(&self, TcpListener, &Arc<AtomicBool>) -> Result<(), Error>     // feature `rest`, below: the programs with `by_key`
     .forget_program(&self, path: Option<&str>)                        // may be asked about again at once
 pub enum Wants { Sign, Read, Add, Change, Remove, Allow }
 pub struct Question { id: u32, wants, machine, machine_id: Option<PeerId>, program, program_id: Option<PeerId>, program_path,
@@ -437,6 +439,41 @@ pub struct Shown { pub question: Question, pub behind: u32, pub same: u32 }
 - `Questions` shows one at a time, of another machine or program than the last when one waits, for two minutes; an answer counts only
   for the one shown. Raise the flag of what is served, then call `look_again`, and what waits ends.
 - A question's texts were written by a vault, a program or another machine: draw them as plain text.
+
+## Over HTTP (feature `rest`: `guacara::rest`; `guacara serve --http`, `guacara clients`)
+
+```rust
+pub const KEY_PREFIX: &str = "guacara_";
+rest::new_key() -> Result<(Secret<String>, PeerId), Error>            // the key, kept nowhere, and the id to keep for it
+pub struct Reach { pub hosts: Vec<String> /* [] */, pub origins: Vec<String> /* [] */ }   // Default, non_exhaustive; Reach::of(&ServeSettings)
+rest::serve(TcpListener, Arc<dyn guacara_link::Serving>, Reach, &Arc<AtomicBool>) -> Result<(), Error>   // blocks; any address
+```
+
+| Request | Answer |
+| --- | --- |
+| `GET /v1/vaults` | `Vaulted` |
+| `GET /v1/items?query=&host=&under=&deep=&after=&limit=` | `Listed` |
+| `POST /v1/items` with a `Writing` | `Written` |
+| `GET /v1/items/ID` | `Looked` |
+| `PATCH /v1/items/ID` with a `Writing` | `Written` |
+| `DELETE /v1/items/ID?expect=` | `Written` |
+| `GET /v1/items/ID/fields?name=&unless_revision=` | `Read`, with the values; `name` once for each field |
+| `POST /mcp` with a message of the Model Context Protocol | its answer; 202 for one that takes none |
+
+- For a script with neither this library nor the link. `Authorization: Bearer KEY`; `ID` is the id a listing gives, its `/` as `%2F`.
+  Bodies are the models as JSON. The status: 200 done, 202 waiting, 400 not understood, 401 no known key, 403 refused, 404 missing,
+  409 conflict or ambiguous, 422 needs input, 423 locked, 429 more than 4 of one key or 32 in all wait, 502 unreachable, 503 unavailable.
+- A key is a program of the settings with `by_key = true`: its grants, rules and `confirm` count as for any other. Its id is made from
+  the key in a way of its own, so an id on the link is good for nothing here, nor the other way round.
+- The defaults are for this computer, and each can be changed. A web page is answered when `serve.http_origins` names where it is from
+  (`*` any), with what its browser asks for first. A `Host` that is a name other than `localhost` is answered when `serve.http_hosts` has
+  it (`*` any); an address always is, since a page that points its own name here cannot name one.
+- `/mcp` is for an agent: `list_vaults`, `list_items`, `look_item`, `read_secret`, `add_item`, `update_item`, `remove_item`, over the
+  same requests, so the key's grants decide and the `agents` settings, which are for `guacara mcp`, do not. An item is `<vault>/<item>`; a
+  field to write takes one of `generate`, `public` and `value`. It has no session, no stream (`GET` is 405) and no tool that runs a program.
+- HTTP is not encrypted. On `127.0.0.1` nobody else is on the way. On an address other machines reach, whoever is reads keys and values:
+  the command warns and serves; put something that encrypts in front of it (a TLS proxy, an SSH tunnel), or use the link, which is
+  encrypted. Whoever listens on the port first, another user of this computer too, is sent the key: keep the port the same.
 
 ## Paired machines (feature `peers`: `guacara::peers`; `guacara serve`, `guacara peers`)
 

@@ -407,9 +407,33 @@ impl Shares {
                 stop: Arc::clone(stop),
                 path: process.and_then(runs_from),
                 process,
+                by_key: false,
             })
         };
         guacara_link::serve_door(listener, identity, &answers, stop);
+    }
+
+    /// Answers over HTTP the programs in the settings that have a key ([`ProgramSettings::by_key`]), until `stop` is raised.
+    /// Blocks. Nobody is asked about a key that is not there.
+    ///
+    /// # Errors
+    ///
+    /// As [`rest::serve`](crate::rest::serve).
+    #[cfg(feature = "rest")]
+    pub fn serve_http(
+        &self,
+        listener: TcpListener,
+        stop: &Arc<AtomicBool>,
+    ) -> Result<(), crate::Error> {
+        let clients = Clients(Programs {
+            shares: self.clone(),
+            stop: Arc::clone(stop),
+            path: None,
+            process: None,
+            by_key: true,
+        });
+        let reach = crate::rest::Reach::of(&self.keeper.now().1.serve);
+        crate::rest::serve(listener, Arc::new(clients), reach, stop)
     }
 
     /// Forgets how the person answered about programs that run from `path`, so that they may be asked about at once.
@@ -549,11 +573,12 @@ fn name_for(settings: &Settings, path: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-/// The program `settings` know by `id`.
-fn known(settings: &Settings, id: &PeerId) -> Option<(String, ProgramSettings)> {
+/// The program `settings` know by `id`, of those that ask with a key over HTTP or of the others.
+fn known(settings: &Settings, id: &PeerId, by_key: bool) -> Option<(String, ProgramSettings)> {
     settings
         .programs
         .iter()
+        .filter(|(_, held)| held.by_key == by_key)
         .find(|(_, held)| held.id.parse::<PeerId>().is_ok_and(|held| held == *id))
         .map(|(name, held)| (name.clone(), held.clone()))
 }
@@ -565,6 +590,8 @@ struct Programs {
     /// Where the program at the other end runs from, looked up as it connected.
     path: Option<String>,
     process: Option<u32>,
+    /// Whether it asks over HTTP.
+    by_key: bool,
 }
 
 /// When the person may be asked about a program, by where it runs from, when the system says: it makes itself another key whenever
@@ -606,10 +633,14 @@ impl Programs {
         let shares = &self.shares;
         let (guacara, settings) = shares.now();
         let now = {
-            let keeper = Arc::clone(&shares.keeper);
-            move || keeper.now().1.programs
+            let (keeper, by_key) = (Arc::clone(&shares.keeper), self.by_key);
+            move || {
+                let mut programs = keeper.now().1.programs;
+                programs.retain(|_, held| held.by_key == by_key);
+                programs
+            }
         };
-        let guacara = match known(&settings, id) {
+        let guacara = match known(&settings, id, self.by_key) {
             None => guacara,
             Some((name, held)) => {
                 let person = Person {
@@ -639,7 +670,7 @@ impl Programs {
             return false;
         };
         // It may have been answered on another connection since it was looked for.
-        if known(&self.settings(), id).is_some() {
+        if known(&self.settings(), id, self.by_key).is_some() {
             return true;
         }
         let question = Question {
@@ -651,7 +682,9 @@ impl Programs {
             program_path: self.path.clone(),
             ..Question::of(Wants::Allow)
         };
-        let stands = || !self.stop.load(Ordering::SeqCst) && known(&self.settings(), id).is_none();
+        let stands = || {
+            !self.stop.load(Ordering::SeqCst) && known(&self.settings(), id, self.by_key).is_none()
+        };
         let given = match self.shares.keeper.ask(question, &stands) {
             Verdict::Allowed(given) => given,
             Verdict::No => Given {
@@ -700,11 +733,11 @@ impl Answers for Programs {
     }
 
     fn knows(&self, id: &PeerId) -> bool {
-        known(&self.settings(), id).is_some()
+        known(&self.settings(), id, self.by_key).is_some()
     }
 
     fn grants(&self, id: &PeerId, protocol: Protocol) -> bool {
-        if known(&self.settings(), id).is_none() {
+        if known(&self.settings(), id, self.by_key).is_none() {
             return protocol == Protocol::Secrets;
         }
         self.answers(id, Asks::plain(Wants::Read))
@@ -717,7 +750,7 @@ impl Answers for Programs {
     }
 
     fn secrets(&self, id: &PeerId, asking: Asking) -> Option<Value> {
-        let unknown = known(&self.settings(), id).is_none();
+        let unknown = known(&self.settings(), id, self.by_key).is_none();
         if unknown && !self.introduce(id) {
             return None;
         }
@@ -726,6 +759,29 @@ impl Answers for Programs {
         answers
             .grants(id, Protocol::Secrets)
             .then(|| answers.secrets(id, asking))?
+    }
+}
+
+/// Answers the programs that have a key: one that is not in the settings is nobody, and is not asked about.
+#[cfg(feature = "rest")]
+struct Clients(Programs);
+
+#[cfg(feature = "rest")]
+impl Answers for Clients {
+    fn admits(&self, id: &PeerId) -> bool {
+        self.0.knows(id)
+    }
+
+    fn grants(&self, id: &PeerId, protocol: Protocol) -> bool {
+        self.0.knows(id) && self.0.grants(id, protocol)
+    }
+
+    fn ssh_agent(&self, _: &PeerId, _: &[u8]) -> Vec<u8> {
+        Vec::new()
+    }
+
+    fn secrets(&self, id: &PeerId, asking: Asking) -> Option<Value> {
+        self.0.answers(id, Asks::of(&asking)).secrets(id, asking)
     }
 }
 

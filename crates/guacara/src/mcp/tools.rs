@@ -9,7 +9,7 @@ use guacara_api::{
 };
 use guatiao_serde::Presentation;
 
-use super::Server;
+use super::{Reply, Server};
 use crate::agents::names_whole;
 use crate::inject::{
     Binding, Ended, FieldSpec, ResolveError, Source, Stream, Target, build_fields, launch, resolve,
@@ -17,17 +17,11 @@ use crate::inject::{
 use crate::view::{ItemOut, PlaceOut, without_username};
 use crate::{Error, RunPolicy, field_of};
 
-/// What a tool answered: the document, and whether it is a failure the agent should notice.
-pub(super) struct Reply {
-    pub(super) body: Map,
-    pub(super) error: bool,
-}
-
-struct Def {
-    name: &'static str,
-    description: &'static str,
-    schema: &'static str,
-    read_only: bool,
+pub(super) struct Def {
+    pub(super) name: &'static str,
+    pub(super) description: &'static str,
+    pub(super) schema: &'static str,
+    pub(super) read_only: bool,
 }
 
 const DEFS: [Def; 9] = [
@@ -101,8 +95,12 @@ pub(super) fn exists(name: &str) -> bool {
 
 /// The answer to `tools/list`.
 pub(super) fn list() -> Value {
+    listed(&DEFS)
+}
+
+pub(super) fn listed(defs: &[Def]) -> Value {
     let mut tools = List::new();
-    for def in &DEFS {
+    for def in defs {
         let mut tool = Map::new();
         tool.set("name", def.name);
         tool.set("description", def.description);
@@ -141,7 +139,7 @@ pub(super) fn call(server: &Server<'_>, caller: &Caller, name: &str, arguments: 
     }
 }
 
-fn with<T: FromValue>(arguments: &Value, then: impl FnOnce(T) -> Reply) -> Reply {
+pub(super) fn with<T: FromValue>(arguments: &Value, then: impl FnOnce(T) -> Reply) -> Reply {
     match T::from_value(arguments) {
         Ok(parsed) => then(parsed),
         Err(error) => failure(
@@ -230,7 +228,7 @@ fn reply(outcome: &str) -> Map {
 }
 
 /// An answer that is not done, in the words of the library's outcomes (or `invalid` for arguments that do not fit).
-fn failure(outcome: &str, why: &str) -> Reply {
+pub(super) fn failure(outcome: &str, why: &str) -> Reply {
     let mut body = reply(outcome);
     body.set("why", why);
     Reply { body, error: true }

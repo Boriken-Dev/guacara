@@ -12,10 +12,10 @@ use guacara_link::{PeerId, pair_answer, pair_join};
 
 use super::output::print;
 use super::serve::{announce, bind, identity};
+use super::tables::{self, current, is_name};
 use super::{Context, Fail, Run, prompt};
 use guacara::near::{self, Change, Network};
-use guacara::replace_file as replace;
-use guacara::{Access, Error, PeerSettings, Rule, Settings};
+use guacara::{Access, Error, PeerSettings, Rule};
 
 /// The machines this one is paired with. Pairing says who may connect; what a machine may use is what its table
 /// `[peers.<name>]` in the configuration file grants: the level chosen at pairing, and what is named there.
@@ -69,7 +69,7 @@ struct Pair {
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
-enum Level {
+pub(crate) enum Level {
     /// Nothing, until the configuration file names something.
     None,
     /// See and read the items, but no private key.
@@ -81,7 +81,7 @@ enum Level {
 }
 
 impl Level {
-    const fn access(self) -> Access {
+    pub(crate) const fn access(self) -> Access {
         match self {
             Self::None => Access::None,
             Self::Read => Access::Read,
@@ -91,7 +91,7 @@ impl Level {
     }
 }
 
-const fn word(access: Access) -> &'static str {
+pub(crate) const fn word(access: Access) -> &'static str {
     match access {
         Access::None => "none",
         Access::Read => "read",
@@ -228,107 +228,32 @@ fn near(context: &mut Context<'_>, wait: Duration) -> Run {
     Ok(super::DONE)
 }
 
-/// Whether `name` can be written as a table's name with nothing around it.
-fn is_name(name: &str) -> bool {
-    (1..=64).contains(&name.len())
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-}
-
-/// The file's name, which with its first line says its format.
-fn file_name(path: &Path) -> &str {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("guacara.cfg")
-}
-
-fn by_hand(path: &Path, what: &str) -> Fail {
-    Fail::from(Error::Config {
-        why: format!("{}: {what}: edit the file by hand", path.display()),
+/// Adds a peer.
+fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
+    let mut lines = vec![("id", format!("{:?}", peer.id))];
+    if let Some(address) = &peer.address {
+        lines.push(("address", format!("{address:?}")));
+    }
+    if peer.access != Access::None {
+        lines.push(("access", format!("{:?}", word(peer.access))));
+    }
+    tables::add(path, "peers", name, &lines, |settings| {
+        settings.peers.insert(name.to_owned(), peer);
     })
 }
 
-/// The settings in the file as it is now, and its text; none of either when there is no file.
-fn current(path: &Path) -> Result<(Settings, String), Fail> {
-    if !path.exists() {
-        return Ok((Settings::default(), String::new()));
-    }
-    let settings = Settings::from_file(path)?;
-    let text = std::fs::read_to_string(path)?;
-    Ok((settings, text))
-}
-
-/// Writes `text` once it is known to say exactly `wanted`, so an edit of lines never changes anything else.
-fn write(path: &Path, text: &str, wanted: &Settings, name: &str) -> Result<(), Fail> {
-    let dir = path.parent().unwrap_or(Path::new(""));
-    let mut read = Settings::from_slice(text.as_bytes(), file_name(path))?;
-    read.make_absolute(dir);
-    if read != *wanted {
-        return Err(by_hand(
-            path,
-            &format!("the table of {name:?} cannot be edited"),
-        ));
-    }
-    Ok(replace(path, text)?)
-}
-
-/// Adds a peer: its table at the end of a TOML file, whose other lines stay as they are.
-fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
-    let (mut settings, mut text) = current(path)?;
-    let (id, address, access) = (peer.id.clone(), peer.address.clone(), peer.access);
-    settings.peers.insert(name.to_owned(), peer);
-    if !guacara::is_toml(text.as_bytes(), file_name(path))? {
-        return Ok(settings.write_file(path)?);
-    }
-    if !text.is_empty() && !text.ends_with('\n') {
-        text.push('\n');
-    }
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    text.push_str(&format!("[peers.{name}]\nid = \"{id}\"\n"));
-    if let Some(address) = address {
-        text.push_str(&format!("address = {address:?}\n"));
-    }
-    if access != Access::None {
-        text.push_str(&format!("access = \"{}\"\n", word(access)));
-    }
-    write(path, &text, &settings, name)
-}
-
-/// `text` without the table `[peers.<name>]` and those of its rules: each header and the lines up to the next one.
-fn without(text: &str, name: &str) -> String {
-    let headers = [format!("[peers.{name}]"), format!("[[peers.{name}.rules]]")];
-    let mut inside = false;
-    text.split_inclusive('\n')
-        .filter(|line| {
-            let line = line.trim();
-            if line.starts_with('[') {
-                inside = headers
-                    .iter()
-                    .filter_map(|header| line.strip_prefix(header.as_str()))
-                    .any(|rest| rest.is_empty() || rest.trim_start().starts_with('#'));
-            }
-            !inside
-        })
-        .collect()
-}
-
 fn remove(context: &mut Context<'_>, name: &str) -> Run {
-    let path = context.config.clone();
-    let (mut settings, text) = current(&path)?;
-    let Some(peer) = settings.peers.remove(name) else {
+    let mut peer = None;
+    tables::remove(&context.config, "peers", name, |settings| {
+        peer = settings.peers.remove(name);
+        peer.is_some()
+    })?;
+    let Some(peer) = peer else {
         return Err(Fail::new(
             super::MISSING,
             format!("no machine named {name:?} is paired"),
         ));
     };
-    if guacara::is_toml(text.as_bytes(), file_name(&path))? {
-        write(&path, &without(&text, name), &settings, name)?;
-    } else {
-        settings.write_file(&path)?;
-    }
     let out = PeerOut::of(name, &peer);
     print(context, &out, |w| writeln!(w, "removed {name}"))?;
     Ok(super::DONE)
@@ -429,35 +354,5 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         What::Pair(args) => pair(context, &args),
         What::Near { wait } => near(context, Duration::from_secs(wait)),
         What::Remove { name } => remove(context, &name),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const TEXT: &str = "# mine\n[cache]\nenabled = true # kept\n\n[peers.a] # one\nid = \"x\"\nsecrets = [\n  \"v/i\",\n]\n\n[peers.ab]\nid = \"y\"\n";
-
-    #[test]
-    fn a_table_is_taken_out_and_the_other_lines_stay() {
-        let ruled = format!("{TEXT}\n[[peers.a.rules]]\non = \"work\"\ndeny = [\"full\"]\n");
-        assert_eq!(
-            without(&ruled, "a").trim_end(),
-            without(TEXT, "a").trim_end()
-        );
-        let left = without(TEXT, "a");
-        assert_eq!(
-            left,
-            "# mine\n[cache]\nenabled = true # kept\n\n[peers.ab]\nid = \"y\"\n"
-        );
-        assert_eq!(without(TEXT, "b"), TEXT);
-    }
-
-    #[test]
-    fn a_name_needs_no_quotes() {
-        assert!(is_name("lap-top_2"));
-        for bad in ["", "a.b", "a b", "a]", "ñ", "a\n"] {
-            assert!(!is_name(bad), "{bad:?}");
-        }
     }
 }

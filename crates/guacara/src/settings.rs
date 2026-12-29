@@ -183,6 +183,8 @@ impl Default for PeerSettings {
 pub struct ProgramSettings {
     /// Its id, `sha256:...`, from the key it proves.
     pub id: String,
+    /// Whether it asks over HTTP with a key of its own, which its id was made from, and not over the link.
+    pub by_key: bool,
     /// Where the system said it runs from when the person was asked. It tells the person which program this is; the key
     /// is what is checked.
     pub path: Option<String>,
@@ -202,6 +204,7 @@ impl Default for ProgramSettings {
     fn default() -> Self {
         Self {
             id: String::new(),
+            by_key: false,
             path: None,
             access: Access::None,
             secrets: Vec::new(),
@@ -239,6 +242,14 @@ pub struct ServeSettings {
     /// Whether the local network is told that this machine shares vaults, by its name and its port, while it listens for
     /// others. Everybody there can read that; who may connect stays the same.
     pub announce: bool,
+    /// The address and port `guacara serve` answers over HTTP on: each program with a key that `guacara clients add` made. Absent,
+    /// none. `127.0.0.1:7723` is for this computer alone. On an address other machines reach, such as `0.0.0.0:7723`, whoever is
+    /// on the way reads the keys and the values, since HTTP is not encrypted.
+    pub http: Option<String>,
+    /// The names HTTP is asked by besides `localhost` and an address, such as `desk.example.org`; `*` for any.
+    pub http_hosts: Vec<String>,
+    /// The web pages that may ask over HTTP, as `https://tools.example.org`; `*` for any. Empty, none.
+    pub http_origins: Vec<String>,
     /// The file that holds this machine's identity, made when it is not there. Absent, `guacara/identity.pem` in the
     /// user's configuration directory. A relative path read from a file is relative to that file's directory.
     pub identity: Option<PathBuf>,

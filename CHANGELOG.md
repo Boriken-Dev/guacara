@@ -10,6 +10,11 @@ All notable changes to this project are documented here. The format is based on
 
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
+- `guacara serve --http 127.0.0.1:7723` (`serve.http`) answers scripts over HTTP, each with a key that `guacara clients add` makes:
+  it lists, reads and writes within the same grants, rules and questions as a paired machine. An agent finds the tools for its key at
+  `/mcp` there. Off by default. Any address can be given (HTTP is not encrypted, and the command says so on one that others reach);
+  web pages and other host names are answered once `serve.http_origins` and `serve.http_hosts` name them. `guacara::rest` (feature
+  `rest`) for other programs.
 - `guacara serve --announce` (`serve.announce`) tells the local network that this machine shares vaults, and `guacara peers near` lists
   those that do. Off by default: a name, an address and a port, no vault and no id. `guacara::near` (feature `near`) for other programs.
 - `passes_on` for an instance over another machine or program (`remote`): machines paired with this one and programs let in here
