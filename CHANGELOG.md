@@ -440,3 +440,7 @@ All notable changes to this project are documented here. The format is based on
 - The configuration file is `guacara/guacara.cfg` in the platform's configuration directory; it was `guacara.toml` beside that folder.
   A first line may name its format (`#!json`), and without one it is TOML. The app and `guacara peers` keep the format a file has.
   A relative path in it stays relative when they write the file.
+
+### Fixed
+
+- The app sees at once that a vault locked itself after its own time; it went on listing its items until something was read.

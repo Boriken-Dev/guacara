@@ -106,6 +106,7 @@ class FakeCore implements Core {
     bool relays = false,
     bool passesOn = false,
     bool passesOnKeys = false,
+    int? locksIn,
     InstanceRowState? state,
     String? why,
     List<FakeItem> holds = const [],
@@ -123,6 +124,7 @@ class FakeCore implements Core {
       relays: relays,
       passesOn: passesOn,
       passesOnKeys: passesOnKeys,
+      locksIn: locksIn,
       why: why,
     );
   }
@@ -143,6 +145,7 @@ class FakeCore implements Core {
     bool relays = false,
     bool passesOn = false,
     bool passesOnKeys = false,
+    int? locksIn,
     String? why,
   }) => InstanceRow(
     name: name,
@@ -171,6 +174,7 @@ class FakeCore implements Core {
     relays: relays,
     passesOn: passesOn,
     passesOnKeys: passesOnKeys,
+    locksIn: locksIn,
   );
 
   InstanceRow _with(String name, InstanceRowState state) {

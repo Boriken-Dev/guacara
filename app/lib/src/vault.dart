@@ -114,6 +114,24 @@ class Vault extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// For each open vault that locks itself, when it does. It is read again then: nobody else says that it locked.
+  final Map<String, Timer> _locks = {};
+
+  void _awaitLock(InstanceRow row) {
+    _locks.remove(row.name)?.cancel();
+    final seconds = row.locksIn;
+    if (_disposed ||
+        seconds == null ||
+        row.state != InstanceRowState.unlocked) {
+      return;
+    }
+    // A vault that opened itself again meanwhile is waited for anew.
+    _locks[row.name] = Timer(
+      Duration(seconds: seconds + 1),
+      () => unawaited(restate(row.name)),
+    );
+  }
+
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
@@ -122,6 +140,9 @@ class Vault extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final each in _locks.values) {
+      each.cancel();
+    }
     concealing.dispose();
     super.dispose();
   }
@@ -134,12 +155,16 @@ class Vault extends ChangeNotifier {
     try {
       final config = await core.config();
       rows = await core.instances();
+      rows!.forEach(_awaitLock);
       problem = config.problem == null
           ? null
           : 'The configuration at ${config.path} could not be read: ${config.problem}';
     } on CoreFailure catch (failure) {
       rows ??= const [];
       problem = failure.message;
+    }
+    for (final name in [..._locks.keys]) {
+      if (rowOf(name) == null) _locks.remove(name)?.cancel();
     }
     if (rowOf(instance) == null) {
       instance = rows!.firstOrNull?.name;
@@ -209,6 +234,7 @@ class Vault extends ChangeNotifier {
     final now = rows;
     if (now == null) return;
     rows = [for (final each in now) each.name == row.name ? row : each];
+    _awaitLock(row);
     if (row.state != InstanceRowState.unlocked) {
       _listed.remove(row.name);
       _places.remove(row.name);

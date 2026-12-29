@@ -9,7 +9,7 @@ import 'package:caney/src/windows/seam.dart' show FlutterWindows;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/settings.dart';
-import 'package:guacara/src/core/ways.g.dart';
+import 'package:guacara/src/core/core.dart';
 import 'package:guacara/src/login_setting.dart';
 import 'package:guacara/src/quick.dart';
 import 'package:guacara/src/vault.dart';
@@ -194,6 +194,22 @@ void main() {
       expect(found(), contains('desk lab/x'));
     },
   );
+
+  testWidgets('a vault that locks itself shows nothing from then on', (
+    tester,
+  ) async {
+    core.add('short', unlocked: true, locksIn: 25, holds: [login('x', 'Xylo')]);
+    await vault.refresh();
+    expect(findItems(vault, 'xylo'), hasLength(1));
+    core.add('short', password: 'right', holds: [login('x', 'Xylo')]);
+    await tester.pump(const Duration(seconds: 25));
+    expect(vault.listedOf('short'), isNotNull);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(vault.rowOf('short')!.state, InstanceRowState.locked);
+    expect(vault.listedOf('short'), isNull);
+    expect(findItems(vault, 'xylo'), isEmpty);
+  });
 
   testWidgets('Enter copies the password, private, and shows it nowhere', (
     tester,
