@@ -107,6 +107,7 @@ All notable changes to this project are documented here. The format is based on
   it is told of the vaults it may use, with what it may do there, never of a third machine's.
 - `Builder::reads_settings`: a program that keeps its vaults' settings in its own configuration says what its own references
   (`file:…`) stand for in a sensitive one.
+- `guacara`: `Builder::lends` looks for providers in a registry the program goes on using itself, after the library's own.
 - The browser extension (`clients/browser`, Chrome, Edge and Firefox): it lists the logins of
   the site in front and fills one after a click, from the running app. It has no vault, no permission for any site and
   no dependency, fills only fields that can be seen, in the page or a frame of its own origin, and never submits.

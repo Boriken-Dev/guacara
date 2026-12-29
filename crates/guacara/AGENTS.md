@@ -30,6 +30,7 @@ without its values but a public user name; an agent (`mcp`) and a paired machine
 ```rust
 Guacara::builder() -> Builder
 Builder::registry(self, Registry) -> Self        // the caller's registry; without one an empty one is made
+Builder::lends(self, Arc<Registry>) -> Self      // looked in too, after its own; the caller keeps using it, nothing is added to it
 Builder::library(self, name, Library) -> Self    // a library linked into the program; may be repeated
 Builder::libraries(self, impl IntoIterator<Item = (name, Library)>) -> Self
 pub type Library = fn(guatiao::library::Host) -> Option<LibraryParts>;   // what `guatiao::local_providers!` writes

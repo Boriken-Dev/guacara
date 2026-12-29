@@ -59,6 +59,30 @@ fn build(instances: Vec<(&str, InstanceSettings)>) -> Guacara {
         .expect("builds")
 }
 
+#[test]
+fn a_provider_is_found_in_a_registry_the_program_goes_on_using() {
+    let mine = Arc::new(registry());
+    let mut settings = Settings::default();
+    let vault = memory(vec![item("mail", "password", "kept")], None);
+    settings.instances.insert("vault".to_owned(), vault);
+    let build = || Guacara::builder().settings(settings.clone());
+    let without = build().build().expect("builds");
+    let caller = unattended();
+    let asked = reference("secret:vault/mail#password");
+    assert!(matches!(
+        without.resolve(&asked, &caller),
+        Err(Error::UnknownProvider { .. })
+    ));
+    let with = build().lends(Arc::clone(&mine)).lends(mine).build();
+    let with = with.expect("builds");
+    let own = Guacara::builder().registry(registry()).build();
+    let own = own.expect("builds").providers().len();
+    assert_eq!(with.providers().len(), own, "one offered twice is one");
+    assert!(with.settings_schema("guacara_secrets_memory").is_some());
+    let read = with.resolve(&asked, &caller).expect("answers");
+    assert_eq!(read.fields[0].value.expose(), "kept");
+}
+
 fn reference(text: &str) -> Reference {
     text.parse().expect("a reference")
 }
