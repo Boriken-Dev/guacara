@@ -58,9 +58,25 @@ class _CopySecret extends ContextAction<CopySelectionTextIntent> {
   }
 }
 
-/// The menu of a field that shows no secret: Flutter's own.
+/// The menu of a field that shows no secret: Flutter's own, its paste as [PasteTextIntent] is handled around the field.
 Widget plainMenu(BuildContext context, EditableTextState field) =>
-    AdaptiveTextSelectionToolbar.editableText(editableTextState: field);
+    AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: field.contextMenuAnchors,
+      buttonItems: [
+        for (final entry in field.contextMenuButtonItems)
+          entry.type == ContextMenuButtonType.paste
+              ? entry.copyWith(onPressed: () => _paste(field))
+              : entry,
+      ],
+    );
+
+void _paste(EditableTextState field) {
+  field.hideToolbar();
+  // From inside the field, where its own actions are found; around it only what overrides them is.
+  final inside = field.widget.focusNode.context;
+  if (inside == null) return;
+  Actions.invoke(inside, const PasteTextIntent(SelectionChangedCause.toolbar));
+}
 
 /// The menu of a field that shows a secret: copying and cutting as in [SecretCopies], pasting and selecting, and nothing
 /// that hands the text to another program.
@@ -80,7 +96,9 @@ Widget secretMenu(BuildContext context, EditableTextState field) {
           ContextMenuButtonType.cut => entry.copyWith(
             onPressed: copy(cut: true),
           ),
-          ContextMenuButtonType.paste ||
+          ContextMenuButtonType.paste => entry.copyWith(
+            onPressed: () => _paste(field),
+          ),
           ContextMenuButtonType.selectAll => entry,
           _ => null,
         },

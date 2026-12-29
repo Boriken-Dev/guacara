@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
+import 'line_paste.dart';
 import 'secret_copy.dart';
 import 'vault.dart';
 
@@ -57,7 +58,8 @@ class _Field {
     this.stored = false,
   }) : name = TextEditingController(text: name),
        value = TextEditingController(text: value),
-       initial = value;
+       initial = value,
+       lines = hasLines(value);
 
   final TextEditingController name, value;
   final String initial;
@@ -67,6 +69,12 @@ class _Field {
   final bool stored;
   bool dropped = false;
   bool shown = false;
+
+  /// Its value may hold line breaks. A hidden one is then not typed in: Flutter hides only a field of one line, and takes
+  /// the line breaks from what is typed there.
+  bool lines;
+
+  bool get hidden => !public && !shown;
 
   bool get changed => !stored || value.text != initial;
 
@@ -179,7 +187,10 @@ class _ItemDialogState extends State<ItemDialog> {
       builder: (context) => _Generator(core: widget.vault.core),
     );
     if (value == null || !mounted) return;
-    setState(() => field.value.text = value);
+    setState(() {
+      field.lines = false;
+      field.value.text = value;
+    });
   }
 
   Future<void> _save() async {
@@ -426,36 +437,61 @@ class _ItemDialogState extends State<ItemDialog> {
         Expanded(
           child: SecretCopies(
             isSecret: !field.public,
-            child: TextField(
-              key: Key('field-value-$index'),
-              controller: field.value,
-              contextMenuBuilder: field.public ? plainMenu : secretMenu,
-              obscureText: !field.public && !field.shown,
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                labelText: 'Value',
-                isDense: true,
-                hintText: field.stored && !field.public
-                    ? 'Kept as it is; type to replace'
-                    : null,
-                floatingLabelBehavior: field.stored && !field.public
-                    ? FloatingLabelBehavior.always
-                    : null,
-                border: const OutlineInputBorder(),
-                suffixIcon: field.public
-                    ? null
-                    : IconButton(
-                        tooltip: field.shown ? 'Hide' : 'Show what is typed',
-                        icon: Icon(
-                          field.shown
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                          size: 18,
+            child: LinePaste(
+              onLines: (value) => setState(() {
+                field.lines = true;
+                field.value.value = value;
+              }),
+              child: TextField(
+                key: Key('field-value-$index'),
+                controller: field.value,
+                contextMenuBuilder: field.public ? plainMenu : secretMenu,
+                obscureText: field.hidden,
+                readOnly: field.lines && field.hidden,
+                minLines: field.lines && !field.hidden ? 3 : 1,
+                maxLines: field.lines && !field.hidden ? 8 : 1,
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  labelText: 'Value',
+                  isDense: true,
+                  hintText: field.stored && !field.public
+                      ? 'Kept as it is; type to replace'
+                      : null,
+                  floatingLabelBehavior: field.stored && !field.public
+                      ? FloatingLabelBehavior.always
+                      : null,
+                  helperText: field.lines && field.hidden
+                      ? 'Several lines: show it to change it'
+                      : null,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!field.lines)
+                        IconButton(
+                          tooltip: 'Write several lines',
+                          icon: const Icon(Icons.notes, size: 18),
+                          onPressed: () => setState(() {
+                            field.lines = true;
+                            field.shown = !field.public;
+                          }),
                         ),
-                        onPressed: () =>
-                            setState(() => field.shown = !field.shown),
-                      ),
+                      if (!field.public)
+                        IconButton(
+                          tooltip: field.shown ? 'Hide' : 'Show what is typed',
+                          icon: Icon(
+                            field.shown
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 18,
+                          ),
+                          onPressed: () =>
+                              setState(() => field.shown = !field.shown),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

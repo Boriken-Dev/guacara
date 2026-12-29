@@ -1015,6 +1015,105 @@ void main() {
       },
     );
 
+    group('keeps the lines', () {
+      const key = '-----BEGIN KEY-----\nabc\ndef\n-----END KEY-----\n';
+      final value = find.byKey(const Key('field-value-1'));
+
+      EditableText box(WidgetTester tester) => tester.widget<EditableText>(
+        find.descendant(of: value, matching: find.byType(EditableText)),
+      );
+
+      Future<void> paste(
+        WidgetTester tester,
+        String text, {
+        bool menu = false,
+      }) async {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async => switch (call.method) {
+            'Clipboard.getData' => {'text': text},
+            'Clipboard.hasStrings' => {'value': true},
+            _ => null,
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        await tester.tap(value);
+        await tester.pump();
+        if (menu) {
+          await tester.longPress(value);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Paste'));
+        } else {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      Future<String> saved(WidgetTester tester) async {
+        await tester.enterText(find.byKey(const Key('item-title')), 'Server');
+        await tester.enterText(find.byKey(const Key('field-value-0')), 'root');
+        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+        await tester.pumpAndSettle();
+        return core.wrote!.fields!.last.value;
+      }
+
+      testWidgets('of a key pasted, which stays hidden', (tester) async {
+        await open(tester);
+        await paste(tester, key.replaceAll('\n', '\r\n'));
+        expect(box(tester).obscureText, isTrue);
+        expect(await saved(tester), key);
+      });
+
+      testWidgets('of a key pasted from the menu', (tester) async {
+        await open(tester);
+        await paste(tester, key, menu: true);
+        expect(await saved(tester), key);
+      });
+
+      testWidgets('of one shown and changed', (tester) async {
+        await open(tester);
+        await paste(tester, key);
+        await tester.tap(find.byTooltip('Show what is typed'));
+        await tester.pumpAndSettle();
+        expect(box(tester).obscureText, isFalse);
+        await tester.enterText(value, key.replaceAll('abc', 'xyz'));
+        await tester.tap(find.byTooltip('Hide'));
+        await tester.pumpAndSettle();
+        expect(await saved(tester), key.replaceAll('abc', 'xyz'));
+      });
+
+      testWidgets('typed after asking for them, and the arrows move in them', (
+        tester,
+      ) async {
+        await open(tester);
+        await tester.tap(find.byTooltip('Write several lines').last);
+        await tester.pumpAndSettle();
+        await tester.enterText(value, 'one\ntwo');
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(box(tester).controller.selection.extentOffset, lessThan(4));
+        expect(await saved(tester), 'one\ntwo');
+      });
+
+      testWidgets('but a password copied with its line end is one line', (
+        tester,
+      ) async {
+        await open(tester);
+        await paste(tester, 'hunter2\n');
+        expect(find.text('Several lines: show it to change it'), findsNothing);
+        expect(await saved(tester), 'hunter2');
+      });
+    });
+
     testWidgets('writes the kind chosen by name', (tester) async {
       await open(tester);
       await tester.enterText(find.byKey(const Key('item-title')), 'Memo');
