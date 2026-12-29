@@ -12,8 +12,8 @@ use guacara_api::guatiao::library::{ProviderError, Registry};
 use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::{
     Acting, Answer, Caller, Host, Listed, Listing, Lock, LockState, Locking, Looked, Looking,
-    Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked,
-    Unlocking, Vaulted, Vaulting, Writing, Written,
+    Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider, SettingUse, Stating,
+    Unlocked, Unlocking, Vaulted, Vaulting, Writing, Written,
 };
 use guacara_secrets_memory::{Memory, MemorySettings, SeedField, SeedItem};
 
@@ -29,6 +29,8 @@ pub struct Control {
     pub field_expires_in: AtomicU64,
     /// The provider's own store, so a test can change it behind the library's back.
     pub memory: Mutex<Option<Arc<Memory>>>,
+    /// The device id the last one was built with.
+    pub device: Mutex<Option<String>>,
     /// The caller of every call that reached the provider, in order.
     pub callers: Mutex<Vec<Caller>>,
 }
@@ -52,6 +54,9 @@ pub struct ProbeSettings {
     pub loose: bool,
     /// A setting that is a secret, to be given by reference.
     pub api_key: Option<guacara_api::guatiao::Secret<String>>,
+    /// What a server would know this installation by.
+    #[schema(annotate("x-guacara-use", SettingUse::INSTALLATION_ID))]
+    pub device: Option<String>,
 }
 
 #[derive(Provider)]
@@ -90,6 +95,7 @@ impl TryFrom<ProbeSettings> for Probe {
     type Error = ProviderError;
     fn try_from(settings: ProbeSettings) -> Result<Self, ProviderError> {
         let control = control(&settings.tag);
+        *control.device.lock().unwrap() = settings.device;
         PROBE_KEYS
             .get_or_init(Mutex::default)
             .lock()

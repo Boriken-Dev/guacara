@@ -8,7 +8,7 @@ extern crate alloc;
 
 mod common;
 
-use common::{ProbeSettings, api_key_of, attended, item, registry};
+use common::{ProbeSettings, api_key_of, attended, control, item, registry};
 use guacara::{Error, Guacara, InstanceSettings, Settings};
 use guacara_api::guatiao::{Map, ToValue};
 use guacara_api::{Outcome, Reading, Reference, Writing};
@@ -247,4 +247,38 @@ fn a_refused_change_leaves_the_old_instance() {
     let mut guacara = build(vec![("m", memory(vec![item("a", "password", "one")]))]);
     assert!(guacara.set_instance("m", probe(Some(MARKER))).is_err());
     assert_eq!(read(&guacara, "m", "a"), Outcome::Done);
+}
+
+#[cfg(feature = "installation")]
+#[test]
+fn an_installation_is_one_device_unless_the_settings_name_another() {
+    let dir = std::env::temp_dir().join(format!("guacara-one-device-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("installation");
+    let built = |tag: &str, device: Option<&str>, file: Option<&std::path::Path>| {
+        let settings = ProbeSettings {
+            tag: tag.to_owned(),
+            device: device.map(str::to_owned),
+            ..ProbeSettings::default()
+        };
+        let mut all = Settings::default();
+        all.instances
+            .insert("one".to_owned(), instance("probe", &settings));
+        let mut builder = Guacara::builder().registry(registry()).settings(all);
+        if let Some(file) = file {
+            builder = builder.installation(file);
+        }
+        let guacara = builder.build().unwrap();
+        guacara.describe("one", &attended()).unwrap();
+        control(tag).device.lock().unwrap().clone()
+    };
+    assert_eq!(
+        built("device-own", Some("mine"), Some(&file)).as_deref(),
+        Some("mine")
+    );
+    assert!(!file.exists(), "nothing asked for an id yet");
+    let first = built("device-first", None, Some(&file)).expect("an id was made");
+    assert_eq!(built("device-second", None, Some(&file)), Some(first));
+    assert_eq!(built("device-none", None, None), None);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

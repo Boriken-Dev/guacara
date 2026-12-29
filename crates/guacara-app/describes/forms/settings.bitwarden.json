@@ -86,8 +86,9 @@
         "null"
       ],
       "title": "Device ID",
-      "description": "How this app names itself to the server. One is made for you; keep it, or the server shows a new device every time.",
-      "x-advanced": true
+      "description": "How this app names itself to the server. Leave it empty: one is made for you and kept.",
+      "x-advanced": true,
+      "x-guacara-use": "installation_id"
     },
     "timeout_secs": {
       "type": "integer",

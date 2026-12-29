@@ -20,6 +20,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- A server that knows its clients by an id (Bitwarden) sees one device: the app and the command make a UUID once, keep it in
+  `guacara.installation` beside the configuration, and use it where `device_id` is left out. `Builder::installation` (feature
+  `installation`) for other programs, and `SettingUse::InstallationId` for providers.
 - `guacara act` and `guacara cache unlock` ask twice for a password that is made there. A provider says which by `format =
   "new-password"` in an action's form.
 - `guacara::fetch_through`: a provider's HTTP exchange through the `ureq` agent of the program that uses the library.

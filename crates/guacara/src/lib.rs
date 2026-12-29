@@ -18,6 +18,8 @@ mod guacara;
 mod host;
 #[cfg(feature = "inject")]
 pub mod inject;
+#[cfg(feature = "installation")]
+mod installation;
 #[cfg(feature = "peers")]
 mod may;
 #[cfg(feature = "mcp")]
@@ -55,15 +57,15 @@ pub use agents::{AgentSettings, Denied, RunPolicy};
 pub use ask::{Ask, Asked, Asker};
 pub use cache::CacheState;
 pub use error::Error;
-pub use guacara::{Builder, Changes, Guacara, Library};
-pub use host::ProcessHost;
 #[cfg(feature = "http")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http")))]
 pub use fetch::fetch_through;
-pub use report::{InstanceInfo, Line, ProviderEntry, Report};
+pub use guacara::{Builder, Changes, Guacara, Library};
 #[cfg(feature = "share")]
 #[cfg_attr(docsrs, doc(cfg(feature = "share")))]
 pub use guacara_link::{Identity, PeerId};
+pub use host::ProcessHost;
+pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
 pub use settings::{
     Access, CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ProgramSettings,

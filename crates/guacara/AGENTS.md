@@ -8,6 +8,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | --- | --- | --- |
 | `cache-file` | the cache's offline copy (`cache.file`; `guacara-sealed`) | off |
 | `http` | `ProcessHost::fetch` (`ureq` through `coqui-syshttp`: system proxy, OS certificate verifier) | off |
+| `installation` | `Builder::installation`: the id a server knows this installation by, kept in a file (`getrandom`) | off |
 | `config-file` | `Settings::{default_path, from_file, from_slice}` (TOML, JSON; `anycfg`, `guatiao-serde`) | off |
 | `inject` | `guacara::inject`: run a program with secrets handed to it and its output masked, and generate a value (`getrandom`) | off |
 | `mcp` | `guacara::mcp`: the tool server for agents (the Model Context Protocol over a reader and a writer; JSON through `guatiao-serde`); implies `inject` | off |
@@ -42,6 +43,7 @@ Builder::host(self, impl Host + 'static) -> Self // default: ProcessHost
 Builder::asker(self, impl Asker + 'static) -> Self   // optional
 Builder::waits_for_window(self, Duration, impl Fn(&str) + Send + Sync + 'static) -> Self  // see 3. of a locked answer; without it nothing waits
 Builder::shares(self, identity: impl Into<PathBuf>) -> Self   // feature `share`; see "Other programs of this computer"
+Builder::installation(self, file: impl Into<PathBuf>) -> Self   // feature `installation`: a UUID made there once, given to instances whose provider marks a setting `installation_id` and whose settings leave it out
 Builder::reads_settings(self, impl Fn(&str) -> Result<Secret<String>, String> + Send + Sync + 'static) -> Self  // what the program's own reference (`file:…`) in a sensitive setting stands for; the error never quotes it
 Builder::clock(self, impl Fn() -> Instant + Send + Sync + 'static) -> Self  // what the cache counts with; for tests
 Builder::build(self) -> Result<Guacara, Error>   // Error::Loop only

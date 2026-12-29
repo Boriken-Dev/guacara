@@ -47,9 +47,15 @@ pub(crate) const PAGES: usize = 50;
 /// One page of a listing.
 pub(crate) const PAGE: u32 = 1000;
 
+/// What the file with the id of this installation ends in: the command's name for it too, so both are one device to a server.
+const INSTALLATION: &str = "installation";
+
 /// The library over every provider the app has built in.
-fn builder() -> guacara::Builder {
-    Guacara::builder().libraries(guacara_providers::all())
+/// `config` is the configuration's file, beside which the id of this installation is kept.
+fn builder(config: &Path) -> guacara::Builder {
+    Guacara::builder()
+        .libraries(guacara_providers::all())
+        .installation(config.with_extension(INSTALLATION))
 }
 
 fn caller() -> Caller {
@@ -184,11 +190,11 @@ impl TryFrom<AppSettings> for AppProvider {
         } else {
             (Settings::default(), None)
         };
-        let guacara = match builder().settings(settings.clone()).build() {
+        let guacara = match builder(&path).settings(settings.clone()).build() {
             Ok(guacara) => guacara,
             Err(error) => {
                 problem = Some(error.to_string());
-                builder().build().map_err(|error| refused(&error))?
+                builder(&path).build().map_err(|error| refused(&error))?
             }
         };
         let opened = Arc::new(RwLock::new(Opened {

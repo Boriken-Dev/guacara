@@ -329,6 +329,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let (peers, serve) = (settings.peers.clone(), settings.serve.clone());
     let mut builder = Guacara::builder()
         .libraries(guacara_providers::all())
+        .installation(config.with_extension("installation"))
         .settings(settings);
     // What the app gives this program is not given on to those it serves.
     let serves = matches!(

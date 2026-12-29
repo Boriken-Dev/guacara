@@ -66,8 +66,8 @@ organisation whose key the account does not hold is left out. Places cannot be w
 
 ## Gotchas
 
-- Keep a `device_id` in the configuration: without one each new instance is a new device to the server, which may
-  ask for an e-mailed code.
+- `device_id` is marked `installation_id` (`SettingUse`): a host that keeps an id for its installation fills it in. Without one
+  each new instance is a new device to the server, which may ask for an e-mailed code.
 - Key derivation runs on every unlock and every login: PBKDF2 with the account's iterations or Argon2id with its
   memory (up to 1 GiB).
 - With no `ttl_secs` the whole encrypted vault is fetched for every call.
