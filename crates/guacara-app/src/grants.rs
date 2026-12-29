@@ -199,20 +199,31 @@ pub(crate) fn moved(settings: &mut Settings, from: &str, to: Option<&str>) {
         .values_mut()
         .flat_map(|program| [&mut program.secrets, &mut program.write]);
     for list in lists.into_iter().chain(peers).chain(programs) {
-        list.retain_mut(|line| {
-            let (vault, item) = split(line);
-            if vault != from {
-                return true;
-            }
-            let Some(to) = to else { return false };
-            let renamed = match item {
-                Some(item) => format!("{to}/{item}"),
-                None => to.to_owned(),
-            };
-            *line = renamed;
-            true
-        });
+        list.retain_mut(|line| follows(line, from, to));
     }
+    // What is kept from a peer stays kept from it under the new name.
+    let peers = settings.peers.values_mut().map(|peer| &mut peer.rules);
+    let programs = settings
+        .programs
+        .values_mut()
+        .map(|program| &mut program.rules);
+    for rules in peers.chain(programs) {
+        rules.retain_mut(|rule| follows(&mut rule.on, from, to));
+    }
+}
+
+/// Whether `line` stays: one about the vault `from` is about `to` from now on, or goes with it.
+fn follows(line: &mut String, from: &str, to: Option<&str>) -> bool {
+    let (vault, item) = split(line);
+    if vault != from {
+        return true;
+    }
+    let Some(to) = to else { return false };
+    *line = match item {
+        Some(item) => format!("{to}/{item}"),
+        None => to.to_owned(),
+    };
+    true
 }
 
 #[cfg(test)]
@@ -297,12 +308,28 @@ mod tests {
             ..PeerSettings::default()
         };
         settings.peers.insert("laptop".to_owned(), peer);
+        let kept = |on: &str| guacara::Rule {
+            on: on.to_owned(),
+            allow: Vec::new(),
+            deny: lines(&["full"]),
+        };
+        let script = ProgramSettings {
+            rules: Vec::from([kept("home"), kept("home/pin"), kept("homes")]),
+            ..ProgramSettings::default()
+        };
+        settings.programs.insert("script".to_owned(), script);
+        let kept_from = |settings: &Settings| -> Vec<String> {
+            let rules = settings.programs["script"].rules.iter();
+            rules.map(|rule| rule.on.clone()).collect()
+        };
         moved(&mut settings, "home", Some("house"));
         assert_eq!(settings.ssh_agent.keys, ["house", "homes/x"]);
         assert_eq!(settings.agents.reveal, ["house/a"]);
         assert_eq!(settings.agents.write, ["house", "work/b"]);
         assert_eq!(settings.peers["laptop"].write, ["house"]);
+        assert_eq!(kept_from(&settings), ["house", "house/pin", "homes"]);
         moved(&mut settings, "house", None);
+        assert_eq!(kept_from(&settings), ["homes"]);
         assert_eq!(settings.ssh_agent.keys, ["homes/x"]);
         assert!(settings.ssh_agent.confirm.is_empty() && settings.agents.reveal.is_empty());
         assert_eq!(settings.agents.write, ["work/b"]);
