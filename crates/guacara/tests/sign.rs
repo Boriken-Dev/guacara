@@ -23,6 +23,10 @@ const DATA: &[u8] = b"what is signed";
 
 /// A library whose instance `vault` is a probe called `tag` over `items`.
 fn library(tag: &str, items: Vec<SeedItem>, cached: bool) -> Guacara {
+    library_with(tag, items, cached, false)
+}
+
+fn library_with(tag: &str, items: Vec<SeedItem>, cached: bool, signs_sha1: bool) -> Guacara {
     let probe = common::ProbeSettings {
         tag: tag.to_owned(),
         memory: MemorySettings {
@@ -33,10 +37,9 @@ fn library(tag: &str, items: Vec<SeedItem>, cached: bool) -> Guacara {
     };
     let mut settings = Settings::default();
     settings.cache.enabled = cached;
-    settings.instances.insert(
-        "vault".to_owned(),
-        instance("probe", probe.to_value().expect("a value")),
-    );
+    let mut vault = instance("probe", probe.to_value().expect("a value"));
+    vault.signs_sha1 = signs_sha1;
+    settings.instances.insert("vault".to_owned(), vault);
     Guacara::builder()
         .registry(registry())
         .settings(settings)
@@ -106,6 +109,19 @@ fn each_type_of_key_signs_and_its_public_key_verifies() {
             .expect("answers");
         assert_eq!(odd.outcome, Outcome::Refused);
     }
+}
+
+#[test]
+fn an_rsa_key_signs_with_sha1_where_its_vault_is_set_to() {
+    let key = made(Algorithm::Rsa { hash: None });
+    let guacara = library_with("sign-sha1-on", vec![item("k", &key, true)], false, true);
+    let signed = guacara
+        .sign("vault", signing("k", Some("ssh-rsa")))
+        .expect("answers");
+    assert_eq!(signed.algorithm.as_deref(), Some("ssh-rsa"));
+    assert!(verifies(key.public_key(), &signed));
+    let usual = guacara.sign("vault", signing("k", None)).expect("answers");
+    assert_eq!(usual.algorithm.as_deref(), Some("rsa-sha2-512"));
 }
 
 #[test]

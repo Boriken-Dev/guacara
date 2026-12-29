@@ -3450,6 +3450,7 @@ dependencies = [
  "rand_core 0.10.1",
  "rsa",
  "sec1",
+ "sha1 0.11.0",
  "sha2 0.11.3",
  "signature",
  "ssh-cipher",

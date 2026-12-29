@@ -12,8 +12,8 @@ use std::sync::{Mutex, PoisonError};
 use cabuya::address::{self, Address, Arrival, Carrier, Carriers, ListenEvent, Opening, Told};
 use coqui_transport_pipe::PipeName;
 
-use crate::Error;
 use crate::wire::{Wire, unreachable};
+use crate::{Error, MAX_LINKS, MAX_LINKS_OF_A_PEER};
 
 /// How long a connection may take to open.
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
@@ -129,16 +129,33 @@ fn is_taken(address: &Address) -> bool {
 }
 
 /// What a listener needs beside its address.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Listening {
     /// PEM files with the certificate chain and its key: needed for `wss`, and used by `webtransport` where they are given, which makes
     /// one for itself at every start without them.
     pub certificate: Option<(PathBuf, PathBuf)>,
+    /// The most links of proven peers at once: [`MAX_LINKS`].
+    pub links: usize,
+    /// The most of those of one peer: [`MAX_LINKS_OF_A_PEER`].
+    pub links_of_a_peer: usize,
+}
+
+impl Default for Listening {
+    fn default() -> Self {
+        Self {
+            certificate: None,
+            links: MAX_LINKS,
+            links_of_a_peer: MAX_LINKS_OF_A_PEER,
+        }
+    }
 }
 
 /// An address this machine listens on until this is dropped.
 #[derive(Debug)]
-pub struct Listener(On);
+pub struct Listener {
+    on: On,
+    links: (usize, usize),
+}
 
 #[derive(Debug)]
 enum On {
@@ -303,13 +320,16 @@ impl Listener {
                 },
             })?)),
         };
-        Ok(Self(bound))
+        Ok(Self {
+            on: bound,
+            links: (listening.links, listening.links_of_a_peer),
+        })
     }
 
     /// Where it listens, with the port it got, as a person gives it to the other machine.
     #[must_use]
     pub fn at(&self) -> String {
-        match &self.0 {
+        match &self.on {
             On::Many(listener) => shown(listener.address()),
             On::One(line) => shown(&line.at),
         }
@@ -324,14 +344,19 @@ impl Listener {
     /// The hash of the certificate a `webtransport` listener presents, for the other machine to be given.
     #[must_use]
     pub fn certificate(&self) -> Option<String> {
-        match &self.0 {
+        match &self.on {
             On::Many(listener) => listener.certificate_hash(),
             On::One(_) => None,
         }
     }
 
+    /// The most links at once, and of one peer.
+    pub(crate) const fn links(&self) -> (usize, usize) {
+        self.links
+    }
+
     pub(crate) fn accept(&self, wait: Duration) -> io::Result<Option<Arrived>> {
-        match &self.0 {
+        match &self.on {
             On::Many(listener) => Ok(listener
                 .accept(wait)?
                 .map(|arrival| Arrived::Came(Box::new(arrival)))),
@@ -371,7 +396,10 @@ mod tests {
             far.push(other);
             Ok(near)
         });
-        let listener = Listener(On::One(Box::new(line.unwrap())));
+        let listener = Listener {
+            on: On::One(Box::new(line.unwrap())),
+            links: (1, 1),
+        };
         let wait = Duration::from_millis(1);
         let first = listener.accept(wait).unwrap().expect("the line");
         assert!(first.is_line() && first.source().is_none());

@@ -263,6 +263,29 @@ fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
 }
 
 #[test]
+fn a_listener_holds_as_many_links_as_it_is_told() {
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let listening = Listening {
+        links_of_a_peer: 1,
+        ..Listening::default()
+    };
+    let listener = Listener::bind("127.0.0.1:0", &listening).unwrap();
+    let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
+        scope.spawn(|| serve(&listener, &here, &serving, &stop));
+        let ask = |link: &Link| link.request(Protocol::SshAgent, b"hello", None);
+        let one = Link::dial(listener.at(), &there, here.peer_id()).expect("a link");
+        assert!(ask(&one).is_ok());
+        if let Ok(more) = Link::dial(listener.at(), &there, here.peer_id()) {
+            assert!(ask(&more).is_err(), "it was told one");
+        }
+        assert!(ask(&one).is_ok());
+    });
+}
+
+#[test]
 fn the_longest_request_and_the_longest_answer_go_over_a_link() {
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
     let listener = listener();

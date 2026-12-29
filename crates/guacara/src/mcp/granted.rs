@@ -1,17 +1,29 @@
 //! The tools of an agent that asks with a key over HTTP: each is one request as any program with that key makes it, and what the
-//! key may do decides. No tool runs a program.
+//! key may do decides. One that runs programs is there for a key whose settings say so.
+
+use core::sync::atomic::AtomicBool;
 
 use guacara_api::guatiao::{FromValue, Map, Secret, TryAsRef, Value};
-use guacara_api::{Field, Listing, Looking, Outcome, Place, Reading, Removing, Vaulting, Writing};
+use guacara_api::{
+    Field, Listing, Looking, Outcome, Place, Read, Reading, Reference, Removing, Vaulting, Writing,
+};
 use guacara_link::Asking;
 
-use super::tools::{Def, failure, listed, with};
+use super::tools::{Def, USE_SCHEMA, failure, listed, run, with};
 use super::{Reply, Tools};
-use crate::inject::generate;
+use crate::AgentSettings;
+use crate::inject::{ResolveError, generate, resolve_with, value_of};
 
 const INSTRUCTIONS: &str = "The vaults of secrets this key may use. An item is named by its whole id, <vault>/<item>, as list_items \
 gives it. Prefer generate to a value of your own when you keep a new password, and do not read a value you do not need: a person \
 may be asked about each read and each change, and sees what you asked for.";
+
+const USE: Def = Def {
+    name: "use_secret",
+    description: "Run a program on the machine that holds the vaults, with secrets handed to it, without reading them: env maps variable names to references (secret:<vault>/<item>#<field>), stdin is a reference written to the program's input, files maps variable names to references (the variable holds the path of a private file removed afterwards). Output comes back with every value replaced by ****, bounded in size. Which programs may run and which variables may be set is that machine's to say (agents.run, agents.programs, agents.variables), and each value is read as this key may read it.",
+    schema: USE_SCHEMA,
+    read_only: false,
+};
 
 const DEFS: [Def; 7] = [
     Def {
@@ -59,7 +71,11 @@ const DEFS: [Def; 7] = [
 ];
 
 /// The tools over `ask`, which answers a request with the model it asks for, or not at all.
-pub(crate) struct Granted<A>(pub(crate) A);
+pub(crate) struct Granted<'a, A> {
+    pub(crate) ask: A,
+    /// What it may run, if it may, and what ends that when it is raised.
+    pub(crate) runs: Option<(AgentSettings, &'a AtomicBool)>,
+}
 
 #[derive(FromValue, Default)]
 #[map(default, crate = ::guacara_api::guatiao)]
@@ -132,9 +148,27 @@ fn field(asked: FieldArg) -> Result<Field, String> {
     Ok(field)
 }
 
-impl<A: Fn(Asking) -> Option<Value>> Granted<A> {
+impl<A: Fn(Asking) -> Option<Value>> Granted<'_, A> {
+    /// The value `reference` names, read as every read of this key is.
+    fn value(&self, reference: &Reference) -> Result<Secret<String>, ResolveError> {
+        let mut reading = Reading::default();
+        reading.item = format!("{}/{}", reference.instance(), reference.item());
+        reading.fields = reference.field().map(str::to_owned).into_iter().collect();
+        let answer = (self.ask)(Asking::read(reading));
+        let read = answer
+            .as_ref()
+            .and_then(|answer| Read::from_value(answer).ok());
+        let refused = || {
+            let mut read = Read::of(Vec::new());
+            read.outcome = Outcome::Refused;
+            read.why = Some("nothing is granted to this key".to_owned());
+            read
+        };
+        value_of(&read.unwrap_or_else(refused), reference)
+    }
+
     fn ask(&self, asking: Asking) -> Reply {
-        let answer = (self.0)(asking);
+        let answer = (self.ask)(asking);
         let Some(body) = answer.as_ref().and_then(TryAsRef::<Map>::try_as_ref) else {
             return failure("refused", "nothing is granted to this key");
         };
@@ -166,13 +200,13 @@ impl<A: Fn(Asking) -> Option<Value>> Granted<A> {
     }
 }
 
-impl<A: Fn(Asking) -> Option<Value>> Tools for Granted<A> {
+impl<A: Fn(Asking) -> Option<Value>> Tools for Granted<'_, A> {
     fn instructions(&self) -> &'static str {
         INSTRUCTIONS
     }
 
     fn list(&self) -> Value {
-        listed(&DEFS)
+        listed(DEFS.iter().chain(self.runs.is_some().then_some(&USE)))
     }
 
     fn call(&self, name: &str, arguments: &Value, _: Option<&str>) -> Option<Reply> {
@@ -207,6 +241,14 @@ impl<A: Fn(Asking) -> Option<Value>> Tools for Granted<A> {
                 removing.expect = args.expect;
                 self.ask(Asking::remove(removing))
             }),
+            "use_secret" => {
+                let (agents, interrupt) = self.runs.as_ref()?;
+                with(arguments, |args| {
+                    run(agents, interrupt, args, |bindings| {
+                        resolve_with(bindings, |reference| self.value(reference))
+                    })
+                })
+            }
             _ => return None,
         })
     }

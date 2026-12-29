@@ -44,7 +44,7 @@ use zeroize::Zeroizing;
 
 use crate::mcp::granted::Granted;
 use crate::mcp::{self, Session};
-use crate::{Error, ServeSettings};
+use crate::{AgentSettings, Error, ProgramSettings, ServeSettings, Settings};
 
 /// What every key begins with, so that a scanner of files and logs knows one.
 pub const KEY_PREFIX: &str = "guacara_";
@@ -84,6 +84,8 @@ fn id_of(key: &str) -> Option<PeerId> {
 struct Door {
     reach: Reach,
     serving: Arc<dyn Serving>,
+    runs: Runs,
+    stop: Arc<AtomicBool>,
     all: Arc<Semaphore>,
     busy: std::sync::Mutex<alloc::collections::BTreeMap<PeerId, Arc<Semaphore>>>,
 }
@@ -147,7 +149,22 @@ fn is_listed(list: &[String], name: &str) -> bool {
         .any(|held| held == "*" || held.eq_ignore_ascii_case(name))
 }
 
-/// Answers the clients that [`Serving::admits`] on `listener`, at whatever address it is, until `stop` is raised. Blocks.
+/// What a client may run with the values it may read, if it may run anything; asked at each request.
+pub type Runs = Box<dyn Fn(&PeerId) -> Option<AgentSettings> + Send + Sync>;
+
+/// What `settings` let the client `id` run: nothing without [`ProgramSettings::runs_programs`].
+#[must_use]
+pub fn may_run(settings: &Settings, id: &PeerId) -> Option<AgentSettings> {
+    let is_it = |held: &ProgramSettings| held.id.parse::<PeerId>().is_ok_and(|held| held == *id);
+    settings
+        .programs
+        .values()
+        .any(|held| held.by_key && held.runs_programs && is_it(held))
+        .then(|| settings.agents.clone())
+}
+
+/// Answers the clients that [`Serving::admits`] on `listener`, at whatever address it is, until `stop` is raised. Blocks. `runs` says what each
+/// may run, as [`may_run`] does.
 ///
 /// # Errors
 ///
@@ -156,6 +173,7 @@ pub fn serve(
     listener: TcpListener,
     serving: Arc<dyn Serving>,
     reach: Reach,
+    runs: Runs,
     stop: &Arc<AtomicBool>,
 ) -> Result<(), Error> {
     let failed = |error: io::Error| Error::Serve {
@@ -172,6 +190,8 @@ pub fn serve(
     let door = Arc::new(Door {
         reach,
         serving,
+        runs,
+        stop: Arc::clone(stop),
         all: Arc::new(Semaphore::new(AT_ONCE)),
         busy: std::sync::Mutex::default(),
     });
@@ -395,9 +415,11 @@ async fn agent(
     if revision.is_some_and(|said| !mcp::REVISIONS.iter().any(|known| said == known)) {
         return wrong("that revision of the protocol is not spoken here");
     }
+    let its = Arc::clone(&door);
     let answered = held(door, id, move |ask| {
         let text = core::str::from_utf8(&body).unwrap_or_default();
-        Session::new(&Granted(ask)).answer(text)
+        let runs = (its.runs)(&id).map(|agents| (agents, &*its.stop));
+        Session::new(&Granted { ask, runs }).answer(text)
     });
     match answered.await {
         Ok(Some(answer)) => json(StatusCode::OK, &answer),

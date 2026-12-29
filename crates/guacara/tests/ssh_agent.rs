@@ -47,18 +47,26 @@ fn library(items: Vec<SeedItem>, asker: Option<Person>) -> Guacara {
 
 /// `vault`, a strict instance over `items`, and `loose`, one that finds `loosely` by any spelling.
 fn library_with(items: Vec<SeedItem>, loosely: Vec<SeedItem>, asker: Option<Person>) -> Guacara {
+    built(items, loosely, asker, false)
+}
+
+fn built(
+    items: Vec<SeedItem>,
+    loosely: Vec<SeedItem>,
+    asker: Option<Person>,
+    signs_sha1: bool,
+) -> Guacara {
     let memory = MemorySettings {
         items,
         ..MemorySettings::default()
     };
     let mut settings = Settings::default();
-    settings.instances.insert(
-        "vault".to_owned(),
-        instance(
-            "guacara_secrets_memory",
-            memory.to_value().expect("a value"),
-        ),
+    let mut vault = instance(
+        "guacara_secrets_memory",
+        memory.to_value().expect("a value"),
     );
+    vault.signs_sha1 = signs_sha1;
+    settings.instances.insert("vault".to_owned(), vault);
     settings
         .instances
         .insert("loose".to_owned(), common::loose("ssh-agent", loosely));
@@ -173,7 +181,7 @@ fn it_offers_the_keys_the_settings_name_and_no_other() {
 }
 
 #[test]
-fn an_rsa_key_signs_with_the_hash_the_flags_ask_and_never_with_sha1() {
+fn an_rsa_key_signs_with_the_hash_the_flags_ask_and_with_sha1_only_where_the_instance_says_so() {
     let key = made(Algorithm::Rsa { hash: None });
     let guacara = library(vec![item("rsa", &key, true)], None);
     let agent = SshAgent::new(&guacara, offering(&["vault"], &[]), Caller::new("tests"));
@@ -183,6 +191,13 @@ fn an_rsa_key_signs_with_the_hash_the_flags_ask_and_never_with_sha1() {
     assert_eq!(signed(0), FAILURE, "no flag asks for SHA-1");
     assert_eq!(signed(1), FAILURE);
     assert_eq!(signed(8 | 4), FAILURE, "a flag nobody knows");
+
+    let guacara = built(vec![item("rsa", &key, true)], Vec::new(), None, true);
+    let agent = SshAgent::new(&guacara, offering(&["vault"], &[]), Caller::new("tests"));
+    let signed = |flags| agent.answer("a test", &sign_request(key.public_key(), flags));
+    assert_eq!(verified(&signed(0), key.public_key()), "ssh-rsa");
+    assert_eq!(verified(&signed(2), key.public_key()), "rsa-sha2-256");
+    assert_eq!(signed(8 | 4), FAILURE);
 }
 
 #[test]

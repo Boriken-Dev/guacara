@@ -2,7 +2,7 @@
 //!
 //! It answers two requests of the agent protocol, listing keys and signing, and refuses every other (adding,
 //! removing, locking, extensions). Which keys it offers is [`SshAgentSettings`]: none until the settings name them. A
-//! private key is read for one signature and never leaves the process, and nothing is signed with SHA-1.
+//! private key is read for one signature and never leaves the process, and nothing is signed with SHA-1 but where an instance's settings say so.
 //!
 //! [`SshAgent::answer`] is the protocol over one message, wherever it came from; [`serve`] runs it on a Unix socket or
 //! a Windows named pipe that only this user can open.
@@ -101,8 +101,9 @@ pub fn is_answered(request: &[u8]) -> bool {
     matches!(request.first(), Some(&REQUEST_IDENTITIES | &SIGN_REQUEST))
 }
 
-/// The algorithm a sign request asks for; `Err` for flags that ask for what is not made (SHA-1, an unknown flag).
-fn algorithm(key: &KeyData, flags: u32) -> Result<Option<&'static str>, &'static str> {
+/// The algorithm a sign request asks for; `Err` for flags that ask for what is not made: an unknown one, or
+/// none, which is SHA-1, without `sha1`.
+fn algorithm(key: &KeyData, flags: u32, sha1: bool) -> Result<Option<&'static str>, &'static str> {
     if flags & !(RSA_SHA2_256 | RSA_SHA2_512) != 0 {
         return Err("a flag this agent does not know");
     }
@@ -113,8 +114,10 @@ fn algorithm(key: &KeyData, flags: u32) -> Result<Option<&'static str>, &'static
         Ok(Some("rsa-sha2-512"))
     } else if flags & RSA_SHA2_256 != 0 {
         Ok(Some("rsa-sha2-256"))
+    } else if sha1 {
+        Ok(Some("ssh-rsa"))
     } else {
-        Err("an RSA signature with SHA-1")
+        Err("an RSA signature with SHA-1, which the vault's setting signs_sha1 does not allow")
     }
 }
 
@@ -321,7 +324,7 @@ impl<'a> SshAgent<'a> {
         let record = |outcome: &str, why: &str| {
             tracing::info!(target: SERVED, from, instance, item, outcome, why, "a signature asked for");
         };
-        let algorithm = match algorithm(wanted, request.flags) {
+        let algorithm = match algorithm(wanted, request.flags, self.guacara.signs_sha1(instance)) {
             Ok(algorithm) => algorithm,
             Err(why) => {
                 record("refused", why);

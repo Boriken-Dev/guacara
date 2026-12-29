@@ -21,7 +21,9 @@ use crate::door;
 use crate::message::{encoded, read};
 use crate::standing::{Links, Place, Source, of_machines, of_programs, seats};
 use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, PROVEN_WITHIN, READ_AHEAD, Wire, limits, within};
-use crate::{Asking, Error, Identity, MAX_REQUEST, MOST_THROUGH, Protocol};
+use crate::{
+    Asking, Error, Identity, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_REQUEST, MOST_THROUGH, Protocol,
+};
 
 /// What a machine answers its peers with. `peer` is always the key the link proved, never a name in a message.
 ///
@@ -203,7 +205,14 @@ pub fn serve_link(
         seat: None,
         end: Box::new(|| {}),
     };
-    link(&wire, from, identity, serving, stop, &of_machines())
+    link(
+        &wire,
+        from,
+        identity,
+        serving,
+        stop,
+        &of_machines((MAX_LINKS, MAX_LINKS_OF_A_PEER)),
+    )
 }
 
 /// What is known of a connection before anything is proven on it.
@@ -293,7 +302,7 @@ pub fn serve(
     serving: &Arc<dyn Serving>,
     stop: &AtomicBool,
 ) {
-    let (links, seats) = (of_machines(), seats());
+    let (links, seats) = (of_machines(listener.links()), seats());
     std::thread::scope(|scope| {
         while !stop.load(Ordering::SeqCst) {
             let arrival = match listener.accept(POLL) {

@@ -142,8 +142,9 @@ Give the printed `SSH_AUTH_SOCK` to `ssh`, `git` or `ssh-add -l` in their enviro
 `\\.\pipe\guacara-ssh-agent-<SID>` with your own SID, since all users of a machine share those names; the OpenSSH that
 comes with Windows opens it. The name stays the same from one run to the next.
 
-- It lists keys and signs. Adding, removing and locking keys and every extension are refused, and so is an RSA
-  signature with SHA-1. `public_key` is optional: without it the public half is worked out from the private key once.
+- It lists keys and signs. Adding, removing and locking keys and every extension are refused. An RSA
+  signature with SHA-1, which some old servers still ask for, is made only for an instance with `signs_sha1 = true`: SHA-1 is broken,
+  and whoever can choose what is signed may make a signature that holds for something else. `public_key` is optional: without it the public half is worked out from the private key once.
 - Only this user can connect. **Any program of this user can**, and can then sign with a key that is not in `confirm`
   for as long as the agent runs. It cannot take the key.
 - On Windows, another user of the machine can take the pipe's name while the agent is not running. The agent then says so
@@ -217,7 +218,9 @@ same:
 
 A rule is about one instance (`work`) or one item by its id (`work/github`). `allow` and `deny` name levels (`read`, `modify`,
 `full`) or single acts: `item.see`, `item.read`, `item.add`, `item.change`, `item.remove`, `key.read` (read a private key) and
-`key.use` (sign with it). A rule about an item wins over one about its instance, and either over `access`; of two about the
+`key.use` (sign with it). Four acts are in no level, and only a rule gives them: `session.use` (items that are a browser's session),
+`item.place` (say where an item is kept, which may share it with whoever sees that place), `item.options` (the vault's own options)
+and `item.lease` (read under a lease). A rule about an item wins over one about its instance, and either over `access`; of two about the
 same, a deny wins. So `access = "read"` with the rule above is "every instance but `work`", and a second rule
 `{ on = "work/wifi", allow = ["read"] }` gives that one item of it back. A machine with a rule that cannot be read, such as one
 with an act misspelled, may do nothing until it is mended.

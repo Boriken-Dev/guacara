@@ -54,6 +54,9 @@ pub struct InstanceSettings {
     /// With `passes_on`, whether they may sign with its SSH keys too, where a key is granted to them. The other machine is not told
     /// who asked first for a signature: to it, this machine signs.
     pub passes_on_keys: bool,
+    /// Whether its RSA keys may sign with SHA-1 (`ssh-rsa`) where a program asks for that, as some old servers need. Such a
+    /// signature is weak: whoever can choose what is signed may make one that holds for something else.
+    pub signs_sha1: bool,
 }
 
 impl fmt::Debug for InstanceSettings {
@@ -64,6 +67,7 @@ impl fmt::Debug for InstanceSettings {
             .field("unlock_with", &self.unlock_with)
             .field("passes_on", &self.passes_on)
             .field("passes_on_keys", &self.passes_on_keys)
+            .field("signs_sha1", &self.signs_sha1)
             .finish_non_exhaustive()
     }
 }
@@ -135,8 +139,10 @@ pub struct Rule {
     /// The vault (`work`), or the item by its id (`work/github`).
     pub on: String,
     /// What it may do there: `read`, `modify` or `full`, or single acts: `item.see`, `item.read`, `item.add`, `item.change`,
-    /// `item.remove`, `key.read` (read a private key), `key.use` (sign with it), and `session.use`, which no level includes: with
-    /// it the others hold for items of kind `session` too, such as a browser's, and those whose vault does not say their kind.
+    /// `item.remove`, `key.read` (read a private key), `key.use` (sign with it). No level includes these: `session.use`, with
+    /// which the others hold for items of kind `session` too, such as a browser's, and those whose vault does not say their kind;
+    /// `item.place`, to say where an item is kept, which may share it with whoever sees that place; `item.options`, to set what
+    /// the vault takes beside the fields; and `item.lease`, to read under a lease and be told it.
     pub allow: Vec<String>,
     /// What it may not do there, by the same names. `full` is everything.
     pub deny: Vec<String>,
@@ -195,6 +201,10 @@ pub struct ProgramSettings {
     pub id: String,
     /// Whether it asks over HTTP with a key of its own, which its id was made from, and not over the link.
     pub by_key: bool,
+    /// Whether one that asks with a key may have programs run on this machine, with the values it may read, through `use_secret`
+    /// of `/mcp`: those `agents` allows an agent to run (`agents.run`, `agents.programs`, `agents.variables`). Whoever holds the
+    /// key then does here what those programs can do, as this user, and a person is asked about the values and not about the run.
+    pub runs_programs: bool,
     /// Where the system said it runs from when the person was asked. It tells the person which program this is; the key
     /// is what is checked.
     pub path: Option<String>,
@@ -215,6 +225,7 @@ impl Default for ProgramSettings {
         Self {
             id: String::new(),
             by_key: false,
+            runs_programs: false,
             path: None,
             access: Access::None,
             secrets: Vec::new(),
@@ -273,6 +284,10 @@ pub struct ServeSettings {
     /// The most machines and programs a request that is passed on may have come through before the one that asks. Absent, 3; 0 answers
     /// only who asks for itself.
     pub most_through: Option<u32>,
+    /// The most links of paired machines at once. Absent, 32.
+    pub most_links: Option<u32>,
+    /// The most of those of one machine. Absent, 4.
+    pub most_links_of_one: Option<u32>,
     /// Whether the desktop app lets paired machines in while it is open. `guacara serve` runs whatever this says.
     pub in_app: bool,
     /// Whether the desktop app lets other programs of this user ask for the vaults open in it, each once the person allowed
@@ -291,8 +306,14 @@ impl ServeSettings {
     #[must_use]
     pub fn listening(&self) -> guacara_link::Listening {
         let key = self.certificate_key.as_ref().or(self.certificate.as_ref());
+        let most = |set: Option<u32>, usual: usize| {
+            set.map_or(usual, |most| usize::try_from(most).unwrap_or(usize::MAX))
+        };
+        let usual = guacara_link::Listening::default();
         guacara_link::Listening {
             certificate: self.certificate.clone().zip(key.cloned()),
+            links: most(self.most_links, usual.links),
+            links_of_a_peer: most(self.most_links_of_one, usual.links_of_a_peer),
         }
     }
 }

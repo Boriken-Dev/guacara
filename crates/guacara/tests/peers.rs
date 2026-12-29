@@ -14,10 +14,10 @@ use common::keys::{item, made};
 use common::{instance, registry};
 use guacara::peers::{KEPT_FOR, MAX_SITES, Memory, Peers, sites_in_question};
 use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Rule, Settings};
-use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
+use guacara_api::guatiao::{FromValue, Map, Secret, ToValue, Value};
 use guacara_api::{
-    Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Read, Reading, Removing, VaultInfo,
-    Vaulted, Vaulting, Writing, Written,
+    Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Place, Read, Reading, Removing,
+    VaultInfo, Vaulted, Vaulting, Writing, Written,
 };
 use guacara_link::{
     Asking, Error, Identity, Link, MAX_REQUEST, PeerId, Protocol, Serving, pipe, serve_link,
@@ -771,6 +771,53 @@ fn a_rule_gives_a_session_where_it_allows_it() {
     assert_eq!(read(&link, "vault/fresh").unwrap().outcome, Outcome::Done);
     give("vault/web", &["session.use"], &["item.read"]);
     assert_ne!(read(&link, "vault/web").unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn a_rule_gives_a_place_the_vaults_options_and_a_lease_where_it_allows_them() {
+    let two = Two::at(Access::Full, true);
+    let give = |allow: &str| {
+        let rule = Rule {
+            on: "vault".to_owned(),
+            allow: vec![allow.to_owned()],
+            deny: Vec::new(),
+        };
+        two.peers.lock().unwrap().get_mut("laptop").unwrap().rules = vec![rule];
+    };
+    two.yes.store(true, Ordering::SeqCst);
+    let link = two.link();
+    let mut moved = writing(Some("vault/github"), "password");
+    moved.places = Some(vec![Place::parse("Work/Servers")]);
+    give("item.options");
+    let answer = link.write(moved.clone(), None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused, "that is another act");
+    give("item.place");
+    let answer = link.write(moved, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Done, "{:?}", answer.why);
+    let asked = two.asked.lock().unwrap().join(" ");
+    assert!(asked.contains("Work/Servers"), "{asked}");
+
+    let mut extra = writing(Some("vault/github"), "password");
+    let mut options = Map::new();
+    options.set("shared_with", SECRET);
+    extra.options = Some(options.into());
+    let answer = link.write(extra.clone(), None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Refused);
+    give("item.options");
+    let _ = link.write(extra, None).unwrap();
+    let asked = two.asked.lock().unwrap().join(" ");
+    assert!(asked.contains("shared_with"), "{asked}");
+    assert!(!asked.contains(SECRET), "a question holds no value");
+
+    let under = || {
+        let mut reading = Reading::default();
+        reading.item = "vault/github".to_owned();
+        reading.lease = Some(Secret::new("another".to_owned()));
+        link.read(reading, None).unwrap().why.unwrap()
+    };
+    assert!(under().contains("item.lease"));
+    give("item.lease");
+    assert!(under().contains("not current"), "the vault answers");
 }
 
 #[test]

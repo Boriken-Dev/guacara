@@ -40,6 +40,10 @@ struct Add {
     /// Do not ask at each use. Without it every read and change waits for a yes at the terminal `guacara serve` runs in.
     #[arg(long)]
     unasked: bool,
+    /// Let it have programs run on this machine with the values it may read (`use_secret` of `/mcp`), those `agents.run`
+    /// allows. Whoever holds the key can then do here what those programs can do.
+    #[arg(long)]
+    runs_programs: bool,
 }
 
 #[derive(ToValue)]
@@ -52,6 +56,7 @@ struct ClientOut {
     write: Vec<String>,
     rules: Vec<Rule>,
     confirm: bool,
+    runs_programs: bool,
 }
 
 impl ClientOut {
@@ -64,6 +69,7 @@ impl ClientOut {
             write: client.write.clone(),
             rules: client.rules.clone(),
             confirm: client.confirm,
+            runs_programs: client.runs_programs,
         }
     }
 }
@@ -85,9 +91,14 @@ fn list(context: &mut Context<'_>) -> Run {
     print(context, &out, |w| {
         for client in &out.clients {
             let asked = if client.confirm { "asked" } else { "unasked" };
+            let runs = if client.runs_programs {
+                "\truns programs"
+            } else {
+                ""
+            };
             writeln!(
                 w,
-                "{}\t{}\t{asked}\t{}",
+                "{}\t{}\t{asked}\t{}{runs}",
                 client.name,
                 word(client.access),
                 client.id
@@ -122,6 +133,7 @@ fn add(context: &mut Context<'_>, args: &Add) -> Run {
         by_key: true,
         access: args.access.access(),
         confirm: !args.unasked,
+        runs_programs: args.runs_programs,
         ..ProgramSettings::default()
     };
     let mut lines = vec![
@@ -133,6 +145,9 @@ fn add(context: &mut Context<'_>, args: &Add) -> Run {
     }
     if !client.confirm {
         lines.push(("confirm", "false".to_owned()));
+    }
+    if client.runs_programs {
+        lines.push(("runs_programs", "true".to_owned()));
     }
     tables::add(&context.config, "programs", name, &lines, |settings| {
         settings.programs.insert(name.to_owned(), client);

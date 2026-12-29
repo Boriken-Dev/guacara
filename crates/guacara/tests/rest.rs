@@ -17,7 +17,7 @@ use std::time::Instant;
 
 use common::{instance, registry};
 use guacara::serve::{Keeper, Question, Questions, Shares, Verdict, Wants};
-use guacara::{Access, Guacara, ProgramSettings, Rule, ServeSettings, Settings, rest};
+use guacara::{Access, Guacara, ProgramSettings, Rule, RunPolicy, ServeSettings, Settings, rest};
 use guacara_api::guatiao::ToValue;
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 
@@ -265,6 +265,45 @@ fn a_person_is_asked_at_each_use_when_the_key_says_so() {
         assert_eq!(got, status, "{answer}");
         assert_eq!(answer.contains(SECRET), yes);
     }
+}
+
+#[test]
+fn a_key_runs_programs_only_when_its_settings_and_the_agents_say_so() {
+    let web = Web::new(Access::Read, false);
+    let (program, args) = if cfg!(windows) {
+        ("cmd", r#"["/c","echo got %GIVEN%"]"#)
+    } else {
+        ("sh", r#"["-c","echo got $GIVEN"]"#)
+    };
+    let run = |item: &str| {
+        let body = format!(
+            r#"{{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{{"name":"use_secret","arguments":{{"program":"{program}","args":{args},"env":{{"GIVEN":"secret:home/{item}#password"}}}}}}}}"#
+        );
+        web.ask("POST /mcp", &body).1
+    };
+    let list = r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#;
+    let agents = |policy| web.host.settings.lock().unwrap().agents.run = policy;
+
+    agents(RunPolicy::Any);
+    assert!(!web.ask("POST /mcp", list).1.contains("use_secret"));
+    assert!(!run("mail").contains("got"));
+    web.program(|program| program.runs_programs = true);
+    assert!(web.ask("POST /mcp", list).1.contains("use_secret"));
+    let ran = run("mail");
+    assert!(ran.contains("got ****") && !ran.contains(SECRET), "{ran}");
+
+    let mut rule = Rule::default();
+    rule.on = "home/bank".to_owned();
+    rule.deny = vec!["full".to_owned()];
+    web.program(|program| program.rules = vec![rule]);
+    let kept = run("bank");
+    assert!(kept.contains("refused") && !kept.contains("got"), "{kept}");
+    agents(RunPolicy::Never);
+    let never = run("mail");
+    assert!(
+        never.contains("agents.run") && !never.contains("got"),
+        "{never}"
+    );
 }
 
 #[test]

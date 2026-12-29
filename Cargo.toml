@@ -129,7 +129,7 @@ rsa = { version = "0.10", default-features = false, features = ["encoding", "get
 base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 # Signing with a key an item holds (feature `sign`): OpenSSH private and public keys, and SSH's encoding of a signature.
 # RSA signs blinded only with `rsa`'s own feature `getrandom`, above. Apache-2.0 OR MIT.
-ssh-key = { version = "0.7", default-features = false, features = ["std", "ed25519", "p256", "p384", "p521", "rsa"] }
+ssh-key = { version = "0.7", default-features = false, features = ["std", "ed25519", "p256", "p384", "p521", "rsa", "sha1"] }
 # The trait `ssh-key` signs through. Apache-2.0 OR MIT.
 signature = { version = "3", default-features = false }
 # The SSH agent protocol's messages, without its server (which needs an async runtime). A pre-release: the last

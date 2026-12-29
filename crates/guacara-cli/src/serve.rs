@@ -173,10 +173,12 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     }
     let reach = rest::Reach::of(&context.serve);
     let clients = clients(context);
+    let settings = granted(context.config.clone(), |settings| settings);
+    let runs: rest::Runs = Box::new(move |id| rest::may_run(&settings(), id));
     let stop = &context.interrupted;
     let Some((listener, identity)) = link else {
         if let Some(http) = http {
-            rest::serve(http, clients, reach, stop)?;
+            rest::serve(http, clients, reach, runs, stop)?;
         }
         return Ok(super::DONE);
     };
@@ -184,7 +186,7 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     let peers = Peers::new(Arc::clone(&context.guacara), context.caller.clone(), now);
     let serving: Arc<dyn Serving> = Arc::new(peers);
     std::thread::scope(|scope| {
-        let http = http.map(|http| scope.spawn(|| rest::serve(http, clients, reach, stop)));
+        let http = http.map(|http| scope.spawn(|| rest::serve(http, clients, reach, runs, stop)));
         guacara_link::serve(&listener, &identity, &serving, stop);
         http.map_or(Ok(()), |http| http.join().unwrap_or(Ok(())))
     })?;

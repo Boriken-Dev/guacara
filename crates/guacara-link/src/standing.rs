@@ -7,8 +7,8 @@ use cabuya::places::{Lobby, PlaceLimits, Places, SeatLimits};
 use coqui_peer::PeerId;
 
 use crate::{
-    IDLE_AT_A_DOOR, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM, MAX_STRANGERS,
-    MAX_STRANGERS_OF_A_PROCESS, MAX_UNPROVEN, MAX_UNPROVEN_OF_A_SOURCE,
+    IDLE_AT_A_DOOR, MAX_LINKS, MAX_LINKS_OF_A_PROGRAM, MAX_STRANGERS, MAX_STRANGERS_OF_A_PROCESS,
+    MAX_UNPROVEN, MAX_UNPROVEN_OF_A_SOURCE,
 };
 
 /// Whom a connection is counted for.
@@ -31,9 +31,9 @@ pub(crate) fn seats() -> Seats {
     Lobby::new(limits)
 }
 
-fn limits(of_a_peer: usize) -> PlaceLimits {
+fn limits(total: usize, of_a_peer: usize) -> PlaceLimits {
     let mut limits = PlaceLimits::default();
-    limits.total = MAX_LINKS;
+    limits.total = total;
     limits.of_a_peer = of_a_peer;
     limits.strangers = MAX_STRANGERS;
     limits.strangers_of_a_source = MAX_STRANGERS_OF_A_PROCESS;
@@ -41,13 +41,13 @@ fn limits(of_a_peer: usize) -> PlaceLimits {
 }
 
 /// Between machines: a link stands until it ends, and one too many is refused.
-pub(crate) fn of_machines() -> Links {
-    Places::new(limits(MAX_LINKS_OF_A_PEER))
+pub(crate) fn of_machines((total, of_a_peer): (usize, usize)) -> Links {
+    Places::new(limits(total, of_a_peer))
 }
 
 /// At a door, where every program of the user has a place or can take an unused one.
 pub(crate) fn of_programs() -> Links {
-    let mut limits = limits(MAX_LINKS_OF_A_PROGRAM);
+    let mut limits = limits(MAX_LINKS, MAX_LINKS_OF_A_PROGRAM);
     limits.idle = Some(IDLE_AT_A_DOOR);
     Places::new(limits)
 }

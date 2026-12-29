@@ -26,7 +26,8 @@ Route::new(address: impl Into<String>) -> Route                       // read wh
 Route::certificate(self, hash: Option<String>) -> Route               // sha256:<hex> that wss or webtransport must find; None: the system's authorities
 Route::address(&self) -> &str
 Route::check(&self) -> Result<(), Error>                              // Address: not one this build can use; opens nothing
-pub struct Listening { pub certificate: Option<(PathBuf, PathBuf)> /* PEM: chain, key */ }   // Default
+pub struct Listening { pub certificate: Option<(PathBuf, PathBuf)> /* PEM: chain, key */,
+                       pub links: usize /* MAX_LINKS */, pub links_of_a_peer: usize /* MAX_LINKS_OF_A_PEER */ }   // Default
 pub struct Listener;                                                  // Display as at(); listens until dropped
 Listener::bind(address: &str, &Listening) -> Result<Listener, Error>  // Address, Listen; port 0: one the system picks
 Listener::at(&self) -> String                                         // with the port it got, as Route takes it

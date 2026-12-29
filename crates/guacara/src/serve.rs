@@ -433,7 +433,9 @@ impl Shares {
             by_key: true,
         });
         let reach = crate::rest::Reach::of(&self.keeper.now().1.serve);
-        crate::rest::serve(listener, Arc::new(clients), reach, stop)
+        let keeper = Arc::clone(&self.keeper);
+        let runs = Box::new(move |id: &PeerId| crate::rest::may_run(&keeper.now().1, id));
+        crate::rest::serve(listener, Arc::new(clients), reach, runs, stop)
     }
 
     /// Forgets how the person answered about programs that run from `path`, so that they may be asked about at once.

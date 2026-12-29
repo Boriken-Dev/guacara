@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use batey::acts::Acts;
 use batey::rests::{RestLimits, Rests};
-use guacara_api::guatiao::{Alloc, ToValue as _, TryAsRef, Value};
+use guacara_api::guatiao::{Alloc, Map, ToValue as _, TryAsRef, Value};
 use guacara_api::model::PRIVATE_KEY;
 use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain, site};
 use guacara_api::{
@@ -24,7 +24,7 @@ use guacara_link::{Asking, PeerId, Protocol, Serving};
 
 use crate::ask::{Ask, Asked as Said, Asker};
 use crate::confirm::Confirmed;
-use crate::may::{self, May};
+use crate::may::{self, LEASE, May, OPTIONS, PLACE};
 use crate::settings::{Access, PeerSettings, ProgramSettings, SshAgentSettings};
 use crate::ssh_agent::{SERVED, SshAgent, failure};
 use crate::view::without_username;
@@ -551,15 +551,18 @@ impl Peers {
     }
 
     fn read_granted(&self, asked: &Asked<'_>, mut reading: Reading) -> Result<Read, Not> {
-        if reading.lease.is_some() {
-            return Err(refused("no lease is given over a link"));
-        }
         if reading.fields.len() > FIELDS || reading.fields.iter().any(|field| field.len() > NAME) {
             return Err(refused("too many fields, or a name too long"));
         }
         let named = core::mem::take(&mut reading.item);
         let caller = self.caller_of(asked);
         let (instance, item) = Self::item(asked, &named, &caller, May::read)?;
+        let leases = asked.may.beyond(instance, &item.id, LEASE);
+        if reading.lease.is_some() && !leases {
+            return Err(refused(
+                "a lease is taken only where a rule allows item.lease",
+            ));
+        }
         let keys = asked.may.read_keys(instance, &item.id);
         let no_key = || refused("a private key is not given to who asks");
         if !keys && reads_private_key(&item, &reading.fields) {
@@ -620,7 +623,7 @@ impl Peers {
         if !keys && read.fields.iter().any(is_key) {
             return Err(no_key());
         }
-        read.lease = None;
+        read.lease = read.lease.filter(|_| leases);
         if read.outcome.is_done() {
             let most = if asked.settings.confirm { 0 } else { KEPT_FOR };
             read.expires_in = Some(read.expires_in.map_or(most, |ends| ends.min(most)));
@@ -675,12 +678,6 @@ impl Peers {
     }
 
     fn write(&self, asked: &Asked<'_>, mut writing: Writing) -> Result<Written, Not> {
-        if writing.options.is_some() {
-            return Err(refused("a vault's own options are not taken over a link"));
-        }
-        if writing.places.is_some() {
-            return Err(refused("where an item is kept is not taken over a link"));
-        }
         let hosts = writing.hosts.as_deref().unwrap_or_default();
         if hosts.len() > FIELDS || hosts.iter().any(|host| host.len() > NAME) {
             return Err(refused("too many sites, or one too long"));
@@ -705,6 +702,22 @@ impl Peers {
             return Err(refused(
                 "a session, or an item with an empty kind, is taken only where a rule allows session.use",
             ));
+        }
+        for (given, act, why) in [
+            (
+                writing.options.is_some(),
+                OPTIONS,
+                "a vault's own options are taken only where a rule allows item.options",
+            ),
+            (
+                writing.places.is_some(),
+                PLACE,
+                "where an item is kept is taken only where a rule allows item.place",
+            ),
+        ] {
+            if given && !asked.may.beyond(instance, item, act) {
+                return Err(refused(why));
+            }
         }
         // `<vault>/` of another machine's leaves the naming to that vault, as an empty item does here.
         let unnamed = match item.split_once('/') {
@@ -798,6 +811,26 @@ impl Peers {
                 [] => "is for no site from now on".to_owned(),
                 sites => format!("is for the sites {}", list(sites, MAX_SITES, MAX_TEXT)),
             });
+        }
+        if let Some(places) = &writing.places {
+            let places: Vec<String> = places.iter().map(ToString::to_string).collect();
+            does.push(match places.as_slice() {
+                [] => "moves it to the top".to_owned(),
+                places => format!("keeps it in {}", list(places, MAX_LISTED, MAX_TEXT)),
+            });
+        }
+        if let Some(options) = &writing.options {
+            let named = TryAsRef::<Map>::try_as_ref(options).map(|options| {
+                options
+                    .iter()
+                    .map(|entry| entry.key().to_string())
+                    .collect::<Vec<_>>()
+            });
+            let named = named.unwrap_or_default();
+            does.push(format!(
+                "sets the vault's own options {}",
+                list(&named, MAX_LISTED, MAX_FIELD)
+            ));
         }
         if does.is_empty() {
             does.push("changes nothing it says".to_owned());

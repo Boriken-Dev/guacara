@@ -270,17 +270,18 @@ pub struct PeerSettings { pub id: String, pub address: Option<String>, pub certi
                           pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                           pub confirm: bool /* true */ }
 pub struct Rule { pub on: String /* <vault> or <vault>/<item id> */, pub allow: Vec<String> /* [] */, pub deny: Vec<String> /* [] */ }
-pub struct ProgramSettings { pub id: String, pub by_key: bool /* false: over the link */, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
+pub struct ProgramSettings { pub id: String, pub by_key: bool /* false: over the link */, pub runs_programs: bool /* false */, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
                              pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                              pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub certificate: Option<PathBuf>, pub certificate_key: Option<PathBuf> /* the same file */, pub announce: bool /* false */, pub http: Option<String> /* none */, pub http_hosts: Vec<String> /* [] */, pub http_origins: Vec<String> /* [] */, pub identity: Option<PathBuf>,
+                           pub most_links: usize /* 32 */, pub most_links_of_one: usize /* 4 */,
                            pub in_app: bool /* false */,
                            pub programs_in_app: bool /* false */, pub door: Option<String>,
                            pub programs_id: Option<String> /* the app's id, written by the app */ }
 pub struct SshAgentSettings { pub keys: Vec<String> /* [] */, pub confirm: Vec<String> /* [] */,
                               pub endpoint: Option<PathBuf>, pub in_app: bool /* false */ }
 pub struct InstanceSettings { pub provider: String, pub settings: Map, pub unlock_with: Option<Reference>,
-                              pub passes_on: bool /* false */, pub passes_on_keys: bool /* false */ }
+                              pub passes_on: bool /* false */, pub passes_on_keys: bool /* false */, pub signs_sha1: bool /* false */ }
 pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 300 s */,
                            pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */,
                            pub file: Option<CacheFileSettings>, pub file_allowed: bool /* true */,
@@ -354,8 +355,8 @@ file. Until its next write a process does not see the other's changes.
 `sign` asks a provider that signs itself (`can_sign`). For any other, with the feature `sign`, the item is one of kind
 `key` whose field of kind `key` (`private_key` when several are) is an OpenSSH private key: Ed25519, ECDSA over P-256,
 P-384 or P-521, RSA with SHA-256 or SHA-512 (the default). The field is read past the cache for each signature, wiped
-after it and never in an answer. `Refused`: an algorithm the key does not have, one that hashes with SHA-1 (whoever
-signs), a key under a passphrase, an item that is no key. Without the feature: `Fault` with `unsupported`.
+after it and never in an answer. `Refused`: an algorithm the key does not have, one that hashes with SHA-1
+unless the instance's `signs_sha1` is on (whoever signs), a key under a passphrase, an item that is no key. Without the feature: `Fault` with `unsupported`.
 
 `public_keys` answers the items of kind `key` an instance holds (or the one item), each with its public key: the
 item's public field `public_key`, else worked out from the private key, read once for each revision of the item. What
@@ -384,7 +385,7 @@ nothing, and the log names the stored id. A `confirm` entry that is no stored id
 one that names no instance, or one that is locked or does not answer, about every key, and a key two entries hold is
 asked about when either says so. A key in `confirm` is used only when `caller.attended`, the library has an `Asker` and it answers
 `true`, asked at every use; otherwise refused. An RSA key signs with SHA-256 or SHA-512 as the request's flags say, and
-a request with neither (SHA-1) or with a flag it does not know is refused. A certificate is not offered.
+a request with neither is SHA-1, made only where the instance's `signs_sha1` is on; one with a flag it does not know is refused. A certificate is not offered.
 
 With no endpoint named it is `$XDG_RUNTIME_DIR/guacara-ssh-agent.sock` (or in `$TMPDIR`), and on Windows, where all users
 share the names, `\\.\pipe\guacara-ssh-agent-<SID>` with this user's SID: read it from `Listener::name`, or from the line
@@ -446,7 +447,9 @@ pub struct Shown { pub question: Question, pub behind: u32, pub same: u32 }
 pub const KEY_PREFIX: &str = "guacara_";
 rest::new_key() -> Result<(Secret<String>, PeerId), Error>            // the key, kept nowhere, and the id to keep for it
 pub struct Reach { pub hosts: Vec<String> /* [] */, pub origins: Vec<String> /* [] */ }   // Default, non_exhaustive; Reach::of(&ServeSettings)
-rest::serve(TcpListener, Arc<dyn guacara_link::Serving>, Reach, &Arc<AtomicBool>) -> Result<(), Error>   // blocks; any address
+pub type Runs = Box<dyn Fn(&PeerId) -> Option<AgentSettings> + Send + Sync>;   // what a key may run
+rest::may_run(&Settings, &PeerId) -> Option<AgentSettings>            // None without the program's runs_programs
+rest::serve(TcpListener, Arc<dyn guacara_link::Serving>, Reach, Runs, &Arc<AtomicBool>) -> Result<(), Error>   // blocks; any address
 ```
 
 | Request | Answer |
@@ -469,8 +472,11 @@ rest::serve(TcpListener, Arc<dyn guacara_link::Serving>, Reach, &Arc<AtomicBool>
   (`*` any), with what its browser asks for first. A `Host` that is a name other than `localhost` is answered when `serve.http_hosts` has
   it (`*` any); an address always is, since a page that points its own name here cannot name one.
 - `/mcp` is for an agent: `list_vaults`, `list_items`, `look_item`, `read_secret`, `add_item`, `update_item`, `remove_item`, over the
-  same requests, so the key's grants decide and the `agents` settings, which are for `guacara mcp`, do not. An item is `<vault>/<item>`; a
-  field to write takes one of `generate`, `public` and `value`. It has no session, no stream (`GET` is 405) and no tool that runs a program.
+  same requests, so the key's grants decide and the `agents` settings, which are for `guacara mcp`, do not.
+  A key with `runs_programs = true` (off by default) has `use_secret` too: a program runs here, as this user, when `agents.run`,
+  `agents.programs` and `agents.variables` allow it, with values read as every read of the key is. A person is asked about the
+  values, not about the run. An item is `<vault>/<item>`; a
+  field to write takes one of `generate`, `public` and `value`. It has no session and no stream (`GET` is 405).
 - HTTP is not encrypted. On `127.0.0.1` nobody else is on the way. On an address other machines reach, whoever is reads keys and values:
   the command warns and serves; put something that encrypts in front of it (a TLS proxy, an SSH tunnel), or use the link, which is
   encrypted. Whoever listens on the port first, another user of this computer too, is sent the key: keep the port the same.
@@ -506,13 +512,14 @@ key its link proved; two entries with one id are refused both.
   `write` give more, each where it names; a removal needs `Full`.
 - `rules` are exceptions about one instance or one item by its id, nearer than all of these: the item's over the instance's, the
   instance's over `access`, and of two about the same a deny over an allow. They name `read`, `modify`, `full` or the acts
-  `item.see`, `item.read`, `item.add`, `item.change`, `item.remove`, `key.read`, `key.use`, `session.use`. The last is in no level: with it the others hold for items of kind
-  `session`, and of no kind, too. With one that cannot be read (an unknown
+  `item.see`, `item.read`, `item.add`, `item.change`, `item.remove`, `key.read`, `key.use`, and four that are in no level: with `session.use` the others hold for items of kind
+  `session`, and of no kind, too; `item.place` takes a write's `places`, `item.options` its `options`, and `item.lease` a read under a
+  lease, which is told back. With one that cannot be read (an unknown
   act, an `on` that names neither, nothing allowed or denied) the peer may do nothing, and the log says which. An item kept back
   is refused by its id, and by its title it is `Missing`, as one that is not there.
 - `write` names an instance (its items and new ones) or one item (changes of it only). It shows those items and reads
   none. A change is written with `create_only` when it is a new item, so nothing that came meanwhile is replaced. Refused:
-  a write with `options` or `places` (a place may share an item), one of kind `session` or of an empty kind without `session.use`, one that names no instance
+  a write with `options` without `item.options` or with `places` without `item.place` (a place may share an item), one of kind `session` or of an empty kind without `session.use`, one that names no instance
   while several could take it.
 - A change or removal names the revision of the item it was decided on (`expect`), so one that changed since is a
   `Conflict`; after a question the item is looked at again, and one that is not as it was is `Refused`. So is a read of an
@@ -522,7 +529,7 @@ key its link proved; two entries with one id are refused both.
   a provider finds by its title or another spelling is refused, with a warning that names the stored id. `keys` opens
   signing only, `secrets` reading only, and every field of it.
 - Not granted, not there and not a name are one answer, `Refused`. Also refused: an instance whose `describe` says
-  `relays` (or that cannot be described) and whose `passes_on` is off, an item of kind `session` or whose kind its vault leaves empty without `session.use`, a read that names a lease, over 32 fields.
+  `relays` (or that cannot be described) and whose `passes_on` is off, an item of kind `session` or whose kind its vault leaves empty without `session.use`, a read that names a lease without `item.lease`, over 32 fields.
 - `passes_on` (off): an instance over another machine or program is served like one of this machine's own, its items as
   `<instance>/<their vault>/<item>`, within what is granted here and what the other side gives this machine. Its keys
   sign with `passes_on_keys` (off), and the other machine is not told for whom. `Caller::through` and `Asking::through` carry the ids a request came through, who asked first at the front, which a question names
