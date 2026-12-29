@@ -29,7 +29,7 @@ Protocol::ALL; Protocol::name(self) -> &'static str
 pub struct Asking { pub list: Option<Listing>, pub look: Option<Looking>, pub read: Option<Reading>,
                     pub write: Option<Writing>, pub remove: Option<Removing>, pub vaults: Option<Vaulting> }   // non_exhaustive, Default
 Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Removing), vaults(Vaulting)} -> Asking   // each empties `caller`, and keeps its `through`
-    .came_through(&self) -> Result<Vec<PeerId>, Error>               // Refused: no id, or more than MOST_THROUGH
+    .came_through(&self) -> Result<Vec<PeerId>, Error>               // Refused: no id
 
 pub struct Link;                                                      // Debug; closes on drop
 Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only

@@ -741,6 +741,39 @@ fn each_level_gives_what_the_one_before_gives_and_more() {
 }
 
 #[test]
+fn a_rule_gives_a_session_where_it_allows_it() {
+    let two = Two::at(Access::Modify, false);
+    let give = |on: &str, allow: &[&str], deny: &[&str]| {
+        let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
+        let rule = Rule {
+            on: on.to_owned(),
+            allow: words(allow),
+            deny: words(deny),
+        };
+        two.peers.lock().unwrap().get_mut("laptop").unwrap().rules = vec![rule];
+    };
+    let link = two.link();
+    assert!(!ids(&link).contains(&"vault/web".to_owned()));
+    give("vault/web", &["session.use"], &[]);
+    assert!(ids(&link).contains(&"vault/web".to_owned()));
+    assert_eq!(read(&link, "vault/web").unwrap().outcome, Outcome::Done);
+    let mut session = writing(Some("vault/fresh"), "password");
+    session.kind = Some("session".to_owned());
+    let answer = link.write(session.clone(), None).unwrap();
+    assert_eq!(
+        answer.outcome,
+        Outcome::Refused,
+        "that rule is about one item"
+    );
+    give("vault", &["session.use"], &[]);
+    let answer = link.write(session, None).unwrap();
+    assert_eq!(answer.outcome, Outcome::Done);
+    assert_eq!(read(&link, "vault/fresh").unwrap().outcome, Outcome::Done);
+    give("vault/web", &["session.use"], &["item.read"]);
+    assert_ne!(read(&link, "vault/web").unwrap().outcome, Outcome::Done);
+}
+
+#[test]
 fn no_level_reaches_a_session_or_what_a_third_machine_keeps() {
     let two = Two::at(Access::Full, false);
     let link = two.link();

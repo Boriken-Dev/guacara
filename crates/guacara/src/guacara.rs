@@ -612,6 +612,13 @@ impl Guacara {
         !self.instance_settings(instance).is_some_and(passes_on) && self.is_relay(instance, caller)
     }
 
+    /// Whether the keys of an instance sign for nobody else: they are another machine's, and are not passed on.
+    #[cfg(feature = "ssh-agent")]
+    pub(crate) fn holds_back_keys(&self, instance: &str, caller: &Caller) -> bool {
+        let passes_on = |settings: &InstanceSettings| settings.passes_on && settings.passes_on_keys;
+        !self.instance_settings(instance).is_some_and(passes_on) && self.is_relay(instance, caller)
+    }
+
     /// Checks one instance's settings as [`Guacara::set_instance`] would keep them, without building anything: the
     /// provider is offered and available here, the settings pass its schema, and every setting the schema marks
     /// sensitive is a reference (`secret:<instance>/<item>#<field>`) to another instance, never a value. A program that gave

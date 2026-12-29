@@ -515,7 +515,19 @@ impl Machines {
     }
 }
 
+/// [`ServeSettings::most_through`](crate::ServeSettings::most_through), or the usual.
+fn most_through(settings: &Settings) -> usize {
+    let most = settings.serve.most_through;
+    most.map_or(guacara_link::MOST_THROUGH, |most| {
+        usize::try_from(most).unwrap_or(usize::MAX)
+    })
+}
+
 impl Answers for Machines {
+    fn most_through(&self) -> usize {
+        most_through(&self.shares.now().1)
+    }
+
     fn admits(&self, peer: &PeerId) -> bool {
         self.answers(peer, Asks::plain(Wants::Read)).admits(peer)
     }
@@ -726,6 +738,10 @@ impl Programs {
 }
 
 impl Answers for Programs {
+    fn most_through(&self) -> usize {
+        most_through(&self.settings())
+    }
+
     /// Every program of this user may connect: what it may ask is decided for each request, and the first one of a
     /// program nobody knows is put to the person.
     fn admits(&self, _: &PeerId) -> bool {

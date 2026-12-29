@@ -15,6 +15,7 @@ use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use common::instance;
+use common::keys::{item, made};
 use guacara::peers::Peers;
 use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, Rule, Settings};
 use guacara_api::guatiao::{FromValue, Map, ToValue, Value, value::wire};
@@ -24,6 +25,10 @@ use guacara_api::{
 };
 use guacara_link::{Asking, Error, Identity, Link, Protocol, Serving, pipe, serve, serve_link};
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
+use signature::Verifier;
+use ssh_agent_lib::proto::{Request, Response, SignRequest};
+use ssh_encoding::{Decode, Decoder, Encode};
+use ssh_key::Algorithm;
 
 mod remote {
     guacara_api::guatiao::local_providers!(
@@ -82,12 +87,16 @@ fn grant(peer: &Identity, access: Access) -> Granted {
 }
 
 fn serving(guacara: Guacara, granted: &Granted) -> Arc<dyn Serving> {
+    Arc::new(peers(guacara, granted))
+}
+
+fn peers(guacara: Guacara, granted: &Granted) -> Peers {
     let mut caller = Caller::new("tests");
     caller.attended = true;
     let now = Arc::clone(granted);
-    Arc::new(Peers::new(Arc::new(guacara), caller, move || {
+    Peers::new(Arc::new(guacara), caller, move || {
         BTreeMap::from([("peer".to_owned(), now.lock().unwrap().clone())])
-    }))
+    })
 }
 
 /// `laptop` is let in by `desk`, whose instance `far` is what `server` lets it use of its vaults `lab` and `safe`.
@@ -107,6 +116,10 @@ struct Three {
 
 impl Three {
     fn new(name: &str, passes_on: bool) -> Self {
+        Self::with(name, passes_on, false, None)
+    }
+
+    fn with(name: &str, passes_on: bool, keys: bool, most: Option<usize>) -> Self {
         let folder = std::env::temp_dir().join(format!("go-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         let identity = folder.join("desk.pem");
@@ -120,6 +133,14 @@ impl Three {
         settings
             .instances
             .insert("safe".to_owned(), vault(&["bank"]));
+        let mut held = MemorySettings::default();
+        held.items = vec![item("key", &made(Algorithm::Ed25519), true)];
+        let held = held.to_value().expect("a value");
+        if keys {
+            settings
+                .instances
+                .insert("keys".to_owned(), instance("guacara_secrets_memory", held));
+        }
         let asked = Arc::<Mutex<Vec<String>>>::default();
         let far = Guacara::builder()
             .registry(registry())
@@ -142,6 +163,7 @@ impl Three {
         let mut settings = Settings::default();
         let mut passed = instance("remote", remote.into());
         passed.passes_on = passes_on;
+        passed.passes_on_keys = keys;
         settings.instances.insert("far".to_owned(), passed);
         settings
             .instances
@@ -153,7 +175,9 @@ impl Three {
             .expect("the library");
         let here = grant(&laptop, Access::Modify);
         Self {
-            passed: serving(near, &here),
+            passed: Arc::new(
+                peers(near, &here).through_at_most(most.unwrap_or(guacara_link::MOST_THROUGH)),
+            ),
             laptop,
             desk,
             here,
@@ -337,6 +361,53 @@ fn a_request_does_not_go_round() {
     let answer = three.link().request(Protocol::Secrets, &bytes, None);
     let answer = wire::decode(&answer.expect("an answer")).expect("a value");
     assert!(done(&Looked::from_value(&answer).expect("looked").outcome));
+}
+
+#[test]
+fn the_settings_say_through_how_many_it_may_come() {
+    for (most, through, answered) in [(0, 0, true), (0, 1, false), (5, 5, true), (5, 6, false)] {
+        let three = Three::with(&format!("most{most}-{through}"), true, false, Some(most));
+        let new = || Identity::generate().unwrap().peer_id().to_string();
+        let mut looking = Looking::default();
+        looking.item = "own/note".to_owned();
+        looking.caller.through = core::iter::repeat_with(new).take(through).collect();
+        let looked = three.link().look(looking, None);
+        assert_eq!(looked.is_ok(), answered, "{through} of {most}");
+    }
+}
+
+#[test]
+fn a_key_of_another_machine_signs_where_both_give_it_and_the_settings_pass_keys_on() {
+    let agent = |link: &Link, request: Request| -> Option<Response> {
+        let mut bytes = Vec::new();
+        request.encode(&mut bytes).expect("bytes");
+        let answer = link.request(Protocol::SshAgent, &bytes, None).ok()?;
+        Response::decode(&mut Decoder::from_bytes(&answer).expect("bytes")).ok()
+    };
+    let three = Three::with("keys", true, true, None);
+    three.here.lock().unwrap().access = Access::Full;
+    let offered = |three: &Three| match agent(&three.link(), Request::RequestIdentities) {
+        Some(Response::IdentitiesAnswer(keys)) => keys,
+        other => panic!("{other:?}"),
+    };
+    // It is seen from here, but the other machine gives no private key to this one yet.
+    let keys = offered(&three);
+    assert_eq!(keys.len(), 1);
+    let sign = || {
+        let request = SignRequest {
+            credential: keys[0].credential.clone(),
+            data: b"data".to_vec(),
+            flags: 0,
+        };
+        agent(&three.link(), Request::SignRequest(request))
+    };
+    assert!(matches!(sign(), Some(Response::Failure)));
+    three.there.lock().unwrap().access = Access::Full;
+    let Some(Response::SignResponse(signature)) = sign() else {
+        panic!("it signs");
+    };
+    let key = keys[0].credential.key_data();
+    key.verify(b"data", &signature).expect("it verifies");
 }
 
 #[test]

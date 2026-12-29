@@ -478,6 +478,7 @@ impl AppProvider {
             .as_deref()
             .and_then(|previous| opened.settings.instances.get(previous))
             .filter(|stored| stored.provider == request.provider);
+        let stored_passes_on_keys = stored.is_some_and(|stored| stored.passes_on_keys);
         let passes_on = request
             .passes_on
             .unwrap_or_else(|| stored.is_some_and(|stored| stored.passes_on));
@@ -517,6 +518,7 @@ impl AppProvider {
             settings: map,
             unlock_with,
             passes_on,
+            passes_on_keys: stored_passes_on_keys,
         })
     }
 }

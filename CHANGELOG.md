@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format is based on
 
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
+- What was refused whatever the settings said can be chosen, with the same defaults: a rule may allow `session.use`, for items of kind
+  `session`; `passes_on_keys` lets the keys of another machine sign for those this one serves; `serve.most_through` says how many
+  machines a request may have come through (3).
 - `guacara serve --http 127.0.0.1:7723` (`serve.http`) answers scripts over HTTP, each with a key that `guacara clients add` makes:
   it lists, reads and writes within the same grants, rules and questions as a paired machine. An agent finds the tools for its key at
   `/mcp` there. Off by default. Any address can be given (HTTP is not encrypted, and the command says so on one that others reach);

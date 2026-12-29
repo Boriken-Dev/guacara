@@ -5,7 +5,7 @@ use guacara_api::guatiao::{Alloc, FromValue, Schema, ToValue, Value};
 use guacara_api::{Listing, Looking, Reading, Removing, Vaulting, Writing};
 use zeroize::Zeroizing;
 
-use crate::{Error, MAX_ANSWER, MOST_THROUGH, PeerId};
+use crate::{Error, MAX_ANSWER, PeerId};
 
 /// One question about secrets: exactly one of its parts. A question of a kind this build does not know has none, and is
 /// answered refused. An item is named `<instance>/<item>`, as the peer that holds it names both.
@@ -103,14 +103,11 @@ impl Asking {
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`] for what is no id, and for a request that came through more than [`MOST_THROUGH`].
+    /// [`Error::Refused`] for what is no id.
     pub fn came_through(&self) -> Result<Vec<PeerId>, Error> {
         let refused = |why: &str| Error::Refused {
             why: why.to_owned(),
         };
-        if self.through.len() > MOST_THROUGH {
-            return Err(refused("the request came through too many machines"));
-        }
         let ids = self.through.iter().map(|id| id.parse());
         ids.collect::<Result<_, _>>()
             .map_err(|_| refused("the request came through something that is no id"))

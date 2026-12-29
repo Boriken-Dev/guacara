@@ -21,7 +21,7 @@ use crate::lobby::Lobby;
 use crate::message::{encoded, read};
 use crate::standing::{Place, Rules, Standing};
 use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, PROVEN_WITHIN, Wire, limits, over, within};
-use crate::{Asking, Error, Identity, MAX_REQUEST, Protocol};
+use crate::{Asking, Error, Identity, MAX_REQUEST, MOST_THROUGH, Protocol};
 
 /// What a machine answers its peers with. `peer` is always the key the link proved, never a name in a message.
 ///
@@ -35,6 +35,11 @@ pub trait Serving: Send + Sync {
     /// from making keys.
     fn knows(&self, peer: &PeerId) -> bool {
         self.admits(peer)
+    }
+
+    /// The most machines and programs a request may have come through before the one that asks.
+    fn most_through(&self) -> usize {
+        MOST_THROUGH
     }
 
     /// Whether `peer` may ask anything of `protocol`.
@@ -128,9 +133,14 @@ fn one(
 }
 
 /// Whether a request that is passed on may be answered by the machine `here`: not one that came through it already, which
-/// would go round.
-fn goes_on(asking: &Asking, here: &PeerId, peer: &PeerId) -> Result<(), Error> {
+/// would go round, nor one that came through more than `most`.
+fn goes_on(asking: &Asking, here: &PeerId, peer: &PeerId, most: usize) -> Result<(), Error> {
     let through = asking.came_through()?;
+    if through.len() > most {
+        return Err(Error::Refused {
+            why: format!("the request came through more than {most} machines"),
+        });
+    }
     if through.contains(here) || through.contains(peer) {
         return Err(Error::Refused {
             why: "the request came through here already".to_owned(),
@@ -163,7 +173,7 @@ fn services(serving: &Arc<dyn Serving>, place: &Arc<Place>, here: PeerId) -> Ser
                             tracing::warn!(%peer, "a request was refused: it is malformed");
                             return None;
                         };
-                        if let Err(error) = goes_on(&asking, &here, peer) {
+                        if let Err(error) = goes_on(&asking, &here, peer, secrets.most_through()) {
                             tracing::warn!(%peer, "a request was refused: {error}");
                             return None;
                         }

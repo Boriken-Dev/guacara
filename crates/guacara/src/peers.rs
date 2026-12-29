@@ -84,6 +84,7 @@ pub struct Peers {
     caller: Caller,
     now: Now,
     memory: Memory,
+    most_through: usize,
     /// The acts a grant names; without them nothing is allowed.
     acts: Option<Acts>,
 }
@@ -194,9 +195,9 @@ fn shown(instance: &str, mut item: ItemInfo) -> ItemInfo {
 
 const SESSION: &str = "session";
 
-/// Whether an item of this kind may cross a link. One whose kind its vault does not say may be a session.
-fn crosses(kind: &str) -> bool {
-    !kind.is_empty() && kind != SESSION
+/// Whether an item of this kind is a session, or may be one: its vault does not say.
+fn may_be_session(kind: &str) -> bool {
+    kind.is_empty() || kind == SESSION
 }
 
 const CHANGED: &str = "what is granted changed meanwhile";
@@ -367,6 +368,7 @@ impl Peers {
             caller,
             now: Box::new(now),
             memory: Memory::default(),
+            most_through: guacara_link::MOST_THROUGH,
             acts: may::acts().ok(),
         }
     }
@@ -395,6 +397,14 @@ impl Peers {
     #[must_use]
     pub fn remembering(mut self, memory: &Memory) -> Self {
         self.memory = memory.clone();
+        self
+    }
+
+    /// How many machines and programs a request that is passed on may have come through before the one that asks:
+    /// [`guacara_link::MOST_THROUGH`] unless this says otherwise.
+    #[must_use]
+    pub const fn through_at_most(mut self, most: usize) -> Self {
+        self.most_through = most;
         self
     }
 
@@ -510,9 +520,9 @@ impl Peers {
                 },
             });
         };
-        if !crosses(&found.kind) {
+        if may_be_session(&found.kind) && !asked.may.sessions(instance, &found.id) {
             return Err(refused(
-                "a session, or an item whose vault does not say its kind, is not given over a link",
+                "a session, or an item whose vault does not say its kind, is given only where a rule allows session.use",
             ));
         }
         Ok((instance, found))
@@ -680,11 +690,6 @@ impl Peers {
         if set.len() + writing.drop.len() > FIELDS || changed.any(|field| field.len() > NAME) {
             return Err(refused("too many fields, or a name too long"));
         }
-        if !writing.kind.as_deref().is_none_or(crosses) {
-            return Err(refused(
-                "a session, or an item with an empty kind, is not taken over a link",
-            ));
-        }
         let caller = self.caller_of(asked);
         let name = match writing.item.take() {
             Some(name) => name,
@@ -694,6 +699,13 @@ impl Peers {
             .split_once('/')
             .filter(|(instance, _)| name.len() <= NAME && !instance.is_empty())
             .ok_or_else(not_granted)?;
+        if writing.kind.as_deref().is_some_and(may_be_session)
+            && !asked.may.sessions(instance, item)
+        {
+            return Err(refused(
+                "a session, or an item with an empty kind, is taken only where a rule allows session.use",
+            ));
+        }
         // `<vault>/` of another machine's leaves the naming to that vault, as an empty item does here.
         let unnamed = match item.split_once('/') {
             Some((_, "")) => asked.library.is_relay(instance, &caller),
@@ -910,7 +922,11 @@ impl Peers {
                         listed
                             .items
                             .into_iter()
-                            .filter(|item| crosses(&item.kind) && asked.may.see(instance, &item.id))
+                            .filter(|item| {
+                                asked.may.see(instance, &item.id)
+                                    && (!may_be_session(&item.kind)
+                                        || asked.may.sessions(instance, &item.id))
+                            })
                             .filter_map(|item| without_username(&listing, item))
                             .map(|item| shown(instance, item)),
                     );
@@ -970,6 +986,10 @@ fn record(asked: &Asked<'_>, request: &str, item: &str, outcome: &Outcome, why: 
 }
 
 impl Serving for Peers {
+    fn most_through(&self) -> usize {
+        self.most_through
+    }
+
     fn admits(&self, peer: &PeerId) -> bool {
         self.peer(peer).is_some()
     }

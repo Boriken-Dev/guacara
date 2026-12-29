@@ -51,6 +51,9 @@ pub struct InstanceSettings {
     /// in here, may reach them through it, by what is granted to them of it. Off, they are told of nothing in it. The other side is told
     /// who asked first, and answers what it lets this machine use.
     pub passes_on: bool,
+    /// With `passes_on`, whether they may sign with its SSH keys too, where a key is granted to them. The other machine is not told
+    /// who asked first for a signature: to it, this machine signs.
+    pub passes_on_keys: bool,
 }
 
 impl fmt::Debug for InstanceSettings {
@@ -60,6 +63,7 @@ impl fmt::Debug for InstanceSettings {
             .field("provider", &self.provider)
             .field("unlock_with", &self.unlock_with)
             .field("passes_on", &self.passes_on)
+            .field("passes_on_keys", &self.passes_on_keys)
             .finish_non_exhaustive()
     }
 }
@@ -105,8 +109,8 @@ pub struct SshAgentSettings {
     pub in_app: bool,
 }
 
-/// What a paired machine may do with every vault of this machine, the ones added later too. An item of kind `session` and
-/// what another machine keeps are never given.
+/// What a paired machine may do with every vault of this machine, the ones added later too. An item of kind `session` is given
+/// only where a rule allows `session.use`, and what another machine keeps where that instance `passes_on`.
 #[derive(
     ToValue, FromValue, Schema, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default,
 )]
@@ -131,7 +135,8 @@ pub struct Rule {
     /// The vault (`work`), or the item by its id (`work/github`).
     pub on: String,
     /// What it may do there: `read`, `modify` or `full`, or single acts: `item.see`, `item.read`, `item.add`, `item.change`,
-    /// `item.remove`, `key.read` (read a private key), `key.use` (sign with it).
+    /// `item.remove`, `key.read` (read a private key), `key.use` (sign with it), and `session.use`, which no level includes: with
+    /// it the others hold for items of kind `session` too, such as a browser's, and those whose vault does not say their kind.
     pub allow: Vec<String>,
     /// What it may not do there, by the same names. `full` is everything.
     pub deny: Vec<String>,
@@ -253,6 +258,9 @@ pub struct ServeSettings {
     /// The file that holds this machine's identity, made when it is not there. Absent, `guacara/identity.pem` in the
     /// user's configuration directory. A relative path read from a file is relative to that file's directory.
     pub identity: Option<PathBuf>,
+    /// The most machines and programs a request that is passed on may have come through before the one that asks. Absent, 3; 0 answers
+    /// only who asks for itself.
+    pub most_through: Option<u32>,
     /// Whether the desktop app lets paired machines in while it is open. `guacara serve` runs whatever this says.
     pub in_app: bool,
     /// Whether the desktop app lets other programs of this user ask for the vaults open in it, each once the person allowed

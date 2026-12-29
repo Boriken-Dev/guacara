@@ -134,7 +134,7 @@ impl<'a> SshAgent<'a> {
         }
     }
 
-    /// This, offering no key of an instance whose answers are another machine's.
+    /// This, offering no key of an instance whose answers are another machine's, unless its settings pass on its keys.
     #[must_use]
     pub fn without_relaying(mut self) -> Self {
         self.relays = false;
@@ -197,7 +197,7 @@ impl<'a> SshAgent<'a> {
             if instance.is_empty() || item.is_some_and(str::is_empty) {
                 continue;
             }
-            if !self.relays && self.guacara.is_relay(instance, &self.caller) {
+            if !self.relays && self.guacara.holds_back_keys(instance, &self.caller) {
                 tracing::warn!(instance, "not offered: its items are another machine's");
                 continue;
             }

@@ -19,11 +19,21 @@ pub(crate) const CHANGE: &str = "item.change";
 pub(crate) const REMOVE: &str = "item.remove";
 pub(crate) const KEY_READ: &str = "key.read";
 pub(crate) const KEY_USE: &str = "key.use";
+pub(crate) const SESSION_USE: &str = "session.use";
 
 /// The acts, and the roles by the names of [`Access`].
 pub(crate) fn acts() -> Result<Acts, AclError> {
     let mut acts = Acts::builder();
-    for act in [SEE, READ, ADD, CHANGE, REMOVE, KEY_READ, KEY_USE] {
+    for act in [
+        SEE,
+        READ,
+        ADD,
+        CHANGE,
+        REMOVE,
+        KEY_READ,
+        KEY_USE,
+        SESSION_USE,
+    ] {
         acts = acts.act(act);
     }
     acts.role("read", [SEE, READ])
@@ -173,6 +183,11 @@ impl<'a> May<'a> {
 
     pub(crate) fn read(&self, instance: &str, item: &str) -> bool {
         self.item(instance, item).holds(READ)
+    }
+
+    /// Whether an item of kind `session`, or whose kind is not said, is one for it: only a rule gives that, no level does.
+    pub(crate) fn sessions(&self, instance: &str, item: &str) -> bool {
+        self.item(instance, item).holds(SESSION_USE)
     }
 
     /// Whether it may read a private key: by full access, or where it is granted the item by name.

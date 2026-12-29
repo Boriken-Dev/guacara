@@ -37,7 +37,8 @@ pub const MAX_ANSWER: usize = 1 << 20;
 pub const MAX_STREAMS: usize = 8;
 /// The most links of proven peers served at once.
 pub const MAX_LINKS: usize = 32;
-/// The most machines and programs a request came through before the one that asks. One more is refused.
+/// The most machines and programs a request may have come through before the one that asks, unless
+/// [`Serving::most_through`] says otherwise.
 pub const MOST_THROUGH: usize = 3;
 /// The most connections nothing is proven on yet, beside the links. One more ends the one that waited longest.
 pub const MAX_UNPROVEN: usize = 16;
