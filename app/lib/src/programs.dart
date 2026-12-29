@@ -107,6 +107,8 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
   );
 
   static String _summary(Program program) {
+    final others = program.otherRules ?? const <String>[];
+    final kept = program.keptFrom?.length ?? 0;
     String count(int n, String one, String many) => n == 1 ? one : '$n $many';
     final parts = [
       ?switch (_levelOf(program)) {
@@ -122,8 +124,9 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
           'write in ${count(program.write.length, 'one place', 'places')}',
       ],
     ];
-    if (parts.isEmpty) return 'Refused';
-    return 'May ${parts.join(', ')}${program.ask ? ', and asks you each time' : ', without asking you'}';
+    if (parts.isEmpty && others.isEmpty) return 'Refused';
+    if (parts.isEmpty) return 'May do what the rules in the settings file say';
+    return 'May ${parts.join(', ')}${exceptions(others.length + kept)}${program.ask ? ', and asks you each time' : ', without asking you'}';
   }
 
   Widget _served(SharingPrograms? served) {
@@ -186,10 +189,16 @@ class ProgramView extends StatelessWidget {
     for (final each in program.write) (vault: each.vault, item: each.item),
   ];
 
+  List<Grant> get _kept => [
+    for (final each in program.keptFrom ?? const <ProgramKeptFromItem>[])
+      (vault: each.vault, item: each.item),
+  ];
+
   void _change({
     MachineAccess? access,
     List<Grant>? secrets,
     List<Grant>? write,
+    List<Grant>? kept,
     bool? ask,
   }) => onChanged(
     Program(
@@ -207,6 +216,11 @@ class ProgramView extends StatelessWidget {
         for (final each in write ?? _write)
           ProgramWriteItem(vault: each.vault, item: each.item),
       ],
+      keptFrom: [
+        for (final each in kept ?? _kept)
+          ProgramKeptFromItem(vault: each.vault, item: each.item),
+      ],
+      otherRules: program.otherRules,
       ask: ask ?? program.ask,
     ),
   );
@@ -281,9 +295,15 @@ class ProgramView extends StatelessWidget {
       ExpansionTile(
         key: PageStorageKey('advanced program ${program.name}'),
         tilePadding: EdgeInsets.zero,
-        initiallyExpanded: _secrets.isNotEmpty || _write.isNotEmpty,
+        initiallyExpanded:
+            _secrets.isNotEmpty ||
+            _write.isNotEmpty ||
+            _kept.isNotEmpty ||
+            (program.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
-        subtitle: const Text('Single secrets and places to write, and its id'),
+        subtitle: const Text(
+          'Single secrets and places to write, what is kept from it, and its id',
+        ),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final group in _advanced(context)) ...[
@@ -336,6 +356,12 @@ class ProgramView extends StatelessWidget {
       onAdd: () => _addPlace(context),
       onRemove: (grant) =>
           _change(write: [..._write.where((each) => each != grant)]),
+    ),
+    KeptGroup(
+      vault: vault,
+      kept: _kept,
+      rules: program.otherRules ?? const [],
+      onChanged: (kept) => _change(kept: kept),
     ),
   ];
 }

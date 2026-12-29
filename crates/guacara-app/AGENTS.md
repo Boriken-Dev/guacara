@@ -141,7 +141,10 @@ pub struct OfferedKey { pub vault: String, pub item: Option<String>, pub ask: bo
 pub struct SshKeys { pub keys: Vec<OfferedKey> }
 pub struct Machines { pub name, pub id, pub listen: Option<String>, pub machines: Vec<Machine> }
 pub enum Access { None, Read, Modify, Full }                                            // guacara's: over every vault
-pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>, pub ask: bool }
+pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>,
+    pub kept_from: Option<Vec<Grant>>,      // denied whatever else is granted; absent in a save: as it was
+    pub other_rules: Vec<String>,           // the finer rules of the file, to show; a save leaves them
+    pub ask: bool }
 pub struct PairingRequest { pub name: String, pub to: Option<String>, pub pin: Option<Secret<String>>, pub access: Access /* None */, pub ask: Option<bool> /* none: asked */ }
 pub enum PairingStep { None, Working, Shown, Done, Failed }
 pub struct Pairing { pub step: PairingStep, pub pin: Option<Secret<String>>, pub ends_in: Option<u32>, pub name, pub why: Option<String>,

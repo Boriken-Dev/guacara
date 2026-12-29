@@ -370,6 +370,69 @@ void main() {
     },
   );
 
+  testWidgets('one item is kept from a machine that may read the rest', (
+    tester,
+  ) async {
+    core.paired.add(
+      const Machine(
+        name: 'laptop',
+        id: 'sha256:a1a1',
+        access: MachineAccess.read,
+        keys: [],
+        secrets: [],
+        write: [],
+        otherRules: ['work: deny key.use'],
+        ask: true,
+      ),
+    );
+    await open(tester, 'Other machines');
+    expect(
+      find.text(
+        'May read every item, with one exception, and asks you each time',
+      ),
+      findsOneWidget,
+    );
+    await press(tester, find.text('Change'));
+    expect(find.text('work: deny key.use'), findsOneWidget);
+    await press(tester, find.text('Keep something back'));
+    await press(tester, find.byKey(const Key('grant-item-mail')));
+    await press(tester, find.text('Add it'));
+    expect(core.paired.single.keptFrom?.single.item, 'mail');
+    await press(tester, find.text('Ask me each time'));
+    expect(core.paired.single.ask, isFalse);
+    expect(core.paired.single.keptFrom, hasLength(1), reason: 'it stays');
+    expect(core.paired.single.otherRules, hasLength(1));
+    await press(tester, find.bySemanticsLabel('Remove Mail'));
+    expect(core.paired.single.keptFrom, isEmpty);
+    expect(core.paired.single.access, MachineAccess.read);
+  });
+
+  testWidgets('a whole vault is kept from a program', (tester) async {
+    core.known.add(
+      const Program(
+        name: 'terminal',
+        id: 'sha256:b2b2',
+        access: ProgramAccess.full,
+        secrets: [],
+        write: [],
+        ask: false,
+      ),
+    );
+    await open(tester, 'Other programs');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Keep something back'));
+    await press(tester, find.byKey(const Key('grant-whole')));
+    await press(tester, find.text('Add it'));
+    expect(core.known.single.keptFrom?.single.vault, 'personal');
+    expect(core.known.single.keptFrom?.single.item, isNull);
+    await press(tester, find.text('Other programs').last);
+    expect(
+      find.text('May do everything, with one exception, without asking you'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('an agent may do nothing until it is allowed', (tester) async {
     await open(tester, 'Agents');
     expect(find.text('It may read no secret'), findsOneWidget);

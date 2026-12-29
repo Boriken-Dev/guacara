@@ -81,6 +81,41 @@
       },
       "description": "Where it may add and change besides."
     },
+    "kept_from": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item, by its id; absent is every item, now and later."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault"
+        ]
+      },
+      "description": "What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was."
+    },
+    "other_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.",
+      "default": []
+    },
     "ask": {
       "type": "boolean",
       "description": "Whether the person is asked at every use."

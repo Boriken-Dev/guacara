@@ -15,6 +15,8 @@ final class Machine {
     required this.keys,
     required this.secrets,
     required this.write,
+    this.keptFrom,
+    this.otherRules,
     required this.ask,
   });
 
@@ -49,6 +51,13 @@ final class Machine {
         path,
         g.listOf(MachineWriteItem.fromDart),
       ),
+      keptFrom: g.optional<List<MachineKeptFromItem>?>(
+        map,
+        'kept_from',
+        path,
+        g.nullable(g.listOf(MachineKeptFromItem.fromDart)),
+      ),
+      otherRules: g.optional(map, 'other_rules', path, g.listOf(g.readString)),
       ask: g.required(map, 'ask', path, g.readBool),
     );
   }
@@ -74,6 +83,12 @@ final class Machine {
   /// Where it may add and change besides.
   final List<MachineWriteItem> write;
 
+  /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
+  final List<MachineKeptFromItem>? keptFrom;
+
+  /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
+  final List<String>? otherRules;
+
   /// Whether the person is asked at every use.
   final bool ask;
 
@@ -86,6 +101,8 @@ final class Machine {
     'keys': [for (final x2 in keys) x2.toDart()],
     'secrets': [for (final x4 in secrets) x4.toDart()],
     'write': [for (final x6 in write) x6.toDart()],
+    if (keptFrom case final v?) 'kept_from': [for (final x8 in v) x8.toDart()],
+    'other_rules': ?otherRules,
     'ask': ask,
   };
 
@@ -103,6 +120,8 @@ final class Machine {
           g.equal(keys, other.keys) &&
           g.equal(secrets, other.secrets) &&
           g.equal(write, other.write) &&
+          g.equal(keptFrom, other.keptFrom) &&
+          g.equal(otherRules, other.otherRules) &&
           g.equal(ask, other.ask);
 
   @override
@@ -115,6 +134,8 @@ final class Machine {
     keys,
     secrets,
     write,
+    keptFrom,
+    otherRules,
     ask,
   ]);
 
@@ -127,6 +148,8 @@ final class Machine {
       'keys: $keys, '
       'secrets: $secrets, '
       'write: $write, '
+      'keptFrom: $keptFrom, '
+      'otherRules: $otherRules, '
       'ask: $ask)';
 }
 
@@ -321,5 +344,60 @@ final class MachineWriteItem {
   @override
   String toString() =>
       'MachineWriteItem(vault: $vault, '
+      'item: $item)';
+}
+
+final class MachineKeptFromItem {
+  const MachineKeptFromItem({
+    required this.vault,
+    this.item,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory MachineKeptFromItem.fromValue(guatiao.Ref value) =>
+      MachineKeptFromItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory MachineKeptFromItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return MachineKeptFromItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      item: g.optional<String?>(map, 'item', path, g.nullable(g.readString)),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The item, by its id; absent is every item, now and later.
+  final String? item;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'item': ?item,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MachineKeptFromItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(item, other.item);
+
+  @override
+  int get hashCode => g.hashAll([
+    MachineKeptFromItem,
+    vault,
+    item,
+  ]);
+
+  @override
+  String toString() =>
+      'MachineKeptFromItem(vault: $vault, '
       'item: $item)';
 }

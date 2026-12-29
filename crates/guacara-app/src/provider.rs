@@ -1338,6 +1338,7 @@ impl App for AppProvider {
                 peer.keys = grants::entries(&request.keys)?;
                 peer.secrets = grants::entries(&request.secrets)?;
                 peer.write = grants::entries(&request.write)?;
+                peer.rules = grants::rules(&peer.rules, request.kept_from.as_deref())?;
                 peer.access = request.access;
                 peer.confirm = request.ask;
                 peer.address = address;
@@ -1419,6 +1420,7 @@ impl App for AppProvider {
                 .ok_or_else(|| format!("no program named {:?} is known", request.name))?;
             program.secrets = grants::entries(&request.secrets)?;
             program.write = grants::entries(&request.write)?;
+            program.rules = grants::rules(&program.rules, request.kept_from.as_deref())?;
             program.access = request.access;
             program.confirm = request.ask;
             Ok(())

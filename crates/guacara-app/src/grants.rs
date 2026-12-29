@@ -6,7 +6,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use guacara::{
-    AgentSettings, PeerSettings, ProgramSettings, RunPolicy, Settings, SshAgentSettings,
+    AgentSettings, PeerSettings, ProgramSettings, Rule, RunPolicy, Settings, SshAgentSettings,
 };
 
 use crate::model::{Agents, Grant, Machine, OfferedKey, Program, Running, SshKeys};
@@ -53,6 +53,50 @@ pub(crate) fn entries(grants: &[Grant]) -> Result<Vec<String>, String> {
         }
     }
     Ok(entries)
+}
+
+/// Whether a rule keeps everything of a vault or an item back and says nothing else, which is what the app draws and writes.
+fn keeps_all(rule: &Rule) -> bool {
+    rule.allow.is_empty() && matches!(rule.deny.as_slice(), [deny] if deny == "full")
+}
+
+fn kept_from(rules: &[Rule]) -> Vec<Grant> {
+    let kept: Vec<String> = rules
+        .iter()
+        .filter(|rule| keeps_all(rule))
+        .map(|rule| rule.on.clone())
+        .collect();
+    grants(&kept)
+}
+
+fn other_rules(rules: &[Rule]) -> Vec<String> {
+    let said = |rule: &Rule| {
+        let part = |may: &str, acts: &[String]| {
+            (!acts.is_empty()).then(|| format!("{may} {}", acts.join(", ")))
+        };
+        let parts = [part("allow", &rule.allow), part("deny", &rule.deny)];
+        let parts: Vec<String> = parts.into_iter().flatten().collect();
+        format!("{}: {}", rule.on, parts.join("; "))
+    };
+    rules
+        .iter()
+        .filter(|rule| !keeps_all(rule))
+        .map(said)
+        .collect()
+}
+
+/// `rules` with `kept_from` as the vaults and items kept back whole; the finer ones stay, and all do where it is absent.
+pub(crate) fn rules(rules: &[Rule], kept_from: Option<&[Grant]>) -> Result<Vec<Rule>, String> {
+    let Some(kept_from) = kept_from else {
+        return Ok(rules.to_vec());
+    };
+    let finer = rules.iter().filter(|rule| !keeps_all(rule)).cloned();
+    let kept = entries(kept_from)?.into_iter().map(|on| Rule {
+        on,
+        allow: Vec::new(),
+        deny: Vec::from(["full".to_owned()]),
+    });
+    Ok(finer.chain(kept).collect())
 }
 
 /// The keys the agent offers. One is asked about when its own line or its vault's is in `confirm`, and wherever the agent
@@ -121,6 +165,8 @@ pub(crate) fn machine(name: &str, peer: &PeerSettings) -> Machine {
         keys: grants(&peer.keys),
         secrets: grants(&peer.secrets),
         write: grants(&peer.write),
+        kept_from: Some(kept_from(&peer.rules)),
+        other_rules: other_rules(&peer.rules),
         ask: peer.confirm,
     }
 }
@@ -133,6 +179,8 @@ pub(crate) fn program(name: &str, program: &ProgramSettings) -> Program {
         access: program.access,
         secrets: grants(&program.secrets),
         write: grants(&program.write),
+        kept_from: Some(kept_from(&program.rules)),
+        other_rules: other_rules(&program.rules),
         ask: program.confirm,
     }
 }
@@ -335,5 +383,37 @@ mod tests {
         assert_eq!(settings.agents.write, ["work/b"]);
         assert_eq!(settings.peers["laptop"].secrets, ["work"]);
         assert!(settings.peers["laptop"].write.is_empty());
+    }
+
+    #[test]
+    fn what_is_kept_back_is_drawn_and_a_finer_rule_outlives_a_save() {
+        let rule = |on: &str, allow: &[&str], deny: &[&str]| Rule {
+            on: on.to_owned(),
+            allow: lines(allow),
+            deny: lines(deny),
+        };
+        let held = [
+            rule("work", &[], &["full"]),
+            rule("home/bank", &["item.see"], &["key.read", "key.use"]),
+        ];
+        let kept = kept_from(&held);
+        assert_eq!(entries(&kept).unwrap(), ["work"]);
+        assert_eq!(
+            other_rules(&held),
+            ["home/bank: allow item.see; deny key.read, key.use"]
+        );
+        let item = Grant {
+            vault: "home".to_owned(),
+            item: Some("pin".to_owned()),
+        };
+        let saved = rules(&held, Some(core::slice::from_ref(&item))).unwrap();
+        assert_eq!(saved, [held[1].clone(), rule("home/pin", &[], &["full"])]);
+        assert_eq!(kept_from(&saved), [item]);
+        assert_eq!(rules(&held, None).unwrap(), held);
+        let nameless = Grant {
+            vault: String::new(),
+            item: None,
+        };
+        assert!(rules(&held, Some(&[nameless])).is_err());
     }
 }

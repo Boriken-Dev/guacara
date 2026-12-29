@@ -69,8 +69,8 @@ guacara.exe --config demo.toml
   there and no other. Each use is asked about unless that is turned off for the key.
 - **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is
   paired by a PIN that one shows and the other is given, and with it you choose what it may do here: none, read, modify or
-  full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides. You are asked
-  at each use unless you turn that off.
+  full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides, and keeps
+  whole vaults or single items from it. You are asked at each use unless you turn that off.
 - **Settings, Agents:** what an agent may do through `guacara mcp`, all off at first, and the command to register.
 - **The tray:** closing the window does not end the app: it goes on beside its icon in the tray (the menu bar on macOS), and
   answers browsers, programs and machines. A click opens the window; the menu has Open, Quick search, Lock all, Settings and Quit. The

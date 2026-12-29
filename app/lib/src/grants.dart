@@ -99,6 +99,72 @@ class GrantGroup extends StatelessWidget {
   }
 }
 
+/// What is kept from a machine or a program whatever else it may do, and the finer rules of the settings file, which are
+/// only shown.
+class KeptGroup extends StatelessWidget {
+  const KeptGroup({
+    super.key,
+    required this.vault,
+    required this.kept,
+    required this.rules,
+    required this.onChanged,
+  });
+
+  final Vault vault;
+  final List<Grant> kept;
+  final List<String> rules;
+  final ValueChanged<List<Grant>> onChanged;
+
+  Future<void> _add(BuildContext context) async {
+    final grant = await pickGrant(
+      context,
+      vault,
+      title: 'Keep something from it',
+      where: (item) => item.kind != 'session',
+      whole: 'Everything in it',
+      ownOnly: true,
+    );
+    if (grant != null && !kept.contains(grant)) onChanged([...kept, grant]);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GrantGroup(
+        title: 'What is kept from it',
+        description: 'It is told of nothing here, and may neither use nor change it, whatever else you let it do.',
+        vault: vault,
+        grants: kept,
+        whole: 'Everything in it',
+        empty: 'Nothing',
+        addLabel: 'Keep something back',
+        onAdd: () => _add(context),
+        onRemove: (grant) =>
+            onChanged([...kept.where((each) => each != grant)]),
+      ),
+      if (rules.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        SettingsGroup(
+          title: 'Rules in the settings file',
+          description:
+              'They were written there by hand, and are changed there.',
+          children: [
+            for (final rule in rules) SettingsRow(title: oneLine(rule)),
+          ],
+        ),
+      ],
+    ],
+  );
+}
+
+/// How many exceptions there are, to follow what a machine or a program may do; empty for none.
+String exceptions(int count) => switch (count) {
+  0 => '',
+  1 => ', with one exception',
+  _ => ', with $count exceptions',
+};
+
 /// Asks which item of which vault to add, or a whole vault where [whole] says what that would give.
 Future<Grant?> pickGrant(
   BuildContext context,

@@ -824,6 +824,11 @@ pub struct Machine {
     pub secrets: Vec<Grant>,
     /// Where it may add and change besides.
     pub write: Vec<Grant>,
+    /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
+    pub kept_from: Option<Vec<Grant>>,
+    /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
+    #[map(default)]
+    pub other_rules: Vec<String>,
     /// Whether the person is asked at every use.
     pub ask: bool,
 }
@@ -851,6 +856,11 @@ pub struct Program {
     pub secrets: Vec<Grant>,
     /// Where it may add and change besides.
     pub write: Vec<Grant>,
+    /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
+    pub kept_from: Option<Vec<Grant>>,
+    /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
+    #[map(default)]
+    pub other_rules: Vec<String>,
     /// Whether the person is asked at every use.
     pub ask: bool,
 }

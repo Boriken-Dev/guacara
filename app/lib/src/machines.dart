@@ -150,6 +150,8 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
   );
 
   static String _summary(Machine machine) {
+    final others = machine.otherRules ?? const <String>[];
+    final kept = machine.keptFrom?.length ?? 0;
     String count(int n, String one, String many) => n == 1 ? one : '$n $many';
     final parts = [
       ?switch (machine.access) {
@@ -167,8 +169,9 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
           'write in ${count(machine.write.length, 'one place', 'places')}',
       ],
     ];
-    if (parts.isEmpty) return 'May use nothing yet';
-    return 'May ${parts.join(', ')}${machine.ask ? ', and asks you each time' : ', without asking you'}';
+    if (parts.isEmpty && others.isEmpty) return 'May use nothing yet';
+    if (parts.isEmpty) return 'May do what the rules in the settings file say';
+    return 'May ${parts.join(', ')}${exceptions(others.length + kept)}${machine.ask ? ', and asks you each time' : ', without asking you'}';
   }
 
   Widget _served(KnownMachines held, SharingMachines? served) {
@@ -330,11 +333,17 @@ class MachineView extends StatelessWidget {
     for (final each in machine.write) (vault: each.vault, item: each.item),
   ];
 
+  List<Grant> get _kept => [
+    for (final each in machine.keptFrom ?? const <MachineKeptFromItem>[])
+      (vault: each.vault, item: each.item),
+  ];
+
   void _change({
     MachineAccess? access,
     List<Grant>? keys,
     List<Grant>? secrets,
     List<Grant>? write,
+    List<Grant>? kept,
     bool? ask,
     String? address,
   }) => onChanged(
@@ -355,6 +364,11 @@ class MachineView extends StatelessWidget {
         for (final each in write ?? _write)
           MachineWriteItem(vault: each.vault, item: each.item),
       ],
+      keptFrom: [
+        for (final each in kept ?? _kept)
+          MachineKeptFromItem(vault: each.vault, item: each.item),
+      ],
+      otherRules: machine.otherRules,
       ask: ask ?? machine.ask,
     ),
   );
@@ -450,10 +464,14 @@ class MachineView extends StatelessWidget {
         key: PageStorageKey('advanced ${machine.name}'),
         tilePadding: EdgeInsets.zero,
         initiallyExpanded:
-            _keys.isNotEmpty || _secrets.isNotEmpty || _write.isNotEmpty,
+            _keys.isNotEmpty ||
+            _secrets.isNotEmpty ||
+            _write.isNotEmpty ||
+            _kept.isNotEmpty ||
+            (machine.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
         subtitle: const Text(
-          'Single keys, secrets and places to write, its id and its address',
+          'Single keys, secrets and places to write, what is kept from it, its id and its address',
         ),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -532,6 +550,12 @@ class MachineView extends StatelessWidget {
       onAdd: () => _addPlace(context),
       onRemove: (grant) =>
           _change(write: [..._write.where((each) => each != grant)]),
+    ),
+    KeptGroup(
+      vault: vault,
+      kept: _kept,
+      rules: machine.otherRules ?? const [],
+      onChanged: (kept) => _change(kept: kept),
     ),
   ];
 }
