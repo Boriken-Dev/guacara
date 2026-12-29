@@ -2,7 +2,7 @@
 
 use guacara_api::guatiao::value::wire;
 use guacara_api::guatiao::{Alloc, FromValue, Schema, ToValue, Value};
-use guacara_api::{Caller, Listing, Looking, Reading, Removing, Writing};
+use guacara_api::{Caller, Listing, Looking, Reading, Removing, Vaulting, Writing};
 use zeroize::Zeroizing;
 
 use crate::{Error, MAX_ANSWER};
@@ -25,6 +25,8 @@ pub struct Asking {
     pub write: Option<Writing>,
     /// An item to remove.
     pub remove: Option<Removing>,
+    /// The vaults this machine may know of.
+    pub vaults: Option<Vaulting>,
 }
 
 impl Asking {
@@ -64,6 +66,15 @@ impl Asking {
         writing.caller = Caller::default();
         Self {
             write: Some(writing),
+            ..Self::default()
+        }
+    }
+
+    /// Asks which vaults this machine may know of.
+    #[must_use]
+    pub fn vaults() -> Self {
+        Self {
+            vaults: Some(Vaulting::default()),
             ..Self::default()
         }
     }

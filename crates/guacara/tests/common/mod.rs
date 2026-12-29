@@ -13,7 +13,7 @@ use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::{
     Acting, Answer, Caller, Host, Listed, Listing, Lock, LockState, Locking, Looked, Looking,
     Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked,
-    Unlocking, Writing, Written,
+    Unlocking, Vaulted, Vaulting, Writing, Written,
 };
 use guacara_secrets_memory::{Memory, MemorySettings, SeedField, SeedItem};
 
@@ -240,6 +240,10 @@ impl SecretProvider for Probe {
 
     fn act(&self, request: Acting, host: &dyn Host) -> Result<Value, ProviderError> {
         self.memory.act(request, host)
+    }
+
+    fn vaults(&self, request: Vaulting, host: &dyn Host) -> Result<Vaulted, ProviderError> {
+        self.memory.vaults(request, host)
     }
 }
 

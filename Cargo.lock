@@ -1266,6 +1266,7 @@ name = "guacara-secrets-file"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.4",
  "guacara-api",
  "guacara-sealed",
  "guacara-secrets-file-plugin",

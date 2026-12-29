@@ -7,7 +7,9 @@ use cabuya::mux::{LinkState, Mux, Side, StreamEnd};
 use coqui_peer::PeerId;
 use coqui_transport::{Channel as _, Failure};
 use guacara_api::guatiao::FromValue;
-use guacara_api::{Listed, Listing, Looked, Looking, Read, Reading, Removing, Writing, Written};
+use guacara_api::{
+    Listed, Listing, Looked, Looking, Read, Reading, Removing, Vaulted, Writing, Written,
+};
 use zeroize::Zeroizing;
 
 use crate::door;
@@ -198,6 +200,15 @@ impl Link {
     /// As [`Link::request`].
     pub fn write(&self, writing: Writing, within: Option<Duration>) -> Result<Written, Error> {
         self.ask(&Asking::write(writing), within)
+    }
+
+    /// The vaults the peer lets this machine know of. A peer of an earlier build answers refused.
+    ///
+    /// # Errors
+    ///
+    /// As [`Link::request`].
+    pub fn vaults(&self, within: Option<Duration>) -> Result<Vaulted, Error> {
+        self.ask(&Asking::vaults(), within)
     }
 
     /// Removes an item. When the link ends before the answer, it may have been done.

@@ -96,6 +96,13 @@ All notable changes to this project are documented here. The format is based on
   built before it. The contract test pins the generation's hash beside the unchanged floor hash, and the suite holds
   a provider that keeps places to listing by place, `deep`, moves, an item in two places, segments holding `/`, and
   `places` naming every place above an item. A reference still names an item by its id.
+- `guacara-api`: generation 3 of `guacara_secrets` appends `SecretProvider::vaults` (`Vaulting`, `Vaulted`, `VaultInfo`): the
+  vaults a provider reaches, whether each can be read, what the caller may do there (`read`, `use`, `add`, `change`, `remove`),
+  and an `id` and `revision` by which two ways to one vault are shown as one. `ProviderInfo::can_tell_vaults` says it answers.
+- Each built-in provider tells its vaults. A sealed file holds a random id, kept as it is moved, renamed or given another
+  password, and a random mark renewed at every save, so two copies show as one vault until either is changed; a file gets both
+  the first time it is saved. `Guacara::vaults` asks an instance, and a paired machine asks with `Link::vaults` (`Asking::vaults`):
+  it is told of the vaults it may use, with what it may do there, never of a third machine's.
 - `Builder::reads_settings`: a program that keeps its vaults' settings in its own configuration says what its own references
   (`file:…`) stand for in a sensitive one.
 - The browser extension (`clients/browser`, Chrome, Edge and Firefox): it lists the logins of

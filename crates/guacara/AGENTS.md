@@ -124,6 +124,7 @@ Changing instances while the library runs, for a host that edits the configurati
 ```rust
 Guacara::settings_schema(&self, provider: &str) -> Option<Value>       // the provider's settings schema; None if not offered
 Guacara::instance_settings(&self, instance: &str) -> Option<&InstanceSettings>
+Guacara::vaults(&self, instance: &str, &Caller) -> Result<Vaulted, Error>          // unlocks nothing, asks nobody; from `state` where the provider does not tell
 Guacara::describe(&self, instance: &str, &Caller) -> Result<ProviderInfo, Error>   // builds it if needed
 Guacara::check_instance(&self, name: &str, &InstanceSettings) -> Result<(), Error>
 Guacara::set_instance(&mut self, name: &str, InstanceSettings) -> Result<(), Error>

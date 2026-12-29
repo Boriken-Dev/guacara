@@ -9,8 +9,8 @@ use guacara_api::error::bad_value;
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Provider, Schema, ToValue, Value};
 use guacara_api::{
-    Answer as _, Caller, Host, Listed, Listing, Looked, Looking, Outcome, ProviderInfo, Read,
-    Reading, Removing, SecretProvider, SettingUse, Writing, Written,
+    Answer as _, Caller, Host, Listed, Listing, LockState, Looked, Looking, Outcome, ProviderInfo,
+    Read, Reading, Removing, SecretProvider, SettingUse, Vaulted, Vaulting, Writing, Written,
 };
 use guacara_link::{Dialer, Error, PeerId, door};
 
@@ -168,6 +168,7 @@ impl SecretProvider for Remote {
         // Whether this side may is the other's to say, at each request.
         info.can_write = true;
         info.relays = true;
+        info.can_tell_vaults = true;
         Ok(info)
     }
 
@@ -208,6 +209,25 @@ impl SecretProvider for Remote {
             });
         self.there(&mut looked.outcome, &mut looked.why);
         Ok(looked)
+    }
+
+    /// The other side's vaults, by the names its items begin with, each with what this machine may do there. A lock there is
+    /// told as unavailable, since it is not one this side can open.
+    fn vaults(&self, request: Vaulting, _host: &dyn Host) -> Result<Vaulted, ProviderError> {
+        let within = within(&request.caller);
+        let mut told = self
+            .far
+            .ask(|link| link.vaults(within))
+            .unwrap_or_else(|error| {
+                let (outcome, why) = unanswered(&error);
+                Vaulted::not(outcome, why)
+            });
+        for vault in &mut told.vaults {
+            if vault.state == LockState::Locked {
+                vault.state = LockState::Unavailable;
+            }
+        }
+        Ok(told)
     }
 
     fn write(&self, request: Writing, _host: &dyn Host) -> Result<Value, ProviderError> {

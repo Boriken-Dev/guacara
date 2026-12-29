@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use guacara_api::testing::NoHost;
 use guacara_api::{
     Answer, Caller, Field, LockState, Locking, Looking, Outcome, Place, Placing, Reading,
-    SecretProvider, Writing, Written,
+    SecretProvider, VaultInfo, Vaulting, Writing, Written,
 };
 use guacara_secrets_file::{
     ADD_PASSWORD, CHANGE_PASSWORD, FileSettings, FileStore, PASSPHRASE, REMOVE_PASSWORD, SET_UP,
@@ -482,4 +482,40 @@ fn a_file_written_before_items_had_places_opens_with_its_items_at_the_top() {
         .map(|info| info.place.to_string())
         .collect();
     assert_eq!(names, ["Work", "Work/Servers"]);
+}
+
+fn vault(store: &FileStore) -> VaultInfo {
+    let mut told = store
+        .vaults(Vaulting::default(), &NoHost)
+        .expect("vaults answers");
+    assert_eq!(told.outcome, Outcome::Done);
+    assert_eq!(told.vaults.len(), 1);
+    told.vaults.remove(0)
+}
+
+#[test]
+fn a_copy_is_the_same_vault_until_either_of_the_two_is_changed() {
+    let scratch = Scratch::new("copies");
+    let path = scratch.file();
+    let first = made(&path);
+    assert_eq!(vault(&first).id, None, "nothing was saved yet");
+    put(&first, "one", "1", None);
+    let saved = vault(&first);
+    assert!(saved.id.is_some() && saved.changed_at.is_some());
+
+    let other = scratch.0.join("moved.sealed");
+    std::fs::copy(&path, &other).expect("copied");
+    let copy = instance(&other);
+    let closed = vault(&copy);
+    assert_eq!(closed.state, LockState::Locked);
+    assert_eq!((closed.id, closed.revision), (None, None));
+    unlock(&copy, Some(PASSWORD));
+    assert!(vault(&copy).is_same(&saved));
+
+    // One change in each: their counters are alike again, their contents are not.
+    put(&first, "two", "2", None);
+    put(&copy, "three", "3", None);
+    let (here, there) = (vault(&first), vault(&copy));
+    assert_eq!(here.id, there.id);
+    assert!(!here.is_same(&there));
 }

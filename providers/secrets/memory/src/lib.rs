@@ -11,7 +11,8 @@ use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
     Acting, Answer, Host, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing,
-    ProviderInfo, Reading, Removing, SecretProvider, Stating, Unlocking, Writing, Written,
+    ProviderInfo, Reading, Removing, SecretProvider, Stating, Unlocking, VaultInfo, Vaulted,
+    Vaulting, Writing, Written,
 };
 
 mod settings;
@@ -94,6 +95,7 @@ impl SecretProvider for Memory {
         info.can_act = self.can_act;
         info.can_place = true;
         info.can_write_places = true;
+        info.can_tell_vaults = true;
         Ok(info)
     }
 
@@ -138,5 +140,17 @@ impl SecretProvider for Memory {
 
     fn places(&self, request: Placing, _host: &dyn Host) -> Result<Placed, ProviderError> {
         Ok(self.store().places(&request))
+    }
+
+    /// One vault, with no `id`: nothing else reaches what one instance holds.
+    fn vaults(&self, _request: Vaulting, _host: &dyn Host) -> Result<Vaulted, ProviderError> {
+        let vault = VaultInfo::new("", self.store().state().state).allowing([
+            VaultInfo::READ,
+            VaultInfo::USE,
+            VaultInfo::ADD,
+            VaultInfo::CHANGE,
+            VaultInfo::REMOVE,
+        ]);
+        Ok(Vaulted::of(vec![vault]))
     }
 }

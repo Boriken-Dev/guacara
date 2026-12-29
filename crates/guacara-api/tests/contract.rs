@@ -11,7 +11,7 @@ use guacara_api::{
     Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
     ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place,
     PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider,
-    Signed, Signing, Stating, Unlocked, Unlocking, Writing, Written,
+    Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting, Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -43,17 +43,22 @@ fn generations<K: ?Sized + Kind>() -> Vec<u32> {
     K::GENERATIONS.iter().map(|(_, hash)| *hash).collect()
 }
 
-/// Generation 1 of `guacara_secrets` added `places` and generation 2 `sign`; generation 1 of `guacara_host` added
+/// Generation 1 of `guacara_secrets` added `places`, generation 2 `sign` and generation 3 `vaults`; generation 1 of `guacara_host` added
 /// `fetch`.
 const PINNED_GENERATIONS: [(&str, &[u32]); 2] = [
     (
         "guacara_secrets",
-        &[GENERATION_1_OF_SECRETS, GENERATION_2_OF_SECRETS],
+        &[
+            GENERATION_1_OF_SECRETS,
+            GENERATION_2_OF_SECRETS,
+            GENERATION_3_OF_SECRETS,
+        ],
     ),
     ("guacara_host", &[GENERATION_1_OF_HOST]),
 ];
 const GENERATION_1_OF_SECRETS: u32 = 599_644_807;
 const GENERATION_2_OF_SECRETS: u32 = 2_914_243_595;
+const GENERATION_3_OF_SECRETS: u32 = 1_338_228_883;
 const GENERATION_1_OF_HOST: u32 = 1_691_643_206;
 
 #[test]
@@ -123,6 +128,9 @@ fn every_model_requires_the_keys_providers_send() {
         ("PlaceInfo", required::<PlaceInfo>()),
         ("Placing", required::<Placing>()),
         ("Placed", required::<Placed>()),
+        ("Vaulting", required::<Vaulting>()),
+        ("VaultInfo", required::<VaultInfo>()),
+        ("Vaulted", required::<Vaulted>()),
         ("Signing", required::<Signing>()),
         ("Signed", required::<Signed>()),
     ];
@@ -164,6 +172,9 @@ fn every_model_requires_the_keys_providers_send() {
         ("PlaceInfo", keys(&[])),
         ("Placing", keys(&[])),
         ("Placed", keys(&["outcome"])),
+        ("Vaulting", keys(&[])),
+        ("VaultInfo", keys(&["state"])),
+        ("Vaulted", keys(&["outcome"])),
         ("Signing", keys(&[])),
         ("Signed", keys(&["outcome"])),
     ];
@@ -243,6 +254,9 @@ fn schemas() -> String {
     schema::<PlaceInfo>(&mut map, "PlaceInfo");
     schema::<Placing>(&mut map, "Placing");
     schema::<Placed>(&mut map, "Placed");
+    schema::<Vaulting>(&mut map, "Vaulting");
+    schema::<VaultInfo>(&mut map, "VaultInfo");
+    schema::<Vaulted>(&mut map, "Vaulted");
     schema::<Signing>(&mut map, "Signing");
     schema::<Signed>(&mut map, "Signed");
     let mut text = json::to_string_pretty(&Value::from(map), Presentation::new()).expect("written");
@@ -470,6 +484,49 @@ fn a_provider_of_generation_0_answers_places_unsupported_and_says_it_keeps_none(
     assert!(writing.places.is_none(), "an older write leaves places");
     let item = ItemInfo::from_value(&map_of(&[("id", "x")])).expect("an older item decodes");
     assert!(item.places.is_empty(), "an older item sits at the top");
+}
+
+#[test]
+fn a_provider_built_before_vaults_answers_it_unsupported_and_says_it_tells_none() {
+    let error = Floor
+        .vaults(Vaulting::new(Caller::new("contract")), &Nowhere)
+        .expect_err("a provider that tells no vaults");
+    assert!(guacara_api::error::is_unsupported(&error));
+    let old = ProviderInfo::from_value(&map_of(&[("title", "old")])).expect("it decodes");
+    assert!(!old.can_tell_vaults);
+}
+
+#[test]
+fn two_ways_are_one_vault_only_when_both_say_the_same_id_and_revision() {
+    let vault = |id: Option<&str>, revision: Option<&str>| {
+        let mut vault = VaultInfo::new("home", LockState::Unlocked);
+        vault.id = id.map(Into::into);
+        vault.revision = revision.map(Into::into);
+        vault
+    };
+    let here = vault(Some("a"), Some("7"));
+    assert!(here.is_same(&vault(Some("a"), Some("7"))));
+    assert!(!here.is_same(&vault(Some("a"), Some("8"))));
+    assert!(!here.is_same(&vault(Some("b"), Some("7"))));
+    assert!(!vault(None, None).is_same(&vault(None, None)));
+    assert!(!vault(Some("a"), None).is_same(&vault(Some("a"), None)));
+}
+
+#[test]
+fn a_vault_that_says_nothing_of_its_acts_allows_none_and_an_unknown_word_is_kept() {
+    let bare = VaultInfo::from_value(&map_of(&[("state", "unlocked")])).expect("it decodes");
+    let acts = [
+        VaultInfo::READ,
+        VaultInfo::USE,
+        VaultInfo::ADD,
+        VaultInfo::CHANGE,
+        VaultInfo::REMOVE,
+    ];
+    assert!(acts.iter().all(|act| !bare.allows(act)));
+    let later = bare.allowing([VaultInfo::USE, "lend"]);
+    let back = VaultInfo::from_value(&later.to_value().expect("written")).expect("read back");
+    assert!(back.allows(VaultInfo::USE) && !back.allows(VaultInfo::READ));
+    assert_eq!(back.may, ["use", "lend"]);
 }
 
 #[test]

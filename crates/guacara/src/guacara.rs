@@ -14,7 +14,9 @@ use guacara_api::guatiao::library::{
 };
 use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact, validate_map};
 use guacara_api::guatiao::{Alloc, Map, Secret, Text, TryAsMut, TryAsRef, Value};
-use guacara_api::{Caller, Host, ProviderInfo, Reference, SecretProvider, Stating};
+use guacara_api::{
+    Caller, Host, ProviderInfo, Reference, SecretProvider, Stating, VaultInfo, Vaulted, Vaulting,
+};
 
 use crate::ask::Asker;
 use crate::cache::Cache;
@@ -553,6 +555,34 @@ impl Guacara {
         provider
             .describe()
             .map_err(|error| Error::fault(instance, &error))
+    }
+
+    /// The vaults one instance reaches: itself, named with nothing, or the ones another machine lends it. Nothing is unlocked
+    /// for it and nobody is asked. For a provider that does not tell, what `describe` and `state` say.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnknownInstance`], what building the instance failed with, or the provider's fault.
+    pub fn vaults(&self, instance: &str, caller: &Caller) -> Result<Vaulted, Error> {
+        let mut caller = caller.clone();
+        caller.attended = false;
+        let provider = self.provider(instance, &caller, &mut Vec::new())?;
+        let fault = |error| Error::fault(instance, &error);
+        let info = provider.describe().map_err(fault)?;
+        if info.can_tell_vaults {
+            return provider
+                .vaults(Vaulting::new(caller), &*self.host)
+                .map_err(fault);
+        }
+        let lock = provider
+            .state(Stating::new(caller), &*self.host)
+            .map_err(fault)?;
+        let writes = [VaultInfo::ADD, VaultInfo::CHANGE, VaultInfo::REMOVE];
+        let writes = writes.into_iter().filter(|_| info.can_write);
+        let acts = [VaultInfo::READ, VaultInfo::USE].into_iter().chain(writes);
+        Ok(Vaulted::of(vec![
+            VaultInfo::new("", lock.state).allowing(acts),
+        ]))
     }
 
     /// Whether an instance's items are another machine's: its provider says so, or it cannot be asked.

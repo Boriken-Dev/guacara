@@ -8,6 +8,9 @@ No Cargo features. MSRV 1.89, edition 2024. Depends on `guacara-api`, `cabuya` (
 `coqui-transport-pipe`, `coqui-peer`, `anycfg`, `tracing` and `zeroize`. The crate forbids `unsafe`; its one public module is `door`. Every call
 blocks its thread.
 
+A program is known by its key and shown by its name. The name helps a person tell programs apart and protects nothing: any program
+of the same user can read the key's file and ask as that program.
+
 ```rust
 pub struct Identity;                                                  // Clone; Debug prints the id only
 Identity::generate() -> Result<Identity, Error>
@@ -24,8 +27,8 @@ pub fn pair_join(address: &str, &Identity, pin: &str, work: &Path) -> Result<Pee
 pub enum Protocol { SshAgent /* "ssh-agent/1" */, Secrets /* "guacara-secrets/1" */ }   // non_exhaustive; Display
 Protocol::ALL; Protocol::name(self) -> &'static str
 pub struct Asking { pub list: Option<Listing>, pub look: Option<Looking>, pub read: Option<Reading>,
-                    pub write: Option<Writing>, pub remove: Option<Removing> }   // non_exhaustive, Default
-Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Removing)} -> Asking   // each empties `caller`
+                    pub write: Option<Writing>, pub remove: Option<Removing>, pub vaults: Option<Vaulting> }   // non_exhaustive, Default
+Asking::{list(Listing), look(Looking), read(Reading), write(Writing), remove(Removing), vaults()} -> Asking   // each empties `caller`
 
 pub struct Link;                                                      // Debug; closes on drop
 Link::dial(address: &str, &Identity, peer: PeerId) -> Result<Link, Error>      // HOST:PORT; takes that peer's key only
@@ -50,7 +53,7 @@ pub trait Serving: Send + Sync {
     fn knows(&self, &PeerId) -> bool { self.admits(..) }              // whether the person decided about it: at a door others have few links
     fn grants(&self, &PeerId, Protocol) -> bool;
     fn ssh_agent(&self, &PeerId, request: &[u8]) -> Vec<u8>;
-    fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read or Written as a value; None: no answer
+    fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read, Written or Vaulted as a value; None: no answer
 }
 pub fn serve(&TcpListener, &Identity, &Arc<dyn Serving>, stop: &AtomicBool)
 pub fn serve_door(&door::Listener, &Identity, serving: &(dyn Fn(Option<u32>) -> Arc<dyn Serving> + Sync), stop: &AtomicBool)
@@ -68,7 +71,7 @@ pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PRO
 
 - **On the wire**: TCP, messages under a `u32` little-endian length, a Noise handshake that proves both keys, then named
   streams. Each request is a stream of its own opened under the protocol's name: one message, one answer. An answer of
-  `guacara-secrets/1` is the `Listed`, `Looked`, `Read` or `Written` asked for, in Guatiao's wire format; an `Asking` with no part
+  `guacara-secrets/1` is the `Listed`, `Looked`, `Read`, `Written` or `Vaulted` asked for, in Guatiao's wire format; an `Asking` with no part
   this build knows is answered refused by `guacara::peers`. An item there is named `<instance>/<item>`.
 - **A door** (`guacara_link::door`) is a named pipe (Windows) or a socket (elsewhere) that only this user can open, for the
   programs of one computer:

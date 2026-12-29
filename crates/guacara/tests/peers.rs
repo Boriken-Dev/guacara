@@ -16,8 +16,8 @@ use guacara::peers::{KEPT_FOR, MAX_SITES, Memory, Peers, sites_in_question};
 use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Settings};
 use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
 use guacara_api::{
-    Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Read, Reading, Removing, Writing,
-    Written,
+    Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Read, Reading, Removing, VaultInfo,
+    Vaulted, Writing, Written,
 };
 use guacara_link::{
     Asking, Error, Identity, Link, MAX_REQUEST, PeerId, Protocol, Serving, pipe, serve_link,
@@ -1155,4 +1155,70 @@ fn what_a_host_remembers_holds_when_each_request_has_its_own_peers() {
         assert_eq!(refused.outcome, Outcome::Refused);
     }
     assert_eq!(two.asked.lock().unwrap().len(), 4);
+}
+
+/// The vaults the other machine is told of, each with what it may do there.
+fn vaults(link: &Link) -> Vec<(String, Vec<String>)> {
+    let told: Vaulted = link.vaults(None).expect("answered");
+    assert_eq!(told.outcome, Outcome::Done);
+    told.vaults
+        .into_iter()
+        .map(|vault| (vault.name, vault.may))
+        .collect()
+}
+
+#[test]
+fn a_machine_is_told_of_the_vaults_it_may_use_and_of_nobody_elses() {
+    // One that is granted nothing is not let in to ask.
+    let shut = |link: &Link| matches!(link.vaults(None), Err(Error::Refused { .. }));
+    assert!(shut(&Two::at(Access::None, false).link()));
+    let two = Two::at(Access::Read, false);
+    let link = two.link();
+    let read = vec![VaultInfo::READ.to_owned()];
+    // The vault of a third machine is left out.
+    let own = |may: &[String]| {
+        vec![
+            ("loose".to_owned(), may.to_vec()),
+            ("vault".to_owned(), may.to_vec()),
+        ]
+    };
+    assert_eq!(vaults(&link), own(&read));
+    two.change(|peer| peer.access = Access::Modify);
+    let modify = [VaultInfo::READ, VaultInfo::ADD, VaultInfo::CHANGE].map(str::to_owned);
+    assert_eq!(vaults(&link), own(&modify));
+    two.change(|peer| peer.access = Access::Full);
+    assert_eq!(vaults(&link)[1].1.len(), 5);
+    two.change(|peer| peer.access = Access::None);
+    assert!(shut(&link), "what is taken away counts at once");
+}
+
+#[test]
+fn a_machine_given_one_item_knows_its_vault_by_name_alone() {
+    let two = Two::new(&[], &["vault/github"], false, false);
+    assert_eq!(vaults(&two.link()), [("vault".to_owned(), Vec::new())]);
+    let writes = Two::new(&[], &[], false, false);
+    writes.change(|peer| peer.write = vec!["vault".to_owned()]);
+    let may = [VaultInfo::ADD, VaultInfo::CHANGE].map(str::to_owned);
+    assert_eq!(vaults(&writes.link()), [("vault".to_owned(), may.to_vec())]);
+    // A name that only begins like a vault's is not that vault.
+    let other = Two::new(&[], &["vaulted"], false, false);
+    assert_eq!(vaults(&other.link()), []);
+}
+
+#[test]
+fn two_questions_in_one_are_refused() {
+    let two = Two::at(Access::Full, false);
+    let mut asking = Asking::vaults();
+    asking.list = Some(Listing::default());
+    let bytes =
+        guacara_api::guatiao::value::wire::to_bytes_exact(&asking.to_value().unwrap()).unwrap();
+    let answer = two
+        .link()
+        .request(Protocol::Secrets, &bytes, None)
+        .expect("answered");
+    let answer = guacara_api::guatiao::value::wire::decode(&answer).unwrap();
+    assert_eq!(
+        Listed::from_value(&answer).unwrap().outcome,
+        Outcome::Refused
+    );
 }
