@@ -258,7 +258,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 [[package]]
 name = "cabuya"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/cabuya?rev=dd94f6e4d1a5c5c1a02339997c6adbf17053d391#dd94f6e4d1a5c5c1a02339997c6adbf17053d391"
+source = "git+https://github.com/Boriken-Dev/cabuya?rev=f4ed5d981644f96dcca03a896f8ebab29f660b82#f4ed5d981644f96dcca03a896f8ebab29f660b82"
 dependencies = [
  "coqui-builder",
  "coqui-peer",
@@ -1355,7 +1355,7 @@ dependencies = [
 [[package]]
 name = "guatiao"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=846de4a43e17be6b7e3c146279be2c799d2128c2#846de4a43e17be6b7e3c146279be2c799d2128c2"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=bb8157dae8ffe2aee6a101d6c907fe87e28730f3#bb8157dae8ffe2aee6a101d6c907fe87e28730f3"
 dependencies = [
  "guatiao-derive",
  "libloading",
@@ -1368,7 +1368,7 @@ dependencies = [
 [[package]]
 name = "guatiao-derive"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=846de4a43e17be6b7e3c146279be2c799d2128c2#846de4a43e17be6b7e3c146279be2c799d2128c2"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=bb8157dae8ffe2aee6a101d6c907fe87e28730f3#bb8157dae8ffe2aee6a101d6c907fe87e28730f3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1378,7 +1378,7 @@ dependencies = [
 [[package]]
 name = "guatiao-intake"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=846de4a43e17be6b7e3c146279be2c799d2128c2#846de4a43e17be6b7e3c146279be2c799d2128c2"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=bb8157dae8ffe2aee6a101d6c907fe87e28730f3#bb8157dae8ffe2aee6a101d6c907fe87e28730f3"
 dependencies = [
  "guatiao",
 ]
@@ -1386,7 +1386,7 @@ dependencies = [
 [[package]]
 name = "guatiao-serde"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=846de4a43e17be6b7e3c146279be2c799d2128c2#846de4a43e17be6b7e3c146279be2c799d2128c2"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=bb8157dae8ffe2aee6a101d6c907fe87e28730f3#bb8157dae8ffe2aee6a101d6c907fe87e28730f3"
 dependencies = [
  "anycfg",
  "guatiao",
