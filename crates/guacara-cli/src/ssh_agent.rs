@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::Args as ClapArgs;
 use guacara_api::guatiao::ToValue;
-use guacara_link::{Dialer, Protocol};
+use guacara_link::{Dialer, Protocol, Route};
 
 use super::output::print;
 use super::{Context, Fail, Run};
@@ -49,7 +49,8 @@ fn far(
         .id
         .parse()
         .map_err(|_| Fail::usage(format!("peers.{name}.id is not an id (sha256:...)")))?;
-    let far = Dialer::to(address, id, context.serve.identity.clone());
+    let route = Route::new(address).certificate(peer.certificate.clone());
+    let far = Dialer::to(route, id, context.serve.identity.clone());
     Ok(move |from: &str, request: &[u8]| {
         if !is_answered(request) {
             return failure();

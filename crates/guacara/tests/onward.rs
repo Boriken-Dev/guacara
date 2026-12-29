@@ -9,7 +9,6 @@ mod common;
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread::JoinHandle;
@@ -23,7 +22,9 @@ use guacara_api::{
     Caller, Field, Listing, LockState, Looked, Looking, Outcome, Reading, Removing, VaultInfo,
     Vaulting, Writing,
 };
-use guacara_link::{Asking, Error, Identity, Link, Protocol, Serving, pipe, serve, serve_link};
+use guacara_link::{
+    Asking, Error, Identity, Link, Listener, Listening, Protocol, Serving, pipe, serve, serve_link,
+};
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 use signature::Verifier;
 use ssh_agent_lib::proto::{Request, Response, SignRequest};
@@ -150,8 +151,8 @@ impl Three {
             .expect("the library");
         let there = grant(&desk, Access::Modify);
         let answers = serving(far, &there);
-        let listener = TcpListener::bind("127.0.0.1:0").expect("it listens");
-        let address = listener.local_addr().expect("an address").to_string();
+        let listener = Listener::bind("127.0.0.1:0", &Listening::default()).expect("it listens");
+        let address = listener.at();
         let stop = Arc::<AtomicBool>::default();
         let (raised, own) = (Arc::clone(&stop), server.clone());
         let thread = std::thread::spawn(move || serve(&listener, &own, &answers, &raised));

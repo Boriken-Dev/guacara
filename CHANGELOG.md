@@ -6,8 +6,18 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Paired machines frame their messages as `cabuya` does (a big-endian length), so both ends of a pairing need a build from this
+  change on. `guacara_link::serve` and `pair_answer` take a `guacara_link::Listener`, and `Link::dial`, `Dialer::to` and `pair_join`
+  a `Route`.
+
 ### Added
 
+- Paired machines reach each other over a WebSocket (`ws://`, `wss://`), WebTransport (`webtransport://`) and a serial line
+  (`serial://`) as well as TCP, wherever an address is given: `serve.listen`, `peers.<name>.address`, `guacara peers pair` and the
+  `remote` provider. `serve.certificate` and `serve.certificate_key` name the listener's certificate; `certificate` of a machine or of a
+  `remote` instance is the hash to expect there. The keys of both machines are proven inside the link as before.
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
 - What was refused whatever the settings said can be chosen, with the same defaults: a rule may allow `session.use`, for items of kind

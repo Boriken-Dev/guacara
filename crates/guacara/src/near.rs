@@ -10,6 +10,10 @@ use core::net::SocketAddr;
 pub use batey::near::{Announced, Change, Error, Look, MOST, Near, Network};
 use sysinfo::System;
 
+/// Why an address over another carrier is not told.
+#[doc(hidden)]
+pub const ONLY_TCP: &str = "the local network can be told of an address over TCP only";
+
 /// The service that machines which share vaults announce.
 pub const SERVICE: &str = "_guacara._tcp";
 

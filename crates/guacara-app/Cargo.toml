@@ -19,7 +19,7 @@ guacara-api = { workspace = true }
 guacara-browser = { workspace = true }
 cabuya = { workspace = true }
 # The link paired machines ask this one over.
-guacara-link = { workspace = true }
+guacara-link = { workspace = true, features = ["web", "serial"] }
 # The kind, its models and the provider derive.
 guatiao = { workspace = true }
 # A generated password's randomness, and wiping what held it.

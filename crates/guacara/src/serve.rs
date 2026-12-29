@@ -385,7 +385,7 @@ impl Shares {
     /// Answers paired machines on `listener` by what `peers` in the settings gives each, until `stop` is raised. Blocks.
     pub fn serve_machines(
         &self,
-        listener: &TcpListener,
+        listener: &guacara_link::Listener,
         identity: &Identity,
         stop: &Arc<AtomicBool>,
     ) {

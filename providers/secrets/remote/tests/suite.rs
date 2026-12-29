@@ -196,7 +196,7 @@ fn settings_name_an_address_and_an_id() {
     let settings = |address: &str, peer: &str| RemoteSettings {
         address: address.to_owned(),
         peer: peer.to_owned(),
-        identity: None,
+        ..RemoteSettings::default()
     };
     assert!(Remote::try_from(settings("host.example:7722", &id)).is_ok());
     assert!(Remote::try_from(settings("host.example:7722", "")).is_err());
@@ -205,6 +205,13 @@ fn settings_name_an_address_and_an_id() {
     assert!(Remote::try_from(settings("pipe://guacara-suite", "")).is_ok());
     assert!(Remote::try_from(settings("pipe:guacara-suite", &id)).is_ok());
     assert!(Remote::try_from(settings("pipe:no/door", "")).is_err());
+    assert!(Remote::try_from(settings("host.example", &id)).is_err());
+    assert!(Remote::try_from(settings("gopher://host.example:70", &id)).is_err());
+    let web = Remote::try_from(settings("wss://host.example/guacara", &id));
+    assert_eq!(web.is_ok(), cfg!(feature = "web"));
+    let line = Remote::try_from(settings("serial://COM3", &id));
+    assert_eq!(line.is_ok(), cfg!(feature = "serial"));
+    assert!(Remote::try_from(settings("wss://host.example/guacara", "")).is_err());
     assert!(Remote::try_from(settings("", "laptop")).is_err());
     assert!(Remote::try_from(settings("host.example:7722", "laptop")).is_err());
 }
@@ -238,6 +245,7 @@ fn what_is_shared_on_this_computer_is_asked_for_at_its_door_with_no_id() {
         address: address.clone(),
         peer,
         identity: Some(folder.join("program.pem")),
+        certificate: None,
     };
     let here = Identity::generate().unwrap();
     let another = Identity::generate().unwrap().peer_id().to_string();

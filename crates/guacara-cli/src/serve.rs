@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use clap::Args as ClapArgs;
 use guacara_api::guatiao::ToValue;
-use guacara_link::{Identity, Serving};
+use guacara_link::{Identity, Listener, Serving};
 
 use super::output::print;
 use super::{Context, Fail, Run};
@@ -21,8 +21,9 @@ use guacara::{Error, ServeSettings, Settings, rest};
 /// well, or alone when there is no address for machines.
 #[derive(Debug, ClapArgs)]
 pub struct Args {
-    /// The address and port to listen on, such as `0.0.0.0:7722`. Without it, `serve.listen`.
-    #[arg(long, value_name = "ADDR:PORT")]
+    /// The address and port to listen on, such as `0.0.0.0:7722`; `ws://`, `wss://` or `webtransport://` before it carries the link
+    /// over that. Without it, `serve.listen`.
+    #[arg(long, value_name = "ADDRESS")]
     listen: Option<String>,
     /// Tell the local network that this machine shares vaults, so that others find it with `guacara peers near`. Everybody
     /// there reads its name and port. `serve.announce` says the same.
@@ -38,6 +39,7 @@ pub struct Args {
 #[map(crate = ::guacara_api::guatiao)]
 struct Out {
     listening: Option<String>,
+    certificate: Option<String>,
     id: Option<String>,
     http: Option<String>,
 }
@@ -49,27 +51,30 @@ fn failed(why: impl core::fmt::Display) -> Fail {
 }
 
 /// The listener `named` or the settings say, which have no default: what is reachable is chosen.
-pub(crate) fn bind(named: Option<&str>, settings: &ServeSettings) -> Result<TcpListener, Fail> {
+pub(crate) fn bind(named: Option<&str>, settings: &ServeSettings) -> Result<Listener, Fail> {
     let address = named.or(settings.listen.as_deref()).ok_or_else(|| {
         Fail::usage("no address to listen on: give --listen, or set serve.listen")
     })?;
-    TcpListener::bind(address)
-        .map_err(|error| failed(format!("cannot listen on {address}: {}", error.kind())))
+    Listener::bind(address, &settings.listening()).map_err(failed)
 }
 
 /// Announces `listener` where that was asked for, while what it answers is held. Not being heard is no reason not to serve.
 pub(crate) fn announce(
     context: &mut Context<'_>,
-    listener: &TcpListener,
+    listener: &Listener,
     wanted: bool,
 ) -> Result<Option<Announced>, Fail> {
     if !wanted && !context.serve.announce {
         return Ok(None);
     }
-    match near::announce(listener.local_addr()?, &Network::default()) {
+    let announced = match listener.socket() {
+        Some(at) => near::announce(at, &Network::default()).map_err(|error| error.to_string()),
+        None => Err(near::ONLY_TCP.to_owned()),
+    };
+    match announced {
         Ok(announced) => Ok(Some(announced)),
-        Err(error) => {
-            let _ = writeln!(context.err, "guacara: not announced: {error}");
+        Err(why) => {
+            let _ = writeln!(context.err, "guacara: not announced: {why}");
             Ok(None)
         }
     }
@@ -138,13 +143,15 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     context.stop_on_interrupt();
     let address = |listener: &TcpListener| listener.local_addr().map(|at| at.to_string());
     let out = Out {
-        listening: link.as_ref().map(|(at, _)| address(at)).transpose()?,
+        listening: link.as_ref().map(|(at, _)| at.at()),
+        certificate: link.as_ref().and_then(|(at, _)| at.certificate()),
         id: link.as_ref().map(|(_, id)| id.peer_id().to_string()),
         http: http.as_ref().map(address).transpose()?,
     };
     print(context, &out, |w| {
         let lines = [
             ("listening", &out.listening),
+            ("certificate", &out.certificate),
             ("id", &out.id),
             ("http", &out.http),
         ];

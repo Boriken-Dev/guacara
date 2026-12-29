@@ -204,6 +204,17 @@ desk$   guacara serve
 laptop$ guacara ssh-agent --from desk                          # SSH_AUTH_SOCK=...: desk's keys, used from here
 ```
 
+An address is `HOST:PORT`, over TCP, or names another way to carry the link. The keys of both machines are proven inside it all the
+same:
+
+| `serve.listen` | `--to` and `address` | For |
+| --- | --- | --- |
+| `0.0.0.0:7722` | `desk:7722` | one network |
+| `ws://127.0.0.1:7722/guacara` | `wss://desk.example.org/guacara` | behind a web server that has the certificate |
+| `wss://0.0.0.0:443/guacara` | `wss://desk.example.org/guacara` | where only web traffic passes; `serve.certificate` and `serve.certificate_key` name the PEM files |
+| `webtransport://0.0.0.0:7722` | `webtransport://desk:7722` | networks that lose packets (UDP). `desk` shows the hash of its certificate, for `--certificate`; without `serve.certificate` it is another at each start |
+| `serial://COM3?baud=115200` | `serial:///dev/ttyUSB0?baud=115200` | a cable; one link at a time |
+
 A rule is about one instance (`work`) or one item by its id (`work/github`). `allow` and `deny` name levels (`read`, `modify`,
 `full`) or single acts: `item.see`, `item.read`, `item.add`, `item.change`, `item.remove`, `key.read` (read a private key) and
 `key.use` (sign with it). A rule about an item wins over one about its instance, and either over `access`; of two about the

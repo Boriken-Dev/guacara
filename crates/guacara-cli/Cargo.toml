@@ -50,7 +50,7 @@ guacara-api = { workspace = true }
 # What the command can reach without loading a library.
 guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote"] }
 guacara-browser = { workspace = true }
-guacara-link = { workspace = true }
+guacara-link = { workspace = true, features = ["web", "serial"] }
 guatiao-serde = { workspace = true, features = ["anycfg", "toml", "json"] }
 clap = { workspace = true }
 rpassword = { workspace = true }

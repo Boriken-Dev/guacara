@@ -25,7 +25,12 @@ such as the desktop app, lets this one use, asked over a proven link each time. 
 cargo add guacara-secrets-remote --git https://github.com/Boriken-Dev/guacara
 ```
 
-It has no Cargo features. The `guacara` command and the desktop app have it built in (`guacara-providers`, feature
+| Feature | Default | Adds |
+| --- | --- | --- |
+| `web` | no | addresses over `ws://`, `wss://` and `webtransport://` |
+| `serial` | no | addresses over a serial line, `serial://` |
+
+The `guacara` command and the desktop app have it built in (`guacara-providers`, feature
 `remote`).
 
 ## Quick start

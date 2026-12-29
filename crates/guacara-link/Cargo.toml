@@ -10,9 +10,16 @@ publish.workspace = true
 readme = "README.md"
 exclude = [".*", "*.local.*"]
 
+[features]
+default = []
+# Links over `ws`, `wss` and `webtransport`, beside TCP and the pipes and sockets of this computer.
+web = ["cabuya/websocket", "cabuya/webtransport"]
+# A link over a serial line.
+serial = ["cabuya/serial"]
+
 [dependencies]
 guacara-api = { workspace = true }
-cabuya = { workspace = true }
+cabuya = { workspace = true, features = ["places", "tcp", "pipe"] }
 coqui-transport = { workspace = true }
 coqui-transport-pipe = { workspace = true }
 coqui-peer = { workspace = true }

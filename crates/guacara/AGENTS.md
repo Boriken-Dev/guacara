@@ -266,14 +266,14 @@ pub struct Settings { pub instances: BTreeMap<String, InstanceSettings>, pub cac
                       pub ssh_agent: SshAgentSettings, pub peers: BTreeMap<String, PeerSettings>,
                       pub serve: ServeSettings, pub programs: BTreeMap<String, ProgramSettings>, pub libraries: Vec<PathBuf> }
 pub enum Access { None /* default */, Read, Modify, Full }              // Ord: each gives what the one before gives
-pub struct PeerSettings { pub id: String, pub address: Option<String>, pub access: Access, pub keys: Vec<String> /* [] */,
+pub struct PeerSettings { pub id: String, pub address: Option<String>, pub certificate: Option<String>, pub access: Access, pub keys: Vec<String> /* [] */,
                           pub secrets: Vec<String> /* [] */, pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                           pub confirm: bool /* true */ }
 pub struct Rule { pub on: String /* <vault> or <vault>/<item id> */, pub allow: Vec<String> /* [] */, pub deny: Vec<String> /* [] */ }
 pub struct ProgramSettings { pub id: String, pub by_key: bool /* false: over the link */, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
                              pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                              pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
-pub struct ServeSettings { pub listen: Option<String> /* none */, pub announce: bool /* false */, pub http: Option<String> /* none */, pub http_hosts: Vec<String> /* [] */, pub http_origins: Vec<String> /* [] */, pub identity: Option<PathBuf>,
+pub struct ServeSettings { pub listen: Option<String> /* none */, pub certificate: Option<PathBuf>, pub certificate_key: Option<PathBuf> /* the same file */, pub announce: bool /* false */, pub http: Option<String> /* none */, pub http_hosts: Vec<String> /* [] */, pub http_origins: Vec<String> /* [] */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */,
                            pub programs_in_app: bool /* false */, pub door: Option<String>,
                            pub programs_id: Option<String> /* the app's id, written by the app */ }
@@ -301,7 +301,7 @@ pub struct Denied { pub why: String }                 // names the setting that 
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // guacara/guacara.cfg in %APPDATA%; $XDG_CONFIG_HOME, else ~/.config
 Settings::from_file(&Path) -> Result<Settings, Error>     // .cfg: TOML, or what a first line names (#!json); .toml; .json. Relative `libraries`,
-                                                          // `cache.file.path` and `serve.identity` are made relative to the file's directory
+                                                          // `cache.file.path`, `serve.identity` and `serve.certificate(_key)` are made relative to the file's directory
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name` is the file's: its extension and the first line choose the format
 Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
 Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames; keeps the
@@ -416,7 +416,7 @@ pub trait Keeper: Send + Sync {                                       // what th
 pub struct Shares;                                                    // Clone, Debug; clones share what is remembered
 Shares::new(name: &str, Arc<dyn Keeper>) -> Shares                    // callers: <name>-ssh-agent, <name>-machines, <name>-programs
     .serve_programs(&self, &pipe::Listener, &Identity, &Arc<AtomicBool>)       // guacara_link::door::listen; each blocks until the flag
-    .serve_machines(&self, &TcpListener, &Identity, &Arc<AtomicBool>)
+    .serve_machines(&self, &guacara_link::Listener, &Identity, &Arc<AtomicBool>)
     .serve_keys(&self, &pipe::Listener, &Arc<AtomicBool>)                      // ssh_agent::listen
     .serve_http(&self, TcpListener, &Arc<AtomicBool>) -> Result<(), Error>     // feature `rest`, below: the programs with `by_key`
     .forget_program(&self, path: Option<&str>)                        // may be asked about again at once

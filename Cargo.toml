@@ -147,7 +147,7 @@ coqui-transport-pipe = { git = "https://github.com/Boriken-Dev/coqui-transport-p
 # The link between two machines and what is asked over it: identities, pairing, the two protocols.
 guacara-link = { path = "crates/guacara-link" }
 # The proven, sealed link itself and the named streams over it; `sealed` is identities, proofs and pairing by PIN.
-cabuya = { git = "https://github.com/Boriken-Dev/cabuya", rev = "f4ed5d981644f96dcca03a896f8ebab29f660b82", default-features = false, features = ["sealed"] }
+cabuya = { git = "https://github.com/Boriken-Dev/cabuya", rev = "f2aa22bedb30253753050fb9e229c430d94ee3bb", default-features = false, features = ["sealed"] }
 # What a link runs over: framed TCP, or memory in tests; `process` runs a provider's program to its end. The revision
 # cabuya's channels are typed by.
 coqui-transport = { git = "https://github.com/Boriken-Dev/coqui-transport", rev = "c8b3829786393f89f34b892d223a394d9af1e7d1", default-features = false }

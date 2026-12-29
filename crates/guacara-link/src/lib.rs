@@ -3,18 +3,19 @@
 
 extern crate alloc;
 
+mod address;
 mod client;
 mod dialer;
 pub mod door;
 mod error;
 mod identity;
-mod lobby;
 mod message;
 mod pair;
 mod server;
 mod standing;
 mod wire;
 
+pub use address::{Listener, Listening, Route};
 pub use client::Link;
 pub use dialer::Dialer;
 pub use error::Error;

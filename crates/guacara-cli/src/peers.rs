@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use guacara_api::guatiao::ToValue;
-use guacara_link::{PeerId, pair_answer, pair_join};
+use guacara_link::{PeerId, Route, pair_answer, pair_join};
 
 use super::output::print;
 use super::serve::{announce, bind, identity};
@@ -51,14 +51,18 @@ enum What {
 struct Pair {
     /// What to call the other machine here: letters, digits, `-` and `_`.
     name: String,
-    /// The machine that shows a PIN, as `HOST:PORT`. The PIN is read from standard input or a prompt.
-    #[arg(long, value_name = "HOST:PORT", conflicts_with = "listen")]
+    /// The machine that shows a PIN, as `HOST:PORT`, or with `ws://`, `wss://`, `webtransport://` or `serial://` before it. The
+    /// PIN is read from standard input or a prompt.
+    #[arg(long, value_name = "ADDRESS", conflicts_with = "listen")]
     to: Option<String>,
+    /// The hash of the certificate that machine shows, for `wss` or `webtransport`. Without it, the system's authorities say.
+    #[arg(long, value_name = "sha256:HASH", requires = "to")]
+    certificate: Option<String>,
     /// Where that machine will serve, when it is not where it pairs.
-    #[arg(long, value_name = "HOST:PORT", requires = "to")]
+    #[arg(long, value_name = "ADDRESS", requires = "to")]
     address: Option<String>,
     /// Where to wait for the other machine. Without it, `serve.listen`.
-    #[arg(long, value_name = "ADDR:PORT")]
+    #[arg(long, value_name = "ADDRESS")]
     listen: Option<String>,
     /// While waiting, tell the local network that this machine is here, as `guacara serve --announce` does.
     #[arg(long, conflicts_with = "to")]
@@ -106,6 +110,7 @@ struct PeerOut {
     name: String,
     id: String,
     address: Option<String>,
+    certificate: Option<String>,
     access: Access,
     keys: Vec<String>,
     secrets: Vec<String>,
@@ -120,6 +125,7 @@ impl PeerOut {
             name: name.to_owned(),
             id: peer.id.clone(),
             address: peer.address.clone(),
+            certificate: peer.certificate.clone(),
             keys: peer.keys.clone(),
             secrets: peer.secrets.clone(),
             write: peer.write.clone(),
@@ -148,6 +154,9 @@ fn list(context: &mut Context<'_>) -> Run {
             writeln!(w, "{}  {}", peer.name, peer.id)?;
             if let Some(address) = &peer.address {
                 writeln!(w, "  address: {address}")?;
+            }
+            if let Some(certificate) = &peer.certificate {
+                writeln!(w, "  certificate: {certificate}")?;
             }
             let named = |list: &[String]| match list {
                 [] => "none".to_owned(),
@@ -234,6 +243,9 @@ fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
     if let Some(address) = &peer.address {
         lines.push(("address", format!("{address:?}")));
     }
+    if let Some(certificate) = &peer.certificate {
+        lines.push(("certificate", format!("{certificate:?}")));
+    }
     if peer.access != Access::None {
         lines.push(("access", format!("{:?}", word(peer.access))));
     }
@@ -263,6 +275,7 @@ fn remove(context: &mut Context<'_>, name: &str) -> Run {
 #[map(crate = ::guacara_api::guatiao)]
 struct Waiting {
     listening: String,
+    certificate: Option<String>,
     id: String,
     pin: String,
     pin_ends_in: u64,
@@ -294,10 +307,11 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
     let id: PeerId = if let Some(to) = &args.to {
         let pin = prompt::secret(context, "PIN shown by the other machine")?;
         peer.address = Some(args.address.clone().unwrap_or_else(|| to.clone()));
-        pair_join(to, &identity, pin.expose(), &work).map_err(failed)?
+        peer.certificate.clone_from(&args.certificate);
+        let route = Route::new(to).certificate(args.certificate.clone());
+        pair_join(route, &identity, pin.expose(), &work).map_err(failed)?
     } else {
         let listener = bind(args.listen.as_deref(), &context.serve)?;
-        let listening = listener.local_addr()?.to_string();
         let _announced = announce(context, &listener, args.announce)?;
         context.stop_on_interrupt();
         let stop = alloc::sync::Arc::clone(&context.interrupted);
@@ -311,13 +325,17 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
                 );
             }
             let out = Waiting {
-                listening: listening.clone(),
+                listening: listener.at(),
+                certificate: listener.certificate(),
                 id: identity.peer_id().to_string(),
                 pin: shown.pin.to_owned(),
                 pin_ends_in: shown.seconds,
             };
             told = print(context, &out, |w| {
                 writeln!(w, "listening {}", out.listening)?;
+                if let Some(certificate) = &out.certificate {
+                    writeln!(w, "certificate {certificate}")?;
+                }
                 writeln!(w, "pin {}", out.pin)?;
                 writeln!(w, "it stands for {} seconds", out.pin_ends_in)
             })

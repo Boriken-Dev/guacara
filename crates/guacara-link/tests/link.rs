@@ -6,14 +6,14 @@ use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::io::{Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, MAX_ANSWER, MAX_LINKS, MAX_LINKS_OF_A_PEER,
+    Asking, Error, Identity, Link, Listener, Listening, MAX_ANSWER, MAX_LINKS, MAX_LINKS_OF_A_PEER,
     MAX_LINKS_OF_A_PROGRAM, MAX_REQUEST, MAX_STRANGERS, MAX_UNPROVEN, PeerId, Protocol, Serving,
     door, pair_answer, pair_join, serve, serve_door,
 };
@@ -23,6 +23,11 @@ fn work(name: &str) -> PathBuf {
         .join(format!("guacara-link-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a directory");
     dir
+}
+
+/// A listener of this computer alone, at a port the system picks.
+fn listener() -> Listener {
+    Listener::bind("127.0.0.1:0", &Listening::default()).unwrap()
 }
 
 /// Held by a test that fills a listener: a system may let a program open 256 files, which two of them together pass.
@@ -70,8 +75,8 @@ fn a_pin_pairs_one_machine_and_a_wrong_one_pairs_none() {
     let dir = work("pair");
     for right in [true, false] {
         let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let at = listener.local_addr().unwrap().to_string();
+        let listener = listener();
+        let at = listener.at();
         let (told, pin) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let (answer, joined) = std::thread::scope(|scope| {
@@ -83,14 +88,14 @@ fn a_pin_pairs_one_machine_and_a_wrong_one_pairs_none() {
             });
             let mut pin = pin.recv().unwrap();
             assert!(matches!(
-                pair_join(&at, &there, "not a pin", &dir),
+                pair_join(at.as_str(), &there, "not a pin", &dir),
                 Err(Error::Pairing { .. })
             ));
             if !right {
                 let first = if pin.starts_with('0') { "1" } else { "0" };
                 pin.replace_range(..1, first);
             }
-            let joined = pair_join(&at, &there, &pin, &dir);
+            let joined = pair_join(at.as_str(), &there, &pin, &dir);
             stop.store(!right, Ordering::SeqCst);
             (answer.join().unwrap(), joined)
         });
@@ -117,8 +122,8 @@ fn wrong(pin: &str) -> String {
 fn a_strangers_wrong_pin_does_not_end_the_pairing() {
     let dir = work("stranger");
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let at = listener.local_addr().unwrap();
+    let listener = listener();
+    let at = listener.socket().unwrap();
     let (told, pins) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
     let (answer, joined) = std::thread::scope(|scope| {
@@ -133,12 +138,12 @@ fn a_strangers_wrong_pin_does_not_end_the_pairing() {
         // Connections that say nothing take nobody's place.
         let _silent: Vec<TcpStream> = (0..40).map(|_| TcpStream::connect(at).unwrap()).collect();
         let stranger = Identity::generate().unwrap();
-        assert!(pair_join(&at.to_string(), &stranger, &wrong(&first), &dir).is_err());
+        assert!(pair_join(at.to_string(), &stranger, &wrong(&first), &dir).is_err());
         let joined = pins
             .recv_timeout(Duration::from_secs(30))
             .map(|(second, wrong)| {
                 assert_eq!(wrong, 1);
-                pair_join(&at.to_string(), &there, &second, &dir)
+                pair_join(at.to_string(), &there, &second, &dir)
             });
         (answer.join().unwrap(), joined)
     });
@@ -151,8 +156,8 @@ fn a_strangers_wrong_pin_does_not_end_the_pairing() {
 fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
     let dir = work("guesses");
     let here = Identity::generate().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let at = listener.local_addr().unwrap().to_string();
+    let listener = listener();
+    let at = listener.at();
     let (told, pins) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
     let (answer, tries) = std::thread::scope(|scope| {
@@ -165,7 +170,7 @@ fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
         let mut tries = 0;
         while let Ok(pin) = pins.recv() {
             let stranger = Identity::generate().unwrap();
-            assert!(pair_join(&at, &stranger, &wrong(&pin), &dir).is_err());
+            assert!(pair_join(at.as_str(), &stranger, &wrong(&pin), &dir).is_err());
             tries += 1;
         }
         (answer.join().unwrap(), tries)
@@ -185,14 +190,14 @@ fn a_pairing_ends_with_a_word_after_a_few_wrong_pins() {
 fn connections_that_prove_nothing_keep_no_peer_out() {
     let _alone = FILLS.lock().unwrap_or_else(PoisonError::into_inner);
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
+    let listener = listener();
+    let address = listener.socket().unwrap();
     let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let _stops = Stops(&stop);
         scope.spawn(|| serve(&listener, &here, &serving, &stop));
-        let dial = || Link::dial(&address.to_string(), &there, here.peer_id());
+        let dial = || Link::dial(address.to_string(), &there, here.peer_id());
         let ask = |link: &Link| link.request(Protocol::SshAgent, b"hello", None);
         let before = dial().expect("a link");
         let started = Instant::now();
@@ -222,8 +227,8 @@ fn connections_that_prove_nothing_keep_no_peer_out() {
 #[test]
 fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
+    let listener = listener();
+    let address = listener.socket().unwrap();
     let at = address.to_string();
     let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
     let stop = AtomicBool::new(false);
@@ -234,19 +239,19 @@ fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
         let mut noise = TcpStream::connect(address).unwrap();
         noise.write_all(&[0xff; 64]).unwrap();
         let ask = |link: &Link| link.request(Protocol::SshAgent, b"hello", None);
-        if let Ok(link) = Link::dial(&at, &Identity::generate().unwrap(), here.peer_id()) {
+        if let Ok(link) = Link::dial(at.as_str(), &Identity::generate().unwrap(), here.peer_id()) {
             assert!(ask(&link).is_err(), "a stranger is answered");
         }
-        let wrong = Link::dial(&at, &there, there.peer_id());
+        let wrong = Link::dial(at.as_str(), &there, there.peer_id());
         assert!(matches!(wrong, Err(Error::NotProven { .. })));
         let links: Vec<Link> = (0..MAX_LINKS_OF_A_PEER)
             .map(|_| {
-                let link = Link::dial(&at, &there, here.peer_id()).expect("a link");
+                let link = Link::dial(at.as_str(), &there, here.peer_id()).expect("a link");
                 assert_eq!(**ask(&link).expect("an answer"), *b"hello");
                 link
             })
             .collect();
-        if let Ok(more) = Link::dial(&at, &there, here.peer_id()) {
+        if let Ok(more) = Link::dial(at.as_str(), &there, here.peer_id()) {
             assert!(ask(&more).is_err(), "a peer holds only so many links");
         }
         assert_eq!(**ask(&links[0]).expect("the others stand"), *b"hello");
@@ -260,14 +265,14 @@ fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
 #[test]
 fn the_longest_request_and_the_longest_answer_go_over_a_link() {
     let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let at = listener.local_addr().unwrap().to_string();
+    let listener = listener();
+    let at = listener.at();
     let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let _stops = Stops(&stop);
         scope.spawn(|| serve(&listener, &here, &serving, &stop));
-        let link = Link::dial(&at, &there, here.peer_id()).expect("a link");
+        let link = Link::dial(at.as_str(), &there, here.peer_id()).expect("a link");
         let request: Vec<u8> = (0..MAX_REQUEST).map(|at| (at % 251) as u8).collect();
         let answer = link.request(Protocol::SshAgent, &request, None);
         assert!(

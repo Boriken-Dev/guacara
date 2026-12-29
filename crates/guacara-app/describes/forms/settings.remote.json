@@ -5,7 +5,7 @@
     "address": {
       "type": "string",
       "title": "Address",
-      "description": "Where it listens: `tcp://HOST:PORT`, or on this computer `pipe://NAME` or `pipe:///PATH`. Left out, where vaults are shared on this computer: what the variable `GUACARA_SOCK` names, or else the usual place.",
+      "description": "Where it listens: `tcp://HOST:PORT`, `ws://`, `wss://` or `webtransport://` with a host, `serial://` with a port of this computer, or on this computer `pipe://NAME` or `pipe:///PATH`. Left out, where vaults are shared on this computer: what the variable `GUACARA_SOCK` names, or else the usual place.",
       "x-guacara-use": "machine_address",
       "default": ""
     },
@@ -15,6 +15,14 @@
       "description": "Its id, `sha256:...`, as pairing with it gave. Another one at that address is not asked. On this computer it can be left out: the system says that what listens there is this user's.",
       "x-guacara-use": "machine_id",
       "default": ""
+    },
+    "certificate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Certificate",
+      "description": "The hash of the certificate it has there over `wss` or `webtransport`, `sha256:...`. Left out, the system's authorities say. Its own key is proven besides."
     },
     "identity": {
       "type": [

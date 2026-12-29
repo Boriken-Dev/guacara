@@ -12,7 +12,6 @@ use core::fmt;
 use core::net::SocketAddr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
-use std::net::TcpListener;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
@@ -22,7 +21,7 @@ use guacara::near::{self, Announced, Change, Look, Near, Network};
 use guacara::serve::{Given, Keeper, Question, Questions, Shares, Shown, Verdict};
 use guacara::ssh_agent;
 use guacara::{Guacara, PeerSettings, ServeSettings, Settings};
-use guacara_link::{Identity, PeerId, door, pair_answer, pair_join};
+use guacara_link::{Identity, Listener, PeerId, door, pair_answer, pair_join};
 use guatiao::Secret;
 
 use crate::model::{NearMachine, Nearby, Pairing, PairingStep, Request, Served, Sharing};
@@ -173,7 +172,7 @@ impl Shared {
     /// Serves the listener until `stop`, showing a PIN on it when one is asked for.
     fn listen(
         self: &Arc<Self>,
-        listener: &TcpListener,
+        listener: &Listener,
         identity: &Identity,
         work: &std::path::Path,
         stop: &Arc<AtomicBool>,
@@ -413,10 +412,13 @@ impl Sharer {
         let at = lock(&self.machines).told.at.clone();
         let mut announced = lock(&self.announced);
         *announced = None;
-        let at = at.and_then(|at| at.parse::<SocketAddr>().ok());
         if let Some(at) = at.filter(|_| settings.serve.announce) {
-            let begun = near::announce(at, &Network::default());
-            *announced = Some(begun.map_err(|error| error.to_string()));
+            *announced = Some(match at.parse::<SocketAddr>() {
+                Ok(at) => {
+                    near::announce(at, &Network::default()).map_err(|error| error.to_string())
+                }
+                Err(_) => Err(near::ONLY_TCP.to_owned()),
+            });
         }
     }
 
@@ -474,18 +476,9 @@ impl Sharer {
                 .as_deref()
                 .ok_or("no address to listen on was given")?;
             let (identity, work) = identity(&settings.serve)?;
-            let listener = TcpListener::bind(address).map_err(|error| {
-                let why = match error.kind() {
-                    std::io::ErrorKind::AddrInUse => "another program already listens there".into(),
-                    std::io::ErrorKind::InvalidInput => "that is not an address and a port".into(),
-                    _ => error.to_string(),
-                };
-                format!("cannot listen on {address}: {why}")
-            })?;
-            let at = listener
-                .local_addr()
-                .map_err(|error| error.to_string())?
-                .to_string();
+            let listener = Listener::bind(address, &settings.serve.listening())
+                .map_err(|error| error.to_string())?;
+            let at = listener.at();
             Ok::<_, String>((listener, identity, work, at))
         })();
         let (listener, identity, work, at) = match begun {

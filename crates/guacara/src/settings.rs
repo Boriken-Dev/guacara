@@ -148,8 +148,12 @@ pub struct Rule {
 pub struct PeerSettings {
     /// Its id, `sha256:...`, as pairing gave. It may connect while it is here.
     pub id: String,
-    /// Where it listens, `HOST:PORT`, for a machine this one asks.
+    /// Where it listens, for a machine this one asks: `HOST:PORT`, or an address over another carrier, such as
+    /// `wss://HOST/PATH`, `webtransport://HOST:PORT` or `serial://COM3`.
     pub address: Option<String>,
+    /// The hash of the certificate it has there over `wss` or `webtransport`, `sha256:...`. Absent, the system's authorities
+    /// say. Its own key is proven besides, whatever carries the link.
+    pub certificate: Option<String>,
     /// What it may do with every vault. The lists below give more, each where it names.
     pub access: Access,
     /// The SSH keys it may sign with, as in `ssh_agent.keys`. Empty, none.
@@ -171,6 +175,7 @@ impl Default for PeerSettings {
         Self {
             id: String::new(),
             address: None,
+            certificate: None,
             access: Access::None,
             keys: Vec::new(),
             secrets: Vec::new(),
@@ -228,6 +233,7 @@ impl ProgramSettings {
         PeerSettings {
             id: self.id.clone(),
             address: None,
+            certificate: None,
             access: self.access,
             keys: Vec::new(),
             secrets: self.secrets.clone(),
@@ -243,7 +249,13 @@ impl ProgramSettings {
 #[map(default, deny_unknown_fields, crate = ::guacara_api::guatiao)]
 pub struct ServeSettings {
     /// The address and port `guacara serve` and the desktop app listen on, such as `0.0.0.0:7722`. There is no default.
+    /// `ws://`, `wss://` and `webtransport://` before it carry the link over those.
     pub listen: Option<String>,
+    /// The PEM file with the certificate chain for `wss`, and for `webtransport`, which makes one for itself at every start
+    /// without it. A relative path read from a file is relative to that file's directory, for the key's as well.
+    pub certificate: Option<PathBuf>,
+    /// The PEM file with that certificate's key. Absent, it is in the same file.
+    pub certificate_key: Option<PathBuf>,
     /// Whether the local network is told that this machine shares vaults, by its name and its port, while it listens for
     /// others. Everybody there can read that; who may connect stays the same.
     pub announce: bool,
@@ -271,6 +283,18 @@ pub struct ServeSettings {
     pub door: Option<String>,
     /// The id of the desktop app there, which it writes itself as it is turned on: a program asks nobody else.
     pub programs_id: Option<String>,
+}
+
+#[cfg(feature = "share")]
+impl ServeSettings {
+    /// What a listener for paired machines needs beside its address.
+    #[must_use]
+    pub fn listening(&self) -> guacara_link::Listening {
+        let key = self.certificate_key.as_ref().or(self.certificate.as_ref());
+        guacara_link::Listening {
+            certificate: self.certificate.clone().zip(key.cloned()),
+        }
+    }
 }
 
 /// Where the cache's offline copy is kept and what opens it.
