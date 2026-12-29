@@ -39,6 +39,29 @@ pub(crate) fn secret(context: &mut Context<'_>, what: &str) -> Result<Secret<Str
     read_hidden(what, &context.interrupted)
 }
 
+/// A new secret for `what`, which a person types twice: a slip would keep them out of what it opens.
+///
+/// # Errors
+///
+/// As [`secret`]; wrong invocation when the two differ.
+pub(crate) fn new_secret(context: &mut Context<'_>, what: &str) -> Result<Secret<String>, Fail> {
+    let first = secret(context, what)?;
+    if std::io::stdin().is_terminal() {
+        let again = read_hidden(&format!("{what} again"), &context.interrupted)?;
+        same(&first, &again)?;
+    }
+    Ok(first)
+}
+
+fn same(first: &Secret<String>, again: &Secret<String>) -> Result<(), Fail> {
+    if first.expose() == again.expose() {
+        return Ok(());
+    }
+    Err(Fail::usage(
+        "the two are not the same, so nothing was changed",
+    ))
+}
+
 fn read_hidden(what: &str, interrupted: &AtomicBool) -> Result<Secret<String>, Fail> {
     let mut err = std::io::stderr();
     let _ = write!(err, "{what}: ");
@@ -396,6 +419,14 @@ mod tests {
             let answer = typed(&mut script, &mut Vec::new(), "", true, QUIET, until, &stop);
             assert_eq!(answer.unwrap(), Typed::Interrupted);
         }
+    }
+
+    #[test]
+    fn a_new_secret_typed_differently_the_second_time_is_refused() {
+        let secret = |text: &str| Secret::new(text.to_owned());
+        assert!(same(&secret("one"), &secret("one")).is_ok());
+        let refused = same(&secret("marker-1"), &secret("marker-2")).unwrap_err();
+        assert!(!format!("{refused:?}").contains("marker"));
     }
 
     #[test]

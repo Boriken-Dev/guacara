@@ -41,7 +41,8 @@ PLACE]... [--no-place] [--show]`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one
-  trailing newline dropped), else from a prompt that does not echo; never from an argument.
+  trailing newline dropped), else from a prompt that does not echo; never from an argument. The prompt asks twice for a password
+  that is made there: `cache unlock` where the file is not there yet, and a field of an instance's action with `format: new-password`.
 - `get` prints state, field names, kinds and revision; with `--show` the value alone and one newline on standard
   output (with `--format json` it is in the document). `clients add` prints the key it made, once. Nothing else prints a value. `act` never prints a lease or a
   token. `set` with no field in the reference writes the field `password`.

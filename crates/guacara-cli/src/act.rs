@@ -40,6 +40,16 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         Err(_) if !args.target.starts_with("secret:") => (args.target.clone(), None),
         Err(error) => return Err(Fail::usage(format!("not a reference: {error}"))),
     };
+    let new = if item.is_none() && args.inputs.iter().any(|pair| pair.ends_with("=-")) {
+        let told = context.guacara.state(&instance, &context.caller)?;
+        let action = told.actions.iter().find(|one| one.name == args.action);
+        action
+            .and_then(|action| action.form.as_ref())
+            .map(new_passwords)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let mut input = Map::new();
     for pair in &args.inputs {
         let Some((key, value)) = pair.split_once('=') else {
@@ -47,7 +57,11 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         };
         if value == "-" {
             let secret = if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-                super::prompt::secret(context, key)?
+                if new.iter().any(|one| one == key) {
+                    super::prompt::new_secret(context, key)?
+                } else {
+                    super::prompt::secret(context, key)?
+                }
             } else {
                 let mut line = String::new();
                 std::io::stdin().lock().read_line(&mut line)?;
@@ -90,6 +104,25 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
         Ok(())
     })?;
     Ok(status_of(&acted.outcome))
+}
+
+/// The fields a form says take a new password (`format: new-password`), which a person types twice.
+fn new_passwords(form: &guacara_api::guatiao::Value) -> Vec<String> {
+    use guacara_api::guatiao::TryAsRef;
+    let fields = TryAsRef::<Map>::try_as_ref(form)
+        .and_then(|form| form.get("properties"))
+        .and_then(TryAsRef::<Map>::try_as_ref);
+    fields
+        .into_iter()
+        .flat_map(Map::iter)
+        .filter(|field| {
+            TryAsRef::<Map>::try_as_ref(field.value())
+                .and_then(|field| field.get("format"))
+                .and_then(TryAsRef::<str>::try_as_ref)
+                == Some("new-password")
+        })
+        .map(|field| field.key().to_owned())
+        .collect()
 }
 
 /// The names a form asks for: the keys of its `properties`.

@@ -6,6 +6,7 @@
       "type": "string",
       "writeOnly": true,
       "x-sensitive": true,
+      "format": "new-password",
       "title": "Password",
       "description": "The password that opens the file."
     }

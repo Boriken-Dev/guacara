@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `guacara act` and `guacara cache unlock` ask twice for a password that is made there. A provider says which by `format =
+  "new-password"` in an action's form.
 - `guacara::fetch_through`: a provider's HTTP exchange through the `ureq` agent of the program that uses the library.
 - `cache.file.ask` (off by default): a person is asked for the password of the cache's offline copy when a read first needs it, so the
   command can use a copy that only a password opens.

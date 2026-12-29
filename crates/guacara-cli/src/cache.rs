@@ -9,7 +9,7 @@ use guacara_api::Outcome;
 use guacara_api::guatiao::ToValue;
 
 use super::output::print;
-use super::prompt::secret;
+use super::prompt::{new_secret, secret};
 use super::{Context, DONE, Run, status_of};
 use guacara::CacheState;
 
@@ -25,7 +25,7 @@ enum Action {
     /// Whether the cache file is off, locked or open.
     State,
     /// Open the cache file with a password from standard input or a prompt that does not echo, making it when it
-    /// is not there; with --key, by the key cache.file.key names.
+    /// is not there (the password is then asked twice); with --key, by the key cache.file.key names.
     Unlock(Opening),
     /// Wipe what the cache holds in this run and close the file.
     Lock,
@@ -86,7 +86,12 @@ fn open(context: &mut Context<'_>, opening: &Opening) -> Result<Outcome, super::
     let opened = if opening.key {
         context.guacara.cache_unlock(None, &context.caller)?
     } else {
-        let password = secret(context, "cache password")?;
+        let made = context.cache_file.as_ref().is_none_or(|file| file.exists());
+        let password = if made {
+            secret(context, "cache password")?
+        } else {
+            new_secret(context, "new cache password")?
+        };
         context
             .guacara
             .cache_unlock(Some(&password), &context.caller)?

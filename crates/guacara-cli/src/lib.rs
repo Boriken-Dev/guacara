@@ -266,6 +266,8 @@ pub(crate) struct Context<'a> {
     pub(crate) caller: Caller,
     pub(crate) prompting: bool,
     pub(crate) agents: guacara::AgentSettings,
+    /// The cache's offline copy, whether it is there or not.
+    pub(crate) cache_file: Option<PathBuf>,
     pub(crate) ssh_agent: guacara::SshAgentSettings,
     pub(crate) peers: alloc::collections::BTreeMap<String, guacara::PeerSettings>,
     pub(crate) serve: guacara::ServeSettings,
@@ -322,6 +324,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         Err(fail) => return finish(err, &fail),
     };
     let agents = settings.agents.clone();
+    let cache_file = settings.cache.file.as_ref().map(|file| file.path.clone());
     let ssh_agent = settings.ssh_agent.clone();
     let (peers, serve) = (settings.peers.clone(), settings.serve.clone());
     let mut builder = Guacara::builder()
@@ -363,6 +366,7 @@ pub fn run(cli: Cli, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
         caller,
         prompting,
         agents,
+        cache_file,
         ssh_agent,
         peers,
         serve,
