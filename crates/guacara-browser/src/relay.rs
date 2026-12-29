@@ -20,7 +20,7 @@ use cabuya::auth::{Identity, Method, Proof, Sealed, Trust, prove_out};
 use cabuya::mux::{Limits, LinkState, LinkStream, Mux, Side, StreamEnd};
 use coqui_peer::PeerId;
 use coqui_transport::frame::LengthPrefix;
-use coqui_transport::{Channel, Failure, Split, StreamChannel, StreamChannelBuilder};
+use coqui_transport::{Channel, Split, StreamChannel, StreamChannelBuilder};
 use guatiao::value::wire;
 use guatiao::{FromValue, Schema, Secret, ToValue};
 use guatiao_serde::Presentation;
@@ -350,17 +350,10 @@ fn secret(key: &Secret<String>) -> Option<Zeroizing<[u8; 32]>> {
     Some(secret)
 }
 
-/// The answer on `stream`, while the link is up. A stream opened as the app closes the link in order is told nothing of
-/// that end, so the link is looked at here as well.
-fn answer_of(link: &Link, stream: &dyn LinkStream) -> Option<Answer> {
-    let until = Instant::now() + ANSWER_WAIT;
-    loop {
-        match stream.receive(Some(LOOK)) {
-            Err(Failure::Timeout) if link.is_up() && Instant::now() < until => {}
-            Ok(Some(bytes)) => return wire::decode_as(&Zeroizing::new(bytes)).ok(),
-            _ => return None,
-        }
-    }
+/// The answer on `stream`. The end of the link ends the stream, and this wait with it.
+fn answer_of(stream: &dyn LinkStream) -> Option<Answer> {
+    let bytes = stream.receive(Some(ANSWER_WAIT)).ok()??;
+    wire::decode_as(&Zeroizing::new(bytes)).ok()
 }
 
 /// One request and its answer, on a stream of their own.
@@ -375,7 +368,7 @@ fn exchange(link: &Link, protocol: &str, request: &impl guatiao::Walk) -> Answer
     };
     // A stream refused at once may refuse the sending too: the reason is in how it ended.
     let answer = if send(&stream, request) {
-        answer_of(link, &stream)
+        answer_of(&stream)
     } else {
         None
     };
