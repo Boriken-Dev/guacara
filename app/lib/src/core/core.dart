@@ -36,6 +36,7 @@ import 'sharing.g.dart';
 import 'ssh_keys.g.dart';
 import 'unlocked.g.dart';
 import 'unlocking.g.dart' as w;
+import 'ways.g.dart';
 import 'web.g.dart';
 import 'written.g.dart';
 
@@ -52,6 +53,7 @@ export 'program.g.dart';
 export 'serving.g.dart';
 export 'sharing.g.dart';
 export 'ssh_keys.g.dart';
+export 'ways.g.dart';
 export 'web.g.dart';
 
 /// What the app asks of the library. Every answer is data: a locked instance, a refusal and a missing item are
@@ -163,6 +165,9 @@ abstract interface class Core {
 
   /// Keeps what else is said about letting machines in, and listens again by it.
   Future<InstanceSaved> saveServing(Serving serving);
+
+  /// The vaults that more than one way leads to, each with its ways, the first the one to show it by.
+  Future<List<WaysSameItem>> ways();
 
   /// The machines on the local network that say they share vaults: those heard since the first call. It listens until it is
   /// asked with false.
@@ -605,6 +610,10 @@ class NativeCore implements Core {
       _saved('save_serving', [serving.toDart()]);
 
   @override
+  Future<List<WaysSameItem>> ways() async =>
+      Ways.fromDart(await _ask('ways')).same;
+
+  @override
   Future<Nearby> near(bool listen) async =>
       Nearby.fromDart(await _ask('near', [listen]));
 
@@ -825,6 +834,7 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'machines' => app.machines(),
       'announce_machines' => app.announceMachines(a[0]! as bool),
       'save_serving' => app.saveServing(a[0]),
+      'ways' => app.ways(),
       'near' => app.near(a[0]! as bool),
       'save_machine' => app.saveMachine(a[0]),
       'remove_machine' => app.removeMachine(a[0]! as String),

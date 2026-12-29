@@ -200,6 +200,9 @@ abstract interface class GuacaraApp {
 
   /// Keeps what else is said about letting machines in, and listens again by it.
   Object? saveServing(Ref request);
+
+  /// The vaults that more than one way leads to, with the same content now. Other machines are asked for it.
+  Object? ways();
 }
 
 /// Answers a browser's save question with the index of a vault, or of an update counted after the vaults.
@@ -1340,6 +1343,26 @@ final class GuacaraAppRemote extends KindRemote
       c.close();
     }
   }
+
+  /// The vaults that more than one way leads to, with the same content now. Other machines are asked for it.
+  @override
+  Value ways() {
+    final c = CallScope();
+    try {
+      final out = c.valueOut();
+      final err = c.errorOut();
+      final fn = slot(52)
+          .cast<NativeFunction<_GuacaraAppWaysC>>()
+          .asFunction<_GuacaraAppWaysD>();
+      gateEnter();
+      final status = fn(ctx, out, err);
+      gateLeave();
+      c.check(status, err, 'ways');
+      return c.valueAnswer(out);
+    } finally {
+      c.close();
+    }
+  }
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -1347,7 +1370,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   GuacaraAppKind._()
     : super(
         name: 'guacara_app',
-        floorHash: 1126953281,
+        floorHash: 1280032262,
         isObject: false,
         slots: const [
           KindSlot('config', required: true, fallible: true),
@@ -1422,6 +1445,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('serve_web', required: true, fallible: true),
           KindSlot('add_key', required: true, fallible: true, sensitive: true),
           KindSlot('save_serving', required: true, fallible: true),
+          KindSlot('ways', required: true, fallible: true),
         ],
       );
 
@@ -1488,6 +1512,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     49 => target is GuacaraApp,
     50 => target is GuacaraApp,
     51 => target is GuacaraApp,
+    52 => target is GuacaraApp,
     _ => false,
   };
 
@@ -1545,6 +1570,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     49 => <T>[] is List<GuacaraApp>,
     50 => <T>[] is List<GuacaraApp>,
     51 => <T>[] is List<GuacaraApp>,
+    52 => <T>[] is List<GuacaraApp>,
     _ => false,
   };
 
@@ -1602,6 +1628,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     49 => _serve_GuacaraAppServeWeb.cast(),
     50 => _serve_GuacaraAppAddKey.cast(),
     51 => _serve_GuacaraAppSaveServing.cast(),
+    52 => _serve_GuacaraAppWays.cast(),
     _ => throw RangeError.index(index, slots),
   };
 
@@ -1659,6 +1686,7 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
     49 => 'u(pppp)',
     50 => 'u(p{pz}papp)',
     51 => 'u(pppp)',
+    52 => 'u(ppp)',
     _ => throw RangeError.index(index, slots),
   };
 }
@@ -2284,6 +2312,16 @@ typedef _GuacaraAppSaveServingC = Uint32 Function(
 typedef _GuacaraAppSaveServingD = int Function(
   Pointer<Void>,
   Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWaysC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWaysD = int Function(
+  Pointer<Void>,
   Pointer<guatiao_value>,
   Pointer<guatiao_provider_error>,
 );
@@ -3554,6 +3592,26 @@ int _serve_GuacaraAppSaveServingBody(
     final request$ = s.borrowedValue(request)!;
     s.running();
     final result = target.saveServing(request$);
+    s.valueAnswer(out, result);
+  } on Object catch (e) {
+    s.fail(e);
+  }
+  return s.close();
+}
+
+final Pointer<NativeFunction<_GuacaraAppWaysC>> _serve_GuacaraAppWays =
+    Pointer.fromFunction<_GuacaraAppWaysC>(_serve_GuacaraAppWaysBody, 100);
+
+int _serve_GuacaraAppWaysBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
+  final s = ServeScope('guacara_app.ways', err);
+  try {
+    final target = s.held<GuacaraApp>(ctx);
+    s.running();
+    final result = target.ways();
     s.valueAnswer(out, result);
   } on Object catch (e) {
     s.fail(e);

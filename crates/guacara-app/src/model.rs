@@ -884,6 +884,29 @@ pub struct Machines {
     pub serving: Serving,
 }
 
+/// The vaults that more than one way leads to.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Ways {
+    /// Each with all its ways, this computer's own first.
+    pub same: Vec<SameVault>,
+}
+
+/// One vault, reached in more than one way.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct SameVault {
+    /// Its ways.
+    pub ways: Vec<WayTo>,
+}
+
+/// A way to a vault.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct WayTo {
+    /// The instance.
+    pub vault: String,
+    /// The first part of the ids and places of what the vault holds there; empty for the whole instance.
+    pub within: String,
+}
+
 /// How machines are let in, beside the address. Each is the library's own choice where it is absent.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
 #[map(default)]

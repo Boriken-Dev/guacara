@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use guacara::Settings;
 use guacara_app::{
     Acted, Acting, App, AppProvider, AppSettings, Generated, Generating, Listing, NewField,
-    Outcome, PLACEHOLDER, Removing, Revealed, Saved, SavingInstance, State, Unlocked, Unlocking,
-    Writing, Written,
+    Outcome, PLACEHOLDER, Removing, Revealed, SameVault, Saved, SavingInstance, State, Unlocked,
+    Unlocking, WayTo, Ways, Writing, Written,
 };
 use guatiao::{FromValue, Secret, ToValue, Value};
 use guatiao_serde::Presentation;
@@ -492,4 +492,62 @@ fn a_file_that_does_not_read_is_told_and_never_written() {
     );
     assert_eq!(saved.outcome, Outcome::Done, "{:?}", saved.why);
     assert!(fresh.is_file());
+}
+
+#[test]
+fn one_file_kept_as_two_vaults_is_told_to_be_one() {
+    let dir = dir("ways");
+    let path = dir.join("guacara.cfg");
+    let file = dir.join("kept.vault").display().to_string();
+    let kept = |name: &str| {
+        format!(
+            "[instances.{name}]\nprovider = \"file\"\n[instances.{name}.settings]\npath = '{file}'\ncreate = true\n"
+        )
+    };
+    std::fs::write(&path, kept("one") + &kept("two")).expect("written");
+    let app = open(&path);
+    let mut form = guatiao::Map::new();
+    form.set("password", PASSWORD);
+    let made = app.act(
+        "one",
+        Acting {
+            action: "set_up".to_owned(),
+            input: Some(Value::from(form)),
+            ..Acting::default()
+        },
+    );
+    let made = Acted::from_value(&made.expect("answers")).expect("an Acted");
+    assert_eq!(made.outcome, Outcome::Done, "{:?}", made.why);
+    let unlock = |vault: &str| {
+        let secret = Some(secret(PASSWORD));
+        let answer = app.unlock(
+            vault,
+            Unlocking {
+                secret,
+                input: None,
+            },
+        );
+        let answer = Unlocked::from_value(&answer.expect("answers")).expect("an Unlocked");
+        assert_eq!(answer.outcome, Outcome::Done);
+    };
+    unlock("one");
+    let written = app.write(
+        "one",
+        Writing {
+            title: Some("Mail".to_owned()),
+            ..Writing::default()
+        },
+    );
+    let written = Written::from_value(&written.expect("answers")).expect("a Written");
+    assert_eq!(written.outcome, Outcome::Done, "{:?}", written.why);
+    assert_eq!(app.ways().expect("answers"), Ways::default());
+    unlock("two");
+    let way = |vault: &str| WayTo {
+        vault: vault.to_owned(),
+        within: String::new(),
+    };
+    let same = SameVault {
+        ways: vec![way("one"), way("two")],
+    };
+    assert_eq!(app.ways().expect("answers").same, [same]);
 }

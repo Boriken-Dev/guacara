@@ -9,6 +9,7 @@ import 'package:caney/src/windows/seam.dart' show FlutterWindows;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/settings.dart';
+import 'package:guacara/src/core/ways.g.dart';
 import 'package:guacara/src/login_setting.dart';
 import 'package:guacara/src/quick.dart';
 import 'package:guacara/src/vault.dart';
@@ -137,6 +138,62 @@ void main() {
     await type(tester, 'server');
     expect(find.textContaining('and 4 more'), findsOneWidget);
   });
+
+  test(
+    'what two ways lead to is found once, by the first that is open',
+    () async {
+      core
+        ..add(
+          'mirror',
+          password: 'right',
+          unlocked: true,
+          holds: [login('mail', 'Mail')],
+        )
+        ..add(
+          'desk',
+          unlocked: true,
+          relays: true,
+          holds: [
+            login('work/hidden', 'Mail at work'),
+            login('lab/x', 'Mail lab'),
+          ],
+        );
+      List<String> found() => [
+        for (final each in findItems(vault, 'mail'))
+          '${each.vault} ${each.item.id}',
+      ];
+      WaysSameItem same(List<(String, String)> ways) => WaysSameItem(
+        ways: [
+          for (final (name, within) in ways)
+            WaysSameItemWaysItem(vault: name, within: within),
+        ],
+      );
+      core.same = [
+        same([('personal', ''), ('mirror', '')]),
+        same([('work', ''), ('desk', 'work')]),
+      ];
+      await vault.refresh();
+      await pumpEventQueue();
+      // `work` is locked here, so the other way to it still shows it.
+      expect(
+        found(),
+        unorderedEquals([
+          'personal mail',
+          'personal webmail',
+          'desk work/hidden',
+          'desk lab/x',
+        ]),
+      );
+      expect(vault.sameAs('mirror'), 'personal');
+      expect(vault.sameAs('personal'), isNull);
+      expect(vault.sameAs('desk', 'work'), isNull);
+      await vault.unlocked((await core.unlock('work', secret: 'right')).row!);
+      await pumpEventQueue();
+      expect(vault.sameAs('desk', 'work'), 'work');
+      expect(found(), isNot(contains('desk work/hidden')));
+      expect(found(), contains('desk lab/x'));
+    },
+  );
 
   testWidgets('Enter copies the password, private, and shows it nowhere', (
     tester,

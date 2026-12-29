@@ -13,7 +13,7 @@ use crate::model::{
     Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
     Instances, Items, Listing, Looked, Machine, Machines, Nearby, PairingRequest, Places, Program,
     Programs, Providers, Removing, Saved, SavingInstance, Serving, Sharing, SshKeys, Unlocking,
-    Web, Writing, Written,
+    Ways, Web, Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -225,4 +225,7 @@ pub trait App: Send + Sync {
 
     /// Keeps what else is said about letting machines in, and listens again by it.
     fn save_serving(&self, request: Serving) -> Result<Saved, ProviderError>;
+
+    /// The vaults that more than one way leads to, with the same content now. Other machines are asked for it.
+    fn ways(&self) -> Result<Ways, ProviderError>;
 }

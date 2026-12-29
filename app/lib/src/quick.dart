@@ -23,6 +23,7 @@ List<Found> findItems(Vault vault, String query) {
   for (final row in vault.rows ?? const <InstanceRow>[]) {
     for (final item in vault.listedOf(row.name)?.items ?? const <Item>[]) {
       if (!words.every((word) => Vault.matches(item, word))) continue;
+      if (vault.isAgain(row.name, item)) continue;
       final title = (item.title ?? item.id).toLowerCase();
       final rank = title.startsWith(whole)
           ? 0

@@ -49,6 +49,7 @@ mod sign;
 pub mod ssh_agent;
 mod unlock;
 pub mod view;
+mod ways;
 
 pub use agents::{AgentSettings, Denied, RunPolicy};
 pub use ask::{Ask, Asked, Asker};
@@ -67,5 +68,6 @@ pub use settings::{
 #[cfg(feature = "sign")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sign")))]
 pub use sign::KeyInfo;
+pub use ways::Way;
 
 pub use guacara_api;

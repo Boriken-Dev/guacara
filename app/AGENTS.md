@@ -31,7 +31,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/access.dart` | what a paired machine or a program may do (none, read, modify, full), chosen as it is let in and on its page |
 | `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/programs.dart`, `lib/src/scripts.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's and a program's own page, the latter also a key's; a new key is shown in its dialog alone |
 | `lib/src/pairing_dialog.dart` | pairing a machine by a PIN shown or typed here |
-| `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), and the picker of a vault's items (`pickGrant`) |
+| `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), what is kept back (`KeptGroup`), what no level includes (`BeyondGroup`), and the picker of a vault's items (`pickGrant`) |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `lib/src/brand.dart`, `lib/src/about.dart` | the mark (`GuacaraMark`), the drawing behind a page with no secret on it (`CaveBackdrop`: unlock and first run only), the app's id and version; the settings page's About |

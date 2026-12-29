@@ -85,6 +85,7 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("machines.schema.json", &schema::<Machines>());
     held("nearby.schema.json", &schema::<Nearby>());
     held("machine.schema.json", &schema::<Machine>());
+    held("ways.schema.json", &schema::<Ways>());
     held("serving.schema.json", &schema::<Serving>());
     held("programs.schema.json", &schema::<Programs>());
     held("program.schema.json", &schema::<Program>());

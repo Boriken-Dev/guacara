@@ -28,9 +28,9 @@ use crate::model::{
     Acted, Acting, Action, Agents, AppSettings, BrowserSetup, Browsers, Config, FieldRow,
     Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, KeyMade, Listing,
     Looked, Machine, MachineSettings, Machines, Nearby, Outcome, PairingRequest, PlaceRow, Places,
-    Program, Programs, ProviderRow, Providers, PublicField, Removing, Revealed, Saved,
-    SavingInstance, Serving, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Web, Writing,
-    Written,
+    Program, Programs, ProviderRow, Providers, PublicField, Removing, Revealed, SameVault, Saved,
+    SavingInstance, Serving, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, WayTo, Ways, Web,
+    Writing, Written,
 };
 use crate::registering::Registering;
 use crate::serving::{Sharer, WEB, is_name, machine_id, own_id};
@@ -1323,6 +1323,24 @@ impl App for AppProvider {
             self.sharer.run_machines(&settings);
         }
         Ok(ended(changed))
+    }
+
+    fn ways(&self) -> Result<Ways, ProviderError> {
+        let opened = self.read();
+        let same = opened.guacara.ways(&caller()).into_iter();
+        Ok(Ways {
+            same: same
+                .map(|ways| SameVault {
+                    ways: ways
+                        .into_iter()
+                        .map(|way| WayTo {
+                            vault: way.instance,
+                            within: way.within,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        })
     }
 
     fn near(&self, listen: bool) -> Result<Nearby, ProviderError> {

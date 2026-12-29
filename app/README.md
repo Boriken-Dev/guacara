@@ -50,7 +50,8 @@ guacara.exe --config demo.toml
 - **Left:** the vaults, each with its provider and a lock mark; under an open one its folders as a tree, or the kinds
   of item where it has none; a search over titles, public user names and hosts; and a button that adds a vault of any type
   on offer (one that keeps nothing, for demonstrations, only in a debug build or beside such a vault), its settings drawn
-  from the provider's schema, what few people change folded under Advanced. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
+  from the provider's schema, what few people change folded under Advanced. A vault that more than one way leads to, one kept here that
+  another machine shares too, shows what it holds once, under the first that is open; the others say which that is. A setting that would hold a secret holds where it is kept instead, `secret:<vault>/<item>#<field>`, typed
   or chosen from the open vaults.
 - **Middle:** the items, those directly in the folder chosen (or everything beneath it), or the unlock form in their
   place while the vault is locked (a password, the form a provider asks for next, a button that asks the system for

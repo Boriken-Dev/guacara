@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "same": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ways": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "vault": {
+                  "type": "string",
+                  "description": "The instance."
+                },
+                "within": {
+                  "type": "string",
+                  "description": "The first part of the ids and places of what the vault holds there; empty for the whole instance."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "vault",
+                "within"
+              ]
+            },
+            "description": "Its ways."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "ways"
+        ]
+      },
+      "description": "Each with all its ways, this computer's own first."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "same"
+  ]
+}

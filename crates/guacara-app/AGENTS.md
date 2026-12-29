@@ -49,6 +49,7 @@ pub trait App: Send + Sync {
     fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError>; // "" keeps the address held
     fn announce_machines(&self, on: bool) -> Result<Saved, ProviderError>;            // name and port, on the local network (mDNS)
     fn save_serving(&self, request: Serving) -> Result<Saved, ProviderError>;         // the whole of it; it listens again
+    fn ways(&self) -> Result<Ways, ProviderError>;                                    // the vaults more than one way leads to; asks other machines
     fn near(&self, listen: bool) -> Result<Nearby, ProviderError>;                    // who announces so; true: listens on, and those heard so far; false: stops
     fn machines(&self) -> Result<Machines, ProviderError>;
     fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError>;         // by name; missing when not paired
@@ -152,6 +153,7 @@ pub struct SshKeys { pub keys: Vec<OfferedKey> }
 pub struct Machines { pub name, pub id, pub listen: Option<String>, pub announces: bool, pub not_announced: Option<String> /* why, although it is on */, pub machines: Vec<Machine>,
     pub serving: Serving }
 pub struct Serving { pub certificate, pub certificate_key: Option<String> /* whole paths */, pub most_through, pub most_links, pub most_links_of_one: Option<u32> }   // None: the library's
+pub struct Ways { pub same: Vec<SameVault> }   pub struct SameVault { pub ways: Vec<WayTo> /* own first */ }   pub struct WayTo { pub vault, pub within: String }
 pub struct Beyond { pub vault: String, pub item: Option<String>, pub sessions, pub places, pub options, pub leases: bool }   // session.use, item.place, .options, .lease
 pub enum Access { None, Read, Modify, Full }                                            // guacara's: over every vault
 pub struct Nearby { pub machines: Vec<NearMachine>, pub why: Option<String> };  pub struct NearMachine { pub name, pub address: String }   // what each says of itself: no proof

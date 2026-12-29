@@ -69,6 +69,51 @@ class Vault extends ChangeNotifier {
 
   bool loadingOf(String name) => _loading.contains(name);
 
+  /// The vaults more than one way leads to, as the library last told them.
+  List<WaysSameItem> _ways = const [];
+  var _asksWays = 0;
+
+  /// The vault that shows what [name] holds, or what it holds in [within]: the first way to it, while that one is open. Null
+  /// where this way shows it itself.
+  String? sameAs(String name, [String within = '']) {
+    for (final each in _ways) {
+      final open = each.ways.where(
+        (way) => rowOf(way.vault)?.state == InstanceRowState.unlocked,
+      );
+      final first = open.firstOrNull;
+      if (first == null) continue;
+      if (first.vault == name && first.within == within) return null;
+      if (each.ways.any((way) => way.vault == name && way.within == within)) {
+        return first.within.isEmpty
+            ? first.vault
+            : '${first.vault}/${first.within}';
+      }
+    }
+    return null;
+  }
+
+  /// Whether [item] of [name] is in a vault shown another way.
+  bool isAgain(String name, Item item) {
+    if (_ways.isEmpty) return false;
+    final slash = item.id.indexOf('/');
+    return sameAs(name) != null ||
+        slash > 0 && sameAs(name, item.id.substring(0, slash)) != null;
+  }
+
+  /// Asks which vaults are one. Another machine may take a while to answer: what is shown does not wait for it.
+  Future<void> _rejoin() async {
+    final asks = ++_asksWays;
+    List<WaysSameItem> ways;
+    try {
+      ways = await core.ways();
+    } on CoreFailure {
+      ways = const [];
+    }
+    if (_disposed || asks != _asksWays) return;
+    _ways = ways;
+    notifyListeners();
+  }
+
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
@@ -106,6 +151,7 @@ class Vault extends ChangeNotifier {
       for (final row in rows!)
         if (row.state == InstanceRowState.unlocked) load(row.name),
     ]);
+    unawaited(_rejoin());
   }
 
   var _changes = 0;
@@ -117,6 +163,7 @@ class Vault extends ChangeNotifier {
     for (final row in rows ?? const <InstanceRow>[]) {
       if (row.state == InstanceRowState.unlocked) unawaited(load(row.name));
     }
+    unawaited(_rejoin());
   }
 
   /// Lists the items of [name] again.
@@ -207,6 +254,7 @@ class Vault extends ChangeNotifier {
   Future<void> unlocked(InstanceRow row) async {
     replace(row);
     if (row.state == InstanceRowState.unlocked) await load(row.name);
+    unawaited(_rejoin());
   }
 
   /// Locks every vault that is open and can be locked, and takes what is revealed off the screen.
@@ -380,7 +428,10 @@ class InstancesPane extends StatelessWidget {
                         : look.danger,
                   ),
                   title: row.name,
-                  subtitle: row.title ?? row.providerName,
+                  subtitle: switch (vault.sameAs(row.name)) {
+                    final same? => 'The same vault as $same',
+                    null => row.title ?? row.providerName,
+                  },
                   selected:
                       vault.instance == row.name &&
                       vault.kind == null &&
@@ -395,7 +446,10 @@ class InstancesPane extends StatelessWidget {
                   ],
                 ),
               ),
-              if (vault.placesOf(row.name) case final places
+              // What it holds is under the other way to it.
+              if (vault.sameAs(row.name) != null)
+                const SizedBox.shrink()
+              else if (vault.placesOf(row.name) case final places
                   when places.isNotEmpty)
                 Padding(
                   padding: const EdgeInsetsDirectional.only(start: 16),
@@ -483,6 +537,12 @@ class _PlaceTree extends StatelessWidget {
     return inside;
   }
 
+  /// The vault that shows what [place] holds, where it is a whole vault of another machine.
+  String? _sameAs(PlaceRow place) => switch (place.segments) {
+    [final within] => vault.sameAs(row.name, within),
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final chosen = vault.instance == row.name ? vault.place?.text : null;
@@ -490,7 +550,9 @@ class _PlaceTree extends StatelessWidget {
       key: ValueKey('places-${row.name}'),
       label: 'Folders of ${row.name}',
       roots: _inside[''] ?? const [],
-      children: (place) => _inside[place.text ?? ''] ?? const [],
+      children: (place) => _sameAs(place) != null
+          ? const []
+          : _inside[place.text ?? ''] ?? const [],
       itemId: (place) => place.text ?? '',
       name: placeName,
       startsOpen: (_) => true,
@@ -502,8 +564,9 @@ class _PlaceTree extends StatelessWidget {
           message: placeKindLabel(place.kind),
           child: Icon(placeIcon(place.kind), size: 16),
         ),
-        title: Text(switch (place.items) {
-          final count? when count > 0 => '${placeName(place)}  ($count)',
+        title: Text(switch ((_sameAs(place), place.items)) {
+          (final same?, _) => '${placeName(place)}, the same as $same',
+          (_, final count?) when count > 0 => '${placeName(place)}  ($count)',
           _ => placeName(place),
         }, overflow: TextOverflow.ellipsis),
       ),

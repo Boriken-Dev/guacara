@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format is based on
   `remote` instance is the hash to expect there. The keys of both machines are proven inside the link as before.
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
+- `Guacara::ways` tells which vaults are one, reached in more than one way: a file named by two instances, or a vault of this
+  computer that another machine shares too. The app shows what such a vault holds once, and its quick search finds each item once.
 - What was refused whatever the settings said can be chosen, with the same defaults: a rule may allow `session.use`, for items of kind
   `session`, `item.place`, `item.options` and `item.lease`; `signs_sha1` of an instance lets its RSA keys sign with SHA-1;
   `serve.most_links` (32) and `serve.most_links_of_one` (4) say how many links there may be; `runs_programs` of a

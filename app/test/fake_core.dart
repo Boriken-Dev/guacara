@@ -746,6 +746,12 @@ class FakeCore implements Core {
 
   var serving = const Serving();
 
+  /// The vaults more than one way leads to.
+  var same = const <WaysSameItem>[];
+
+  @override
+  Future<List<WaysSameItem>> ways() async => same;
+
   @override
   Future<InstanceSaved> saveServing(Serving serving) async {
     this.serving = serving;
