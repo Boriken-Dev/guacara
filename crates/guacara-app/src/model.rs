@@ -7,6 +7,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use guacara::Access;
+use guacara::serve;
 use guatiao::{FromValue, Schema, Secret, ToValue, Value};
 
 /// How the app's instance is opened.
@@ -765,6 +766,43 @@ pub struct Request {
     /// Of a read: whether it hands over a private key.
     #[map(default)]
     pub private_key: bool,
+}
+
+impl From<serve::Wants> for Wants {
+    fn from(wants: serve::Wants) -> Self {
+        match wants {
+            serve::Wants::Sign => Self::Sign,
+            serve::Wants::Read => Self::Read,
+            serve::Wants::Add => Self::Add,
+            serve::Wants::Change => Self::Change,
+            serve::Wants::Remove => Self::Remove,
+            serve::Wants::Allow => Self::Allow,
+        }
+    }
+}
+
+impl From<serve::Question> for Request {
+    fn from(question: serve::Question) -> Self {
+        Self {
+            id: question.id,
+            wants: question.wants.into(),
+            machine: question.machine,
+            machine_id: question.machine_id.map(|id| id.to_string()),
+            program: question.program,
+            program_id: question.program_id.map(|id| id.to_string()),
+            program_path: question.program_path,
+            vault: question.instance,
+            item: question.item,
+            title: question.title,
+            renamed: question.renamed,
+            sites: question.sites,
+            becomes: question.becomes,
+            kind: question.kind,
+            fields: question.fields,
+            dropped: question.dropped,
+            private_key: question.private_key,
+        }
+    }
 }
 
 /// What is granted: a vault, or one item of it.

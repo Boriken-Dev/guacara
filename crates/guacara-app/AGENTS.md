@@ -175,7 +175,7 @@ served from the moment the provider is made until it is dropped, on threads of i
   made as `KEYS_CALLER`. `serve_machines` listens for paired machines at `serve.listen` and answers through
   `guacara::peers`, as `MACHINES_CALLER`.
 - `serve_programs` answers other programs of this user at `serve.door` or this user's own door
-  (`guacara_link::door`), as `PROGRAMS_CALLER`, by what `programs` in the file says. A program that proves a key the file
+  (`guacara_link::door`), as `guacara-app-programs`, by what `programs` in the file says. A program that proves a key the file
   does not name is a `Request` that wants `allow`: `allow_program` keeps it with what it may use, a no keeps it with
   `Access::None`, and either way it is not asked about again until `remove_program`. A program can come with another key at any
   time, so one question waits for each place programs run from, four in all, and after a no or no answer that place waits a minute,

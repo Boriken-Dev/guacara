@@ -14,6 +14,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `sign` | `Guacara::sign` with the key an item holds, `Guacara::public_keys`, `KeyInfo` (`ssh-key`, `rsa`) | off |
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
 | `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` and `share` | off |
+| `serve` | `guacara::serve`: letting programs in and serving, over a `Keeper` the host gives; implies `peers` (`sysinfo`) | off |
 | `share` | `Builder::shares`: an instance that is locked here is read through the desktop app of this user (`guacara-link`) | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
@@ -388,6 +389,40 @@ the command prints. The endpoint opens to this user alone: a socket of mode 0600
 descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
 A message has ten seconds to come in once it began. Every request leaves a `tracing` event at `info` with the target
 `guacara::served`: `from`, `instance`, `item`, `outcome`, `why`; never the data or the signature.
+
+## Sharing from a program (feature `serve`: `guacara::serve`)
+
+```rust
+pub trait Keeper: Send + Sync {                                       // what the host gives; called from any thread
+    fn now(&self) -> (Guacara, Settings);                             // instances, peers, programs, ssh_agent as they are; quick
+    fn change(&self, change: &mut dyn FnMut(&mut Settings) -> Result<(), String>) -> Result<(), String>;  // whole or not at all
+    fn ask(&self, question: Question, stands: &dyn Fn() -> bool) -> Verdict;   // blocks; holds no lock `now` needs
+}
+pub struct Shares;                                                    // Clone, Debug; clones share what is remembered
+Shares::new(name: &str, Arc<dyn Keeper>) -> Shares                    // callers: <name>-ssh-agent, <name>-machines, <name>-programs
+    .serve_programs(&self, &pipe::Listener, &Identity, &Arc<AtomicBool>)       // guacara_link::door::listen; each blocks until the flag
+    .serve_machines(&self, &TcpListener, &Identity, &Arc<AtomicBool>)
+    .serve_keys(&self, &pipe::Listener, &Arc<AtomicBool>)                      // ssh_agent::listen
+    .forget_program(&self, path: Option<&str>)                        // may be asked about again at once
+pub enum Wants { Sign, Read, Add, Change, Remove, Allow }
+pub struct Question { id: u32, wants, machine, machine_id: Option<PeerId>, program, program_id: Option<PeerId>, program_path,
+    instance: String, item: String, title, renamed, sites, becomes, kind, fields, dropped, private_key: bool }   // non_exhaustive
+pub enum Verdict { Yes, Allowed(Given), No, TimedOut, Withdrawn }     // non_exhaustive
+pub struct Given { pub access: Access, pub confirm: bool }
+pub struct Questions;                                                 // Default, Debug: a queue a Keeper may ask through
+Questions::{ask(&self, Question, stands) -> Verdict, shown(&self) -> Option<Shown>, answer(&self, id, yes), allow(&self, id, Given),
+    refuse_all(&self, id), look_again(&self)}
+pub struct Shown { pub question: Question, pub behind: u32, pub same: u32 }
+```
+
+- The host's settings are its own: nothing here reads or writes a file. `change` is called once for each program the person was
+  asked about, a refused one too (`Access::None`); one that could not be kept gets nothing.
+- `Wants::Allow` is answered by `Verdict::Allowed` alone, with what the program may use; a plain yes gives nothing.
+- After a no, programs that run from the same place are not asked about for a minute, longer after each that follows, a day at most;
+  four are asked about at once. A program is told apart by its key; where it runs from is what the system said, to be shown.
+- `Questions` shows one at a time, of another machine or program than the last when one waits, for two minutes; an answer counts only
+  for the one shown. Raise the flag of what is served, then call `look_again`, and what waits ends.
+- A question's texts were written by a vault, a program or another machine: draw them as plain text.
 
 ## Paired machines (feature `peers`: `guacara::peers`; `guacara serve`, `guacara peers`)
 

@@ -28,6 +28,9 @@ pub mod mcp;
 pub mod peers;
 mod report;
 mod resolve;
+#[cfg(feature = "serve")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serve")))]
+pub mod serve;
 mod settings;
 #[cfg(feature = "share")]
 mod share;

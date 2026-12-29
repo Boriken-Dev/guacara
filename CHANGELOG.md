@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
+  machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
 - `rules` for a paired machine and a program (`guacara::Rule`): exceptions that allow or deny levels and single acts on one
   instance or one item, so a machine may read every instance but one. `guacara peers list` shows them. In the app, the
   page of a machine or a program keeps whole vaults and single items from it (`kept_from`) and shows the finer rules of

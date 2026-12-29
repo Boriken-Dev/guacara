@@ -1118,6 +1118,7 @@ dependencies = [
  "ssh-agent-lib",
  "ssh-encoding",
  "ssh-key",
+ "sysinfo",
  "tracing",
  "ureq",
  "zeroize",
@@ -1137,7 +1138,6 @@ name = "guacara-app"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
- "batey",
  "cabuya",
  "coqui-transport",
  "coqui-transport-pipe",
@@ -1155,7 +1155,6 @@ dependencies = [
  "ssh-agent-lib",
  "ssh-encoding",
  "ssh-key",
- "sysinfo",
  "tracing",
  "zeroize",
 ]

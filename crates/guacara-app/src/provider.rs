@@ -10,6 +10,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use guacara::serve::Given;
 use guacara::{Access, Changes, Error, Guacara, InstanceSettings, Settings};
 use guacara_api::{
     ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
@@ -31,7 +32,7 @@ use crate::model::{
     Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
 };
 use crate::registering::Registering;
-use crate::serving::{Given, Sharer, machine_id, own_id};
+use crate::serving::{Sharer, machine_id, own_id};
 
 /// Who every call is made for.
 pub const CALLER: &str = "guacara-app";

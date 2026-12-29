@@ -11,21 +11,17 @@ readme = "README.md"
 exclude = [".*", "*.local.*"]
 
 [dependencies]
-guacara = { workspace = true, features = ["config-file", "http", "cache-file", "peers"] }
+guacara = { workspace = true, features = ["config-file", "http", "cache-file", "serve"] }
 # Every provider the app offers.
 guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote", "memory"] }
 guacara-api = { workspace = true }
 # The link a browser's extension asks for a login over, and the app's own key for it.
 guacara-browser = { workspace = true }
 cabuya = { workspace = true }
-# How often the person is asked about programs that run from one place.
-batey = { workspace = true }
 # The link paired machines ask this one over.
 guacara-link = { workspace = true }
 # The kind, its models and the provider derive.
 guatiao = { workspace = true }
-# Where the program that asks to be allowed runs from.
-sysinfo = { workspace = true }
 # A generated password's randomness, and wiping what held it.
 getrandom = { workspace = true }
 zeroize = { workspace = true }
