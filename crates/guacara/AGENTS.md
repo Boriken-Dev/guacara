@@ -408,8 +408,9 @@ key its link proved; two entries with one id are refused both.
   and a program signs only with `Full`. An entry that may use nothing is one that was refused.
 - A host that makes a `Peers` for each request gives them one `Memory` (`Default`, `Clone`) with
   `Peers::remembering(self, &Memory) -> Self`. It holds where listings go on, the question that waits of each peer (one at a
-  time; several with `Memory::queueing()`, for an `Asker` that queues them itself), and how the last ones ended: after three in a row without a yes the peer is refused unasked for 10 s, twice as long after
-  each that follows, at most 10 minutes.
+  time; several with `Memory::queueing()`, for an `Asker` that queues them itself; of 16 peers at most at once), and how the
+  last ones ended: after three in a row without a yes the peer is refused unasked for 10 s, twice as long after each that
+  follows, at most 10 minutes.
 - `access` is over every instance, those added later too. `Read`: list, look and read, but no private key. `Modify`: add
   and change items as well. `Full`: remove items, read private keys and sign with them as well. `keys`, `secrets` and
   `write` give more, each where it names; a removal needs `Full`.

@@ -16,6 +16,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use batey::rests::{RestLimits, Rests};
 use guacara::peers::{Memory, Peers, fields_in_question, reads_private_key, sites_in_question};
 use guacara::ssh_agent::{self, SshAgent};
 use guacara::{
@@ -28,7 +29,6 @@ use guacara_link::{
 };
 use guatiao::{Map, Secret, TryAsRef, Value};
 
-use crate::introductions::Introductions;
 use crate::model::{Pairing, PairingStep, Request, Served, Sharing, Wants};
 use crate::provider::Opened;
 use crate::requests::{Requests, Verdict, WAIT};
@@ -380,7 +380,21 @@ struct Programs {
     /// Where the program at the other end runs from, looked up as it connected.
     path: Option<String>,
     process: Option<u32>,
-    introductions: Arc<Introductions>,
+    introductions: Introductions,
+}
+
+/// When the person may be asked about a program, by where it runs from, when the system says: it makes itself another key whenever
+/// it likes, and cannot move.
+type Introductions = Rests<Option<String>>;
+
+fn introductions() -> Introductions {
+    let mut limits = RestLimits::default();
+    limits.free = 0;
+    limits.first = Duration::from_secs(60);
+    limits.times = 5;
+    limits.longest = Duration::from_secs(24 * 60 * 60);
+    limits.at_once = 4;
+    Rests::new(limits)
 }
 
 /// The most refused programs kept of one place they run from. One past that is refused all the same, and asks again once
@@ -431,7 +445,7 @@ impl Programs {
 
     /// Asks the person about a program nobody was asked about yet, and keeps what they say. Whether it is known now.
     fn introduce(&self, id: &PeerId) -> bool {
-        let Some(turn) = self.introductions.begin(self.path.as_deref()) else {
+        let Ok(question) = self.introductions.ask(self.path.clone()) else {
             return false;
         };
         // It may have been answered on another connection since it was looked for.
@@ -471,18 +485,18 @@ impl Programs {
                 confirm: true,
             },
             Verdict::TimedOut => {
-                turn.refused();
+                question.answered(false);
                 return false;
             }
             Verdict::Yes | Verdict::Withdrawn => return false,
         };
         if given.access == Access::None {
-            turn.refused();
+            question.answered(false);
             if refused_enough(&opened(&self.library).settings, self.path.as_deref()) {
                 return false;
             }
         } else {
-            turn.allowed();
+            question.answered(true);
         }
         let program = ProgramSettings {
             id: id.to_string(),
@@ -578,7 +592,7 @@ struct Shared {
     /// What the services remember of machines and of programs from one request to the next.
     machines: Memory,
     programs: Memory,
-    introductions: Arc<Introductions>,
+    introductions: Introductions,
     /// Raised to end the links that stand, so that the listener shows a PIN or stops.
     pause: Arc<AtomicBool>,
     showing: Mutex<Option<Showing>>,
@@ -773,7 +787,7 @@ impl Sharer {
                 requests: Arc::default(),
                 machines: Memory::queueing(),
                 programs: Memory::queueing(),
-                introductions: Arc::default(),
+                introductions: introductions(),
                 pairing: Mutex::new(Paired {
                     now: pairing(PairingStep::None),
                     ends: None,
@@ -831,7 +845,7 @@ impl Sharer {
             Arc::clone(&stop),
         );
         let memory = self.shared.programs.clone();
-        let introductions = Arc::clone(&self.shared.introductions);
+        let introductions = self.shared.introductions.clone();
         service.thread = Some(Thread {
             stop,
             handle: std::thread::spawn(move || {
@@ -843,7 +857,7 @@ impl Sharer {
                         path: process.and_then(runs_from),
                         process,
                         memory: memory.clone(),
-                        introductions: Arc::clone(&introductions),
+                        introductions: introductions.clone(),
                     })
                 };
                 guacara_link::serve_door(&listener, &identity, &answers, &raised);
@@ -981,7 +995,9 @@ impl Sharer {
 
     /// Has the person asked again about programs that run from `path`.
     pub(crate) fn forget_program(&self, path: Option<&str>) {
-        self.shared.introductions.forget(path);
+        self.shared
+            .introductions
+            .forget(&path.map(ToOwned::to_owned));
     }
 
     pub(crate) fn refuse_all(&self, request: u32) {
@@ -1083,5 +1099,23 @@ impl Drop for Sharer {
         for thread in lock(&self.ending).drain(..) {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_waits_after_the_first_no_and_few_are_asked_about_at_once() {
+        let all = introductions();
+        let place = |name: &str| Some(name.to_owned());
+        all.ask(place("/a")).unwrap().answered(false);
+        let left = all.ask(place("/a")).unwrap_err().0.unwrap();
+        assert!(left <= Duration::from_secs(60) && left > Duration::from_secs(30));
+        let _asked: Vec<_> = ["/b", "/c", "/d", "/e"]
+            .map(|name| all.ask(place(name)).unwrap())
+            .into();
+        assert!(all.ask(None).is_err());
     }
 }

@@ -9,10 +9,9 @@
 
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::sync::Arc;
-use core::time::Duration;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
 
+use batey::rests::{RestLimits, Rests};
 use guacara_api::guatiao::{Alloc, ToValue as _, TryAsRef, Value};
 use guacara_api::model::PRIVATE_KEY;
 use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain, site};
@@ -47,11 +46,6 @@ const MAX_FIELD: usize = 40;
 const MAX_SITE: usize = 80;
 /// The most sites a question names, and so the most new ones a change may bring when a person is asked about it.
 pub const MAX_SITES: usize = 10;
-/// How many times in a row a person says no to a peer, or nothing, before it waits to ask again.
-const NOES: u32 = 3;
-/// How long it waits then: twice as long after each no that follows, at most `RESTS_AT_MOST`.
-const RESTS: Duration = Duration::from_secs(10);
-const RESTS_AT_MOST: Duration = Duration::from_secs(600);
 /// The most places in listings kept for one peer; the oldest is forgotten first.
 const PLACES: usize = 32;
 
@@ -107,64 +101,40 @@ struct Goes {
 
 /// What [`Peers`] remembers from one request to the next: the questions that wait, how the last ones were answered, and where
 /// listings go on. A host that makes a [`Peers`] for each request gives them all the same one ([`Peers::remembering`]).
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Memory {
-    /// Whether the host's [`Asker`] takes several questions of one peer.
-    queues: bool,
-    turns: Arc<Mutex<BTreeMap<PeerId, Turns>>>,
+    rests: Rests<PeerId>,
     /// A provider's own cursor may be the id of an item the peer may not see, so a peer gets a number instead.
     places: Arc<Mutex<BTreeMap<PeerId, Places>>>,
 }
 
+impl Default for Memory {
+    fn default() -> Self {
+        Self::with(RestLimits::default())
+    }
+}
+
 impl Memory {
+    fn with(limits: RestLimits) -> Self {
+        Self {
+            rests: Rests::new(limits),
+            places: Arc::default(),
+        }
+    }
+
     /// For a host whose [`Asker`] keeps the questions that wait, says how many there are and has an end to them: several of
     /// one peer reach it. Without this a peer has one question at a time, and another is refused unasked.
     #[must_use]
     pub fn queueing() -> Self {
-        Self {
-            queues: true,
-            ..Self::default()
-        }
+        let mut limits = RestLimits::default();
+        limits.together = true;
+        Self::with(limits)
     }
 }
 
 impl core::fmt::Debug for Memory {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Memory").finish_non_exhaustive()
-    }
-}
-
-/// How one peer's questions go.
-#[derive(Default)]
-struct Turns {
-    waiting: bool,
-    /// How many ended without a yes since the last one. Those that waited together and were refused together are one.
-    noes: u32,
-    last_no: Option<Instant>,
-    not_before: Option<Instant>,
-}
-
-impl Turns {
-    /// A question put at `begun` was answered.
-    fn said(&mut self, said: &Said, begun: Instant) {
-        self.waiting = false;
-        match said {
-            Said::Answered(value) if TryAsRef::<bool>::try_as_ref(value) != Some(&false) => {
-                self.noes = 0;
-            }
-            Said::Answered(_) | Said::Declined | Said::TimedOut
-                if self.last_no.is_none_or(|last| last <= begun) =>
-            {
-                let now = Instant::now();
-                self.noes = self.noes.saturating_add(1);
-                self.last_no = Some(now);
-                if let Some(more) = self.noes.checked_sub(NOES) {
-                    let rests = RESTS.saturating_mul(2_u32.saturating_pow(more));
-                    self.not_before = Some(now + rests.min(RESTS_AT_MOST));
-                }
-            }
-            _ => {}
-        }
     }
 }
 
@@ -395,42 +365,24 @@ struct OneQuestion {
 
 impl Asker for OneQuestion {
     fn ask(&self, ask: Ask) -> Said {
-        {
-            let mut peers = self.peers();
-            let turns = peers.entry(self.peer).or_default();
-            let busy = turns.waiting && !self.memory.queues;
-            if busy || turns.not_before.is_some_and(|then| Instant::now() < then) {
-                return Said::Busy;
-            }
-            turns.waiting = true;
-        }
-        let _turn = Turn(self);
-        let begun = Instant::now();
+        let Ok(question) = self.memory.rests.ask(self.peer) else {
+            return Said::Busy;
+        };
         let said = self.asker.ask(ask);
-        let mut peers = self.peers();
-        peers.entry(self.peer).or_default().said(&said, begun);
-        drop(peers);
+        // One that was taken back, or that nobody could be asked, counts for nothing.
+        if let Some(yes) = yes(&said) {
+            question.answered(yes);
+        }
         said
     }
 }
 
-impl OneQuestion {
-    fn peers(&self) -> MutexGuard<'_, BTreeMap<PeerId, Turns>> {
-        self.memory
-            .turns
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-/// A peer's question, over when this is dropped, also when asking panicked.
-struct Turn<'a>(&'a OneQuestion);
-
-impl Drop for Turn<'_> {
-    fn drop(&mut self) {
-        if let Some(turns) = self.0.peers().get_mut(&self.0.peer) {
-            turns.waiting = false;
-        }
+/// Whether a person let it, a no when they said nothing in time; `None` when no person decided.
+fn yes(said: &Said) -> Option<bool> {
+    match said {
+        Said::Answered(value) => Some(TryAsRef::<bool>::try_as_ref(value) != Some(&false)),
+        Said::Declined | Said::TimedOut => Some(false),
+        _ => None,
     }
 }
 
@@ -1207,25 +1159,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn questions_refused_together_are_one_no_and_a_yes_starts_again() {
-        let mut turns = Turns::default();
-        let together = Instant::now();
-        for _ in 0..16 {
-            turns.said(&Said::Declined, together);
-        }
-        assert_eq!((turns.noes, turns.not_before), (1, None));
-        turns.said(&Said::TimedOut, Instant::now());
-        turns.said(&Said::Cancelled, Instant::now());
-        assert!(turns.not_before.is_none());
-        turns.said(&Said::Declined, Instant::now());
-        let waits = |turns: &Turns| turns.not_before.unwrap() - turns.last_no.unwrap();
-        assert_eq!(waits(&turns), RESTS);
-        turns.said(&Said::Declined, Instant::now());
-        assert_eq!(waits(&turns), RESTS * 2);
-        turns.noes = 100;
-        turns.said(&Said::Declined, Instant::now());
-        assert_eq!(waits(&turns), RESTS_AT_MOST);
-        turns.said(&Said::Answered(Value::from(true)), Instant::now());
-        assert_eq!(turns.noes, 0);
+    fn only_what_a_person_decided_counts() {
+        let answered = |value: bool| Said::Answered(Value::from(value));
+        assert_eq!(yes(&answered(true)), Some(true));
+        assert_eq!(yes(&answered(false)), Some(false));
+        assert_eq!(yes(&Said::Declined), Some(false));
+        assert_eq!(yes(&Said::TimedOut), Some(false));
+        assert_eq!(yes(&Said::Cancelled), None);
+        assert_eq!(yes(&Said::Busy), None);
     }
 }

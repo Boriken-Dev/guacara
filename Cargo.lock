@@ -177,6 +177,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "batey"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/batey?rev=689dd3ce3ed4fc29738ae6e9004c096d69e8751d#689dd3ce3ed4fc29738ae6e9004c096d69e8751d"
+dependencies = [
+ "coqui-access",
+ "coqui-access-acl",
+]
+
+[[package]]
 name = "bit-vec"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -385,6 +394,24 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "coqui-access"
+version = "0.1.0"
+source = "git+https://github.com/Boriken-Dev/coqui-access?rev=41c797c6167194c0090be46ef8a889a498d10616#41c797c6167194c0090be46ef8a889a498d10616"
+dependencies = [
+ "coqui-builder",
+ "guatiao",
+]
+
+[[package]]
+name = "coqui-access-acl"
+version = "0.1.0"
+source = "git+https://github.com/Boriken-Dev/coqui-access?rev=41c797c6167194c0090be46ef8a889a498d10616#41c797c6167194c0090be46ef8a889a498d10616"
+dependencies = [
+ "coqui-access",
+ "coqui-builder",
+]
 
 [[package]]
 name = "coqui-builder"
@@ -1070,6 +1097,7 @@ version = "0.0.0"
 dependencies = [
  "anycfg",
  "base64 0.22.1",
+ "batey",
  "cabuya",
  "coqui-syshttp",
  "coqui-transport",
@@ -1109,6 +1137,7 @@ name = "guacara-app"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "batey",
  "cabuya",
  "coqui-transport",
  "coqui-transport-pipe",
