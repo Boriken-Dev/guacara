@@ -340,7 +340,8 @@ feature is on. It opens by `cache_unlock` with a password (a password slot `pass
 that is not there is made with that one slot, and a wrong password or key is `Outcome::Refused`. With `key` it
 also opens by itself, once, the first time a read goes through the cache; a failure is logged and leaves it
 locked. Opening loads what it holds that has not ended (its life cut to `ceiling`), beside what memory holds,
-which wins. An entry loaded from it answers only when its provider answers `Unreachable` and
+which wins. With `ask` (off by default) an attended caller's person is asked for the password, once and at most three
+times in a row, at the first read through the cache, when the file is there and no key opened it. An entry loaded from it answers only when its provider answers `Unreachable` and
 `serve_when_unreachable` is on, or, with `serve_fresh_from_file`, until its `ask_again_in`; once the provider
 answers, it is an ordinary entry. `cache_lock` wipes every entry and closes the file, and the key opens it again
 only through `cache_unlock`. A write that fails closes the file and is logged; the cache answers all the same.

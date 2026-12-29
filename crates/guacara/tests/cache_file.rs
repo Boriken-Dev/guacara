@@ -16,10 +16,11 @@ use std::time::Instant;
 
 use common::{Control, ProbeSettings, control, item, registry, unattended};
 use guacara::{
-    CacheFileSettings, CacheSettings, CacheState, Error, Guacara, InstanceSettings, Settings,
+    Ask, Asked, Asker, CacheFileSettings, CacheSettings, CacheState, Error, Guacara,
+    InstanceSettings, Settings,
 };
-use guacara_api::guatiao::{FromValue, Map, ToValue};
-use guacara_api::{Acting, Outcome, Reading, Reference};
+use guacara_api::guatiao::{FromValue, Map, ToValue, Value};
+use guacara_api::{Acting, Caller, Outcome, Reading, Reference};
 use guacara_secrets_memory::MemorySettings;
 
 /// The key the `keys` instance holds, and its base64.
@@ -86,6 +87,7 @@ fn with_key(path: &Path) -> CacheSettings {
         file: Some(CacheFileSettings {
             path: path.to_owned(),
             key: Some("secret:keys/cache#key".parse().unwrap()),
+            ask: false,
         }),
         ..without_key(path)
     }
@@ -99,6 +101,7 @@ fn without_key(path: &Path) -> CacheSettings {
         file: Some(CacheFileSettings {
             path: path.to_owned(),
             key: None,
+            ask: false,
         }),
         ..CacheSettings::default()
     }
@@ -389,6 +392,77 @@ fn a_password_makes_and_opens_the_file_and_a_wrong_one_is_refused() {
         Outcome::Unreachable,
         "cleared in the file too"
     );
+}
+
+/// A person who types these, one after the other, and then closes the question.
+struct Types(Mutex<Vec<&'static str>>, Arc<AtomicU64>);
+
+impl Asker for Types {
+    fn ask(&self, ask: Ask) -> Asked {
+        assert!(!format!("{ask:?}").contains("cache password"));
+        self.1.fetch_add(1, Ordering::SeqCst);
+        match self.0.lock().unwrap().pop() {
+            Some(typed) => Asked::Answered(Value::from(typed)),
+            None => Asked::Cancelled,
+        }
+    }
+}
+
+#[test]
+fn a_person_is_asked_once_for_the_password_where_the_settings_say_so() {
+    let scratch = Scratch::new("asking");
+    let first = rig("file-asking", without_key(&scratch.file()), false);
+    first.control.ask_again_in.store(10, Ordering::SeqCst);
+    first.control.expires_in.store(600, Ordering::SeqCst);
+    first.resolve();
+    let password = "cache password".to_owned().into();
+    let done = first.guacara.cache_unlock(Some(&password), &unattended());
+    assert_eq!(done.unwrap(), Outcome::Done);
+    drop(first);
+
+    let mut attended = Caller::new("test");
+    attended.attended = true;
+    // Asked for, the person there, what they type last first; whether it answers, and how often they were asked.
+    for (ask, caller, types, answers, times) in [
+        (true, &attended, vec!["cache password", "not it"], true, 2),
+        (true, &attended, vec![], false, 1),
+        (true, &attended, vec!["d", "c", "b", "a"], false, 3),
+        (true, &unattended(), vec!["cache password"], false, 0),
+        (false, &attended, vec!["cache password"], false, 0),
+    ] {
+        let mut cache = without_key(&scratch.file());
+        cache.file.as_mut().unwrap().ask = ask;
+        let second = rig("file-asking", cache, false);
+        second.control.unreachable.store(true, Ordering::SeqCst);
+        let asked = Arc::new(AtomicU64::new(0));
+        let person = Types(Mutex::new(types), Arc::clone(&asked));
+        let guacara = second.guacara.clone().with_asker(person);
+        let reference: Reference = "secret:svc/site#password".parse().unwrap();
+        for _ in 0..2 {
+            let read = guacara.resolve(&reference, caller).unwrap();
+            assert_eq!(read.outcome.is_done(), answers);
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), times);
+    }
+
+    // A file that is not there is not made by a question.
+    let mut cache = without_key(&scratch.0.join("other.sealed"));
+    cache.file.as_mut().unwrap().ask = true;
+    let third = rig("file-asking", cache, false);
+    let asked = Arc::new(AtomicU64::new(0));
+    let guacara = third
+        .guacara
+        .clone()
+        .with_asker(Types(Mutex::default(), Arc::clone(&asked)));
+    let reference: Reference = "secret:svc/site#password".parse().unwrap();
+    assert!(
+        guacara
+            .resolve(&reference, &attended)
+            .unwrap()
+            .outcome
+            .is_done()
+    );
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
 }
 
 #[test]

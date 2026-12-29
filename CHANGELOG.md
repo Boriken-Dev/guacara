@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- `cache.file.ask` (off by default): a person is asked for the password of the cache's offline copy when a read first needs it, so the
+  command can use a copy that only a password opens.
 - `Settings::change_file`: the settings in a file read, changed and written with nobody else writing it between.
 - `guacara_link::Identity::kept_in`: an identity in the records of the program that uses the library, by `coqui_peer::storage`.
 - Paired machines reach each other over a WebSocket (`ws://`, `wss://`), WebTransport (`webtransport://`) and a serial line

@@ -130,7 +130,7 @@ impl Guacara {
             });
         let mut due = false;
         if let Some(key) = &key {
-            self.cache_open_by_key(&caller);
+            self.cache_open_first(&caller);
             match self.cache.lookup(key, &self.cache_settings, self.now()) {
                 Lookup::Fresh(read) => {
                     tracing::debug!(instance, "answered from the cache");

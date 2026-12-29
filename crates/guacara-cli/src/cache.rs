@@ -2,7 +2,7 @@
 //!
 //! Each run of `guacara` is its own process, and an open cache file stays open only for that run: `unlock` checks
 //! the password (or the key) and makes the file when it is not there, and `lock` wipes what this run holds. A run
-//! that reads secrets uses the file only when `cache.file.key` opens it.
+//! that reads secrets uses the file only when `cache.file.key` opens it, or asks for its password with `cache.file.ask`.
 
 use clap::{Args as ClapArgs, Subcommand};
 use guacara_api::Outcome;

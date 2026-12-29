@@ -90,6 +90,7 @@ serve_when_unreachable = true        # an unreachable provider is answered from 
 [cache.file]                         # feature `cache-file`: the entries also kept in a sealed file
 path = "cache.sealed"
 key = "secret:keys/cache#key"        # 32 bytes in base64 that open it; without it, `cache_unlock` with a password
+# ask = true                         # ask a person for the password when a read first needs it; off unless turned on
 
 [instances.keys]
 provider = "guacara_secrets_memory"

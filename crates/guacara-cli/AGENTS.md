@@ -76,7 +76,7 @@ PLACE]... [--no-place] [--show]`,
 - `cache` prints the cache file's state word (`off`, `locked`, `open`). Each run is its own process: `cache
   unlock` checks the password (or with `--key` the key) and makes the file when it is not there, and the next run
   finds it locked; `cache lock` wipes only that run's memory; `cache clear` opens it first. A run that reads
-  secrets uses the file only when `cache.file.key` opens it.
+  secrets uses the file only when `cache.file.key` opens it, or with `cache.file.ask`, the password typed at the terminal.
 - A command with a person at the terminal has what is locked read through the desktop app where `serve.programs_in_app` is on
   and the person allowed `guacara`, before it asks for a password. Its key for that is `program.pem` beside the
   configuration file. `serve`, `ssh-agent` and `mcp` never do.
