@@ -15,6 +15,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `ssh-agent` | `guacara::ssh_agent`: the SSH agent protocol over those keys, on a Unix socket or a Windows named pipe (`ssh-agent-lib`, `ssh-encoding`, `coqui-transport-pipe`); implies `sign` | off |
 | `peers` | `guacara::peers`: what paired machines may use, served over `guacara-link`; implies `ssh-agent` and `share` | off |
 | `serve` | `guacara::serve`: letting programs in and serving, over a `Keeper` the host gives; implies `peers` (`sysinfo`) | off |
+| `near` | `guacara::near`: announcing on the local network and hearing who does (mDNS); implies `peers` (`mdns-sd`, `sysinfo`) | off |
 | `share` | `Builder::shares`: an instance that is locked here is read through the desktop app of this user (`guacara-link`) | off |
 
 MSRV 1.89, edition 2024. A default build depends on `guacara-api`, `guatiao` (feature `load`) and `tracing`. The crate
@@ -271,7 +272,7 @@ pub struct Rule { pub on: String /* <vault> or <vault>/<item id> */, pub allow: 
 pub struct ProgramSettings { pub id: String, pub path: Option<String>, pub access: Access, pub secrets: Vec<String> /* [] */,
                              pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                              pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
-pub struct ServeSettings { pub listen: Option<String> /* none */, pub identity: Option<PathBuf>,
+pub struct ServeSettings { pub listen: Option<String> /* none */, pub announce: bool /* false */, pub identity: Option<PathBuf>,
                            pub in_app: bool /* false */,
                            pub programs_in_app: bool /* false */, pub door: Option<String>,
                            pub programs_id: Option<String> /* the app's id, written by the app */ }
@@ -390,6 +391,18 @@ the command prints. The endpoint opens to this user alone: a socket of mode 0600
 descriptor names this user and takes no client of another machine; a connection whose user is not this one is closed.
 A message has ten seconds to come in once it began. Every request leaves a `tracing` event at `info` with the target
 `guacara::served`: `from`, `instance`, `item`, `outcome`, `why`; never the data or the signature.
+
+## Announcing and finding (feature `near`: `guacara::near`)
+
+```rust
+pub const SERVICE: &str = "_guacara._tcp";
+near::announce(at: SocketAddr, &Network) -> Result<Announced, near::Error>   // where it listens; announced until the Announced is dropped
+near::look(&Network) -> Result<Look, near::Error>;  Look::next(&mut self, wait: Duration) -> Result<Option<Change>, near::Error>
+// batey::near's: Announced, Change { Here(Near), Gone(id), More }, Error, Look, MOST, Near { id, name, port, addresses, words }, Network
+```
+
+The host decides when: nothing here reads `ServeSettings::announce`. Announced are this computer's name, the port and `v=1`; no
+vault and no id. What is heard proves nothing: pair with it, or dial it with the id pairing gave. `Error::OnlyHere` for a loopback address.
 
 ## Sharing from a program (feature `serve`: `guacara::serve`)
 

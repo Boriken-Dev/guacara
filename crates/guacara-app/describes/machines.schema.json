@@ -23,6 +23,18 @@
       ],
       "description": "The address the settings listen on."
     },
+    "announces": {
+      "type": "boolean",
+      "description": "Whether the local network is told of this machine while it lets machines in.",
+      "default": false
+    },
+    "not_announced": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why it is not told, although it should be."
+    },
     "machines": {
       "type": "array",
       "items": {

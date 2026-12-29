@@ -35,8 +35,8 @@ PLACE]... [--no-place] [--show]`,
 `copy <from> <to> [--create-only] [--expect <revision>]`, `remove (--yes | --dry-run) [--expect <revision>]
 <reference>`, `act <reference or instance> <action> [--input key=value]...`, `unlock <instance>`, `lock <instance>`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
-`ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDR:PORT]`, `peers list`,
-`peers pair <name> [--listen ADDR:PORT | --to HOST:PORT [--address HOST:PORT]]`, `peers remove <name>`,
+`ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDR:PORT] [--announce]`, `peers list`, `peers near [--wait s]`,
+`peers pair <name> [[--listen ADDR:PORT] [--announce] | --to HOST:PORT [--address HOST:PORT]]`, `peers remove <name>`,
 `native install [--browser B]... [--extension ID]... [--profile DIR]`, `native uninstall`, `native status`, `native-host`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 

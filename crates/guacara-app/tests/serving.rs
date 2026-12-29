@@ -435,6 +435,7 @@ fn two_machines_pair_and_one_reads_what_the_other_grants() {
     paired(&desk, &laptop, Access::None);
     let known = desk.app.machines().unwrap();
     assert!(known.id.is_some_and(|id| id.starts_with("sha256:")));
+    assert!(!known.announces && known.not_announced.is_none());
     let mut machine = known.machines[0].clone();
     assert!(machine.keys.is_empty() && machine.secrets.is_empty() && machine.ask);
     let refused = read(&laptop, "secret:far/home/mail").recv_timeout(WAIT);
@@ -522,6 +523,24 @@ fn what_another_machine_shares_goes_on_once_it_is_turned_on() {
     assert_eq!(question.asked_first, Some(id));
     let answer = answer.recv_timeout(WAIT).unwrap();
     assert_eq!(answer.value.expect("a value").expose(), SEEDED);
+}
+
+#[test]
+fn what_listens_for_this_computer_alone_is_not_announced() {
+    let desk = Computer::unlocked("told");
+    done(desk.app.announce_machines(true));
+    let known = desk.app.machines().unwrap();
+    assert!(
+        known.announces && known.not_announced.is_none(),
+        "nothing listens"
+    );
+    done(desk.app.serve_machines(true, "127.0.0.1:0"));
+    let why = desk.app.machines().unwrap().not_announced.expect("why not");
+    assert!(why.contains("this computer alone"), "{why}");
+    done(desk.app.announce_machines(false));
+    let known = desk.app.machines().unwrap();
+    assert!(!known.announces && known.not_announced.is_none());
+    assert_eq!(desk.app.near(false).unwrap(), Nearby::default());
 }
 
 #[test]

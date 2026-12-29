@@ -166,6 +166,9 @@ desk$   guacara peers pair laptop --listen 0.0.0.0:7722 --access read   # shows 
 laptop$ guacara peers pair desk --to desk.example.org:7722     # asks for the PIN
 ```
 
+With `--announce` on `desk`, `laptop` finds its address on the same network: `guacara peers near` lists the machines there that say
+they share vaults, by name and address. Anybody can say so; the PIN is what makes it `desk`.
+
 A PIN is good for one guess. A wrong one brings another PIN on `desk`, with a word that it came, and the third wrong one
 ends the pairing and says so: if it was not you, someone else reaches that address.
 
@@ -184,6 +187,7 @@ its configuration file, as `[peers.<name>]`, where the level is changed and sing
 ```toml
 [serve]
 listen = "0.0.0.0:7722"              # no default; `--listen` says it too
+announce = true                      # off by default: tell the local network that this machine is here; `--announce` says it too
 
 [peers.laptop]
 id = "sha256:..."                    # written by pairing

@@ -213,6 +213,8 @@ class KnownMachines {
     this.name,
     this.id,
     this.listen,
+    this.announces = false,
+    this.notAnnounced,
     this.machines = const [],
   });
 
@@ -223,5 +225,9 @@ class KnownMachines {
 
   /// Where it listens when it lets machines in; null until that was chosen.
   final String? listen;
+
+  /// Whether the local network is told of it, and why it is not although it should be.
+  final bool announces;
+  final String? notAnnounced;
   final List<Machine> machines;
 }

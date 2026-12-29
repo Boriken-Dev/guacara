@@ -19,6 +19,9 @@ class PairingDialog extends StatefulWidget {
   /// How often the library is asked how the pairing goes.
   static const every = Duration(milliseconds: 500);
 
+  /// How often what the local network says is looked at.
+  static const finds = Duration(seconds: 1);
+
   @override
   State<PairingDialog> createState() => _PairingDialogState();
 }
@@ -39,6 +42,10 @@ class _PairingDialogState extends State<PairingDialog> {
   String? _failed;
   Timer? _next;
 
+  /// What the local network says, while the person has it looked at; null before.
+  Nearby? _near;
+  Timer? _look;
+
   bool get _runs => switch (_now?.step) {
     PairingStep.working || PairingStep.shown => true,
     _ => false,
@@ -47,6 +54,7 @@ class _PairingDialogState extends State<PairingDialog> {
   @override
   void dispose() {
     _next?.cancel();
+    _stopLooking();
     // Whatever way the dialog closed, no PIN stays good behind it.
     if (_runs) {
       unawaited(widget.core.stopPairing().then((_) {}, onError: (_) {}));
@@ -95,6 +103,78 @@ class _PairingDialogState extends State<PairingDialog> {
     );
   }
 
+  void _stopLooking() {
+    _look?.cancel();
+    if (_near == null) return;
+    _near = null;
+    unawaited(widget.core.near(false).then((_) {}, onError: (_) {}));
+  }
+
+  /// Hears who says on this network that they share vaults, again and again. Only once the person asks for it: the system
+  /// may ask whether Guácara may listen.
+  Future<void> _find() async {
+    if (_near == null) setState(() => _near = const Nearby(machines: []));
+    Nearby near;
+    try {
+      near = await widget.core.near(true);
+    } on CoreFailure catch (failure) {
+      near = Nearby(machines: const [], why: failure.message);
+    }
+    if (!mounted || _near == null) return;
+    setState(() => _near = near);
+    _look = near.why == null ? Timer(PairingDialog.finds, _find) : null;
+  }
+
+  Widget _found(BuildContext context, bool works) {
+    final look = LookTokens.of(context);
+    final near = _near;
+    if (near == null || near.why != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            onPressed: works ? null : _find,
+            icon: const Icon(Icons.wifi_find_outlined, size: 18),
+            label: const Text('Find it on this network'),
+          ),
+          if (near?.why case final why?)
+            Text(oneLine(why), style: TextStyle(color: look.danger)),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (near.machines.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final each in near.machines)
+                ChoiceChip(
+                  key: Key('near-${each.address}'),
+                  avatar: const Icon(Icons.devices_outlined, size: 16),
+                  label: Text(
+                    '${oneLine(each.name, most: 40)} at ${oneLine(each.address, most: 60)}',
+                  ),
+                  showCheckmark: false,
+                  selected: _to.text.trim() == each.address,
+                  onSelected: works ? null : (_) => _to.text = each.address,
+                ),
+            ],
+          ),
+        const SizedBox(height: 8),
+        Text(
+          near.machines.isEmpty
+              ? 'Looking. The other machine is found when “Tell this network that it is here” is on there.'
+              : 'Anybody on this network can call themselves so. The PIN is what proves it is yours.',
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: look.muted),
+        ),
+      ],
+    );
+  }
+
   /// What is still to be filled in; null when the pairing can begin.
   String? get _missing => _name.text.trim().isEmpty
       ? 'Give the other machine a name.'
@@ -140,6 +220,7 @@ class _PairingDialogState extends State<PairingDialog> {
                 : (shows) => setState(() {
                     _shows = shows;
                     _now = null;
+                    if (shows) _stopLooking();
                   }),
           ),
           const SizedBox(height: 16),
@@ -163,6 +244,8 @@ class _PairingDialogState extends State<PairingDialog> {
               style: TextStyle(color: look.danger),
             ),
           if (!_shows) ...[
+            _found(context, works),
+            const SizedBox(height: 8),
             TextField(
               key: const Key('pairing-address'),
               controller: _to,

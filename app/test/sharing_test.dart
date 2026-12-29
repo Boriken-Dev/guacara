@@ -200,6 +200,41 @@ void main() {
     await press(tester, find.text('Let them in'));
     expect(core.shared.machines.at, '192.168.1.5:7722');
     expect(find.text('Listening at'), findsOneWidget);
+    expect(isOn(tester, 'Tell this network that it is here'), isFalse);
+    await press(tester, find.text('Tell this network that it is here'));
+    expect(core.announces, isTrue);
+  });
+
+  testWidgets('a machine is looked for on the network only when asked', (
+    tester,
+  ) async {
+    await open(tester, 'Other machines');
+    await tester.tap(find.text('Pair a machine'));
+    await tester.pumpAndSettle();
+    await press(tester, find.text('Type a PIN here'));
+    expect(core.listensToNetwork, isFalse);
+    await press(tester, find.text('Find it on this network'));
+    expect(core.listensToNetwork, isTrue);
+    expect(find.textContaining('Looking.'), findsOneWidget);
+    core.nearby = const Nearby(
+      machines: [
+        NearbyMachinesItem(name: 'attic\n', address: '192.0.2.7:7722'),
+      ],
+    );
+    await tester.pump(PairingDialog.finds);
+    await tester.pumpAndSettle();
+    await press(tester, find.text('attic at 192.0.2.7:7722'));
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('pairing-address')))
+          .controller!
+          .text,
+      '192.0.2.7:7722',
+    );
+    expect(find.textContaining('The PIN is what proves'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(core.listensToNetwork, isFalse);
   });
 
   testWidgets('a PIN is shown here and ends with its dialog', (tester) async {

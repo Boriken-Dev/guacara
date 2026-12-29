@@ -4,10 +4,12 @@
 //! The library decides every request ([`Shares`]). One that needs the person waits in [`Questions`], on the thread that
 //! serves it, holding no lock of the library.
 
+use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use core::net::SocketAddr;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 use std::net::TcpListener;
@@ -16,13 +18,14 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use guacara::near::{self, Announced, Change, Look, Near, Network};
 use guacara::serve::{Given, Keeper, Question, Questions, Shares, Shown, Verdict};
 use guacara::ssh_agent;
 use guacara::{Guacara, PeerSettings, ServeSettings, Settings};
 use guacara_link::{Identity, PeerId, door, pair_answer, pair_join};
 use guatiao::Secret;
 
-use crate::model::{Pairing, PairingStep, Request, Served, Sharing};
+use crate::model::{NearMachine, Nearby, Pairing, PairingStep, Request, Served, Sharing};
 use crate::provider::Opened;
 
 /// What the library's callers are named after, as [`Shares::new`] makes them.
@@ -258,12 +261,43 @@ pub(crate) fn machine_id(settings: &ServeSettings) -> Option<String> {
         .map(|identity| identity.peer_id().to_string())
 }
 
+/// Listens for the machines of the local network, and those heard so far by their ids.
+struct Listening {
+    look: Look,
+    heard: BTreeMap<String, Near>,
+}
+
+impl Listening {
+    fn machines(&mut self) -> Result<Vec<NearMachine>, near::Error> {
+        while let Some(change) = self.look.next(Duration::ZERO)? {
+            match change {
+                Change::Here(near) => {
+                    self.heard.insert(near.id.clone(), near);
+                }
+                Change::Gone(id) => {
+                    self.heard.remove(&id);
+                }
+                _ => {}
+            }
+        }
+        let machine = |near: &Near| {
+            let address = near.at()?.to_string();
+            let name = near.name.clone();
+            Some(NearMachine { name, address })
+        };
+        Ok(self.heard.values().filter_map(machine).collect())
+    }
+}
+
 /// What the app serves, and the threads it is served on.
 pub(crate) struct Sharer {
     shared: Arc<Shared>,
     agent: Mutex<Service>,
     machines: Mutex<Service>,
     programs: Mutex<Service>,
+    /// This machine's announcement, or why there is none although there should be.
+    announced: Mutex<Option<Result<Announced, String>>>,
+    near: Mutex<Option<Listening>>,
     /// Threads that were told to stop and had not ended yet, and the ones of pairings.
     ending: Mutex<Vec<JoinHandle<()>>>,
 }
@@ -298,6 +332,8 @@ impl Sharer {
             agent: Mutex::default(),
             machines: Mutex::default(),
             programs: Mutex::default(),
+            announced: Mutex::default(),
+            near: Mutex::default(),
             ending: Mutex::default(),
         }
     }
@@ -372,7 +408,59 @@ impl Sharer {
         });
     }
 
+    /// Tells the local network of this machine while it listens, where the settings say so, and stops otherwise.
+    pub(crate) fn announce(&self, settings: &Settings) {
+        let at = lock(&self.machines).told.at.clone();
+        let mut announced = lock(&self.announced);
+        *announced = None;
+        let at = at.and_then(|at| at.parse::<SocketAddr>().ok());
+        if let Some(at) = at.filter(|_| settings.serve.announce) {
+            let begun = near::announce(at, &Network::default());
+            *announced = Some(begun.map_err(|error| error.to_string()));
+        }
+    }
+
+    pub(crate) fn not_announced(&self) -> Option<String> {
+        lock(&self.announced).as_ref()?.as_ref().err().cloned()
+    }
+
+    /// Those heard so far; it listens from the first call with `listen` until one without it.
+    pub(crate) fn near(&self, listen: bool) -> Nearby {
+        let mut near = lock(&self.near);
+        if !listen {
+            *near = None;
+            return Nearby::default();
+        }
+        let heard = (|| {
+            if near.is_none() {
+                *near = Some(Listening {
+                    look: near::look(&Network::default())?,
+                    heard: BTreeMap::new(),
+                });
+            }
+            near.as_mut().map_or(Ok(Vec::new()), Listening::machines)
+        })();
+        match heard {
+            Ok(machines) => Nearby {
+                machines,
+                why: None,
+            },
+            Err(error) => {
+                *near = None;
+                Nearby {
+                    machines: Vec::new(),
+                    why: Some(error.to_string()),
+                }
+            }
+        }
+    }
+
     pub(crate) fn run_machines(&self, settings: &Settings) {
+        self.listen_for_machines(settings);
+        self.announce(settings);
+    }
+
+    fn listen_for_machines(&self, settings: &Settings) {
         self.stop(&self.machines, true);
         let mut service = lock(&self.machines);
         service.told.on = settings.serve.in_app;

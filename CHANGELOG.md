@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format is based on
 
 - `guacara::serve` (feature `serve`): a program that uses the library shares its own vaults with programs of this computer, paired
   machines and SSH clients, from its own settings (`Keeper`), and asks its person (`Questions`). It is what the app did itself.
+- `guacara serve --announce` (`serve.announce`) tells the local network that this machine shares vaults, and `guacara peers near` lists
+  those that do. Off by default: a name, an address and a port, no vault and no id. `guacara::near` (feature `near`) for other programs.
 - `passes_on` for an instance over another machine or program (`remote`): machines paired with this one and programs let in here
   reach it through this one, within what both grant. Off by default. Who asked first is told along the way (`Caller::through`), named in
   the question and the record, and a request does not go round. A rule that denies `desk/personal` denies what is in it.

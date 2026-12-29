@@ -185,7 +185,8 @@ fn a_paired_machine_signs_with_a_key_and_reads_the_secret_it_is_granted() {
     let again = holds.run(&["peers", "pair", "laptop"], None);
     assert_eq!(again.status.code(), Some(2), "a name is paired once");
 
-    let mut serving = holds.start(&["serve"]);
+    // What listens for this computer alone is served and not announced.
+    let mut serving = holds.start(&["serve", "--announce"]);
     let at = serving.after("listening ");
     let id = serving.after("id ");
     let listed = text(&asks.run(&["peers", "list"], None).stdout);

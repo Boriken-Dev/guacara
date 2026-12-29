@@ -194,6 +194,17 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
             answering: 'Listening at',
             onRetry: _retry,
           ),
+        if (on)
+          SettingsSwitch(
+            title: 'Tell this network that it is here',
+            description:
+                'Others on the same network then find this computer when they pair. Everybody there can read its name and '
+                'where it listens.',
+            value: held.announces,
+            onChanged: (on) => change(() => _core.announceMachines(on)),
+          ),
+        if (held.notAnnounced case final why? when on)
+          SettingsRow(title: 'This network is not told', description: why),
         SettingsRow(
           title: 'This machine',
           description: held.name ?? 'It has no name',

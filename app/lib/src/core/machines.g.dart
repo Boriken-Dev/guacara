@@ -11,6 +11,8 @@ final class Machines {
     this.name,
     this.id,
     this.listen,
+    this.announces,
+    this.notAnnounced,
     required this.machines,
   });
 
@@ -28,6 +30,13 @@ final class Machines {
       listen: g.optional<String?>(
         map,
         'listen',
+        path,
+        g.nullable(g.readString),
+      ),
+      announces: g.optional(map, 'announces', path, g.readBool),
+      notAnnounced: g.optional<String?>(
+        map,
+        'not_announced',
         path,
         g.nullable(g.readString),
       ),
@@ -49,6 +58,12 @@ final class Machines {
   /// The address the settings listen on.
   final String? listen;
 
+  /// Whether the local network is told of this machine while it lets machines in.
+  final bool? announces;
+
+  /// Why it is not told, although it should be.
+  final String? notAnnounced;
+
   /// The paired machines, by name.
   final List<MachinesMachinesItem> machines;
 
@@ -57,7 +72,9 @@ final class Machines {
     'name': ?name,
     'id': ?id,
     'listen': ?listen,
-    'machines': [for (final x14 in machines) x14.toDart()],
+    'announces': ?announces,
+    'not_announced': ?notAnnounced,
+    'machines': [for (final x15 in machines) x15.toDart()],
   };
 
   /// This as a value.
@@ -70,6 +87,8 @@ final class Machines {
           g.equal(name, other.name) &&
           g.equal(id, other.id) &&
           g.equal(listen, other.listen) &&
+          g.equal(announces, other.announces) &&
+          g.equal(notAnnounced, other.notAnnounced) &&
           g.equal(machines, other.machines);
 
   @override
@@ -78,6 +97,8 @@ final class Machines {
     name,
     id,
     listen,
+    announces,
+    notAnnounced,
     machines,
   ]);
 
@@ -86,6 +107,8 @@ final class Machines {
       'Machines(name: $name, '
       'id: $id, '
       'listen: $listen, '
+      'announces: $announces, '
+      'notAnnounced: $notAnnounced, '
       'machines: $machines)';
 }
 
@@ -191,10 +214,10 @@ final class MachinesMachinesItem {
     'id': id,
     'address': ?address,
     'access': access.wire,
-    'keys': [for (final x5 in keys) x5.toDart()],
-    'secrets': [for (final x7 in secrets) x7.toDart()],
-    'write': [for (final x9 in write) x9.toDart()],
-    if (keptFrom case final v?) 'kept_from': [for (final x11 in v) x11.toDart()],
+    'keys': [for (final x6 in keys) x6.toDart()],
+    'secrets': [for (final x8 in secrets) x8.toDart()],
+    'write': [for (final x10 in write) x10.toDart()],
+    if (keptFrom case final v?) 'kept_from': [for (final x12 in v) x12.toDart()],
     'other_rules': ?otherRules,
     'ask': ask,
   };

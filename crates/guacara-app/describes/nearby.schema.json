@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "machines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What it calls itself."
+          },
+          "address": {
+            "type": "string",
+            "description": "Where it listens, `HOST:PORT`."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "address"
+        ]
+      },
+      "description": "Those heard so far."
+    },
+    "why": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why nothing can be heard."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "machines"
+  ]
+}

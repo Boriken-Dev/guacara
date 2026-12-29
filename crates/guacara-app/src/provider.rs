@@ -27,7 +27,7 @@ use crate::kinds::App;
 use crate::model::{
     Acted, Acting, Action, Agents, AppSettings, BrowserSetup, Browsers, Config, FieldRow,
     Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, Listing, Looked,
-    Machine, MachineSettings, Machines, Outcome, PairingRequest, PlaceRow, Places, Program,
+    Machine, MachineSettings, Machines, Nearby, Outcome, PairingRequest, PlaceRow, Places, Program,
     Programs, ProviderRow, Providers, PublicField, Removing, Revealed, Saved, SavingInstance,
     Sharing, Spot, SshKeys, State, Unlocked, Unlocking, Writing, Written,
 };
@@ -1289,6 +1289,22 @@ impl App for AppProvider {
         Ok(ended(changed))
     }
 
+    fn announce_machines(&self, on: bool) -> Result<Saved, ProviderError> {
+        let changed = self.switch(on, |settings| {
+            settings.serve.announce = on;
+            Ok(())
+        });
+        if changed.is_ok() || !on {
+            let settings = self.read().settings.clone();
+            self.sharer.announce(&settings);
+        }
+        Ok(ended(changed))
+    }
+
+    fn near(&self, listen: bool) -> Result<Nearby, ProviderError> {
+        Ok(self.sharer.near(listen))
+    }
+
     fn machines(&self) -> Result<Machines, ProviderError> {
         let settings = self.read().settings.clone();
         Ok(Machines {
@@ -1299,6 +1315,8 @@ impl App for AppProvider {
                 .map(|name| name.trim().to_owned())
                 .filter(|name| !name.is_empty()),
             id: machine_id(&settings.serve),
+            announces: settings.serve.announce,
+            not_announced: self.sharer.not_announced(),
             listen: settings.serve.listen,
             machines: settings
                 .peers

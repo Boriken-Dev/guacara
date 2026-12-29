@@ -11,7 +11,7 @@ use guatiao::library::kind::{Describe, Kind};
 
 use crate::model::{
     Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
-    Instances, Items, Listing, Looked, Machine, Machines, PairingRequest, Places, Program,
+    Instances, Items, Listing, Looked, Machine, Machines, Nearby, PairingRequest, Places, Program,
     Programs, Providers, Removing, Saved, SavingInstance, Sharing, SshKeys, Unlocking, Writing,
     Written,
 };
@@ -142,6 +142,14 @@ pub trait App: Send + Sync {
     /// Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now
     /// and when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`].
     fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError>;
+
+    /// Tells the local network of this machine while it lets machines in, or no longer, now and when the app next starts.
+    /// Everybody there can read its name and its port.
+    fn announce_machines(&self, on: bool) -> Result<Saved, ProviderError>;
+
+    /// The machines on the local network that say they share vaults. The first call with `listen` begins to listen, and
+    /// each one after it answers those heard so far, at once; without `listen` it stops.
+    fn near(&self, listen: bool) -> Result<Nearby, ProviderError>;
 
     /// This machine as others know it, and the paired machines with what each may use.
     fn machines(&self) -> Result<Machines, ProviderError>;

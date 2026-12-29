@@ -26,6 +26,8 @@ ssh-agent = ["sign", "dep:ssh-agent-lib", "dep:ssh-encoding", "dep:coqui-transpo
 peers = ["ssh-agent", "share", "dep:batey"]
 # `guacara::serve`: sharing what a program holds with this computer's programs, paired machines and SSH clients, a person asked.
 serve = ["peers", "dep:sysinfo"]
+# `guacara::near`: announcing on the local network that this machine shares vaults, and hearing which others do.
+near = ["peers", "batey/near", "dep:sysinfo"]
 # `Builder::shares`: a locked instance is read through the desktop app of this user, where it is open.
 share = ["dep:guacara-link"]
 # The tool server for agents (`guacara::mcp`: the Model Context Protocol over standard input and output, JSON by Guatiao).
@@ -82,7 +84,7 @@ process-wrap = { workspace = true, optional = true }
 coqui-transport = { workspace = true, features = ["process"] }
 guacara-link = { workspace = true, optional = true }
 batey = { workspace = true, optional = true }
-# Where a program that asks to be allowed runs from.
+# Where a program that asks to be allowed runs from, and this computer's name.
 sysinfo = { workspace = true, optional = true }
 guacara-sealed = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }

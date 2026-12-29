@@ -852,8 +852,31 @@ pub struct Machines {
     pub id: Option<String>,
     /// The address the settings listen on.
     pub listen: Option<String>,
+    /// Whether the local network is told of this machine while it lets machines in.
+    #[map(default)]
+    pub announces: bool,
+    /// Why it is not told, although it should be.
+    pub not_announced: Option<String>,
     /// The paired machines, by name.
     pub machines: Vec<Machine>,
+}
+
+/// The machines on the local network that say they share vaults. Anybody can say so.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct Nearby {
+    /// Those heard so far.
+    pub machines: Vec<NearMachine>,
+    /// Why nothing can be heard.
+    pub why: Option<String>,
+}
+
+/// One of them, as it says of itself.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct NearMachine {
+    /// What it calls itself.
+    pub name: String,
+    /// Where it listens, `HOST:PORT`.
+    pub address: String,
 }
 
 /// A paired machine, and what it may use here.

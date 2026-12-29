@@ -236,6 +236,9 @@ impl ProgramSettings {
 pub struct ServeSettings {
     /// The address and port `guacara serve` and the desktop app listen on, such as `0.0.0.0:7722`. There is no default.
     pub listen: Option<String>,
+    /// Whether the local network is told that this machine shares vaults, by its name and its port, while it listens for
+    /// others. Everybody there can read that; who may connect stays the same.
+    pub announce: bool,
     /// The file that holds this machine's identity, made when it is not there. Absent, `guacara/identity.pem` in the
     /// user's configuration directory. A relative path read from a file is relative to that file's directory.
     pub identity: Option<PathBuf>,

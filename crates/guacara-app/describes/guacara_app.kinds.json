@@ -2,7 +2,7 @@
   "kinds": [
     {
       "name": "guacara_app",
-      "floor_hash": 1020205878,
+      "floor_hash": 4040098744,
       "object": false,
       "doc": "Everything the app asks: the configuration, the instances and their locks, the items and one value at a time.\n\nEvery call blocks until the provider answers, which may be a server: an app calls from a thread or an isolate of\nits own. Every call is made for the caller `guacara-app`, attended. A slot marked sensitive answers a `Value`\nbuilt in wiped memory (its model is named), and its own refusal reaches the app without words: such a slot says\nwhat went wrong in its answer instead.",
       "slots": [
@@ -496,6 +496,36 @@
             "type": "value"
           },
           "doc": "Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now\nand when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`]."
+        },
+        {
+          "name": "announce_machines",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "on",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "Tells the local network of this machine while it lets machines in, or no longer, now and when the app next starts.\nEverybody there can read its name and its port."
+        },
+        {
+          "name": "near",
+          "required": true,
+          "fallible": true,
+          "args": [
+            {
+              "name": "listen",
+              "type": "bool"
+            }
+          ],
+          "answer": {
+            "type": "value"
+          },
+          "doc": "The machines on the local network that say they share vaults. The first call with `listen` begins to listen, and\neach one after it answers those heard so far, at once; without `listen` it stops."
         },
         {
           "name": "machines",

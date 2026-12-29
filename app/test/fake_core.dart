@@ -689,8 +689,27 @@ class FakeCore implements Core {
     name: 'desk',
     id: 'sha256:${'5e' * 32}',
     listen: listen,
+    announces: announces,
     machines: [...paired],
   );
+
+  var announces = false;
+
+  @override
+  Future<InstanceSaved> announceMachines(bool on) async {
+    announces = on;
+    return const InstanceSaved(Outcome.done);
+  }
+
+  /// What the network says, and whether it is listened to.
+  var nearby = const Nearby(machines: []);
+  var listensToNetwork = false;
+
+  @override
+  Future<Nearby> near(bool listen) async {
+    listensToNetwork = listen;
+    return listen ? nearby : const Nearby(machines: []);
+  }
 
   @override
   Future<InstanceSaved> saveMachine(Machine machine) async {

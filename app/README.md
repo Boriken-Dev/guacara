@@ -68,7 +68,8 @@ guacara.exe --config demo.toml
 - **Settings, SSH keys:** off until it is turned on; then the app is an SSH agent while it is open, for the keys named
   there and no other. Each use is asked about unless that is turned off for the key.
 - **Settings, Other machines:** off until it is turned on, which asks where to listen and says what that opens. A machine is
-  paired by a PIN that one shows and the other is given, and with it you choose what it may do here: none, read, modify or
+  paired by a PIN that one shows and the other is given (**Find it on this network** lists the ones that say they are there, which each
+  does only once that is turned on), and with it you choose what it may do here: none, read, modify or
   full. Its page changes that, and under Advanced gives it single keys, secrets and places to write besides, and keeps
   whole vaults or single items from it. You are asked at each use unless you turn that off. A vault that is another machine's is
   left out of all of it unless its own form says that others may reach it through this computer.

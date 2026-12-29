@@ -10,6 +10,7 @@ use guacara_link::{Identity, Serving};
 
 use super::output::print;
 use super::{Context, Fail, Run};
+use guacara::near::{self, Announced, Network};
 use guacara::peers::Peers;
 use guacara::{Error, ServeSettings, Settings};
 
@@ -22,6 +23,10 @@ pub struct Args {
     /// The address and port to listen on, such as `0.0.0.0:7722`. Without it, `serve.listen`.
     #[arg(long, value_name = "ADDR:PORT")]
     listen: Option<String>,
+    /// Tell the local network that this machine shares vaults, so that others find it with `guacara peers near`. Everybody
+    /// there reads its name and port. `serve.announce` says the same.
+    #[arg(long)]
+    announce: bool,
 }
 
 #[derive(ToValue)]
@@ -46,6 +51,24 @@ pub(crate) fn bind(named: Option<&str>, settings: &ServeSettings) -> Result<TcpL
         .map_err(|error| failed(format!("cannot listen on {address}: {}", error.kind())))
 }
 
+/// Announces `listener` where that was asked for, while what it answers is held. Not being heard is no reason not to serve.
+pub(crate) fn announce(
+    context: &mut Context<'_>,
+    listener: &TcpListener,
+    wanted: bool,
+) -> Result<Option<Announced>, Fail> {
+    if !wanted && !context.serve.announce {
+        return Ok(None);
+    }
+    match near::announce(listener.local_addr()?, &Network::default()) {
+        Ok(announced) => Ok(Some(announced)),
+        Err(error) => {
+            let _ = writeln!(context.err, "guacara: not announced: {error}");
+            Ok(None)
+        }
+    }
+}
+
 /// This machine's identity and the directory it is kept in.
 pub(crate) fn identity(settings: &ServeSettings) -> Result<(Identity, PathBuf), Fail> {
     let path = match &settings.identity {
@@ -66,6 +89,7 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
             "guacara: no machine is paired: pair one with `guacara peers pair`"
         );
     }
+    let _announced = announce(context, &listener, args.announce)?;
     context.stop_on_interrupt();
     let out = Out {
         listening: listener.local_addr()?.to_string(),

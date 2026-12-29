@@ -35,6 +35,7 @@ const _types = [
   ('sharing', 'Sharing'),
   ('ssh_keys', 'SshKeys'),
   ('machines', 'Machines'),
+  ('nearby', 'Nearby'),
   ('machine', 'Machine'),
   ('program', 'Program'),
   ('programs', 'Programs'),

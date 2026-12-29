@@ -1,14 +1,19 @@
 //! `guacara peers`: the machines this one is paired with.
 
+use alloc::collections::BTreeMap;
+use core::sync::atomic::Ordering;
+use core::time::Duration;
 use std::path::Path;
+use std::time::Instant;
 
 use clap::{Args as ClapArgs, Subcommand, ValueEnum};
 use guacara_api::guatiao::ToValue;
 use guacara_link::{PeerId, pair_answer, pair_join};
 
 use super::output::print;
-use super::serve::{bind, identity};
+use super::serve::{announce, bind, identity};
 use super::{Context, Fail, Run, prompt};
+use guacara::near::{self, Change, Network};
 use guacara::replace_file as replace;
 use guacara::{Access, Error, PeerSettings, Rule, Settings};
 
@@ -28,6 +33,13 @@ enum What {
     /// which asks for it. Each writes the other's id to its configuration file, with nothing granted unless `--access`
     /// says so.
     Pair(Pair),
+    /// The machines on this network that say they share vaults. Anybody can say so: what a machine proves is the key that
+    /// pairing with it gave.
+    Near {
+        /// How many seconds to listen.
+        #[arg(long, value_name = "SECONDS", default_value_t = 3, value_parser = clap::value_parser!(u64).range(1..=60))]
+        wait: u64,
+    },
     /// Forget a machine: it cannot connect any more, and a link it holds ends.
     Remove {
         /// Its name here.
@@ -48,6 +60,9 @@ struct Pair {
     /// Where to wait for the other machine. Without it, `serve.listen`.
     #[arg(long, value_name = "ADDR:PORT")]
     listen: Option<String>,
+    /// While waiting, tell the local network that this machine is here, as `guacara serve --announce` does.
+    #[arg(long, conflicts_with = "to")]
+    announce: bool,
     /// What the other machine may do with every vault here. What this one may do there is chosen there.
     #[arg(long, value_enum, value_name = "LEVEL", default_value_t = Level::None)]
     access: Level,
@@ -147,6 +162,66 @@ fn list(context: &mut Context<'_>) -> Run {
                 writeln!(w, "  rule on {}: allow {allow}; deny {deny}", rule.on)?;
             }
             writeln!(w, "  confirm: {}", peer.confirm)?;
+        }
+        Ok(())
+    })?;
+    Ok(super::DONE)
+}
+
+#[derive(ToValue)]
+#[map(crate = ::guacara_api::guatiao)]
+struct NearOut {
+    name: String,
+    address: String,
+}
+
+#[derive(ToValue)]
+#[map(crate = ::guacara_api::guatiao)]
+struct NearsOut {
+    near: Vec<NearOut>,
+}
+
+fn near(context: &mut Context<'_>, wait: Duration) -> Run {
+    let failed = |error: near::Error| {
+        Fail::from(Error::Serve {
+            why: error.to_string(),
+        })
+    };
+    let mut look = near::look(&Network::default()).map_err(failed)?;
+    context.stop_on_interrupt();
+    let until = Instant::now() + wait;
+    let mut found = BTreeMap::new();
+    while !context.interrupted.load(Ordering::SeqCst) {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        match look
+            .next(left.min(Duration::from_millis(200)))
+            .map_err(failed)?
+        {
+            Some(Change::Here(near)) => {
+                found.insert(near.id.clone(), near);
+            }
+            Some(Change::Gone(id)) => {
+                found.remove(&id);
+            }
+            _ => {}
+        }
+    }
+    let near = found.into_values().filter_map(|near| {
+        let address = near.at()?.to_string();
+        Some(NearOut {
+            name: near.name,
+            address,
+        })
+    });
+    let out = NearsOut {
+        near: near.collect(),
+    };
+    print(context, &out, |w| {
+        for near in &out.near {
+            writeln!(w, "{}  {}", near.address, near.name)?;
         }
         Ok(())
     })?;
@@ -298,6 +373,7 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
     } else {
         let listener = bind(args.listen.as_deref(), &context.serve)?;
         let listening = listener.local_addr()?.to_string();
+        let _announced = announce(context, &listener, args.announce)?;
         context.stop_on_interrupt();
         let stop = alloc::sync::Arc::clone(&context.interrupted);
         let mut told = Ok(());
@@ -351,6 +427,7 @@ pub(crate) fn run(context: &mut Context<'_>, args: Args) -> Run {
     match args.what {
         What::List => list(context),
         What::Pair(args) => pair(context, &args),
+        What::Near { wait } => near(context, Duration::from_secs(wait)),
         What::Remove { name } => remove(context, &name),
     }
 }

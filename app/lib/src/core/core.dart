@@ -20,6 +20,7 @@ import 'listing.g.dart';
 import 'looked.g.dart';
 import 'machine.g.dart';
 import 'machines.g.dart';
+import 'nearby.g.dart';
 import 'pairing.g.dart';
 import 'pairing_request.g.dart';
 import 'program.g.dart';
@@ -40,6 +41,7 @@ export 'answers.dart';
 export 'browser_setup.g.dart';
 export 'browsers.g.dart';
 export 'machine.g.dart';
+export 'nearby.g.dart';
 export 'pairing.g.dart';
 export 'pairing_request.g.dart';
 export 'program.g.dart';
@@ -149,6 +151,13 @@ abstract interface class Core {
 
   /// This machine, and the ones paired with it.
   Future<KnownMachines> machines();
+
+  /// Tells the local network of this machine while it lets machines in, or no longer.
+  Future<InstanceSaved> announceMachines(bool on);
+
+  /// The machines on the local network that say they share vaults: those heard since the first call. It listens until it is
+  /// asked with false.
+  Future<Nearby> near(bool listen);
 
   /// Changes what a paired machine may use, by its name.
   Future<InstanceSaved> saveMachine(Machine machine);
@@ -311,6 +320,7 @@ class NativeCore implements Core {
     'answer_request',
     'refuse_requests',
     'allow_program',
+    'near',
     'pairing',
     'stop_pairing',
   };
@@ -559,11 +569,21 @@ class NativeCore implements Core {
       name: answer.name,
       id: answer.id,
       listen: answer.listen,
+      announces: answer.announces ?? false,
+      notAnnounced: answer.notAnnounced,
       machines: [
         for (final each in answer.machines) Machine.fromDart(each.toDart()),
       ],
     );
   }
+
+  @override
+  Future<InstanceSaved> announceMachines(bool on) =>
+      _saved('announce_machines', [on]);
+
+  @override
+  Future<Nearby> near(bool listen) async =>
+      Nearby.fromDart(await _ask('near', [listen]));
 
   @override
   Future<InstanceSaved> saveMachine(Machine machine) =>
@@ -766,6 +786,8 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'save_ssh_keys' => app.saveSshKeys(a[0]),
       'serve_machines' => app.serveMachines(a[0]! as bool, a[1]! as String),
       'machines' => app.machines(),
+      'announce_machines' => app.announceMachines(a[0]! as bool),
+      'near' => app.near(a[0]! as bool),
       'save_machine' => app.saveMachine(a[0]),
       'remove_machine' => app.removeMachine(a[0]! as String),
       'pair_machine' => app.pairMachine(a[0]),

@@ -47,6 +47,8 @@ pub trait App: Send + Sync {
     fn ssh_keys(&self) -> Result<SshKeys, ProviderError>;
     fn save_ssh_keys(&self, request: SshKeys) -> Result<Saved, ProviderError>;
     fn serve_machines(&self, on: bool, listen: &str) -> Result<Saved, ProviderError>; // "" keeps the address held
+    fn announce_machines(&self, on: bool) -> Result<Saved, ProviderError>;            // name and port, on the local network (mDNS)
+    fn near(&self, listen: bool) -> Result<Nearby, ProviderError>;                    // who announces so; true: listens on, and those heard so far; false: stops
     fn machines(&self) -> Result<Machines, ProviderError>;
     fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError>;         // by name; missing when not paired
     fn remove_machine(&self, name: &str) -> Result<Saved, ProviderError>;
@@ -141,8 +143,9 @@ pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id,
 pub struct Grant { pub vault: String, pub item: Option<String> /* none: every item */ }
 pub struct OfferedKey { pub vault: String, pub item: Option<String>, pub ask: bool }
 pub struct SshKeys { pub keys: Vec<OfferedKey> }
-pub struct Machines { pub name, pub id, pub listen: Option<String>, pub machines: Vec<Machine> }
+pub struct Machines { pub name, pub id, pub listen: Option<String>, pub announces: bool, pub not_announced: Option<String> /* why, although it is on */, pub machines: Vec<Machine> }
 pub enum Access { None, Read, Modify, Full }                                            // guacara's: over every vault
+pub struct Nearby { pub machines: Vec<NearMachine>, pub why: Option<String> };  pub struct NearMachine { pub name, pub address: String }   // what each says of itself: no proof
 pub struct Machine { pub name, pub id: String, pub address: Option<String>, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>,
     pub kept_from: Option<Vec<Grant>>,      // denied whatever else is granted; absent in a save: as it was
     pub other_rules: Vec<String>,           // the finer rules of the file, to show; a save leaves them
