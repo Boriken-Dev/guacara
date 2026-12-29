@@ -26,12 +26,12 @@ dependencies:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: f5324a9ae436f891579abd9020674fe809598fc2
+      ref: 2a46d9bf58be1a592510c432d629303ddfe3eb9d
   guatiao_flutter:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_flutter
-      ref: f5324a9ae436f891579abd9020674fe809598fc2
+      ref: 2a46d9bf58be1a592510c432d629303ddfe3eb9d
 
 # guatiao_flutter names these two as released packages: all three are of one commit.
 dependency_overrides:
@@ -39,12 +39,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: f5324a9ae436f891579abd9020674fe809598fc2
+      ref: 2a46d9bf58be1a592510c432d629303ddfe3eb9d
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: f5324a9ae436f891579abd9020674fe809598fc2
+      ref: 2a46d9bf58be1a592510c432d629303ddfe3eb9d
 
 dev_dependencies:
   flutter_test:
