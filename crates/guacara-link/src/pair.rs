@@ -16,7 +16,7 @@ use coqui_transport::Channel as _;
 
 use crate::address::{Arrived, Listener, Route};
 use crate::standing::{Seats, Source, seats};
-use crate::wire::{PAIRED_WITHIN, PROOF_MESSAGE, PROOF_WITHIN};
+use crate::wire::{PAIRED_WITHIN, PROOF_MESSAGE, PROOF_WITHIN, before_proof};
 use crate::{Error, Identity, MAX_PINS};
 
 /// The PIN a person types at the other machine.
@@ -213,7 +213,7 @@ impl Desk {
             Ok(_) => Err(other("it did not ask to pair".to_owned())),
             Err(error) => Err(Failed {
                 pairing: error.pairing,
-                why: error.to_string(),
+                why: before_proof(&error.error),
             }),
         }
     }
@@ -236,5 +236,7 @@ pub fn pair_join(route: impl Into<Route>, identity: &Identity, pin: &str) -> Res
     let wire = route.into().open()?;
     let paired = pairing::join_shared(&wire, &identity.0, pin, &keys(), PROOF_WITHIN);
     wire.close();
-    paired.map(|paired| paired.peer.id()).map_err(failed)
+    paired
+        .map(|paired| paired.peer.id())
+        .map_err(|error| failed(before_proof(&error)))
 }

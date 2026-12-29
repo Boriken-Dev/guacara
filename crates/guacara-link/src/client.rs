@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::door;
 use crate::message::{read, written};
-use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, Wire, limits, unreachable, within};
+use crate::wire::{PROOF_MESSAGE, PROOF_WITHIN, Wire, before_proof, limits, unreachable, within};
 use crate::{ANSWER_WITHIN, Asking, Error, Identity, MAX_REQUEST, Protocol, Route};
 
 /// A link to one peer whose key was proven. Dropping it closes the connection; one that ended does not come back, so
@@ -52,6 +52,7 @@ impl Link {
         let connected =
             connect(&address, &opening, &proof, &proving).map_err(|error| match error {
                 ConnectError::Open(error) => unreachable(error.to_string()),
+                ConnectError::Proof(error) => not_proven(before_proof(&error)),
                 error => not_proven(error.to_string()),
             })?;
         Ok(Self::on(
@@ -103,7 +104,7 @@ impl Link {
             Err(error) => {
                 wire.close();
                 return Err(Error::NotProven {
-                    why: error.to_string(),
+                    why: before_proof(&error),
                 });
             }
         };

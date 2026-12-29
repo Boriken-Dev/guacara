@@ -329,6 +329,30 @@ fn an_identity_is_kept_and_nothing_prints_its_key() {
 }
 
 #[test]
+fn an_end_that_frames_its_messages_in_another_way_is_said_to_be_another_version() {
+    use std::io::{Read as _, Write as _};
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = other.local_addr().unwrap().to_string();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for _ in 0..2 {
+                let (mut stream, _) = other.accept().unwrap();
+                let _ = stream.read(&mut [0; 64]);
+                // A length with its least significant byte first.
+                let _ = stream.write_all(&[32, 0, 0, 0]);
+                let _ = stream.write_all(&[7; 32]);
+            }
+        });
+        let paired = pair_join(at.as_str(), &there, "123456").unwrap_err();
+        let dialed = Link::dial(at.as_str(), &there, here.peer_id()).unwrap_err();
+        for error in [paired, dialed] {
+            assert!(error.to_string().contains("another version"), "{error}");
+        }
+    });
+}
+
+#[test]
 fn a_program_keeps_its_identity_in_records_of_its_own() {
     let records = coqui_peer::storage::Memory::default();
     let made = Identity::kept_in(&records, "vaults/identity").unwrap();

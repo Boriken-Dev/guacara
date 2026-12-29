@@ -4,7 +4,7 @@ use core::time::Duration;
 
 use cabuya::mux::{Heartbeat, Limits};
 use coqui_transport::frame::LengthPrefix;
-use coqui_transport::{Channel, StreamChannelBuilder};
+use coqui_transport::{Channel, Failure, StreamChannelBuilder};
 
 use crate::{Error, MAX_ANSWER, MAX_STREAMS};
 
@@ -32,6 +32,18 @@ pub(crate) fn unreachable(why: impl Into<String>) -> Error {
 
 fn unusable(_: impl core::fmt::Debug) -> Error {
     unreachable("the connection could not be used")
+}
+
+/// What to say of `error` from before the other end had proved its key. A build that frames its messages in another way reads as a line
+/// that was cut, so that is named beside the network.
+pub(crate) fn before_proof(error: &cabuya::Error) -> String {
+    match error {
+        cabuya::Error::Channel(Failure::PathLost | Failure::Protocol) => format!(
+            "the connection ended before the other end proved its key ({error}): it may not know this machine, or run another version \
+             of Guácara, and both need the same one"
+        ),
+        error => error.to_string(),
+    }
 }
 
 /// The channel of a connection at a [`door`](crate::door), framed as [`cabuya::address`] frames one.
