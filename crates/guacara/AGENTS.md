@@ -38,6 +38,7 @@ Builder::host(self, impl Host + 'static) -> Self // default: ProcessHost
 Builder::asker(self, impl Asker + 'static) -> Self   // optional
 Builder::waits_for_window(self, Duration, impl Fn(&str) + Send + Sync + 'static) -> Self  // see 3. of a locked answer; without it nothing waits
 Builder::shares(self, identity: impl Into<PathBuf>) -> Self   // feature `share`; see "Other programs of this computer"
+Builder::reads_settings(self, impl Fn(&str) -> Result<Secret<String>, String> + Send + Sync + 'static) -> Self  // what the program's own reference (`file:…`) in a sensitive setting stands for; the error never quotes it
 Builder::clock(self, impl Fn() -> Instant + Send + Sync + 'static) -> Self  // what the cache counts with; for tests
 Builder::build(self) -> Result<Guacara, Error>   // Error::Loop only
 ```

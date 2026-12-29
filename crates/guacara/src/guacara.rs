@@ -13,7 +13,7 @@ use guacara_api::guatiao::library::{
     Host as LibraryHost, LoadReport, Offer, Order, Registry, ScanRules, SearchPath, scan_path,
 };
 use guacara_api::guatiao::schema::{SchemaRef, inline_refs, redact, validate_map};
-use guacara_api::guatiao::{Alloc, Map, Text, TryAsMut, TryAsRef, Value};
+use guacara_api::guatiao::{Alloc, Map, Secret, Text, TryAsMut, TryAsRef, Value};
 use guacara_api::{Caller, Host, ProviderInfo, Reference, SecretProvider, Stating};
 
 use crate::ask::Asker;
@@ -28,9 +28,12 @@ use crate::unlock::Window;
 const HIDDEN: &str = "\u{1}guacara-hidden";
 
 /// What `visit_sensitive` calls for each sensitive text: its path and the text; a `Some` answer replaces it.
-type Visit<'a> = dyn FnMut(&str, &str) -> Result<Option<String>, Error> + 'a;
+type Visit<'a> = dyn FnMut(&str, &str) -> Result<Option<Secret<String>>, Error> + 'a;
 
 type Clock = Arc<dyn Fn() -> Instant + Send + Sync>;
+
+/// What a program reads its own references in a sensitive setting with.
+type SettingsReader = Arc<dyn Fn(&str) -> Result<Secret<String>, String> + Send + Sync>;
 
 pub(crate) struct Slot {
     pub(crate) settings: InstanceSettings,
@@ -77,6 +80,7 @@ pub struct Guacara {
     pub(crate) cache: Arc<Cache>,
     pub(crate) cache_settings: CacheSettings,
     pub(crate) clock: Clock,
+    settings_reader: Option<SettingsReader>,
     /// The desktop app that is asked for what is locked here.
     pub(crate) share: Option<Arc<crate::share::Share>>,
     #[cfg(feature = "sign")]
@@ -124,6 +128,7 @@ pub struct Builder {
     asker: Option<Arc<dyn Asker>>,
     window: Option<Arc<Window>>,
     clock: Option<Clock>,
+    settings_reader: Option<SettingsReader>,
     #[cfg(feature = "share")]
     share: Option<PathBuf>,
 }
@@ -145,6 +150,7 @@ impl Guacara {
             asker: None,
             window: None,
             clock: None,
+            settings_reader: None,
             #[cfg(feature = "share")]
             share: None,
         }
@@ -338,7 +344,7 @@ impl Guacara {
         if let Some(schema) = offer.config_schema() {
             visit_sensitive(name, schema, &mut settings, &mut |key, text| {
                 let Some(reference) = as_reference(name, key, text)? else {
-                    return Ok(None);
+                    return self.read_setting(name, key, text);
                 };
                 let read = self.resolve_in(&reference, caller, stack)?;
                 if !read.outcome.is_done() {
@@ -352,7 +358,7 @@ impl Guacara {
                     });
                 }
                 let field = crate::resolve::field_of(&read, &reference)?;
-                Ok(Some(field.value.expose().clone()))
+                Ok(Some(field.value.clone()))
             })?;
         }
         let instance = offer.instantiate(&settings).map_err(|error| {
@@ -368,6 +374,21 @@ impl Guacara {
             settings_error(name, &why)
         })?;
         Ok(Arc::new(instance))
+    }
+
+    /// What the program reads for a sensitive setting that is not a `secret:` reference; `None` when it reads none.
+    fn read_setting(
+        &self,
+        instance: &str,
+        key: &str,
+        text: &str,
+    ) -> Result<Option<Secret<String>>, Error> {
+        let Some(read) = &self.settings_reader else {
+            return Ok(None);
+        };
+        read(text)
+            .map(Some)
+            .map_err(|why| settings_error(instance, &format!("setting {key:?}: {why}")))
     }
 
     fn offer(&self, instance: &str, provider: &str) -> Result<Offer<dyn SecretProvider>, Error> {
@@ -457,7 +478,7 @@ fn walk(
             None => None,
         };
         if let Some(new) = replacement {
-            let text = Text::new_in(Alloc::wiping(), &new)
+            let text = Text::new_in(Alloc::wiping(), new.expose())
                 .map_err(|_| settings_error(instance, "a secret could not be placed"))?;
             *value = Value::from(text);
         }
@@ -543,7 +564,8 @@ impl Guacara {
 
     /// Checks one instance's settings as [`Guacara::set_instance`] would keep them, without building anything: the
     /// provider is offered and available here, the settings pass its schema, and every setting the schema marks
-    /// sensitive is a reference (`secret:<instance>/<item>#<field>`) to another instance, never a value.
+    /// sensitive is a reference (`secret:<instance>/<item>#<field>`) to another instance, never a value. A program that gave
+    /// [`Builder::reads_settings`] has the others read by it instead.
     ///
     /// # Errors
     ///
@@ -582,7 +604,10 @@ impl Guacara {
             schema,
             &mut value,
             &mut |key, text| match as_reference(name, key, text)? {
-                None => Err(not_a_reference(name, key)),
+                None => match self.read_setting(name, key, text)? {
+                    Some(_) => Ok(None),
+                    None => Err(not_a_reference(name, key)),
+                },
                 Some(reference) if reference.instance() == name => Err(settings_error(
                     name,
                     &format!("setting {key:?} names the instance itself"),
@@ -732,6 +757,18 @@ impl Builder {
         self
     }
 
+    /// How this program reads a sensitive setting that is not a `secret:` reference: what a reference of its own
+    /// configuration stands for (a file, a credential), or why it is refused, in words that never hold what was written. It is
+    /// called when an instance is built or checked, and what it answers is kept in wiped memory. Without this such a text is
+    /// the setting itself.
+    pub fn reads_settings(
+        mut self,
+        read: impl Fn(&str) -> Result<Secret<String>, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.settings_reader = Some(Arc::new(read));
+        self
+    }
+
     /// The clock the cache counts with. For tests of expiry: the default is [`Instant::now`].
     pub fn clock(mut self, clock: impl Fn() -> Instant + Send + Sync + 'static) -> Self {
         self.clock = Some(Arc::new(clock));
@@ -777,6 +814,7 @@ impl Builder {
             cache: Arc::default(),
             cache_settings: self.settings.cache,
             clock: self.clock.unwrap_or_else(|| Arc::new(Instant::now)),
+            settings_reader: self.settings_reader,
             #[cfg(feature = "share")]
             share: self
                 .share

@@ -8,7 +8,7 @@ extern crate alloc;
 
 mod common;
 
-use common::{ProbeSettings, attended, item, registry};
+use common::{ProbeSettings, api_key_of, attended, item, registry};
 use guacara::{Error, Guacara, InstanceSettings, Settings};
 use guacara_api::guatiao::{Map, ToValue};
 use guacara_api::{Outcome, Reading, Reference, Writing};
@@ -112,6 +112,57 @@ fn a_reference_is_taken_and_one_to_the_instance_itself_is_not() {
         .check_instance("p", &probe(Some("secret:not a reference")))
         .expect_err("it begins as a reference and is not one");
     assert!(!error.to_string().contains("not a reference\""), "{error}");
+}
+
+#[test]
+fn a_programs_own_reference_in_a_sensitive_setting_is_read_by_the_program() {
+    let mut settings = Settings::default();
+    for (name, key) in [
+        ("kept", "file:api"),
+        ("lost", "file:gone"),
+        ("typed", MARKER),
+    ] {
+        let mut config = probe(Some(key));
+        config.settings.set("tag", name);
+        settings.instances.insert(name.to_owned(), config);
+    }
+    let guacara = Guacara::builder()
+        .registry(registry())
+        .settings(settings)
+        .reads_settings(|text| match text {
+            "file:api" => Ok("read-by-the-program".to_owned().into()),
+            "file:gone" => Err("there is no such file".to_owned()),
+            _ => Err("is a secret and must name where it is kept".to_owned()),
+        })
+        .build()
+        .expect("builds, and reads nothing yet");
+    assert_eq!(api_key_of("kept"), None);
+    read(&guacara, "kept", "any");
+    assert_eq!(
+        api_key_of("kept"),
+        Some(Some("read-by-the-program".to_owned()))
+    );
+    for (name, why) in [("lost", "no such file"), ("typed", "where it is kept")] {
+        let mut reading = Reading::default();
+        reading.item = "any".to_owned();
+        reading.caller = attended();
+        let error = guacara
+            .read(name, reading)
+            .expect_err("refused")
+            .to_string();
+        assert!(error.contains("api_key") && error.contains(why), "{error}");
+        assert!(!error.contains(MARKER), "{error}");
+    }
+    guacara
+        .check_instance("p", &probe(Some("file:api")))
+        .expect("the program reads it");
+    assert!(guacara.check_instance("p", &probe(Some(MARKER))).is_err());
+    assert!(
+        guacara
+            .check_instance("p", &probe(Some("secret:p/api#key")))
+            .is_err(),
+        "a reference to a vault stays the library's"
+    );
 }
 
 #[test]
