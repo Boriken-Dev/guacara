@@ -13,9 +13,9 @@ use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, MAX_LINKS, MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM,
-    MAX_STRANGERS, MAX_UNPROVEN, PeerId, Protocol, Serving, door, pair_answer, pair_join, serve,
-    serve_door,
+    Asking, Error, Identity, Link, MAX_ANSWER, MAX_LINKS, MAX_LINKS_OF_A_PEER,
+    MAX_LINKS_OF_A_PROGRAM, MAX_REQUEST, MAX_STRANGERS, MAX_UNPROVEN, PeerId, Protocol, Serving,
+    door, pair_answer, pair_join, serve, serve_door,
 };
 
 fn work(name: &str) -> PathBuf {
@@ -38,6 +38,9 @@ impl Drop for Stops<'_> {
     }
 }
 
+/// Asks an [`Echo`] for the longest answer there is.
+const LONGEST: &[u8] = b"the longest";
+
 /// Repeats what it is sent, to one peer.
 struct Echo(PeerId);
 
@@ -51,6 +54,9 @@ impl Serving for Echo {
     }
 
     fn ssh_agent(&self, _: &PeerId, request: &[u8]) -> Vec<u8> {
+        if request == LONGEST {
+            return vec![7; MAX_ANSWER];
+        }
         request.to_vec()
     }
 
@@ -248,6 +254,32 @@ fn a_listener_answers_its_peer_beside_strangers_and_ends_when_told() {
             links[0].request(Protocol::Secrets, b"x", None),
             Err(Error::Refused { .. })
         ));
+    });
+}
+
+#[test]
+fn the_longest_request_and_the_longest_answer_go_over_a_link() {
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap().to_string();
+    let serving: Arc<dyn Serving> = Arc::new(Echo(there.peer_id()));
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let _stops = Stops(&stop);
+        scope.spawn(|| serve(&listener, &here, &serving, &stop));
+        let link = Link::dial(&at, &there, here.peer_id()).expect("a link");
+        let request: Vec<u8> = (0..MAX_REQUEST).map(|at| (at % 251) as u8).collect();
+        let answer = link.request(Protocol::SshAgent, &request, None);
+        assert!(
+            *answer.expect("a long request is answered") == request,
+            "it came back changed"
+        );
+        let answer = link.request(Protocol::SshAgent, LONGEST, None);
+        assert!(
+            *answer.expect("a long answer arrives") == vec![7; MAX_ANSWER],
+            "it is not the answer given"
+        );
+        assert!(link.is_up());
     });
 }
 

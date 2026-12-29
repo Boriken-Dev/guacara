@@ -15,7 +15,7 @@ use crate::{Error, MAX_ANSWER, MAX_STREAMS};
 /// One end of a connection, not proven yet.
 pub type Wire = Box<dyn Channel>;
 
-/// The longest message of a proof or a pairing.
+/// The longest message of a proof or a pairing, and the longest record of the link after a proof.
 pub(crate) const PROOF_MESSAGE: usize = 1 << 16;
 /// How long a proof or a pairing may take where it was asked for, and a request to come in once its stream is open.
 pub(crate) const PROOF_WITHIN: Duration = Duration::from_secs(15);
@@ -27,6 +27,8 @@ pub(crate) const PAIRED_WITHIN: Duration = Duration::from_secs(10);
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 /// The longest record: the longest message and what sealing it adds.
 const RECORD: usize = MAX_ANSWER + (64 << 10);
+/// The most of a message in one record: with its header and what sealing adds it stays under [`PROOF_MESSAGE`].
+const PART: usize = 32 << 10;
 
 pub(crate) fn unreachable(why: impl Into<String>) -> Error {
     Error::Unreachable { why: why.into() }
@@ -102,6 +104,7 @@ pub(crate) fn limits() -> Limits {
     limits.max_per_protocol = MAX_STREAMS;
     limits.max_ended = MAX_STREAMS;
     limits.max_message = MAX_ANSWER;
+    limits.max_frame = PART;
     limits.max_metadata = 0;
     // A request past the most streams waits for one to end.
     limits.open_wait = Duration::from_secs(5);
