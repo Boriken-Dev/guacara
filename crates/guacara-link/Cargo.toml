@@ -19,6 +19,7 @@ serial = ["cabuya/serial"]
 
 [dependencies]
 guacara-api = { workspace = true }
+batey = { workspace = true, features = ["place"] }
 cabuya = { workspace = true, features = ["places", "tcp", "pipe"] }
 coqui-transport = { workspace = true }
 coqui-transport-pipe = { workspace = true }

@@ -39,7 +39,7 @@ guatiao = { git = "https://github.com/Boriken-Dev/guatiao", rev = "bb8157dae8ffe
 coqui-access-kit = { git = "https://github.com/Boriken-Dev/coqui-access", rev = "41c797c6167194c0090be46ef8a889a498d10616" }
 axum = { version = "0.8", default-features = false, features = ["http1", "query", "tokio"] }
 tokio = { version = "1", default-features = false, features = ["net", "rt-multi-thread", "sync", "time"] }
-batey = { git = "https://github.com/Boriken-Dev/batey", rev = "32159bb8ea00a2a0ecdd962b3db0e7210bb75033" }
+batey = { git = "https://github.com/Boriken-Dev/batey", rev = "b98cf2175f3055c7968da5c9ea8e2e4f7bd48006" }
 # A reference's parts are percent-encoded, so an item's name may hold any character.
 percent-encoding = { version = "2", default-features = false, features = ["alloc"] }
 # Text formats over guatiao values: the kinds' description in the contract test, the configuration file, and the command line's JSON.

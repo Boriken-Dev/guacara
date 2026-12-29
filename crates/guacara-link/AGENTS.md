@@ -5,7 +5,7 @@ the crate can be used without reading its source. It ships inside the package an
 documentation lives with the source at <https://github.com/Boriken-Dev/guacara>.
 
 Cargo features, none by default: `web` (`ws`, `wss`, `webtransport`), `serial` (a serial line). TCP, pipes and sockets are always there.
-MSRV 1.89, edition 2024. Depends on `guacara-api`, `cabuya` (features `sealed`, `places`, `tcp`, `pipe`), `coqui-transport`,
+MSRV 1.89, edition 2024. Depends on `guacara-api`, `batey` (feature `place`), `cabuya` (features `sealed`, `places`, `tcp`, `pipe`), `coqui-transport`,
 `coqui-transport-pipe`, `coqui-peer`, `anycfg`, `tracing` and `zeroize`. The crate forbids `unsafe`; its one public module is `door`. Every call
 blocks its thread.
 
@@ -97,7 +97,7 @@ pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PRO
   programs of one computer:
 
   ```rust
-  pub use coqui_transport_pipe::{Listener, PipeName, Stream};
+  pub use batey::place::{Error as DoorError, Listener, PipeName, Stream, is_ours, knock, listen, named};
   door::name(purpose: &str) -> Result<PipeName, DoorError>      // this user's own for that purpose: guacara-<purpose>-<user>
   door::named(text: &str) -> Result<PipeName, DoorError>        // "pipe://NAME", or "pipe:///PATH" where there are sockets
   door::shared(chosen: Option<&str>) -> Result<PipeName, DoorError>   // where vaults are shared here: chosen, else the variable

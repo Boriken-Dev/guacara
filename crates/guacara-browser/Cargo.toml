@@ -14,7 +14,7 @@ exclude = [".*", "*.local.*"]
 # Items, references and answers; `guatiao` is named only through it.
 guacara-api = { workspace = true }
 # The door the relay finds the app at.
-guacara-link = { workspace = true }
+batey = { workspace = true, features = ["place"] }
 guatiao = { workspace = true }
 # The browser's side of the relay and a native host's manifest are JSON because the browser demands it.
 guatiao-serde = { workspace = true, features = ["json"] }

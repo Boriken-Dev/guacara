@@ -3,11 +3,11 @@
 use alloc::string::ToString;
 use core::time::Duration;
 
+use batey::place::{PipeName, Place, Stream};
 use coqui_transport::frame::LengthPrefix;
 use coqui_transport::{StreamChannel, StreamChannelBuilder};
-use coqui_transport_pipe::{PipeName, Stream};
 
-pub use guacara_link::door::{DoorError, listen, named};
+pub use batey::place::{Error as DoorError, listen, named};
 
 /// Names another pipe or socket than this user's own, on both sides: for tests, and for two apps side by side.
 pub const VARIABLE: &str = "GUACARA_LINK";
@@ -18,10 +18,9 @@ pub const VARIABLE: &str = "GUACARA_LINK";
 ///
 /// When the system does not say who this user is, or has no folder for a socket.
 pub fn name() -> Result<PipeName, DoorError> {
-    match std::env::var(VARIABLE) {
-        Ok(text) if !text.is_empty() => named(&text),
-        _ => guacara_link::door::name("browser"),
-    }
+    Place::new("guacara")
+        .variable(VARIABLE)
+        .find(None, "browser")
 }
 
 /// Knocks: a channel to whatever listens at `name`, when that is this user's. It has proved nothing yet.
@@ -30,7 +29,7 @@ pub fn name() -> Result<PipeName, DoorError> {
 ///
 /// [`DoorError::NotRunning`] when nothing listens, [`DoorError::NotOurs`] when the system does not say it is this user's.
 pub fn knock(name: &PipeName) -> Result<StreamChannel, DoorError> {
-    channel(guacara_link::door::knock(name)?)
+    channel(batey::place::knock(name)?)
 }
 
 /// A connected pipe or socket as whole messages, a proof's size until the link says otherwise.
