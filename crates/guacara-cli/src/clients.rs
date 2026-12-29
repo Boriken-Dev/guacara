@@ -1,13 +1,12 @@
 //! `guacara clients`: the programs that ask over HTTP.
 
 use clap::{Args as ClapArgs, Subcommand};
-use guacara::{Access, ProgramSettings, Rule, rest};
+use guacara::{Access, ProgramSettings, Rule, Settings, rest};
 use guacara_api::guatiao::ToValue;
 
 use super::output::print;
 use super::peers::{Level, word};
-use super::tables::{self, current, is_name};
-use super::{Context, Fail, Run};
+use super::{Context, Fail, Run, current, is_name};
 
 /// The programs that ask over HTTP, which `guacara serve` answers where `--http` or `serve.http` says. Each has a
 /// key; what it may use is what its table `[programs.<name>]` in the configuration file grants.
@@ -81,7 +80,7 @@ struct ListOut {
 }
 
 fn list(context: &mut Context<'_>) -> Run {
-    let (settings, _) = current(&context.config)?;
+    let settings = current(&context.config)?;
     let clients = settings.programs.iter().filter(|(_, held)| held.by_key);
     let out = ListOut {
         clients: clients
@@ -122,11 +121,6 @@ fn add(context: &mut Context<'_>, args: &Add) -> Run {
     if !is_name(name) {
         return Err(Fail::usage("a name is letters, digits, - and _"));
     }
-    if current(&context.config)?.0.programs.contains_key(name) {
-        return Err(Fail::usage(format!(
-            "there is a program named {name:?} already"
-        )));
-    }
     let (key, id) = rest::new_key().map_err(Fail::from)?;
     let client = ProgramSettings {
         id: id.to_string(),
@@ -136,22 +130,14 @@ fn add(context: &mut Context<'_>, args: &Add) -> Run {
         runs_programs: args.runs_programs,
         ..ProgramSettings::default()
     };
-    let mut lines = vec![
-        ("id", format!("{:?}", client.id)),
-        ("by_key", "true".to_owned()),
-    ];
-    if client.access != Access::None {
-        lines.push(("access", format!("{:?}", word(client.access))));
-    }
-    if !client.confirm {
-        lines.push(("confirm", "false".to_owned()));
-    }
-    if client.runs_programs {
-        lines.push(("runs_programs", "true".to_owned()));
-    }
-    tables::add(&context.config, "programs", name, &lines, |settings| {
+    Settings::change_file(&context.config, |settings| {
+        if settings.programs.contains_key(name) {
+            let why = format!("there is a program named {name:?} already");
+            return Err(Fail::usage(why));
+        }
         settings.programs.insert(name.to_owned(), client);
-    })?;
+        Ok(())
+    })??;
     let out = AddOut {
         name: name.to_owned(),
         id: id.to_string(),
@@ -167,12 +153,11 @@ fn add(context: &mut Context<'_>, args: &Add) -> Run {
 }
 
 fn remove(context: &mut Context<'_>, name: &str) -> Run {
-    let mut client = None;
-    tables::remove(&context.config, "programs", name, |settings| {
-        if settings.programs.get(name).is_some_and(|held| held.by_key) {
-            client = settings.programs.remove(name);
-        }
-        client.is_some()
+    let client = Settings::change_file(&context.config, |settings| {
+        let held = settings.programs.get(name)?;
+        held.by_key
+            .then(|| settings.programs.remove(name))
+            .flatten()
     })?;
     let Some(client) = client else {
         let why = format!("no program named {name:?} has a key");

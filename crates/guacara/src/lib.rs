@@ -54,8 +54,6 @@ mod ways;
 pub use agents::{AgentSettings, Denied, RunPolicy};
 pub use ask::{Ask, Asked, Asker};
 pub use cache::CacheState;
-#[cfg(feature = "config-file")]
-pub use config::{is_toml, replace_file};
 pub use error::Error;
 pub use guacara::{Builder, Changes, Guacara, Library};
 pub use host::ProcessHost;

@@ -99,7 +99,7 @@ sysinfo = { workspace = true, optional = true }
 guacara-sealed = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 zeroize = { workspace = true, optional = true }
-anycfg = { workspace = true, optional = true }
+anycfg = { workspace = true, optional = true, features = ["edit"] }
 guatiao-serde = { workspace = true, optional = true, features = ["anycfg", "toml", "json"] }
 getrandom = { workspace = true, optional = true }
 coqui-syshttp = { workspace = true, optional = true }

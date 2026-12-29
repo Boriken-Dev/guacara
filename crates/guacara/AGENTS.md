@@ -24,7 +24,7 @@ forbids `unsafe`.
 
 Imports: the root re-exports `Guacara`, `Builder`, `Library`, `Settings`, `InstanceSettings`, `CacheSettings`,
 `CacheFileSettings`, `CacheState`, `Asker`, `Ask`, `Asked`, `ProcessHost`, `Report`, `Line`, `ProviderEntry`, `InstanceInfo`, `Error`, `SshAgentSettings`, `PeerSettings`, `ProgramSettings`, `Access`, `ServeSettings`, `field_of`, with `sign` `KeyInfo`, and the crate
-`guacara_api` (which re-exports `guatiao`). With `config-file`, `replace_file`. The module `view` describes an item
+`guacara_api` (which re-exports `guatiao`). The module `view` describes an item
 without its values but a public user name; an agent (`mcp`) and a paired machine (`peers`) are not given that either
 (`view::without_username`). The library reads no environment variable of its own.
 
@@ -308,10 +308,12 @@ Settings::from_file(&Path) -> Result<Settings, Error>     // .cfg: TOML, or what
                                                           // `cache.file.path`, `serve.identity` and `serve.certificate(_key)` are made relative to the file's directory
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name` is the file's: its extension and the first line choose the format
 Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
-Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder, writes `.<name>.new` beside it, renames; keeps the
-                                                                     // format of the file there, the first line that names it and the paths it writes
-                                                                     // relative, while they are the same place
-is_toml(&[u8], name: &str) -> Result<bool, Error>                    // whether a file can be edited a line at a time
+Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder and replaces the file by a rename, under a lock on
+                                                                     // `.<name>.lock` beside it. Keeps the format of the file there, the first line that
+                                                                     // names it and the paths it writes relative, while they are the same place. TOML:
+                                                                     // only what differs is written, comments and order stay; JSON is written whole
+Settings::change_file<T>(&Path, impl FnOnce(&mut Settings) -> T) -> Result<T, Error>   // read, changed and written under that lock; no file: the
+                                                                     // defaults; a file that cannot be read is an error and stays
 ```
 
 `InstanceSettings::settings` is the provider's own settings: they are checked against the provider's schema before it

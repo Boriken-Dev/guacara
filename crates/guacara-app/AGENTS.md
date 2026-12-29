@@ -251,7 +251,7 @@ instance, is told by `config().problem`, and is never written (`save_instance` a
   is kept, is no secret itself, and is answered as it is.
 - `save_instance`: `previous` names the instance changed (absent: a new one; another name: a rename). The settings
   sent are unredacted against what the file holds for `previous` with the same provider, so a secret left as the
-  placeholder keeps its reference; then `Guacara::check_instance`, the file written whole (`Settings::write_file`),
+  placeholder keeps its reference; then `Guacara::check_instance`, what changed written in the file (`Settings::write_file`),
   and the running library changed. A name taken is `conflict`; a refused setting is `refused` with the library's
   words, which name the setting and never its value.
 - `generate`: `generate::password`, 4 to 128 characters (`generate::LENGTHS`) with one of each class chosen; symbols

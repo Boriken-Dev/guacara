@@ -14,9 +14,13 @@ All notable changes to this project are documented here. The format is based on
 - `guacara_link::pair_answer` and `pair_join` take no `work` directory: a pairing keeps the other's public key in memory.
 - A machine that listens on `webtransport://` with no certificate of its own keeps the one it makes, in `webtransport.pem` beside the
   identity, so its hash outlives a restart. It is replaced every few days, and who pins it then needs the new one.
+- `Settings::write_file` changes a TOML file in place: only what differs is written, and a person's comments, order and spelling
+  stay, in what the app saves too. It takes a lock, `.guacara.cfg.lock` beside the file, so two programs that write it wait for each
+  other. `replace_file` and `is_toml` are gone.
 
 ### Added
 
+- `Settings::change_file`: the settings in a file read, changed and written with nobody else writing it between.
 - `guacara_link::Identity::kept_in`: an identity in the records of the program that uses the library, by `coqui_peer::storage`.
 - Paired machines reach each other over a WebSocket (`ws://`, `wss://`), WebTransport (`webtransport://`) and a serial line
   (`serial://`) as well as TCP, wherever an address is given: `serve.listen`, `peers.<name>.address`, `guacara peers pair` and the

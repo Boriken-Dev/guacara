@@ -32,13 +32,12 @@ mod serve;
 mod set;
 mod ssh_agent;
 mod state;
-mod tables;
 mod unlock;
 
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -220,6 +219,23 @@ pub fn status_of(outcome: &Outcome) -> u8 {
 }
 
 /// The word an outcome is written as.
+/// Whether `name` names a machine or a program in the configuration file.
+pub(crate) fn is_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+/// The settings in the file as it is now, the defaults when there is none.
+pub(crate) fn current(path: &Path) -> Result<Settings, Fail> {
+    if path.exists() {
+        Ok(Settings::from_file(path)?)
+    } else {
+        Ok(Settings::default())
+    }
+}
+
 pub(crate) fn word(outcome: &Outcome) -> &'static str {
     match outcome {
         Outcome::Done => "done",

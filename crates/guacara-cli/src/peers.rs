@@ -12,10 +12,9 @@ use guacara_link::{PeerId, Route, pair_answer, pair_join};
 
 use super::output::print;
 use super::serve::{announce, bind, identity};
-use super::tables::{self, current, is_name};
-use super::{Context, Fail, Run, prompt};
+use super::{Context, Fail, Run, current, is_name, prompt};
 use guacara::near::{self, Change, Network};
-use guacara::{Access, Error, PeerSettings, Rule};
+use guacara::{Access, Error, PeerSettings, Rule, Settings};
 
 /// The machines this one is paired with. Pairing says who may connect; what a machine may use is what its table
 /// `[peers.<name>]` in the configuration file grants: the level chosen at pairing, and what is named there.
@@ -237,29 +236,30 @@ fn near(context: &mut Context<'_>, wait: Duration) -> Run {
     Ok(super::DONE)
 }
 
-/// Adds a peer.
+/// Adds a peer, unless the machine or the name is there.
 fn add(path: &Path, name: &str, peer: PeerSettings) -> Result<(), Fail> {
-    let mut lines = vec![("id", format!("{:?}", peer.id))];
-    if let Some(address) = &peer.address {
-        lines.push(("address", format!("{address:?}")));
-    }
-    if let Some(certificate) = &peer.certificate {
-        lines.push(("certificate", format!("{certificate:?}")));
-    }
-    if peer.access != Access::None {
-        lines.push(("access", format!("{:?}", word(peer.access))));
-    }
-    tables::add(path, "peers", name, &lines, |settings| {
+    Settings::change_file(path, |settings| {
+        let same = |(_, known): &(&String, &PeerSettings)| known.id == peer.id;
+        if let Some((other, _)) = settings.peers.iter().find(same) {
+            let why = format!("that machine is already paired, as {other:?}");
+            return Err(Fail::usage(why));
+        }
+        not_there(settings, name)?;
         settings.peers.insert(name.to_owned(), peer);
-    })
+        Ok(())
+    })?
+}
+
+fn not_there(settings: &Settings, name: &str) -> Result<(), Fail> {
+    if settings.peers.contains_key(name) {
+        let why = format!("a machine named {name:?} is already paired: remove it first");
+        return Err(Fail::usage(why));
+    }
+    Ok(())
 }
 
 fn remove(context: &mut Context<'_>, name: &str) -> Run {
-    let mut peer = None;
-    tables::remove(&context.config, "peers", name, |settings| {
-        peer = settings.peers.remove(name);
-        peer.is_some()
-    })?;
+    let peer = Settings::change_file(&context.config, |settings| settings.peers.remove(name))?;
     let Some(peer) = peer else {
         return Err(Fail::new(
             super::MISSING,
@@ -289,11 +289,7 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
         ));
     }
     let path = context.config.clone();
-    if current(&path)?.0.peers.contains_key(name) {
-        return Err(Fail::usage(format!(
-            "a machine named {name:?} is already paired: remove it first"
-        )));
-    }
+    not_there(&current(&path)?, name)?;
     let identity = identity(&context.serve)?;
     let failed = |error: guacara_link::Error| {
         Fail::from(Error::Serve {
@@ -345,12 +341,6 @@ fn pair(context: &mut Context<'_>, args: &Pair) -> Run {
         paired.map_err(failed)?
     };
     peer.id = id.to_string();
-    let known = current(&path)?.0.peers;
-    if let Some((other, _)) = known.iter().find(|(_, known)| known.id == peer.id) {
-        return Err(Fail::usage(format!(
-            "that machine is already paired, as {other:?}"
-        )));
-    }
     let out = PeerOut::of(name, &peer);
     add(&path, name, peer)?;
     print(context, &out, |w| writeln!(w, "paired {name} {}", out.id))?;

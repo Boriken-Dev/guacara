@@ -204,14 +204,78 @@ fn a_file_keeps_the_format_its_first_line_names() {
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with(first), "{text}");
         assert_eq!(text.starts_with("#!"), held.starts_with("#!"), "{text}");
-        let toml = guacara::is_toml(text.as_bytes(), "guacara.cfg").unwrap();
-        assert_eq!(toml, !held.contains("json"));
+        assert_eq!(text.contains("[cache]"), !held.contains("json"), "{text}");
         assert_eq!(Settings::from_file(&path).unwrap(), settings);
     }
     // One that cannot be read is not written over.
     std::fs::write(&path, "#!ini\nmine\n").unwrap();
     assert!(settings.write_file(&path).is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "#!ini\nmine\n");
+}
+
+#[test]
+fn what_a_person_wrote_stays_when_a_setting_changes() {
+    let path = dir("in-place").join("guacara.cfg");
+    let held = "# mine\nlibraries = [ 'one.lib' ] # kept\n\n[instances.b] # first\nprovider = 'p'\n\n[instances.a]\nprovider = \"q\"\n[instances.a.settings]\nkey = 'x' # why\nother = 1\n\n# the cache\n[cache]\nceiling = 60\n";
+    std::fs::write(&path, held).unwrap();
+    let mut settings = Settings::from_file(&path).unwrap();
+    settings.write_file(&path).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), held);
+
+    settings.cache.enabled = true;
+    let a = settings.instances.get_mut("a").unwrap();
+    a.settings.set("key", "y");
+    settings.instances.remove("b");
+    settings.write_file(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        text,
+        "# mine\nlibraries = [ 'one.lib' ] # kept\n\n[instances.a]\nprovider = \"q\"\n[instances.a.settings]\nkey = \"y\" # why\nother = 1\n\n# the cache\n[cache]\nceiling = 60\nenabled = true\n"
+    );
+    assert_eq!(Settings::from_file(&path).unwrap(), settings);
+}
+
+#[test]
+fn changes_made_at_the_same_time_are_all_kept() {
+    let path = dir("together").join("guacara.cfg");
+    let _ = std::fs::remove_file(&path);
+    std::thread::scope(|scope| {
+        for one in 0..4 {
+            let path = &path;
+            scope.spawn(move || {
+                for two in 0..5 {
+                    let place = PathBuf::from(format!("{one}-{two}.lib"));
+                    Settings::change_file(path, |settings| settings.libraries.push(place)).unwrap();
+                }
+            });
+        }
+    });
+    assert_eq!(Settings::from_file(&path).unwrap().libraries.len(), 20);
+
+    // One that cannot be read is not written over.
+    std::fs::write(&path, "[cache]\nenabeld = true\n").unwrap();
+    assert!(Settings::change_file(&path, |settings| settings.libraries.clear()).is_err());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[cache]\nenabeld = true\n"
+    );
+}
+
+#[test]
+fn a_new_table_says_only_what_is_no_default() {
+    let path = dir("new-table").join("guacara.cfg");
+    let _ = std::fs::remove_file(&path);
+    let mut peer = guacara::PeerSettings::default();
+    peer.id = "x".to_owned();
+    peer.access = guacara::Access::Read;
+    Settings::change_file(&path, |settings| {
+        settings.peers.insert("desk".to_owned(), peer);
+    })
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[peers.desk]\nid = \"x\"\naccess = \"read\"\n"
+    );
 }
 
 #[test]
