@@ -14,6 +14,7 @@ class FakeItem {
     required this.values,
     this.public = const {},
     this.kinds = const {},
+    this.actions = const [],
     List<List<String>> places = const [],
   }) : places = [...places];
 
@@ -28,6 +29,8 @@ class FakeItem {
 
   /// A field's kind, where it is not text.
   final Map<String, String> kinds;
+
+  final List<ItemActionsItem> actions;
 
   /// The places it sits in, by their segments.
   List<List<String>> places;
@@ -214,7 +217,7 @@ class FakeCore implements Core {
         ),
     ],
     revision: '1',
-    actions: const [],
+    actions: item.actions,
     leased: false,
   );
 

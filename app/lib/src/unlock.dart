@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:caney/caney.dart';
-import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'asked_form.dart';
 import 'brand.dart';
 import 'core/core.dart';
 import 'secret_copy.dart';
@@ -30,7 +30,7 @@ class UnlockView extends StatefulWidget {
 class _UnlockViewState extends State<UnlockView> {
   final _password = TextEditingController();
   final _focus = FocusNode();
-  FormModel? _form;
+  AskedForm? _form;
   String? _said;
 
   /// The password just sent was refused: said under the password field, not apart from it.
@@ -42,7 +42,7 @@ class _UnlockViewState extends State<UnlockView> {
   InstanceRow get row => widget.row;
 
   /// The form that makes the store, when the vault offers to.
-  FormModel? _create;
+  AskedForm? _create;
 
   @override
   void initState() {
@@ -54,16 +54,14 @@ class _UnlockViewState extends State<UnlockView> {
         .where((action) => action.name == setUpAction && action.form is Map)
         .firstOrNull;
     if (setUp != null) {
-      _create = FormModel(
-        schema: Map<String, Object?>.from(setUp.form! as Map),
-      );
+      _create = AskedForm(Map<String, Object?>.from(setUp.form! as Map));
     }
   }
 
   Future<void> _makeStore() async {
     final form = _create;
     if (form == null || _busy) return;
-    if (form.check().isNotEmpty) {
+    if (!form.passes()) {
       setState(() => _said = 'Fill in what the form asks for.');
       return;
     }
@@ -76,7 +74,7 @@ class _UnlockViewState extends State<UnlockView> {
     try {
       answer = await widget.vault.core.act(
         row.name,
-        Acting(action: setUpAction, input: form.value()),
+        Acting(action: setUpAction, input: form.model.value()),
       );
       now = await widget.vault.core.state(row.name);
     } on CoreFailure catch (failure) {
@@ -114,11 +112,11 @@ class _UnlockViewState extends State<UnlockView> {
     final form = _form;
     Object? input;
     if (form != null) {
-      if (form.check().isNotEmpty) {
+      if (!form.passes()) {
         setState(() => _said = 'Fill in what the form asks for.');
         return;
       }
-      input = form.value();
+      input = form.model.value();
     }
     final secret = system || form != null ? null : _password.text;
     if (secret != null && secret.isEmpty) {
@@ -165,7 +163,7 @@ class _UnlockViewState extends State<UnlockView> {
         final schema = answer.form;
         _form?.dispose();
         _form = schema is Map
-            ? FormModel(schema: Map<String, Object?>.from(schema))
+            ? AskedForm(Map<String, Object?>.from(schema))
             : null;
         setState(
           () =>
@@ -256,11 +254,7 @@ class _UnlockViewState extends State<UnlockView> {
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 16),
-                  IntakeFormView(
-                    model: create,
-                    copySecret: copyPrivately,
-                    onSubmitted: (_) => _makeStore(),
-                  ),
+                  AskedFormView(form: create, onSubmitted: _makeStore),
                   const SizedBox(height: 16),
                   FilledButton(
                     key: const Key('create-store'),
@@ -268,11 +262,7 @@ class _UnlockViewState extends State<UnlockView> {
                     child: const Text('Create'),
                   ),
                 ] else if (form != null) ...[
-                  IntakeFormView(
-                    model: form,
-                    copySecret: copyPrivately,
-                    onSubmitted: (_) => _unlock(),
-                  ),
+                  AskedFormView(form: form, onSubmitted: _unlock),
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _busy ? null : _unlock,

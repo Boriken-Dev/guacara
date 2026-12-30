@@ -23,6 +23,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/secret_copy.dart` | `SecretCopies`, `secretMenu`, `copyPrivately`: what is selected of a secret is copied private and cleared, and what is said of a copy |
 | `lib/src/detail.dart` | the item: where it sits (a link per folder), fields, reveal, copy, one-time codes, actions, edit, remove |
 | `lib/src/unlock.dart` | the unlock form drawn in place of a locked instance's items; the Create form of a store not made yet (`set_up`) |
+| `lib/src/asked_form.dart` | `AskedForm`: a form a provider asks for and what is wrong since it was last sent; its view, and the dialog that holds it until it has closed |
 | `lib/src/browsers.dart` | `BrowserLink` (follows the setting, asks the library twice a second what waits), the settings page's part and its Set up (which program the browsers start) |
 | `lib/src/sharing.dart` | `SharingLink`: what programs and paired machines may use, and what each asks, asked twice a second while something is on |
 | `lib/src/questions.dart` | `Questions`: the dialog for whatever waits for the person, a browser, a program or a machine, one at a time |

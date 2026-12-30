@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:caney/caney.dart';
-import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'asked_form.dart';
 import 'core/core.dart';
 import 'dialogs.dart';
 import 'item_dialog.dart';
@@ -282,36 +282,11 @@ class _ItemDetailState extends State<ItemDetail> {
   Future<Map<String, Object?>?> _askForm(
     String title,
     Map<String, Object?> schema,
-  ) async {
-    final model = FormModel(schema: schema);
-    try {
-      return await showVaultDialog<Map<String, Object?>>(
-        context,
-        widget.vault,
-        builder: (context) => ListenableBuilder(
-          listenable: model,
-          builder: (context, _) => ShellDialog(
-            title: title,
-            body: IntakeFormView(model: model, copySecret: copyPrivately),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: model.check().isEmpty
-                    ? () => Navigator.of(context).pop(model.value())
-                    : null,
-                child: Text(title),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      model.dispose();
-    }
-  }
+  ) => showVaultDialog<Map<String, Object?>>(
+    context,
+    widget.vault,
+    builder: (context) => AskedFormDialog(title: title, schema: schema),
+  );
 
   @override
   Widget build(BuildContext context) {

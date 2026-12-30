@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/look.dart';
-import 'package:guatiao_flutter/guatiao_flutter.dart';
 import 'package:guacara/main.dart';
 import 'package:guacara/src/core/core.dart';
 import 'package:guacara/src/instance_dialog.dart';
@@ -549,6 +548,62 @@ void main() {
     }
   });
 
+  testWidgets(
+    'an action that asks for more says under each field what is missing',
+    (tester) async {
+      core.add(
+        'vault',
+        unlocked: true,
+        holds: [
+          FakeItem(
+            'door',
+            title: 'Door',
+            values: {'password': 'old'},
+            actions: const [
+              ItemActionsItem(
+                name: 'change',
+                title: 'Change',
+                form: {
+                  'type': 'object',
+                  'properties': {
+                    'password': {
+                      'type': 'string',
+                      'x-sensitive': true,
+                      'format': 'new-password',
+                      'title': 'Password',
+                    },
+                  },
+                  'required': ['password'],
+                },
+              ),
+            ],
+          ),
+        ],
+      );
+      await start(tester);
+      await tester.tap(find.text('Door').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Change'));
+      await tester.pumpAndSettle();
+      final send = find.widgetWithText(FilledButton, 'Change');
+      await tester.enterText(
+        find.byKey(const Key('form-field-password')),
+        'a new one',
+      );
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(find.text('Type the same in both boxes.'), findsOneWidget);
+      expect(core.acted, isEmpty);
+      await tester.enterText(
+        find.byKey(const Key('form-again-password')),
+        'a new one',
+      );
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(core.acted.single.input, {'password': 'a new one'});
+    },
+  );
+
   testWidgets('a file vault not made yet is made with a password', (
     tester,
   ) async {
@@ -556,20 +611,32 @@ void main() {
     await start(tester);
     expect(find.text('notes is not made yet'), findsOneWidget);
     expect(find.text('Unlock with the system'), findsNothing);
-    final password = find.descendant(
-      of: find.byType(IntakeFormView),
-      matching: find.byType(TextField),
-    );
-    // The password that will open it is a secret: dots.
-    expect(
-      tester
-          .widget<EditableText>(
-            find.descendant(of: password, matching: find.byType(EditableText)),
-          )
-          .obscureText,
-      isTrue,
-    );
+    final password = find.byKey(const Key('form-field-password'));
+    final again = find.byKey(const Key('form-again-password'));
+    // The password that will open it is a secret: dots, in both boxes.
+    for (final box in [password, again]) {
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: box, matching: find.byType(EditableText)),
+            )
+            .obscureText,
+        isTrue,
+      );
+    }
+    // Typed once, or not the same twice, it makes nothing: a slip would lock its owner out for good.
     await tester.enterText(password, 'new-file-pass');
+    for (final second in ['', 'new-file-pas']) {
+      await tester.enterText(again, second);
+      await tester.tap(find.byKey(const Key('create-store')));
+      await tester.pumpAndSettle();
+      expect(core.acted, isEmpty, reason: second);
+      expect(find.text('Type the same in both boxes.'), findsWidgets);
+    }
+    // Typing on takes back what was said of it.
+    await tester.enterText(again, 'new-file-pass');
+    await tester.pumpAndSettle();
+    expect(find.text('Type the same in both boxes.'), findsNothing);
     await tester.tap(find.byKey(const Key('create-store')));
     await tester.pumpAndSettle();
     expect(core.acted.single.action, 'set_up');
