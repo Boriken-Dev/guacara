@@ -23,6 +23,18 @@ Future<T?> showVaultDialog<T>(
   );
 }
 
+/// Asks before something is removed, the keys on keeping it. What was revealed is hidden, as by any dialog here.
+Future<bool> confirmVaultRemoval(
+  BuildContext context,
+  Vault vault, {
+  required String title,
+  required String body,
+  String action = 'Remove',
+}) {
+  vault.conceal();
+  return confirmRemoval(context, title: title, body: body, action: action);
+}
+
 /// For a dialog with a form: a press beside it leaves it open, since what was typed would be lost.
 bool notFromOutside(ShellDismissal cause) => cause != ShellDismissal.outside;
 

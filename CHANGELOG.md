@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- The app asks before it removes a machine, a vault or an item with the keys on keeping it, and the button that removes takes no press
+  for half a second, so a double click removes nothing. Escape clears the search, and a machine's id, the certificate it shows and the
+  address agents ask at have a button that copies them.
+- A name another machine, program or page gives is shown without blank letters and other characters that draw nothing, in the app and
+  in the command's questions.
 - Paired machines frame their messages as `cabuya` does (a big-endian length), so both ends of a pairing need a build from this
   change on. `guacara_link::serve` and `pair_answer` take a `guacara_link::Listener`, and `Link::dial`, `Dialer::to` and `pair_join`
   a `Route`.

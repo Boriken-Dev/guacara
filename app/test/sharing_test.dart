@@ -370,7 +370,15 @@ void main() {
 
     await press(tester, find.text('Ask me each time'));
     expect(core.paired.single.ask, isFalse);
-    await press(tester, find.text('Remove this machine'));
+    await tester.ensureVisible(find.text('Remove this machine'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove this machine'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('Remove').last, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(core.paired, hasLength(1), reason: 'a double click removes nothing');
+    await tester.pump(const Duration(milliseconds: 600));
     await press(tester, find.text('Remove').last);
     expect(core.paired, isEmpty);
     expect(find.text('No machine is paired'), findsOneWidget);

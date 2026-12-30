@@ -178,12 +178,7 @@ class _ItemDetailState extends State<ItemDetail> {
     _tell(said, kind: kind);
   }
 
-  Future<void> _copyPublic(String value) async {
-    final copied = await copyText(context, value);
-    if (mounted) {
-      _tell(copied ? 'Copied.' : 'Not copied.');
-    }
-  }
+  void _copyPublic(String value) => unawaited(copyAndSay(context, value));
 
   Future<void> _edit(Item item) async {
     final saved = await editItem(
@@ -200,25 +195,13 @@ class _ItemDetailState extends State<ItemDetail> {
   }
 
   Future<void> _remove(Item item) async {
-    final sure = await showVaultDialog<bool>(
+    final sure = await confirmVaultRemoval(
       context,
       widget.vault,
-      builder: (context) => ShellDialog(
-        title: 'Remove ${item.title ?? item.id}?',
-        body: const Text('It is removed from its store, with every field.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep it'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
+      title: 'Remove ${oneLine(item.title ?? item.id, most: 60)}?',
+      body: 'It is removed from its store, with every field.',
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     final Wrote answer;
     try {
       answer = await core.remove(widget.reference, expect: item.revision);

@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
-import 'plain_text.dart';
 import 'reference_field.dart';
 import 'secret_copy.dart';
 import 'vault.dart';
@@ -82,27 +81,13 @@ Future<void> removeInstance(
   Vault vault,
   String name,
 ) async {
-  final sure = await showVaultDialog<bool>(
+  final sure = await confirmVaultRemoval(
     context,
     vault,
-    builder: (context) => ShellDialog(
-      title: 'Remove $name?',
-      body: const Text(
-        'It is taken out of the configuration. Its store and what is kept there stay as they are.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Keep it'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Remove'),
-        ),
-      ],
-    ),
+    title: 'Remove $name?',
+    body: 'It is taken out of the configuration. Its store and what is kept there stay as they are.',
   );
-  if (sure != true) return;
+  if (!sure) return;
   final InstanceSaved answer;
   try {
     answer = await vault.core.removeInstance(name);

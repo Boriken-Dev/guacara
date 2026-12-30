@@ -400,7 +400,9 @@ class _QuestionDialogState extends State<_QuestionDialog> {
       no: 'Cancel',
       yes: (_choice ?? -1) >= vaults.length ? 'Update password' : 'Save',
       body: [
-        Fact('Site', [endOf(question.site ?? '')], whole: true),
+        Fact('Site', [
+          oneLine(question.site ?? '', most: 120, keepEnd: true),
+        ], whole: true),
         Fact('User name', [oneLine(question.username ?? 'None supplied')]),
         Fact('Calls itself', [oneLine(question.browser)]),
         DropdownButton<int>(
@@ -430,7 +432,7 @@ class _QuestionDialogState extends State<_QuestionDialog> {
 List<Widget> _program(String? path) => [
   Fact(
     'Runs from',
-    [endOf(path ?? 'not known', most: 240)],
+    [oneLine(path ?? 'not known', most: 240, keepEnd: true)],
     note: path == null ? null : 'as the system says',
     whole: true,
   ),
@@ -485,7 +487,9 @@ _Words _fill(BrowsersQuestion question) {
       if (exposed) 'The page is not encrypted (http): anyone on the way can read what is filled in.',
     ],
     body: [
-      Fact('Page', [endOf(question.site ?? '')], whole: true),
+      Fact('Page', [
+        oneLine(question.site ?? '', most: 120, keepEnd: true),
+      ], whole: true),
       Fact('Login', [oneLine(question.title ?? '')]),
       Fact('Vault', [oneLine(question.vault ?? '')]),
       Fact(
@@ -592,7 +596,10 @@ _Words _request(SharingQuestion question) {
       if (sites != null)
         Fact(
           'Sites',
-          [for (final site in sites.take(_mostSites)) endOf(site)],
+          [
+            for (final site in sites.take(_mostSites))
+              oneLine(site, most: 120, keepEnd: true),
+          ],
           note: sites.isEmpty
               ? 'none from now on'
               : sites.length > _mostSites

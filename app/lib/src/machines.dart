@@ -6,7 +6,6 @@ import 'core/core.dart';
 import 'dialogs.dart';
 import 'grants.dart';
 import 'pairing_dialog.dart';
-import 'plain_text.dart';
 import 'settings_page.dart';
 import 'sharing.dart';
 import 'vault.dart';
@@ -68,28 +67,15 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
   }
 
   Future<void> _remove(Machine machine) async {
-    final sure = await showVaultDialog<bool>(
+    final sure = await confirmVaultRemoval(
       context,
       widget.vault,
-      builder: (context) => ShellDialog(
-        title: 'Remove ${oneLine(machine.name, most: 40)}?',
-        body: const Text(
+      title: 'Remove ${oneLine(machine.name, most: 40)}?',
+      body:
           'It is refused from now on, and what it may use is forgotten. What it has read already it keeps: change a '
           'password it should no longer know. To let it in again, pair it again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep it'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
     );
-    if (sure != true || !mounted) return;
+    if (!sure || !mounted) return;
     if (await change(() => _core.removeMachine(machine.name)) && mounted) {
       setState(() => _open = null);
     }
@@ -300,7 +286,7 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
           SettingsRow(
             title: 'The certificate it shows',
             description: 'Give it to the other machine beside the address.',
-            content: SelectableText(hash, style: monospace(context)),
+            content: CopyableText(hash, style: monospace(context)),
           ),
         if (on)
           SettingsSwitch(
@@ -324,7 +310,7 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
               : null,
           content: held.id == null
               ? null
-              : SelectableText(held.id!, style: monospace(context)),
+              : CopyableText(held.id!, style: monospace(context)),
         ),
       ],
     );

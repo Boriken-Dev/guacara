@@ -5,7 +5,6 @@ import 'access.dart';
 import 'core/core.dart';
 import 'dialogs.dart';
 import 'machines.dart' show whatListeningOpens;
-import 'plain_text.dart';
 import 'programs.dart';
 import 'secret_copy.dart';
 import 'settings_page.dart';
@@ -223,10 +222,7 @@ class _ScriptsPageState
         if (on && at != null)
           SettingsRow(
             title: 'Agents ask at',
-            content: SelectableText(
-              'http://$at/mcp',
-              style: monospace(context),
-            ),
+            content: CopyableText('http://$at/mcp', style: monospace(context)),
           ),
         if (on && at != null && !_isHere(at))
           SettingsRow(title: 'Others can listen in', description: _unencrypted),

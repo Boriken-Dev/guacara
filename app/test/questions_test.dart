@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/main.dart';
 import 'package:guacara/src/core/core.dart';
-import 'package:guacara/src/plain_text.dart';
 import 'package:guacara/src/questions.dart';
 import 'package:guacara/src/sharing.dart';
 import 'package:material_ui/material_ui.dart';
@@ -667,12 +666,5 @@ void main() {
       await tester.pumpAndSettle();
       expect(core.answeredRequests.last, (question.id, false));
     }
-  });
-
-  test('a text of somebody else is one line', () {
-    expect(oneLine('a\r\n\u2029b\u202e c\u200b'), 'a b c');
-    expect(oneLine('x' * 500, most: 10), '${'x' * 10}…');
-    expect(oneLine('ñandú 👩‍🌾'), 'ñandú 👩‍🌾');
-    expect(endOf('https://${'a.' * 200}evil.test', most: 9), '…evil.test');
   });
 }

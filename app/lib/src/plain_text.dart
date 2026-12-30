@@ -1,37 +1,6 @@
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
-final _breaks = RegExp(r'[\s\u0000-\u001f\u007f-\u009f\u2028\u2029]+');
-
-/// Marks that show nothing and turn or join what is around them.
-final _marks = RegExp(
-  r'[\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]',
-);
-
-/// [text], which somebody else may have written, as one line that cannot pass for more: no line break, nothing that
-/// turns the direction of what stands beside it, and no more than [most] characters.
-String oneLine(String text, {int most = 160}) {
-  // Cut first: what is looked at stays small whatever was written.
-  final runes = text.runes;
-  final start = runes.length > most * 4 ? runes.take(most * 4) : runes;
-  final clean = String.fromCharCodes(start)
-      .replaceAll(_marks, '')
-      .replaceAll(_breaks, ' ')
-      .trim();
-  if (clean.runes.length <= most && start.length == runes.length) return clean;
-  return '${String.fromCharCodes(clean.runes.take(most))}…';
-}
-
-/// The end of a page's address or of a file's path: the part that says what it is comes last, so a long one loses its
-/// start.
-String endOf(String site, {int most = 120}) {
-  final clean = site.replaceAll(_marks, '').replaceAll(_breaks, ' ').trim();
-  final runes = clean.runes;
-  return runes.length <= most
-      ? clean
-      : '…${String.fromCharCodes(runes.skip(runes.length - most))}';
-}
-
 /// A name in the app's words, and beside it lines of text that may be somebody else's: each on one line, cut with an
 /// ellipsis.
 class Fact extends StatelessWidget {

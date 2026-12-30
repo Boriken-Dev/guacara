@@ -420,15 +420,11 @@ class InstancesPane extends StatelessWidget {
         aboveDivider: [
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: TextField(
+            child: SearchField(
               focusNode: search,
               onChanged: vault.search,
-              decoration: const InputDecoration(
-                isDense: true,
-                prefixIcon: Icon(Icons.search, size: 18),
-                hintText: 'Search titles, users and hosts',
-                border: OutlineInputBorder(),
-              ),
+              hint: 'Search titles, users and hosts',
+              border: const OutlineInputBorder(),
             ),
           ),
         ],

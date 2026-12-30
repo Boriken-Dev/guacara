@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../settings.dart';
 import 'core/core.dart';
-import 'plain_text.dart';
 import 'secret_copy.dart';
 import 'vault.dart';
 

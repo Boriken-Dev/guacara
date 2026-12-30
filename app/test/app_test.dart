@@ -281,6 +281,10 @@ void main() {
       expect(find.text('Mail'), findsOneWidget, reason: 'its public user name');
       expect(find.text('ana'), findsOneWidget, reason: 'said in its row');
       expect(find.text('Bank'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Mail'), findsOneWidget);
+      expect(find.text('Bank'), findsOneWidget, reason: 'Escape clears it');
     },
   );
 

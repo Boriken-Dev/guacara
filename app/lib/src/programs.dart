@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'access.dart';
 import 'core/core.dart';
 import 'grants.dart';
-import 'plain_text.dart';
 import 'settings_page.dart';
 import 'sharing.dart';
 import 'vault.dart';
@@ -324,7 +323,7 @@ class ProgramView extends StatelessWidget {
             SettingsRow(
               title: 'Where it ran from, as the system said',
               content: SelectableText(
-                endOf(program.path ?? 'Not known', most: 1000),
+                oneLine(program.path ?? 'Not known', most: 1000, keepEnd: true),
                 style: monospace(context),
               ),
             ),
