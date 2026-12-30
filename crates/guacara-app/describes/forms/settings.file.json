@@ -12,6 +12,7 @@
       "type": "boolean",
       "title": "Offer to make the file",
       "description": "Turn this on for a new vault: when the file is not there you are asked for a password and it is made.",
+      "x-guacara-use": "makes_store",
       "default": false
     },
     "locks_after_secs": {

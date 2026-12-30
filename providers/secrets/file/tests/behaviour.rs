@@ -28,9 +28,20 @@ fn lock(store: &FileStore) {
 #[test]
 fn a_missing_directory_makes_it_unavailable_and_a_missing_file_offers_set_up_or_is_unavailable() {
     let scratch = Scratch::new("states");
-    let nowhere = instance(&scratch.0.join("no-such-directory").join("items.sealed"));
+    let missing = scratch.0.join("no-such-directory");
+    let nowhere = instance(&missing.join("nor-this").join("items.sealed"));
     assert_eq!(state(&nowhere).state, LockState::Unavailable);
     assert_eq!(get(&nowhere, "x").outcome, Outcome::Unavailable);
+    let one_away = FileSettings::new(missing.join("items.sealed"));
+    let one_away = FileStore::try_from(one_away).expect("built");
+    assert_eq!(state(&one_away).state, LockState::Unavailable);
+
+    let with_folder = instance(&missing.join("items.sealed"));
+    assert_eq!(state(&with_folder).state, LockState::Locked);
+    assert!(!missing.exists(), "asking makes nothing");
+    let done = act(&with_folder, SET_UP, Some(map(&[("password", PASSWORD)])));
+    assert_eq!(done.outcome, Outcome::Done);
+    assert_eq!(state(&with_folder).state, LockState::Unlocked);
 
     let offered = instance(&scratch.file());
     let lock = state(&offered);

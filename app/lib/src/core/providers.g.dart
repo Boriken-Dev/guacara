@@ -34,7 +34,7 @@ final class Providers {
 
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
-    'providers': [for (final x3 in providers) x3.toDart()],
+    'providers': [for (final x4 in providers) x4.toDart()],
   };
 
   /// This as a value.
@@ -65,6 +65,7 @@ final class ProvidersProvidersItem {
     this.why,
     this.settings,
     this.machine,
+    this.makesStore,
     this.demonstration,
   });
 
@@ -88,6 +89,12 @@ final class ProvidersProvidersItem {
         path,
         g.nullable(ProvidersProvidersItemMachine.fromDart),
       ),
+      makesStore: g.optional<String?>(
+        map,
+        'makes_store',
+        path,
+        g.nullable(g.readString),
+      ),
       demonstration: g.optional(map, 'demonstration', path, g.readBool),
     );
   }
@@ -110,6 +117,9 @@ final class ProvidersProvidersItem {
   /// Which of its settings name a paired machine, when its vaults are another machine's.
   final ProvidersProvidersItemMachine? machine;
 
+  /// The name of the setting that has it make its store where there is none: on for a new instance.
+  final String? makesStore;
+
   /// Whether it keeps nothing and is for demonstrations.
   final bool? demonstration;
 
@@ -121,6 +131,7 @@ final class ProvidersProvidersItem {
     'why': ?why,
     'settings': ?settings,
     if (machine case final v?) 'machine': v.toDart(),
+    'makes_store': ?makesStore,
     'demonstration': ?demonstration,
   };
 
@@ -137,6 +148,7 @@ final class ProvidersProvidersItem {
           g.equal(why, other.why) &&
           g.equal(settings, other.settings) &&
           g.equal(machine, other.machine) &&
+          g.equal(makesStore, other.makesStore) &&
           g.equal(demonstration, other.demonstration);
 
   @override
@@ -148,6 +160,7 @@ final class ProvidersProvidersItem {
     why,
     settings,
     machine,
+    makesStore,
     demonstration,
   ]);
 
@@ -159,6 +172,7 @@ final class ProvidersProvidersItem {
       'why: $why, '
       'settings: [any value], '
       'machine: $machine, '
+      'makesStore: $makesStore, '
       'demonstration: $demonstration)';
 }
 

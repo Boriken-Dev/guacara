@@ -59,6 +59,13 @@
             ],
             "description": "Which of its settings name a paired machine, when its vaults are another machine's."
           },
+          "makes_store": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the setting that has it make its store where there is none: on for a new instance."
+          },
           "demonstration": {
             "type": "boolean",
             "description": "Whether it keeps nothing and is for demonstrations.",

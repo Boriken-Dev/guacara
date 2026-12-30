@@ -611,6 +611,7 @@ impl App for AppProvider {
                             certificate: setting(SettingUse::MachineCertificate),
                             address,
                         }),
+                    makes_store: setting(SettingUse::MakesStore),
                     demonstration: setting(SettingUse::DemonstrationItems).is_some(),
                     // Inlined: a form reads one schema with no references in it.
                     settings: schema.as_ref().and_then(|schema| inline_refs(schema).ok()),

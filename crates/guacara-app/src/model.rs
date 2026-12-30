@@ -226,6 +226,8 @@ pub struct ProviderRow {
     pub settings: Option<Value>,
     /// Which of its settings name a paired machine, when its vaults are another machine's.
     pub machine: Option<MachineSettings>,
+    /// The name of the setting that has it make its store where there is none: on for a new instance.
+    pub makes_store: Option<String>,
     /// Whether it keeps nothing and is for demonstrations.
     #[map(default)]
     pub demonstration: bool,

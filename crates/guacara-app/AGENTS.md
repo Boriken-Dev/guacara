@@ -98,7 +98,7 @@ pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
 pub struct Config { pub path: String, pub problem: Option<String>, pub libraries: Vec<String>, pub failed: Vec<String> }
 pub struct Providers { pub providers: Vec<ProviderRow> }
 pub struct ProviderRow { pub id, pub name: String, pub available: bool, pub why: Option<String>, pub settings: Option<Value> /* schema, $refs inlined */,
-    pub machine: Option<MachineSettings>, pub demonstration: bool }                    // as its settings say (SettingUse)
+    pub machine: Option<MachineSettings>, pub makes_store: Option<String>, pub demonstration: bool }   // as its settings say (SettingUse)
 pub struct MachineSettings { pub id: String, pub certificate: Option<String>, pub address: String }                     // the names of those settings
 pub struct Action { pub name: String, pub title: Option<String>, pub form: Option<Value>, pub needs_approval: bool }
 pub struct Instances { pub instances: Vec<InstanceRow> }

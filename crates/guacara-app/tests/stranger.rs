@@ -107,7 +107,7 @@ fn a_provider_nobody_named_works_as_one_built_in() {
         .expect("it is offered");
     assert!(row.available, "{:?}", row.why);
     assert!(row.settings.is_some(), "a form is drawn from its settings");
-    assert!(row.machine.is_none() && !row.demonstration);
+    assert!(row.machine.is_none() && row.makes_store.is_none() && !row.demonstration);
 
     let saved = app
         .save_instance(SavingInstance {
