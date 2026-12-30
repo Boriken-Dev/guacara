@@ -34,6 +34,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/pairing_dialog.dart` | pairing a machine by a PIN shown or typed here |
 | `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), what is kept back (`KeptGroup`), what no level includes (`BeyondGroup`), and the picker of a vault's items (`pickGrant`) |
 | `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault and an item (its folder among them) |
+| `lib/src/pick_path.dart` | `pickPath`: the system's choosers behind a setting that is a path; a file that may have to be made is asked about first |
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `lib/src/brand.dart`, `lib/src/about.dart` | the mark (`GuacaraMark`), the drawing behind a page with no secret on it (`CaveBackdrop`: unlock and first run only), the app's id and version; the settings page's About |
 | `command.cmake` | builds the `guacara` command with cargo and installs it as `bin/guacara` in the bundle; `windows/` and `linux/` include it |

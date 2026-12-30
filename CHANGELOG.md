@@ -27,6 +27,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- A setting that is a path has a button that chooses the file or the folder. A provider says which by `format`: `file-path`,
+  `new-file-path` or `folder-path`.
 - A server that knows its clients by an id (Bitwarden) sees one device: the app and the command make a UUID once, keep it in
   `guacara.installation` beside the configuration, and use it where `device_id` is left out. `Builder::installation` (feature
   `installation`) for other programs, and `SettingUse::InstallationId` for providers.

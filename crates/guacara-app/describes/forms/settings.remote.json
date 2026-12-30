@@ -30,6 +30,7 @@
         "string",
         "null"
       ],
+      "format": "new-file-path",
       "title": "This machine's identity",
       "description": "The file that holds the identity to ask as, made when it is not there. Absent, `guacara/identity.pem` in the user's configuration directory, which pairing uses too, and on this computer `guacara/programs/NAME.pem` by the name of the program.",
       "x-guacara-use": "machine_identity"

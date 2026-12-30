@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
+import 'pick_path.dart';
 import 'reference_field.dart';
 import 'secret_copy.dart';
 import 'vault.dart';
@@ -411,6 +412,8 @@ class _InstanceDialogState extends State<InstanceDialog> {
               IntakeFormView(
                 model: form,
                 copySecret: copyPrivately,
+                onPickPath: (_, _, kind) =>
+                    pickPath(context, widget.vault, kind),
                 // A secret setting holds a reference to where it is kept: text to read, with a picker.
                 fieldBuilder: (context, slot, standard) =>
                     isReferenceSetting(slot)
