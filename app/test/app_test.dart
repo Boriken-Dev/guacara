@@ -709,11 +709,15 @@ void main() {
       'secret:vault/mail#password',
     );
     // A press beside the form does not throw away what was typed.
+    await tester.enterText(find.byKey(const Key('instance-name')), 'mine');
     await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep editing'));
     await tester.pumpAndSettle();
     expect(field, findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
+    expect(core.saved!.name, 'mine');
     expect(core.saved!.settings, {'password': 'secret:vault/mail#password'});
   });
 
@@ -905,7 +909,7 @@ void main() {
       await tester.tap(find.byTooltip('Add a vault'));
       await tester.pumpAndSettle();
       expect(find.text(_mailPassword), findsNothing);
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.tap(find.widgetWithText(TextButton, 'Close'));
       await tester.pumpAndSettle();
       hidden();
     });

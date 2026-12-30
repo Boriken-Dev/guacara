@@ -38,8 +38,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: e44f1c9ef7a595e62ac630db7ba2df0e609bb15c
-      resolved-ref: e44f1c9ef7a595e62ac630db7ba2df0e609bb15c
+      ref: "1d82068d747ac8448bcacf7483b79fec8032ca2d"
+      resolved-ref: "1d82068d747ac8448bcacf7483b79fec8032ca2d"
       url: "https://github.com/Boriken-Dev/caney.git"
     source: git
     version: "0.0.0-alpha.0"
@@ -47,8 +47,17 @@ packages:
     dependency: transitive
     description:
       path: "packages/caney_core"
-      ref: e44f1c9ef7a595e62ac630db7ba2df0e609bb15c
-      resolved-ref: e44f1c9ef7a595e62ac630db7ba2df0e609bb15c
+      ref: "1d82068d747ac8448bcacf7483b79fec8032ca2d"
+      resolved-ref: "1d82068d747ac8448bcacf7483b79fec8032ca2d"
+      url: "https://github.com/Boriken-Dev/caney.git"
+    source: git
+    version: "0.0.0-alpha.0"
+  caney_forms:
+    dependency: "direct main"
+    description:
+      path: "packages/caney_forms"
+      ref: "1d82068d747ac8448bcacf7483b79fec8032ca2d"
+      resolved-ref: "1d82068d747ac8448bcacf7483b79fec8032ca2d"
       url: "https://github.com/Boriken-Dev/caney.git"
     source: git
     version: "0.0.0-alpha.0"
@@ -278,8 +287,8 @@ packages:
     dependency: "direct main"
     description:
       path: "bindings/dart/guatiao"
-      ref: "79c9a64b01e60d3d44edd3fdc5939d329a4fec40"
-      resolved-ref: "79c9a64b01e60d3d44edd3fdc5939d329a4fec40"
+      ref: "3a959b56d49f66cedc98d57bb57cbece2f6ec61f"
+      resolved-ref: "3a959b56d49f66cedc98d57bb57cbece2f6ec61f"
       url: "https://github.com/Boriken-Dev/guatiao.git"
     source: git
     version: "0.0.0-alpha.1"
@@ -287,8 +296,8 @@ packages:
     dependency: "direct main"
     description:
       path: "bindings/dart/guatiao_flutter"
-      ref: "79c9a64b01e60d3d44edd3fdc5939d329a4fec40"
-      resolved-ref: "79c9a64b01e60d3d44edd3fdc5939d329a4fec40"
+      ref: "3a959b56d49f66cedc98d57bb57cbece2f6ec61f"
+      resolved-ref: "3a959b56d49f66cedc98d57bb57cbece2f6ec61f"
       url: "https://github.com/Boriken-Dev/guatiao.git"
     source: git
     version: "0.0.0-alpha.1"
@@ -296,8 +305,8 @@ packages:
     dependency: "direct overridden"
     description:
       path: "bindings/dart/guatiao_intake"
-      ref: "79c9a64b01e60d3d44edd3fdc5939d329a4fec40"
-      resolved-ref: "79c9a64b01e60d3d44edd3fdc5939d329a4fec40"
+      ref: "3a959b56d49f66cedc98d57bb57cbece2f6ec61f"
+      resolved-ref: "3a959b56d49f66cedc98d57bb57cbece2f6ec61f"
       url: "https://github.com/Boriken-Dev/guatiao.git"
     source: git
     version: "0.0.0-alpha.1"

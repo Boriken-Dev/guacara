@@ -13,6 +13,10 @@ final looks = [guacaraLook, ...BasicLooks.all];
 /// The languages the app's own words are in: caney's are in more, and one page in two languages is worse than one in English.
 const words = WordPack(
   strings: {
-    'en': {'look.guacara.name': 'Guácara'},
+    'en': {
+      'look.guacara.name': 'Guácara',
+      // What few people change in a form, folded.
+      'form.moreSettings': 'Advanced',
+    },
   },
 );

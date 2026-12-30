@@ -338,7 +338,7 @@ void main() {
             checked++;
           }
           expect(checked, greaterThan(0), reason: type);
-          await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+          await tester.tap(find.widgetWithText(TextButton, 'Close'));
           await tester.pumpAndSettle();
         }
       },

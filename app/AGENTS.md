@@ -33,7 +33,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/programs.dart`, `lib/src/scripts.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's and a program's own page, the latter also a key's; a new key is shown in its dialog alone |
 | `lib/src/pairing_dialog.dart` | pairing a machine by a PIN shown or typed here |
 | `lib/src/grants.dart` | what is granted, as rows (`GrantGroup`), what is kept back (`KeptGroup`), what no level includes (`BeyondGroup`), and the picker of a vault's items (`pickGrant`) |
-| `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault (a setting that is a path by the system's chooser) and an item (its folder among them) |
+| `lib/src/instance_dialog.dart`, `lib/src/item_dialog.dart` | adding and changing a vault (a `CaneyForm`; a new file is proposed in `vaults/` beside the configuration, by the vault's name) and an item (its folder among them) |
 | `lib/src/reference_field.dart` | a vault's secret setting: the reference to where it is kept, as text, with a picker of vault, item and field |
 | `lib/src/brand.dart`, `lib/src/about.dart` | the mark (`GuacaraMark`), the drawing behind a page with no secret on it (`CaveBackdrop`: unlock and first run only), the app's id and version; the settings page's About |
 | `command.cmake` | builds the `guacara` command with cargo and installs it as `bin/guacara` in the bundle; `windows/` and `linux/` include it |
@@ -114,7 +114,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
   by a placeholder, the form holds those paths (`FormModel(held:)`), and `value(placeholder:)` gives the placeholder
   back where the person left them, which the library puts back. A setting the provider marks secret holds a reference
   (`secret:<vault>/<item>#<field>`) and is answered as it is: the vault form draws it with `ReferenceField` (plain
-  text, a picker that reads no value) through `IntakeFormView(fieldBuilder:)`, never as dots. An item's secret fields start empty and are written
+  text, a picker that reads no value) through `CaneyForm(fieldBuilder:)`, never as dots. An item's secret fields start empty and are written
   only when a new value is typed.
 - **No provider is named in the app**, in Rust or Dart. A type of vault, its form, its second step, its actions, its places
   and its words are drawn from what the provider answers; what the app must know beyond that, the provider says

@@ -273,6 +273,7 @@ class FakeCore implements Core {
       name: 'File',
       available: true,
       settings: _form('settings.file'),
+      makesStore: 'create',
     ),
     // The schema the library serves for a Bitwarden vault, so the form is the real one.
     ProviderRow(

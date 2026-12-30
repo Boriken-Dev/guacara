@@ -18,15 +18,11 @@ class ReferenceField extends StatefulWidget {
     super.key,
     required this.slot,
     required this.vault,
-    this.placeholder,
     this.except,
   });
 
   final FormFieldSlot slot;
   final Vault vault;
-
-  /// What the form holds where the library keeps a secret the person may not see: left as it is unless replaced.
-  final String? placeholder;
 
   /// The vault being changed, which cannot hold its own setting.
   final String? except;
@@ -36,21 +32,13 @@ class ReferenceField extends StatefulWidget {
 }
 
 class _ReferenceFieldState extends State<ReferenceField> {
-  late final _text = TextEditingController(text: _start());
+  late final _text = TextEditingController(text: slot.model.text(slot.path));
   final _focus = FocusNode(debugLabel: 'reference');
 
   /// It holds what the library keeps and does not show; it stays until something is typed or chosen.
-  late var _kept =
-      _stored() == widget.placeholder && widget.placeholder != null;
+  late var _kept = slot.isHeld;
 
   FormFieldSlot get slot => widget.slot;
-
-  String? _stored() => slot.model.text(slot.path);
-
-  String _start() {
-    final stored = _stored();
-    return stored == null || stored == widget.placeholder ? '' : stored;
-  }
 
   @override
   void dispose() {

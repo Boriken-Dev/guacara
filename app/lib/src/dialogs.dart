@@ -1,4 +1,5 @@
 import 'package:caney/caney.dart';
+import 'package:caney_forms/caney_forms.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'vault.dart';
@@ -20,6 +21,23 @@ Future<T?> showVaultDialog<T>(
     maxWidth: maxWidth,
     label: label,
     dismissible: dismissible,
+  );
+}
+
+/// Opens the form [builder] answers as [showVaultDialog] opens a dialog; true once it has saved.
+Future<bool?> showVaultForm(
+  BuildContext context,
+  Vault vault, {
+  required String title,
+  required WidgetBuilder builder,
+  double maxWidth = 560,
+}) {
+  vault.conceal();
+  return showCaneyFormDialog(
+    context,
+    title: title,
+    builder: builder,
+    maxWidth: maxWidth,
   );
 }
 
