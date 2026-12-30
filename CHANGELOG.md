@@ -10,6 +10,8 @@ All notable changes to this project are documented here. The format is based on
 
 - The app asks twice for the password a new vault is made with.
 - What a form of a vault still needs is said under each field when it is sent, where the button was only off.
+- `Settings::write_file` and `change_file` make a new file its owner's alone (`0600`) where files have modes; one that is there
+  keeps its mode.
 - The app asks before it removes a machine, a vault or an item with the keys on keeping it, and the button that removes takes no press
   for half a second, so a double click removes nothing. Escape clears the search, and a machine's id, the certificate it shows and the
   address agents ask at have a button that copies them.

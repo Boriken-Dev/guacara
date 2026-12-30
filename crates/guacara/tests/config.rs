@@ -130,6 +130,30 @@ fn settings_written_to_a_file_read_back_the_same_in_both_formats() {
     assert_eq!(Settings::from_file(&path).unwrap(), Settings::default());
 }
 
+/// It names where secrets are kept: no other account of the computer reads it, unless its owner said so.
+#[cfg(unix)]
+#[test]
+fn a_file_made_new_is_its_owners_alone_and_one_that_is_there_keeps_its_mode() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let dir = dir("private");
+    let mode =
+        |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let (written, changed) = (dir.join("written.cfg"), dir.join("changed.cfg"));
+    for path in [&written, &changed] {
+        let _ = std::fs::remove_file(path);
+    }
+    // Settings with nothing in them make no file.
+    let mut settings = Settings::default();
+    settings.cache.enabled = true;
+    settings.write_file(&written).unwrap();
+    Settings::change_file(&changed, |settings| settings.libraries.push("a.so".into())).unwrap();
+    assert_eq!((mode(&written), mode(&changed)), (0o600, 0o600));
+    std::fs::set_permissions(&written, std::fs::Permissions::from_mode(0o644)).unwrap();
+    Settings::change_file(&written, |settings| settings.libraries.push("a.so".into())).unwrap();
+    assert_eq!(mode(&written), 0o644);
+}
+
 #[test]
 fn a_file_is_read_while_it_is_replaced() {
     let path = dir("replaced").join("guacara.cfg");
