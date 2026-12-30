@@ -11,7 +11,7 @@ mod support;
 
 use guacara_api::guatiao::Secret;
 use guacara_api::testing::NoHost;
-use guacara_api::{LockState, Outcome, SecretProvider};
+use guacara_api::{Lock, LockState, Outcome, SecretProvider};
 use guacara_secrets_bitwarden::Bitwarden;
 use support::*;
 
@@ -208,6 +208,64 @@ fn a_configured_password_with_two_step_login_is_locked_for_a_caller_to_finish() 
             .as_deref()
             .is_some_and(|why| why.contains("second step"))
     );
+}
+
+/// Two rounds of what a page that lists the vault asks.
+fn looked_at_twice(p: &Bitwarden, server: &Server) -> Lock {
+    for _ in 0..2 {
+        assert_outcome(&list(p, server, None, None).outcome, Outcome::Locked);
+        assert_outcome(&read(p, server, FORGE, &[]).outcome, Outcome::Locked);
+        assert_eq!(*lock_state(&state(p, server)), LockState::Locked);
+    }
+    state(p, server)
+}
+
+#[test]
+fn a_configured_password_that_meets_a_second_step_is_sent_once() {
+    let (p, server) = with_password();
+    server.ask_two_step();
+    let lock = looked_at_twice(&p, &server);
+    assert!(lock.takes_secret);
+    assert!(lock.why.is_some_and(|why| why.contains("API key")));
+    assert_eq!(server.count("token:password"), 1);
+    let asked = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&asked.outcome, Outcome::NeedsInput);
+    let done = second_step(&p, &server, &asked.token.expect("a token"), TWO_STEP_CODE);
+    assert_outcome(&done.outcome, Outcome::Done);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+}
+
+#[test]
+fn a_configured_password_that_is_refused_is_sent_once_and_the_right_one_unlocks() {
+    let mut s = settings();
+    s.password = Some(Secret::new("not-the-password".to_owned()));
+    let p = build(s);
+    let server = Server::new();
+    let lock = looked_at_twice(&p, &server);
+    assert!(lock.takes_secret);
+    assert_eq!(server.count("token:password"), 1);
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+}
+
+#[test]
+fn a_login_that_ended_and_meets_a_second_step_is_not_renewed_again_and_again() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    server.expire_access();
+    server.expire_refresh();
+    server.ask_two_step();
+    looked_at_twice(&p, &server);
+    assert_eq!(server.count("token:password"), 2, "the first, and one more");
+}
+
+#[test]
+fn a_configured_password_is_tried_again_after_a_server_that_did_not_answer() {
+    let (p, server) = with_password();
+    server.set_mode(Mode::Down);
+    assert_outcome(&read(&p, &server, FORGE, &[]).outcome, Outcome::Unreachable);
+    server.set_mode(Mode::Normal);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
 }
 
 #[test]
