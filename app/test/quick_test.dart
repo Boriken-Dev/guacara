@@ -3,9 +3,6 @@ import 'dart:ui';
 
 import 'package:caney/caney.dart';
 import 'package:caney/testing.dart';
-// Its own windows: on macOS a host around an app opens none beside the view a stock runner makes.
-// ignore: implementation_imports
-import 'package:caney/src/windows/seam.dart' show FlutterWindows;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guacara/settings.dart';
@@ -304,7 +301,6 @@ void main() {
     await vault.refresh();
     await tester.pumpWidget(
       WindowsHost.wrap(
-        windows: FlutterWindows(),
         MaterialApp(
           home: Builder(
             builder: (context) {
