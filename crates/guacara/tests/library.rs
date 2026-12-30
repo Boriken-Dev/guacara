@@ -17,8 +17,8 @@ use common::{attended, control, item, plugin_library, registry, unattended};
 use guacara::{Ask, Asked, Asker, Error, Guacara, InstanceSettings, Settings};
 use guacara_api::guatiao::{Map, ToValue, Value};
 use guacara_api::{
-    Listing, LockState, Looking, Outcome, Place, Placing, Reading, Reference, Removing, Unlocking,
-    Writing,
+    Field, Listing, LockState, Looking, Outcome, Place, Placing, Reading, Reference, Removing,
+    Unlocking, Writing,
 };
 use guacara_secrets_memory::MemorySettings;
 
@@ -431,6 +431,43 @@ fn a_wrong_unlock_with_secret_is_refused_and_needs_no_person() {
         .unwrap();
     assert_eq!(read.outcome, Outcome::Refused);
     assert!(!read.needs_person);
+}
+
+#[test]
+fn a_wrong_unlock_with_secret_is_sent_once_until_it_is_another_or_somebody_unlocks() {
+    let mut settings = common::ProbeSettings::default();
+    settings.tag = "sent-once".to_owned();
+    settings.memory.items = vec![item("a", "password", "deep")];
+    settings.memory.password = Some("right".to_owned().into());
+    let mut outer = instance("probe", &settings);
+    outer.unlock_with = Some(reference("secret:keys/master"));
+    let guacara = build(vec![
+        (
+            "keys",
+            memory(vec![item("master", "password", "wrong")], None),
+        ),
+        ("vault", outer),
+    ]);
+    let sent = || control("sent-once").unlocks.load(Ordering::SeqCst);
+    let read = || {
+        let read = guacara.resolve(&reference("secret:vault/a"), &unattended());
+        read.unwrap().outcome
+    };
+    for _ in 0..3 {
+        assert_eq!(read(), Outcome::Refused);
+    }
+    assert_eq!(sent(), 1);
+    let mut typed = Unlocking::default();
+    typed.secret = Some("also-wrong".to_owned().into());
+    guacara.unlock("vault", typed).unwrap();
+    assert_eq!(read(), Outcome::Refused);
+    assert_eq!(sent(), 3, "after somebody tried, it is tried again");
+    let mut writing = Writing::default();
+    writing.item = Some("master".to_owned());
+    writing.fields.push(Field::new("password", "right"));
+    guacara.write("keys", writing).unwrap();
+    assert_eq!(read(), Outcome::Done);
+    assert_eq!(sent(), 4);
 }
 
 #[test]
