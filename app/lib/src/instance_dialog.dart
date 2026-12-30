@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
-import 'pick_path.dart';
 import 'reference_field.dart';
 import 'secret_copy.dart';
 import 'vault.dart';
@@ -121,6 +120,26 @@ List<String> heldPaths(Object? value, String placeholder, [String path = '']) {
         ...heldPaths(list[i], placeholder, entryPath(path, i)),
     ],
     _ => const [],
+  };
+}
+
+/// Asks for the path a setting of [kind] holds, in the system's own chooser; null when the person chose none.
+Future<String?> _pickPath(
+  BuildContext context,
+  Vault vault,
+  PathKind kind,
+) async {
+  // The question before a file that may have to be made is a dialog too.
+  vault.conceal();
+  final answer = await switch (kind) {
+    PathKind.file => pickFiles(context, multiple: false),
+    PathKind.folder => pickFolder(context),
+    PathKind.newFile => pickExistingOrNewFile(context),
+  };
+  return switch (answer) {
+    PickedFiles(:final files) => files.first.path,
+    PickedFolder(:final path) || PickedNewFile(:final path) => path,
+    _ => null,
   };
 }
 
@@ -413,7 +432,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
                 model: form,
                 copySecret: copyPrivately,
                 onPickPath: (_, _, kind) =>
-                    pickPath(context, widget.vault, kind),
+                    _pickPath(context, widget.vault, kind),
                 // A secret setting holds a reference to where it is kept: text to read, with a picker.
                 fieldBuilder: (context, slot, standard) =>
                     isReferenceSetting(slot)
