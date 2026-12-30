@@ -29,7 +29,7 @@ peers = ["ssh-agent", "share", "dep:batey"]
 # `guacara::serve`: sharing what a program holds with this computer's programs, paired machines and SSH clients, a person asked.
 serve = ["peers", "dep:sysinfo"]
 # `guacara::near`: announcing on the local network that this machine shares vaults, and hearing which others do.
-near = ["peers", "batey/near", "dep:sysinfo"]
+near = ["dep:batey", "batey/near", "dep:sysinfo"]
 # `guacara::rest`: the same over HTTP on this computer's own address, for programs with a key and no link; and the tools
 # of `mcp` there, for an agent with a key.
 rest = ["serve", "mcp", "dep:axum", "dep:tokio", "dep:coqui-access-kit", "dep:zeroize"]
