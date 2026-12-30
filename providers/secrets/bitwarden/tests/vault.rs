@@ -295,16 +295,27 @@ fn an_api_key_logs_in_and_the_master_password_still_unlocks() {
 }
 
 #[test]
-fn a_refused_api_key_is_unavailable_and_quotes_nothing() {
+fn a_refused_api_key_is_sent_once_and_again_when_somebody_unlocks() {
     let mut s = settings();
     s.client_id = Some(CLIENT_ID.to_owned());
     s.client_secret = Some(Secret::new("not-the-secret".to_owned()));
     s.password = Some(Secret::new(MASTER.to_owned()));
     let p = build(s);
     let server = Server::new();
-    let read = read(&p, &server, FORGE, &[]);
-    assert_outcome(&read.outcome, Outcome::Unavailable);
-    assert!(quotes_nothing(&format!("{read:?}")));
+    let lock = looked_at_twice(&p, &server);
+    assert!(
+        lock.why
+            .as_deref()
+            .is_some_and(|why| why.contains("API key"))
+    );
+    assert!(quotes_nothing(&format!("{lock:?}")));
+    assert_eq!(server.count("token:client_credentials"), 1);
+    let refused = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&refused.outcome, Outcome::Unavailable);
+    assert!(quotes_nothing(&format!("{refused:?}")));
+    assert_eq!(server.count("token:client_credentials"), 2);
+    looked_at_twice(&p, &server);
+    assert_eq!(server.count("token:client_credentials"), 2);
 }
 
 #[test]

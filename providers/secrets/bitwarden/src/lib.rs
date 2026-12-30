@@ -117,12 +117,12 @@ struct State {
     pending: Option<Pending>,
     /// Set by `lock`: the configured password opens the vault again only once a caller unlocks it.
     locked_by_caller: bool,
-    /// What the configured password led to when it did not open the vault: it is not sent again until a caller unlocks,
-    /// since a server counts refused logins and mails a code for each.
+    /// What the configured password or API key led to when the login did not go through: neither is sent again until a caller
+    /// unlocks, since a server counts refused logins and mails a code for each.
     stopped: Option<Stopped>,
 }
 
-/// Why the configured password is not tried again.
+/// Why the configured login is not tried again.
 #[derive(Clone)]
 enum Stopped {
     /// A caller can still unlock the vault.
@@ -153,6 +153,7 @@ enum Fail {
     },
     /// The account's login needs a method this provider cannot answer.
     NoWay(String),
+    KeyRefused,
     Fault(ProviderError),
 }
 
@@ -337,6 +338,10 @@ fn outcome_of(fail: Fail) -> Result<(Outcome, String), ProviderError> {
         Fail::Refused(why) => (Outcome::Refused, why),
         Fail::Missing => (Outcome::Missing, "no such item".to_owned()),
         Fail::Unavailable(why) | Fail::NoWay(why) => (Outcome::Unavailable, why),
+        Fail::KeyRefused => (
+            Outcome::Unavailable,
+            "the Bitwarden server refused the API key (client_id, client_secret)".to_owned(),
+        ),
         Fail::Unreachable(why) => (Outcome::Unreachable, why),
         Fail::NeedsInput { why, .. } => (Outcome::Locked, why),
         Fail::Fault(error) => return Err(error),
@@ -509,9 +514,7 @@ impl Bitwarden {
                 state.login = Some(Login::of(granted, None)?);
                 Ok(())
             }
-            _ => Err(Fail::Unavailable(
-                "the Bitwarden server refused the API key (client_id, client_secret)".to_owned(),
-            )),
+            _ => Err(Fail::KeyRefused),
         }
     }
 
@@ -730,7 +733,9 @@ impl Bitwarden {
         }
         state.login = None;
         if self.account.api_key.is_some() {
-            self.login_api_key(client, state)?;
+            if let Err(fail) = self.login_api_key(client, state) {
+                return Err(Self::stop(state, fail));
+            }
         } else if let (Some(password), false) = (&self.account.password, state.locked_by_caller) {
             let email = self.email()?.to_owned();
             if let Err(fail) = self.login_password(client, state, &email, password) {
@@ -749,7 +754,7 @@ impl Bitwarden {
             .ok_or_else(|| Fail::Locked("the vault is locked".to_owned()))
     }
 
-    /// What a login with the configured password failed with, for a caller. One the server answered, and will answer the
+    /// What a login with the configured password or API key failed with, for a caller. One the server answered, and will answer the
     /// same again, is remembered and locks the vault; one that never reached it is tried again.
     fn stop(state: &mut State, fail: Fail) -> Fail {
         state.pending = None;
@@ -759,6 +764,9 @@ impl Bitwarden {
             ),
             Fail::Refused(_) => Stopped::Locked(
                 "the configured master password does not open the vault: unlock it with the right one, or correct the settings",
+            ),
+            Fail::KeyRefused => Stopped::Locked(
+                "the server refused the API key (client_id, client_secret): correct it in the settings, or unlock with the master password to try it again",
             ),
             Fail::NoWay(why) => Stopped::NoWay(why),
             other => return other,
@@ -996,9 +1004,6 @@ impl SecretProvider for Bitwarden {
         }
         if state.keys.is_some() {
             return Ok(Lock::unlocked());
-        }
-        if self.account.password.is_none() {
-            return Ok(Lock::locked("the vault is locked", true));
         }
         match self.ensure_open(&client, &mut state) {
             Ok(()) => Ok(Lock::unlocked()),
