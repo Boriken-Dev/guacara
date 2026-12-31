@@ -44,7 +44,7 @@ repository's root manifest, so that a `PeerId` is one type.
 ```rust
 use std::sync::{Arc, atomic::AtomicBool};
 use guacara_api::guatiao::Value;
-use guacara_link::{Asking, Identity, Link, PeerId, Protocol, Serving, pipe, serve_link};
+use guacara_link::{Asking, Asks as _, Identity, Link, PeerId, Protocol, Serving, pipe, serve_link};
 
 struct Echo(PeerId);
 

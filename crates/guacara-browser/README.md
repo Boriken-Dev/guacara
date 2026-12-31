@@ -65,7 +65,8 @@ use guacara_browser::{Host, Service, Vaults, door, pairings::Pairings};
 
 fn serve(vaults: Arc<dyn Vaults>, key: cabuya::auth::Identity) -> Result<Host, door::DoorError> {
     let peers = Arc::new(Pairings::new("paired.json"));
-    Host::start(Service::new(vaults, peers, key), &door::name()?)
+    // The person sees the name in the browser; None: the doors of this user.
+    Host::start(Service::new("My app", vaults, peers, key), &door::doors(None)?)
 }
 ```
 
