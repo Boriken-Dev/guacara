@@ -133,7 +133,10 @@ const drawFields = (values) => {
 async function edit(vault) {
   if (!providers.length) {
     const answer = await ask({ op: "providers" });
-    if (!answer.providers) return why(answer.error);
+    // Said beside the button: the form is not there yet.
+    at("add-why").textContent = answer?.providers ? "" : (answer?.error ?? "That did not work. Try again.");
+    at("add-why").hidden = Boolean(answer?.providers);
+    if (!answer?.providers) return;
     providers = answer.providers;
     at("kind").replaceChildren(...providers.map(({ id, name }) =>
       Object.assign(document.createElement("option"), { value: id, textContent: name })));
@@ -242,7 +245,7 @@ at("vault").addEventListener("submit", async (event) => {
   unlocking(at("first"), id, () => {
     at("first").hidden = true;
     drawVaults();
-  });
+  }, answer.lock);
 });
 at("minutes").value = await ask({ op: "minutes" });
 at("minutes").addEventListener("change", () => {

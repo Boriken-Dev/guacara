@@ -97,8 +97,10 @@ test("an unused vault is locked after its time", async () => {
 
 test("the providers are asked of a worker that ends", async () => {
   const { made, keeper: kept } = keeper();
-  assert.deepEqual((await kept.providers()).providers, [{ id: "one" }]);
-  assert.ok(made[0].ended);
+  const asked = kept.providers();
+  assert.ok(kept.inUse, "the browser is kept from ending it");
+  assert.deepEqual((await asked).providers, [{ id: "one" }]);
+  assert.ok(made[0].ended && !kept.inUse);
 });
 
 const THERE = `${APP}one`;

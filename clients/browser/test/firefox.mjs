@@ -112,8 +112,14 @@ export async function launchFirefox({ profile, extension, env, host, more = {} }
       if (url.startsWith(extensionUrl)) {
         const before = new Set((await contexts()).map((tab) => tab.context));
         await run(entry.context, async (url) => { await browser.tabs.create({ url, active: false }); }, url);
-        return until(async () => (await contexts()).find((tab) => tab.url === url && !before.has(tab.context))?.context,
-          "the extension tab");
+        const context = await until(
+          async () => (await contexts()).find((tab) => tab.url === url && !before.has(tab.context))?.context,
+          "the extension tab",
+        );
+        // It has its address before it has its page.
+        const ready = () => run(context, "document.readyState === 'complete'").catch(() => false);
+        await until(ready, "the extension page");
+        return context;
       }
       const { context } = await bidi.call("browsingContext.create", { type: "tab", background: true });
       await bidi.call("browsingContext.navigate", { context, url, wait: "complete" });

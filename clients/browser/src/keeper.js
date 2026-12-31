@@ -8,6 +8,8 @@ export class Keeper {
   #outside;
   #idle;
   #open = new Map();
+  /** How many times the providers are being asked for now. */
+  #asking = 0;
   /** The locked ones, each with how it said it stands, or null when it was not asked. */
   #locked = new Map();
 
@@ -22,9 +24,9 @@ export class Keeper {
     this.#idle = idle;
   }
 
-  /** Whether a vault is unlocked, or being asked something. */
+  /** Whether a vault is unlocked, or anything is being asked. */
   get inUse() {
-    return [...this.#open].some(([id, kept]) => kept.busy || !this.#locked.has(id));
+    return this.#asking > 0 || [...this.#open].some(([id, kept]) => kept.busy || !this.#locked.has(id));
   }
 
   /** Asks `vault`, `{id, name, provider, settings, installation}`, setting it up first. Always an answer. */
@@ -60,7 +62,9 @@ export class Keeper {
   /** The providers there are, asked of a worker that ends with the answer. */
   async providers() {
     const kept = this.#begin(null);
+    this.#asking += 1;
     const answer = await this.#send(kept, { op: "providers" });
+    this.#asking -= 1;
     kept.worker.terminate();
     return answer;
   }
