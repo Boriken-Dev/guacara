@@ -21,6 +21,11 @@ export class Keeper {
     this.#idle = idle;
   }
 
+  /** Whether a vault is unlocked, or being asked something. */
+  get inUse() {
+    return [...this.#open].some(([id, kept]) => kept.busy || !this.#locked.has(id));
+  }
+
   /** Asks `vault`, `{id, name, provider, settings, installation}`, setting it up first. Always an answer. */
   async ask(vault, question) {
     if (question.op === "lock") return this.lock(vault.id);

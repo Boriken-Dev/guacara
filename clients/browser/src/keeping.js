@@ -10,7 +10,13 @@ export const start = () => new Worker(new URL("./vault-worker.js", import.meta.u
 
 /** The keeper, near or behind the unseen page. `outside` is what `Keeper` takes, and `idle()` the minutes. */
 export function keeping(browser, outside) {
-  if (!browser.offscreen) return new Keeper({ start, outside, idle: outside.idle });
+  if (!browser.offscreen) {
+    const keeper = new Keeper({ start, outside, idle: outside.idle });
+    // Firefox ends a background page that did nothing for half a minute, and every open vault with it. A call to the
+    // browser counts as doing something.
+    setInterval(() => keeper.inUse && browser.runtime.getPlatformInfo(), 5000);
+    return keeper;
+  }
 
   let making = null;
   const there = async () => {

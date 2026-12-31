@@ -3,9 +3,11 @@
 // pictures of the pages.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
-import { skip, until } from "./browser.mjs";
-import { press, says, text, type, withExtension } from "./pages.mjs";
+import { until } from "./browser.mjs";
+import { firefox } from "./firefox.mjs";
+import { press, says, skip, text, type, withExtension } from "./pages.mjs";
 
 const HOST = "mail.example.test";
 
@@ -91,6 +93,14 @@ test("it is unlocked in the popup, step by step", { skip }, async () => {
   await kit.shoot(view, "popup-logins", 340, 360);
   const kept = JSON.stringify(await view.run("chrome.storage.local.get(null)"));
   assert.ok(!kept.includes("open-1") && !kept.includes("246810"), "no password is kept");
+  await view.close();
+});
+
+test("an open vault stays open while the extension has nothing to do", { skip }, async () => {
+  // Chrome ends an idle worker after 30 seconds, where the vault is not; Firefox, as set here, ends its page after 7.
+  await sleep(firefox ? 16_000 : 0);
+  const view = await open("popup.html");
+  await says(view, "#logins", "Mail");
   await view.close();
 });
 
