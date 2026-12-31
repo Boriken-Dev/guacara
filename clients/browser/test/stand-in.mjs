@@ -10,14 +10,18 @@ export const loader = join(root, "engine/guacara_web.js");
 /** Why a test of the engine is not run here, or false. */
 export const unbuilt = existsSync(loader) ? false : "the engine is not built: node tools/build.mjs engine";
 
-/** Starts it: its address, what opens its one account, and `stop`. */
+/** Starts it, as `GUACARA_STAND_IN` names it built or else building it: its address, what opens its account, `stop`. */
 export async function standIn() {
+  const child = spawn(process.env.GUACARA_STAND_IN || build(), { stdio: ["pipe", "pipe", "inherit"] });
+  const said = await new Promise((resolve) => child.stdout.once("data", resolve));
+  return { ...JSON.parse(said), stop: () => child.stdin.end() };
+}
+
+function build() {
   const args = ["build", "-p", "guacara-secrets-bitwarden", "--example", "stand_in"];
   const cwd = join(root, "../..");
   const built = spawnSync("cargo", [...args, "--message-format", "json"], { cwd, encoding: "utf8" });
   const made = built.stdout.split("\n").filter((line) => line.includes('"executable":"'));
   if (!made.length) throw new Error(built.stderr);
-  const child = spawn(JSON.parse(made.at(-1)).executable, { stdio: ["pipe", "pipe", "inherit"] });
-  const said = await new Promise((resolve) => child.stdout.once("data", resolve));
-  return { ...JSON.parse(said), stop: () => child.stdin.end() };
+  return JSON.parse(made.at(-1)).executable;
 }

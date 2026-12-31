@@ -36,6 +36,23 @@ function run(program, args, env = process.env) {
   if (status !== 0) throw new Error(`${program} ${args[0]}: ${error?.message ?? `status ${status}`}`);
 }
 
+/** The JavaScript half of the link between machines, of the very revisions the Rust half is built with, into `engine/link`. */
+function link() {
+  const said = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked"], {
+    cwd: join(root, "../.."),
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
+  if (said.status !== 0) throw new Error(said.stderr);
+  const { packages } = JSON.parse(said.stdout);
+  const from = (name, path) => join(dirname(packages.find((each) => each.name === name).manifest_path), path);
+  mkdirSync(join(root, "engine/link"), { recursive: true });
+  for (const part of ["ask", "mux", "deflate"]) {
+    cpSync(from("cabuya", `bindings/js/src/${part}.mjs`), join(root, `engine/link/${part}.mjs`));
+  }
+  cpSync(from("coqui-peer-noise", "bindings/js/coqui-peer-noise/src/index.mjs"), join(root, "engine/link/noise.mjs"));
+}
+
 /** Builds the vaults' engine, `crates/guacara-web`, into `engine`. */
 export function engine() {
   const target = process.env.CARGO_TARGET_DIR ?? join(root, "../../target");
@@ -43,6 +60,7 @@ export function engine() {
   const env = { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: "s", CARGO_PROFILE_RELEASE_LTO: "true",
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1", CARGO_PROFILE_RELEASE_PANIC: "abort" };
   run("cargo", ["build", "--release", "--locked", "--target", "wasm32-unknown-unknown", "-p", "guacara-web"], env);
+  link();
   run("wasm-bindgen", ["--target", "web", "--no-typescript", "--out-dir", join(root, "engine"),
     join(target, "wasm32-unknown-unknown/release", `${crate}.wasm`)]);
 }

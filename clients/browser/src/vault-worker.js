@@ -2,6 +2,7 @@
 
 import * as glue from "../engine/guacara_web.js";
 import { network, start } from "./engine.js";
+import { carrying } from "./far.js";
 
 let next = 0;
 const waiting = new Map();
@@ -14,7 +15,7 @@ const outside = (message) =>
   });
 
 const engine = start(glue, new URL("../engine/guacara_web_bg.wasm", import.meta.url), {
-  ...network((origin) => outside({ origin })),
+  ...network((origin) => outside({ origin }), carrying()),
   person: (subject) => outside({ subject }),
 });
 

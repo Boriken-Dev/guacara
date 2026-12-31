@@ -30,6 +30,17 @@
           <label id="kind-row">Kind <select id="kind"></select></label>
           <label>Name <input id="vault-name" maxlength="60" required></label>
           <div id="fields" class="fields"></div>
+          <label id="pin-row" hidden>
+            PIN
+            <input id="pin" inputmode="numeric" autocomplete="off" maxlength="12">
+            <small class="muted">
+              The other machine shows it when you add a machine there. It pairs this browser once, and is not kept. The
+              machine has to listen at an address that begins with ws:// or wss://.
+              <span id="origin" hidden>
+                Its setting <code>serve.browser_origins</code> has to name this browser: <code class="from"></code>
+              </span>
+            </small>
+          </label>
           <p id="vault-why" class="why" role="status" hidden></p>
           <div class="row">
             <button class="main">Save</button>

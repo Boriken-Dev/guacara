@@ -1,14 +1,17 @@
 // One vault of this browser's own: the library in WebAssembly, asked in JSON. What waits in the library waits for a
 // promise here, so one question runs at a time.
 
-/** What the library may need of the page: `exchange` for the network, `person` for a question. */
-const suspends = ["exchange", "person"];
+/** What the library may need of the page: a server, another machine, and an answer of the person. */
+const suspends = ["exchange", "carry", "person"];
 
 const text = new TextEncoder();
 const words = new TextDecoder();
 
-/** The page's half of an HTTP exchange. `allowed(origin)` says whether this browser may reach a server. */
-export function network(allowed, ask = fetch) {
+/**
+ * The page's half of the network. `allowed(origin)` says whether this browser may reach a server, and `far` takes a
+ * message to another machine.
+ */
+export function network(allowed, far, ask = fetch) {
   let kept = new Uint8Array();
   const keep = (back, body = new Uint8Array()) => {
     const head = text.encode(JSON.stringify(back));
@@ -49,6 +52,13 @@ export function network(allowed, ask = fetch) {
         return keep({ fault: error?.name === "TimeoutError" ? "timed_out" : "unreachable" });
       }
     },
+    async carry(head, message) {
+      try {
+        return keep({}, await far(JSON.parse(words.decode(head)), message));
+      } catch (error) {
+        return keep({ fault: error?.fault ?? "unreachable", why: error?.fault ? error.message : undefined });
+      }
+    },
     taken(into) {
       into.set(kept);
       kept.fill(0);
@@ -58,14 +68,15 @@ export function network(allowed, ask = fetch) {
 }
 
 /**
- * Starts the engine from its loader `glue` and its file `source` (what `init` takes), over `page`: `exchange` and
- * `taken` of `network`, and `person(subject)`, which gives a choice, -1 for a no or -2 when nobody answers. Gives a
+ * Starts the engine from its loader `glue` and its file `source` (what `init` takes), over `page`: the three of
+ * `network`, and `person(subject)`, which gives a choice, -1 for a no or -2 when nobody answers. Gives a
  * function that takes a question and gives its answer. Each needs a worker of its own: the loader and `guacaraPage`
  * are one for all of it.
  */
 export async function start(glue, source, page) {
   globalThis.guacaraPage = {
     exchange: page.exchange,
+    carry: page.carry,
     taken: page.taken,
     person: async (subject) => page.person(JSON.parse(words.decode(subject))),
   };

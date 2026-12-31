@@ -1,6 +1,6 @@
 // The settings page: this browser's own vaults, and pairing it with the app.
 
-import { drawForm } from "./form.js";
+import { drawForm, settingFor } from "./form.js";
 import { stateOf } from "./states.js";
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -83,6 +83,8 @@ function why(text) {
 
 const drawFields = (values) => {
   read = drawForm(at("fields"), kind()?.settings, { values, secrets: false });
+  at("pin").value = "";
+  at("pin-row").hidden = !settingFor(kind()?.settings, "machine_id");
 };
 
 /** Opens the form for `vault`, or for a new one. */
@@ -138,6 +140,19 @@ at("vault").addEventListener("submit", async (event) => {
   event.preventDefault();
   why("");
   const settings = read();
+  const pin = at("pin").value.trim();
+  if (pin && !at("pin-row").hidden) {
+    const [address, id] = ["machine_address", "machine_id"].map((use) => settingFor(kind().settings, use));
+    try {
+      const { join } = await import("../src/far.js");
+      settings[id] = await join(settings[address] ?? "", pin);
+    } catch (error) {
+      return why(error.message);
+    }
+    // Shown and kept in the form: the PIN is spent, whatever comes next.
+    at("fields").querySelector(`[name="${id}"]`).value = settings[id];
+    at("pin").value = "";
+  }
   const vault = { id: editing?.id, name: at("vault-name").value.trim(), provider: kind().id, settings };
   const answer = await ask({ op: "put", vault });
   if (answer.error) return why(answer.error);
@@ -149,6 +164,10 @@ at("minutes").addEventListener("change", () => {
   if (at("minutes").validity.valid) ask({ op: "setMinutes", minutes: Number(at("minutes").value) });
 });
 drawVaults();
+// Another machine lets Chrome's extension in by itself; Firefox gives each profile an address of its own.
+const { origin } = globalThis.location;
+at("origin").hidden = !origin.startsWith("moz-");
+at("origin").querySelector(".from").textContent = origin;
 
 at("name").value = called();
 const commands = (await browser.commands?.getAll()) ?? [];

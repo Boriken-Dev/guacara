@@ -12,7 +12,8 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | `src/keeper.js` | the open vaults, one worker each; ending a worker locks its vault |
 | `src/keeping.js`, `src/keeper-page.js` | where the keeper is: a page nobody sees in Chrome, the background page in Firefox |
 | `src/vault-worker.js`, `src/engine.js` | one vault: the library in WebAssembly, and the only `fetch` there is |
-| `engine/` | that library as built, never committed |
+| `src/far.js` | another machine's Guácara: pairing by a PIN, the proof, and the only `WebSocket` there is |
+| `engine/` | that library as built and, in `engine/link`, the modules `src/far.js` is over; never committed |
 | `src/link.js` | one native host at a time, requests and answers by id |
 | `src/pairing.js` | what is stored: this browser's key, the app's id, the name |
 | `src/filling.js` | the tab in front, the frame, the filling and the saving |
@@ -21,9 +22,12 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | `ui/form.js`, `ui/unlocking.js` | a form drawn from a provider's schema; a vault's password and whatever it asks after |
 | `test/own.test.mjs` | the pages for the browser's own vaults, over a stand-in for a vault's worker |
 | `test/engine.test.mjs`, `test/vault.test.mjs` | the engine as built, in Node and in a browser, against a provider's stand-in server |
+| `test/far.test.mjs` | the link to another machine, in Node, against the `guacara` command |
+| `test/stand-in.mjs`, `test/machine.mjs` | that server, and that machine |
 | `test/click.test.mjs` | what a click on the Chromium button gives, with the manifest as it ships |
 | `test/whole.test.mjs`, `test/firefox.test.mjs` | the shared scenarios in `test/whole.mjs`, from the browser to the app's library |
-| `test/browser.mjs` | an installed browser with a temporary profile, over its DevTools protocol |
+| `test/browser.mjs`, `test/firefox.mjs` | an installed browser with a temporary profile: over its DevTools protocol, and Firefox |
+| `test/pages.mjs` | the extension in either, for the tests that open its pages |
 
 ## Rules
 
@@ -40,13 +44,15 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
   the frame `chooseFrame` picks and while the tab is on the same site.
 - `src/page.js` runs in the isolated world, where the page's scripts cannot reach it, and sends no message.
 - Every text of a login or a page is put in with `textContent`. The lint refuses `innerHTML`, `eval` and `console`.
+- This browser's key for other machines is one the browser does not give out, in IndexedDB. A PIN is in the form until it is spent.
 - A new permission needs its line and its reason in `README.md`; no host is in the manifest's `host_permissions`, and one a
   vault needs is asked for by name when it is unlocked.
 - Tests use a profile of their own, never the person's, and write no registry.
 
 ## Firefox verification
 
-Firefox 162.0.2 ran headless on Linux arm64. BiDi installs the Firefox build and drives the test. Marionette opens the
+Firefox 162.0.2 ran headless on Linux arm64. With `GUACARA_FIREFOX`, `own.test.mjs` and `vault.test.mjs` run there too: the browser's
+own vaults, and that they stay open while its background page would have been ended. In `firefox.test.mjs`, BiDi installs the Firefox build and drives the test. Marionette opens the
 first extension tab because BiDi restricts navigation to extension URLs. The popup and settings run in their own
 tabs and the test copy gets just the loopback site's host permission. The test covers pairing, listing, filling
 with and without confirmation, saving and updating a login, forgetting the browser, app shutdown, permission

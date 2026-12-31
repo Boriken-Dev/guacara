@@ -1,6 +1,6 @@
 # Guácara for the browser
 
-Fills and saves logins from vaults it opens itself, such as a Bitwarden server's, and from the
+Fills and saves logins from vaults it opens itself, on a Bitwarden server or in Guácara on another machine, and from the
 [Guácara](https://github.com/Boriken-Dev/guacara) app when it runs on the same computer. Neither needs the other. For Chrome,
 Edge and Chromium 137 and later, and Firefox 153 and later.
 
@@ -30,6 +30,12 @@ To load it from this folder, first build the part that opens vaults: Rust with t
 
 A vault of its own: in the extension's settings choose **Add a vault**, then unlock it from the popup. The browser asks once
 whether the extension may reach that server.
+
+The vaults of another machine: have Guácara there listen at an address that begins with `ws://` or `wss://`
+(`serve.listen = "ws://0.0.0.0:7722"`), and add a machine there, which shows a PIN. Here choose **Add a vault**, the kind **Another
+Guácara**, that address, and type the PIN. What this browser may do is chosen there, as for any paired machine. A machine lets
+this extension in by itself in Chrome and Edge; in Firefox, and for a copy with another id, its `serve.browser_origins` names the address
+the form shows.
 
 The app on this computer as well:
 
@@ -71,6 +77,8 @@ It asks for no site: it cannot read a page you did not click it on.
   memory, with a vault that is open.
 - A web page cannot see where a server sends a request on to, so a vault's server that redirects is not followed: type the
   address it redirects to.
+- `wss://` works with a certificate the browser trusts; it cannot be told the hash of another one. Over `ws://` what the two say is sealed
+  with the keys of the pairing, and somebody on the way sees only that they talk.
 - Once a field is filled, the page's own scripts can read it.
 - What you save is what the page's fields hold then, which its scripts can change.
 - A page can hide a field in ways that are not looked for, such as text of the background's colour. Fields that are
@@ -79,7 +87,8 @@ It asks for no site: it cannot read a page you did not click it on.
 ## Work on it
 
 Plain JavaScript modules with no dependency; the vaults' engine is `crates/guacara-web`. Node 22 or later for the tools, 26 for
-`test/engine.test.mjs`.
+`test/engine.test.mjs` and `test/far.test.mjs`. The link to another machine is `cabuya`'s and `coqui-peer-noise`'s own JavaScript, copied
+from the revisions the workspace is built with.
 
 ```bash
 node tools/lint.mjs                 # syntax, forbidden calls, the manifest
@@ -94,6 +103,9 @@ from the drawings in `app/brand/`.
 `test/whole.test.mjs` goes the whole way, from the extension through the relay to the app's library; its first lines say
 how to build what it needs. On Windows a browser finds the relay through the user's own registry only, which no test
 writes: run `guacara native install` first, then the test with `GUACARA_REGISTERED=1`.
+
+`test/far.test.mjs` and a part of `test/vault.test.mjs` use the `guacara` command as the other machine, built with its feature `memory`:
+`GUACARA_BUILT=../../target/debug`.
 
 `test/firefox.test.mjs` uses the same Rust binaries on Linux or macOS. It needs a Firefox with WebDriver BiDi
 extension installation and starts it with a temporary home and profile. To run it from this directory:

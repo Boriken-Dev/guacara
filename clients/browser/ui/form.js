@@ -32,6 +32,13 @@ function given(field, input) {
   return input.type === "number" ? Number(text) : text;
 }
 
+/** What the browser has or does by itself: an id, its own key, and the check of a certificate. */
+const own = ["installation_id", "machine_identity", "machine_certificate"];
+
+/** The name of the setting that `use` is said of, if there is one. */
+export const settingFor = (schema, use) =>
+  Object.entries(schema?.properties ?? {}).find(([, field]) => field["x-guacara-use"] === use)?.[0];
+
 /**
  * Draws `schema` into `place` with `values` in it, and gives a function that reads it: only what was filled in. With
  * `secrets` false a field for one is left out.
@@ -39,8 +46,7 @@ function given(field, input) {
 export function drawForm(place, schema, { values = {}, secrets = true } = {}) {
   const required = schema?.required ?? [];
   const fields = Object.entries(schema?.properties ?? {})
-    // What the browser fills in itself has a use of its own there.
-    .filter(([, field]) => (secrets || !secret(field)) && field["x-guacara-use"] !== "installation_id")
+    .filter(([, field]) => (secrets || !secret(field)) && !own.includes(field["x-guacara-use"]))
     .sort(([, a], [, b]) => (a["x-order"] ?? 1000) - (b["x-order"] ?? 1000));
   const inputs = new Map();
   const draw = ([key, field]) => {
@@ -56,8 +62,10 @@ export function drawForm(place, schema, { values = {}, secrets = true } = {}) {
       ? make("label", { className: "check" }, input, title, ...help)
       : make("label", {}, title, input, ...help);
   };
-  const plain = fields.filter(([, field]) => !field["x-advanced"]);
-  const more = fields.filter(([, field]) => field["x-advanced"]);
+  // A machine's id comes of pairing with it: typed only by who has it already.
+  const later = ([, field]) => field["x-advanced"] || field["x-guacara-use"] === "machine_id";
+  const plain = fields.filter((each) => !later(each));
+  const more = fields.filter(later);
   place.replaceChildren(...plain.map(draw));
   if (more.length) {
     place.append(make("details", {}, make("summary", { textContent: "More settings" }), ...more.map(draw)));
