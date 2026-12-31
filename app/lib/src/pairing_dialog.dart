@@ -211,7 +211,8 @@ class _PairingDialogState extends State<PairingDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Open Guácara on both machines. One shows a PIN, and it is typed on the other.',
+            'Open Guácara on both machines, or the settings of its browser extension on one. One shows a PIN, and it is '
+            'typed on the other: the extension only types it, and needs this machine to listen at a ws:// address.',
           ),
           const SizedBox(height: 16),
           SegmentedChoice<bool>(

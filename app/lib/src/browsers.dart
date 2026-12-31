@@ -234,7 +234,7 @@ class BrowserSettings extends StatelessWidget {
           if (paired.isEmpty)
             const SettingsRow(
               title: 'No browser is paired',
-              description: 'Once the browsers can start Guácara, choose Pair in the extension.',
+              description: 'Once the browsers can start Guácara, the extension shows this app in its settings: choose Pair there.',
             ),
         ],
       );
