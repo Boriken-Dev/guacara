@@ -1,5 +1,8 @@
 //! Items kept as entries of a store: a head that names the current copy, and the chunks of that copy.
 //!
+//! Who holds an item is kept in the entries `l/<id>/<n>`, the first byte of the first saying how many they are; they are read and
+//! written under the lock alone, and ones that cannot be read hold nothing.
+//!
 //! An item is the entry `h/<id>` (its [`Head`]) and the entries `c/<id>/<revision>/<n>` (its record, cut into chunks).
 //! A new copy's chunks are written before the head points at them, so a write that stops half way leaves the old
 //! copy whole. One counter of the service hands out every revision, so a removed item written again never repeats
@@ -9,6 +12,7 @@
 use alloc::sync::Arc;
 use std::path::Path;
 
+use guacara_api::Holds;
 use guacara_api::kept::KeptItem;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use zeroize::Zeroizing;
@@ -44,12 +48,16 @@ fn chunk_user(id: &str, revision: u64, number: u64) -> String {
 }
 
 /// Milliseconds since 1970.
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
         .and_then(|since| u64::try_from(since.as_millis()).ok())
         .unwrap_or(0)
+}
+
+fn holds_user(id: &str, number: usize) -> String {
+    format!("l/{}/{number}", utf8_percent_encode(id, SAFE))
 }
 
 /// Whether an id fits in the name of an entry.
@@ -173,8 +181,53 @@ impl Keep {
         Ok(revision)
     }
 
+    /// Who holds item `id`. The caller holds the lock.
+    pub(crate) fn holds(&self, id: &str) -> Result<Holds, Fault> {
+        let mut whole = Zeroizing::new(Vec::new());
+        for number in 0..self.entries_of_holds(id)? {
+            let entry = self.vault.get(&holds_user(id, number))?;
+            whole.extend_from_slice(entry.as_deref().map_or(&[], Vec::as_slice));
+        }
+        Ok(whole
+            .get(1..)
+            .and_then(record::decode_holds)
+            .unwrap_or_default())
+    }
+
+    /// Keeps `holds` as who holds item `id`, or takes them away when there is none. The caller holds the lock.
+    pub(crate) fn store_holds(&self, id: &str, holds: Option<&Holds>) -> Result<(), Fault> {
+        let before = self.entries_of_holds(id)?;
+        let mut count = 0;
+        if let Some(holds) = holds {
+            let bytes = record::encode_holds(holds)
+                .ok_or(Fault::Damaged("the holds of an item could not be encoded"))?;
+            let mut whole = Zeroizing::new(Vec::with_capacity(bytes.len() + 1));
+            whole.push(0);
+            whole.extend_from_slice(&bytes);
+            count = whole.len().div_ceil(CHUNK);
+            whole[0] = u8::try_from(count).map_err(|_| Fault::Refused)?;
+            for (number, entry) in whole.chunks(CHUNK).enumerate() {
+                self.vault.set(&holds_user(id, number), entry)?;
+            }
+        }
+        // The first goes last: it says how many there are.
+        for number in (count..before).rev() {
+            self.vault.delete(&holds_user(id, number))?;
+        }
+        Ok(())
+    }
+
+    /// How many entries hold who holds item `id`.
+    fn entries_of_holds(&self, id: &str) -> Result<usize, Fault> {
+        let first = self.vault.get(&holds_user(id, 0))?;
+        Ok(first
+            .and_then(|entry| entry.first().copied())
+            .map_or(0, usize::from))
+    }
+
     /// Takes item `id` away, as `head` says it stands. The caller holds the lock.
     pub(crate) fn erase(&self, id: &str, head: Head) -> Result<(), Fault> {
+        self.store_holds(id, None)?;
         self.vault.delete(&head_user(id))?;
         self.forget_chunks(id, head.revision, head.chunks);
         self.forget_counter_if_empty();

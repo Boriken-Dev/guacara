@@ -57,6 +57,8 @@ base64. It touches no file.
   A read with a lease is `Refused`. Writes honour `create_only`, `expect` and `drop`, take a missing `kind` as
   `login` and a field's missing kind from its name; an item with no id is named `item-<n>`. Options are a bad value.
   Revisions are one counter for the whole file, so a revision is never repeated, even for a removed item.
+- **Holds.** Kept in the file, sealed, so every program that opens it goes by them; taking one leaves the vault's `revision` as it is.
+  `watch` is unsupported.
 - **Vaults.** `vaults` answers one, as `state` stands, where every act is allowed. While open it has an `id`, random, kept with
   the items from the first save on, so a copied, moved or re-keyed file has the same; a `revision`, random, new at every save;
   and `changed_at`. Locked, or before the first save, it has none of the three. A build that does not know them drops them when

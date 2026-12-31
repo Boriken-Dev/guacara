@@ -33,8 +33,9 @@ the first call that needs it.
 | `list` | items by id, a page at a time (default 100, most 1000), `query` loose over id, title, user name and hosts, `host` equal to one host without regard to case; unsupported when `can_list` is false |
 | `write` | makes or changes an item; `Written::item` is its id; a new id is `item-<32 hex digits>` |
 | `remove` | `Missing` for an item not there |
+| `hold` | the holds of an item, in entries of the store beside it, so every program of this user goes by them |
 | `unlock` | asks the system to open its store; see Locked. A secret is `Refused` |
-| `lock`, `act` | unsupported |
+| `lock`, `act`, `watch` | unsupported |
 
 Every slot that needs the store answers, as data and never a fault: `Locked` with `needs_person` (the store is locked,
 and only a person at the system can open it), `Unavailable` (no store, or refused: see below), `Unreachable` (the

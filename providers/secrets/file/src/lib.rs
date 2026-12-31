@@ -15,9 +15,9 @@ use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{Provider, Value};
 use guacara_api::{
-    Acted, Acting, Answer, Caller, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
-    Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked,
-    Unlocking, VaultInfo, Vaulted, Vaulting, Writing, Written,
+    Acted, Acting, Answer, Caller, Held, Holding, Host, Listed, Listing, Lock, Locking, Looked,
+    Looking, Outcome, Placed, Placing, ProviderInfo, Read, Reading, Removing, SecretProvider,
+    Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting, Writing, Written,
 };
 use guacara_sealed::{DEFAULT_LOCK_TIMEOUT, Error as SealedError, Place, Sealed};
 use web_time::Instant;
@@ -31,7 +31,7 @@ mod settings;
 pub use own::{ADD_PASSWORD, CHANGE_PASSWORD, KEY, PASSPHRASE, REMOVE_PASSWORD, SET_UP};
 pub use settings::FileSettings;
 
-use book::{Book, Changed};
+use book::{Book, Changed, What};
 use kept::Lent;
 
 /// How many times a write reads the file again after another writer changed it, before it gives up.
@@ -344,8 +344,8 @@ impl FileStore {
                 Ok(book) => book,
                 Err(closed) => return Ok(Err(closed)),
             };
-            let Changed { answer, changed } = apply(&mut book)?;
-            if !changed {
+            let Changed { answer, what } = apply(&mut book)?;
+            if what == What::Nothing {
                 return Ok(Ok(answer));
             }
             if state.open.is_none() && self.makes_itself(state) {
@@ -353,7 +353,9 @@ impl FileStore {
                 // Another writer may have made the file and put items in it: the change is applied to what is there.
                 continue;
             }
-            book.mark()?;
+            if what == What::Items {
+                book.mark()?;
+            }
             let bytes = book.encode()?;
             let Some(opened) = state.open.as_mut() else {
                 return Ok(Err(Closed::Locked));
@@ -404,6 +406,7 @@ impl SecretProvider for FileStore {
         info.can_place = true;
         info.can_write_places = true;
         info.can_tell_vaults = true;
+        info.can_hold = true;
         Ok(info)
     }
 
@@ -518,6 +521,16 @@ impl SecretProvider for FileStore {
                     Err(closed) => Written::not(closed.outcome(), closed.why(), None),
                 },
             )
+        })
+    }
+
+    fn hold(&self, request: Holding, host: &dyn Host) -> Result<Value, ProviderError> {
+        self.with(host, |state| {
+            match self.change(state, &request.caller, |book| book.hold(&request))? {
+                Ok(held) => held,
+                Err(closed) => Held::not(closed.outcome(), closed.why()),
+            }
+            .to_answer()
         })
     }
 

@@ -10,12 +10,12 @@ use std::collections::hash_map::RandomState;
 
 use guacara_api::error::{bad_value, internal, unsupported};
 use guacara_api::guatiao::library::ProviderError;
-use guacara_api::guatiao::{Provider, Value};
+use guacara_api::guatiao::{Provider, Secret, Value};
 use guacara_api::kept::{KeptItem, check_write, remove_conflict, write_conflict};
 use guacara_api::{
-    Answer, Host, Listed, Listing, Lock, Looked, Looking, Outcome, ProviderInfo, Read, Reading,
-    Removing, SecretProvider, Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting, Writing,
-    Written,
+    Answer, Held, Holding, Holds, Host, Listed, Listing, Lock, Looked, Looking, Outcome,
+    ProviderInfo, Read, Reading, Removing, SecretProvider, Stating, Unlocked, Unlocking, VaultInfo,
+    Vaulted, Vaulting, Writing, Written,
 };
 use percent_encoding::utf8_percent_encode;
 
@@ -41,7 +41,7 @@ mod tests;
 pub use real::NO_REAL_STORE;
 pub use settings::SystemSettings;
 
-use keep::{Keep, SAFE, id_fits};
+use keep::{Keep, SAFE, id_fits, now_ms};
 use real::Real;
 use vault::{Fault, Requested, Standing};
 
@@ -270,6 +270,9 @@ impl System {
             };
             let before = self.keep.read(&id)?;
             let current = before.as_ref().map(|(head, _)| head.revision);
+            if let Some(kept_back) = self.held_back(&id, request.hold.as_ref(), current)? {
+                return Ok(kept_back);
+            }
             if let Some(conflict) = write_conflict(&request, current) {
                 return Ok(conflict);
             }
@@ -288,12 +291,63 @@ impl System {
         })
     }
 
+    /// Why the item `id` is not written or removed under `hold`, or under none. The caller holds the service's lock.
+    fn held_back(
+        &self,
+        id: &str,
+        hold: Option<&Secret<String>>,
+        revision: Option<u64>,
+    ) -> Result<Option<Written>, Fault> {
+        let holds = self.keep.holds(id)?;
+        let kept_back = holds.keeps_from_writing(hold, now_ms());
+        Ok(kept_back.map(|(outcome, why)| {
+            Written::not(outcome, why, revision.map(|revision| revision.to_string()))
+        }))
+    }
+
+    fn hold_item(&self, request: &Holding) -> Result<Held, ProviderError> {
+        // A request that is not well made is a fault, which the store's own kind of fault cannot say.
+        let mut malformed = None;
+        let outcome = (|| {
+            let _held = self.keep.locked()?;
+            let Some((_, item)) = self.keep.read(&request.item)? else {
+                return Ok(Held::not(Outcome::Missing, "no such item"));
+            };
+            let now = now_ms();
+            let mut holds = self.keep.holds(&request.item)?;
+            let held = match holds.apply(request, item.uses_at_once(), now, || Ok(fresh_id())) {
+                Ok(held) => held,
+                Err(error) => {
+                    malformed = Some(error);
+                    return Ok(Held::done());
+                }
+            };
+            if Holds::changed(&request.act, &held) {
+                let kept = (!holds.is_empty(now)).then_some(&holds);
+                self.keep.store_holds(&request.item, kept)?;
+            }
+            Ok(held)
+        })();
+        if let Some(error) = malformed {
+            return Err(error);
+        }
+        settle(outcome, |outcome, why, person| {
+            let mut held = Held::not(outcome, why);
+            held.needs_person = person;
+            held
+        })
+    }
+
     fn remove_item(&self, request: &Removing) -> Result<Written, ProviderError> {
         let outcome = (|| {
             let _held = self.keep.locked()?;
             let Some(head) = self.keep.head(&request.item)? else {
                 return Ok(Written::not(Outcome::Missing, "no such item", None));
             };
+            let hold = request.hold.as_ref();
+            if let Some(kept_back) = self.held_back(&request.item, hold, Some(head.revision))? {
+                return Ok(kept_back);
+            }
             if let Some(conflict) = remove_conflict(request, head.revision) {
                 return Ok(conflict);
             }
@@ -343,6 +397,7 @@ impl SecretProvider for System {
         // The system locks its store, not this provider: `unlock` asks the system to open it and `lock` is unsupported.
         info.can_lock = true;
         info.can_tell_vaults = true;
+        info.can_hold = true;
         Ok(info)
     }
 
@@ -398,6 +453,10 @@ impl SecretProvider for System {
 
     fn remove(&self, request: Removing, _host: &dyn Host) -> Result<Written, ProviderError> {
         self.remove_item(&request)
+    }
+
+    fn hold(&self, request: Holding, _host: &dyn Host) -> Result<Value, ProviderError> {
+        self.hold_item(&request)?.to_answer()
     }
 
     /// One vault, with no `id`: nothing the system says tells this computer's store from another's for certain.
