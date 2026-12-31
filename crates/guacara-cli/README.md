@@ -197,7 +197,10 @@ access = "read"                      # none, read, modify or full, over every in
 keys = ["vault/github"]              # SSH keys it may sign with: an instance, or one item by its id
 secrets = ["vault/deploy"]           # secrets it may read whole, a private key's field too
 write = ["lab"]                      # where it may add and change; one item (`lab/box`) is that item's changes only
-rules = [{ on = "work", deny = ["full"] }]   # exceptions, nearer than all of the above
+rules = [
+  { on = "work", deny = ["full"] },                             # exceptions, nearer than all of the above
+  { on = "work", place = "Operations", allow = ["read"] },      # one folder or collection, and what is beneath it
+]
 confirm = true                       # the default: asked on desk's terminal at every signature, read, change and removal
 ```
 

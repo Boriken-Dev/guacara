@@ -167,7 +167,15 @@ fn list(context: &mut Context<'_>) -> Run {
             writeln!(w, "  write: {}", named(&peer.write))?;
             for rule in &peer.rules {
                 let (allow, deny) = (named(&rule.allow), named(&rule.deny));
-                writeln!(w, "  rule on {}: allow {allow}; deny {deny}", rule.on)?;
+                let place = rule.place.as_ref();
+                let place = place
+                    .map(|place| format!(", in {place}"))
+                    .unwrap_or_default();
+                writeln!(
+                    w,
+                    "  rule on {}{place}: allow {allow}; deny {deny}",
+                    rule.on
+                )?;
             }
             writeln!(w, "  confirm: {}", peer.confirm)?;
         }

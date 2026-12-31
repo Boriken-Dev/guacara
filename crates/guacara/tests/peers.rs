@@ -841,6 +841,7 @@ fn a_rule_gives_a_session_where_it_allows_it() {
         let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
         let rule = Rule {
             on: on.to_owned(),
+            place: None,
             allow: words(allow),
             deny: words(deny),
         };
@@ -873,6 +874,7 @@ fn a_rule_gives_a_place_the_vaults_options_and_a_lease_where_it_allows_them() {
     let give = |allow: &str| {
         let rule = Rule {
             on: "vault".to_owned(),
+            place: None,
             allow: vec![allow.to_owned()],
             deny: Vec::new(),
         };
@@ -1406,6 +1408,7 @@ fn rule(on: &str, allow: &[&str], deny: &[&str]) -> Rule {
     let words = |list: &[&str]| list.iter().map(|word| (*word).to_owned()).collect();
     Rule {
         on: on.to_owned(),
+        place: None,
         allow: words(allow),
         deny: words(deny),
     }
@@ -1433,6 +1436,70 @@ fn an_item_that_is_kept_back_is_not_found_by_its_title_either() {
     assert!(!listed.contains(&"loose/mail".to_owned()), "{listed:?}");
     assert!(listed.contains(&"loose/abc".to_owned()), "{listed:?}");
     assert_eq!(read(&link, "vault/github").unwrap().outcome, Outcome::Done);
+}
+
+#[test]
+fn a_machine_uses_what_sits_in_the_place_it_was_given() {
+    let two = Two::new(&[], &[], false, false);
+    let place = |id: &str, place: &str| {
+        let mut moved = writing(Some(id), "password");
+        moved.places = Some(vec![Place::parse(place)]);
+        let written = two.guacara.write("vault", moved).expect("written");
+        assert_eq!(written.outcome, Outcome::Done);
+    };
+    place("github", "Ops/Mail");
+    place("prod", "Bank");
+    two.change(|peer| {
+        peer.rules = vec![Rule {
+            place: Some("Ops".to_owned()),
+            ..rule("vault", &["modify"], &[])
+        }];
+    });
+    let link = two.link();
+    assert_eq!(ids(&link), ["vault/github"]);
+    assert_eq!(read(&link, "vault/github").unwrap().outcome, Outcome::Done);
+    // One in another place answers as one that is not there.
+    let (hidden, nothing) = (
+        read(&link, "vault/prod").unwrap(),
+        read(&link, "vault/no").unwrap(),
+    );
+    assert_eq!(hidden.outcome, Outcome::Missing);
+    assert_eq!((hidden.outcome, hidden.why), (nothing.outcome, nothing.why));
+    assert_eq!(write(&link, "vault/prod").outcome, Outcome::Refused);
+    assert_eq!(read(&link, "loose/mail").unwrap().outcome, Outcome::Refused);
+
+    let add = |item: Option<&str>, places: &[&str]| {
+        let mut adding = writing(item, "password");
+        adding.places = Some(places.iter().map(|place| Place::parse(place)).collect());
+        link.write(adding, None).unwrap().outcome
+    };
+    assert_eq!(add(Some("vault/new"), &["Ops/New"]), Outcome::Done);
+    assert_eq!(read(&link, "vault/new").unwrap().outcome, Outcome::Done);
+    assert_eq!(add(Some("vault/other"), &["Bank"]), Outcome::Refused);
+    assert_eq!(add(Some("vault/other"), &["Ops", "Bank"]), Outcome::Refused);
+    assert_eq!(add(Some("vault/other"), &[]), Outcome::Refused);
+    assert_eq!(
+        add(Some("vault/github"), &["Ops"]),
+        Outcome::Refused,
+        "a move is another act"
+    );
+    two.change(|peer| peer.rules[0].allow.push("item.place".to_owned()));
+    assert_eq!(add(Some("vault/github"), &["Ops"]), Outcome::Done);
+    assert_eq!(
+        add(Some("vault/github"), &["Ops", "Bank"]),
+        Outcome::Refused
+    );
+
+    let mut watching = Watching::default();
+    watching.items.push(Known::new("vault/github", None));
+    let news = |of: &Watching| link.watch(of.clone(), None).unwrap().news;
+    assert!(!news(&watching)[0].gone);
+    place("github", "Bank");
+    assert!(
+        news(&watching)[0].gone,
+        "it went where the machine does not see it"
+    );
+    assert_eq!(ids(&link), ["vault/new"]);
 }
 
 #[test]
