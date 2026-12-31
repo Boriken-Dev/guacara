@@ -1,7 +1,9 @@
 // The settings page: this browser's own vaults, and pairing it with each Guácara on this computer.
 
-import { drawForm, settingFor } from "./form.js";
+import * as files from "../src/files.js";
+import { drawForm, fileSetting, settingFor } from "./form.js";
 import { stateOf } from "./states.js";
+import { unlocking } from "./unlocking.js";
 
 const browser = globalThis.browser ?? globalThis.chrome;
 const at = (id) => document.getElementById(id);
@@ -121,6 +123,10 @@ const drawFields = (values) => {
   read = drawForm(at("fields"), kind()?.settings, { values, secrets: false });
   at("pin").value = "";
   at("pin-row").hidden = !settingFor(kind()?.settings, "machine_id");
+  const kept = Boolean(fileSetting(kind()?.settings));
+  at("kept-here").hidden = !kept;
+  at("file-row").hidden = !kept || Boolean(editing);
+  at("file").value = "";
 };
 
 /** Opens the form for `vault`, or for a new one. */
@@ -139,8 +145,18 @@ async function edit(vault) {
   at("vault-name").value = vault?.name ?? kind()?.name ?? "";
   drawFields(vault?.settings);
   why("");
+  at("first").hidden = true;
   at("vault").hidden = false;
   at("add").hidden = true;
+}
+
+/** Gives the person the encrypted file of a vault that is kept here. */
+async function saveCopy({ id, name }) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([await files.read(id)]));
+  link.download = `${name.replace(/[\\/:*?"<>|]/g, "_")}.vault`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
 function close() {
@@ -149,16 +165,27 @@ function close() {
 }
 
 async function drawVaults() {
-  const kept = await ask({ op: "vaults" });
+  const [kept, here] = await Promise.all([ask({ op: "vaults" }), files.names()]);
   at("own").replaceChildren(...kept.map((vault) => {
     const item = at("own-vault").content.cloneNode(true).firstElementChild;
     item.querySelector(".name").textContent = vault.name;
     item.querySelector(".change").addEventListener("click", () => edit(vault));
+    const where = item.querySelector(".where");
+    const copy = item.querySelector(".copy");
+    const only = here.includes(vault.id);
+    const calm = only ? "kept only in this browser" : "";
+    where.textContent = calm;
+    copy.hidden = !only;
+    copy.addEventListener("click", () => saveCopy(vault));
     const drop = item.querySelector(".drop");
-    drop.addEventListener("blur", () => { drop.textContent = "Remove"; });
+    drop.addEventListener("blur", () => {
+      drop.textContent = "Remove";
+      where.textContent = calm;
+    });
     drop.addEventListener("click", async () => {
       if (drop.textContent === "Remove") {
         drop.textContent = "Remove it?";
+        if (only) where.textContent = "This deletes everything in it, unless you saved a copy.";
         return;
       }
       await ask({ op: "drop", id: vault.id });
@@ -189,11 +216,33 @@ at("vault").addEventListener("submit", async (event) => {
     at("fields").querySelector(`[name="${id}"]`).value = settings[id];
     at("pin").value = "";
   }
-  const vault = { id: editing?.id, name: at("vault-name").value.trim(), provider: kind().id, settings };
+  const id = editing?.id ?? crypto.randomUUID();
+  const file = fileSetting(kind().settings);
+  const [chosen] = editing ? [] : at("file").files;
+  if (file) {
+    settings[file] = id;
+    const makes = settingFor(kind().settings, "makes_store");
+    if (makes) settings[makes] = true;
+    // Asked for so that the browser does not clear it away when the disk is short.
+    await navigator.storage.persist();
+    if (chosen) await files.write(id, new Uint8Array(await chosen.arrayBuffer()));
+  }
+  const vault = { id, name: at("vault-name").value.trim(), provider: kind().id, settings };
   const answer = await ask({ op: "put", vault });
-  if (answer.error) return why(answer.error);
+  if (answer.error) {
+    if (chosen) await files.remove(id);
+    return why(answer.error);
+  }
   close();
   drawVaults();
+  if (editing || answer.lock?.takes_secret || !answer.lock?.actions?.length) return;
+  // A new one that has to be made first: its password is chosen here and now.
+  at("first").querySelector(".name").textContent = vault.name;
+  at("first").hidden = false;
+  unlocking(at("first"), id, () => {
+    at("first").hidden = true;
+    drawVaults();
+  });
 });
 at("minutes").value = await ask({ op: "minutes" });
 at("minutes").addEventListener("change", () => {

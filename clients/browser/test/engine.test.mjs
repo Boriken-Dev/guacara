@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 
-import { network, start } from "../src/engine.js";
+import { around, start } from "../src/engine.js";
 import { loader, root, standIn, unbuilt } from "./stand-in.mjs";
 
 const skip = WebAssembly.Suspending ? unbuilt : "this Node cannot let WebAssembly wait: 26 or later can";
@@ -20,7 +20,7 @@ before(async () => {
   if (skip) return;
   server = await standIn();
   const page = {
-    ...network(async () => allowed),
+    ...around(async () => allowed),
     person: async (subject) => (asked.push(subject), choice),
   };
   ask = await start(await import(`file://${loader.replaceAll("\\", "/")}`), readFileSync(join(root, "engine/guacara_web_bg.wasm")), page);
@@ -37,7 +37,8 @@ test("the providers say what they are set up with", { skip }, async () => {
 
 test("a vault is opened, unlocked, listed and read, and forgets all when it is locked", { skip }, async () => {
   const { providers } = await ask({ op: "providers" });
-  const open = { op: "open", name: "mine", provider: providers[0].id, settings: settings(), installation: null };
+  const { id: provider } = providers.find(({ settings }) => settings.properties.email);
+  const open = { op: "open", name: "mine", provider, settings: settings(), installation: null };
   const opened = await ask(open);
   assert.equal(opened.error ?? null, null);
   assert.equal(opened.lock.state, "locked");

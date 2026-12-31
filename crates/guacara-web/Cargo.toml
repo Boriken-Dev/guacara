@@ -17,8 +17,8 @@ crate-type = ["cdylib", "rlib"]
 guacara-api = { workspace = true }
 guacara = { workspace = true }
 guacara-browser = { workspace = true, features = ["library"] }
-# The providers that need nothing but the network.
-guacara-providers = { workspace = true, features = ["bitwarden", "remote"] }
+# The providers that need nothing but the network, or a file the page keeps.
+guacara-providers = { workspace = true, features = ["bitwarden", "file", "remote"] }
 guatiao = { workspace = true }
 # A page speaks JSON.
 guatiao-serde = { workspace = true, features = ["json"] }

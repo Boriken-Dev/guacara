@@ -1,5 +1,6 @@
 // Unlocking one of this browser's own vaults, in the popup and in the settings page: the password, a permission for a
-// server the vault needs, and whatever else the vault asks for. Nothing typed here is kept.
+// server the vault needs, whatever else the vault asks for, and what a new one is made with. Nothing typed here is
+// kept.
 
 import { drawForm } from "./form.js";
 
@@ -18,6 +19,8 @@ export function unlocking(form, id, done) {
   let read;
   let token;
   let needs = [];
+  /** What the vault offers in place of taking a password: how a new one is made. */
+  let first;
 
   const say = (text) => {
     at(".why").textContent = text ?? "";
@@ -30,8 +33,19 @@ export function unlocking(form, id, done) {
     button.textContent = "Unlock";
   };
 
+  const make = async () => {
+    button.disabled = true;
+    say("");
+    const { acted, error } = await browser.runtime.sendMessage({ op: "act", id, action: first.name, input: read() });
+    button.disabled = false;
+    if (acted?.outcome !== "done") return say(acted?.why ?? error ?? "That did not work.");
+    at(".fields").replaceChildren();
+    done();
+  };
+
   form.onsubmit = async (event) => {
     event.preventDefault();
+    if (first) return make();
     // Asked first, while the browser still counts this as the person's click.
     if (needs.length && !(await browser.permissions.request({ origins: needs }))) {
       return say("Without that permission this vault cannot be reached.");
@@ -68,4 +82,10 @@ export function unlocking(form, id, done) {
     say(unlocked?.why ?? answer.error ?? "It was not unlocked.");
   };
   start();
+  browser.runtime.sendMessage({ op: "state", id }).then(({ lock }) => {
+    first = lock && !lock.takes_secret && lock.actions?.find((action) => action.form);
+    if (!first) return;
+    read = drawForm(at(".fields"), first.form);
+    button.textContent = first.title ?? "Go on";
+  });
 }

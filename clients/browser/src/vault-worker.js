@@ -1,8 +1,9 @@
 // The worker of one vault: its engine, and the questions passed in and out. Ending the worker forgets the vault.
 
 import * as glue from "../engine/guacara_web.js";
-import { network, start } from "./engine.js";
+import { around, start } from "./engine.js";
 import { carrying } from "./far.js";
+import * as files from "./files.js";
 
 let next = 0;
 const waiting = new Map();
@@ -15,7 +16,7 @@ const outside = (message) =>
   });
 
 const engine = start(glue, new URL("../engine/guacara_web_bg.wasm", import.meta.url), {
-  ...network((origin) => outside({ origin }), carrying()),
+  ...around((origin) => outside({ origin }), { far: carrying(), files }),
   person: (subject) => outside({ subject }),
 });
 

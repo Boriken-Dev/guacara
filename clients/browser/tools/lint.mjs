@@ -15,7 +15,8 @@ const never = [
   [/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write/, "makes markup out of text"],
   [/\beval\(|new Function\(/, "runs text as code"],
   [/\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\//, "reaches the network", ["src/engine.js", "src/far.js", "manifest.json"]],
-  [/\.submit\(|requestSubmit|\.click\(\)/, "submits or presses something of the page"],
+  // The settings page gives its own file through a link of its own.
+  [/\.submit\(|requestSubmit|\.click\(\)/, "submits or presses something of the page", ["ui/settings.js"]],
   [/onMessageExternal|onConnectExternal|externally_connectable/, "listens to other extensions or to pages"],
 ];
 

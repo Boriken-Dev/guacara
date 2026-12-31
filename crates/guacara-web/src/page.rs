@@ -1,7 +1,7 @@
-//! The page around the engine: its network, its person, and the four functions its worker calls.
+//! The page around the engine: its network, its files, its person, and the four functions its worker calls.
 //!
-//! `exchange`, `carry` and `person` answer with a promise in the page. The worker hands them over as `WebAssembly.Suspending` and
-//! calls `run` through `WebAssembly.promising`, so that here they are calls that wait. One call runs at a time: a second one
+//! `exchange`, `carry`, `file` and `person` answer with a promise in the page. The worker hands them over as
+//! `WebAssembly.Suspending` and calls `run` through `WebAssembly.promising`, so that here they are calls that wait. One call runs at a time: a second one
 //! would share this one's stack.
 
 use alloc::string::String;
@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use guacara_api::error::{bad_value, internal, timed_out, too_large, unreachable, unsupported};
-use guacara_api::{Answer as _, Carried, Carry, Fetch, Fetched, Header, Host, Run};
+use guacara_api::{Answer as _, Carried, Carry, Fetch, Fetched, Filed, Filing, Header, Host, Run};
 use guacara_browser::{Outcome, Person, Refusal, Subject, Verdict};
 use guatiao::library::ProviderError;
 use guatiao::{FromValue, Schema, Secret, ToValue, Value};
@@ -29,10 +29,13 @@ extern "C" {
     /// Takes `message` to the machine `head` names, and answers how many bytes `taken` gives for it.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn carry(head: &[u8], message: Vec<u8>) -> u32;
+    /// Reads the file `name`, or puts `content` in its place, and answers how many bytes `taken` gives for it.
+    #[wasm_bindgen(js_namespace = guacaraPage)]
+    fn file(name: &str, content: Option<Vec<u8>>) -> u32;
     /// Asks the person, and answers a choice, or a number below zero as [`verdict`] reads it.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn person(subject: &[u8]) -> i32;
-    /// Gives what the last `exchange` or `carry` brought.
+    /// Gives what the last `exchange`, `carry` or `file` brought.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn taken(into: &mut [u8]);
 }
@@ -98,6 +101,9 @@ fn brought(length: u32) -> Result<(Back, Zeroizing<Vec<u8>>), ProviderError> {
         Some("timed_out") => Err(timed_out("no answer came in time")),
         Some("too_large") => Err(too_large("the server's answer is too long")),
         Some("not_allowed") => Err(unreachable("this browser may not reach the server yet")),
+        Some("not_kept") => Err(internal(
+            "this browser could not read or keep the vault's file",
+        )),
         Some("wrong") => Err(bad_value(back.why.unwrap_or_default())),
         Some(_) => Err(unreachable("it could not be reached")),
     }
@@ -160,6 +166,13 @@ impl Host for Page {
             Some(_) => Carried::not(guacara_api::Outcome::Refused, back.why.unwrap_or_default()),
         }
         .to_answer()
+    }
+
+    fn file(&self, filing: Filing) -> Result<Value, ProviderError> {
+        let content = filing.content.map(|bytes| bytes.expose().as_ref().to_vec());
+        let (back, content) = brought(file(&filing.name, content))?;
+        // The status is 200 with what was read, and another for none.
+        Filed::holding((back.status == 200).then_some(&content[..])).to_answer()
     }
 }
 

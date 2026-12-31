@@ -9,7 +9,8 @@ use core::fmt;
 
 use guacara::{Guacara, InstanceSettings, Settings};
 use guacara_api::{
-    Caller, Carry, Fetch, Host, Lock, ProviderInfo, Run, SettingUse, Unlocked, Unlocking,
+    Acted, Acting, Caller, Carry, Fetch, Filing, Host, Lock, ProviderInfo, Run, SettingUse,
+    Unlocked, Unlocking,
 };
 use guacara_browser::library::OpenVaults;
 use guacara_browser::{Answer, Desk, Person, Request};
@@ -51,6 +52,14 @@ pub enum Question {
         /// The token of the answer before.
         token: Option<Secret<String>>,
     },
+    /// Does one of the actions its state names.
+    Act {
+        /// The action's name.
+        action: String,
+        /// What the action's form asks for.
+        #[schema(sensitive)]
+        input: Option<Value>,
+    },
     /// Locks it.
     Lock {},
     /// What a paired browser may ask the desktop app, asked of this vault.
@@ -85,6 +94,8 @@ pub struct Reply {
     pub lock: Option<Lock>,
     /// To [`Question::Unlock`].
     pub unlocked: Option<Unlocked>,
+    /// To [`Question::Act`].
+    pub acted: Option<Acted>,
     /// To [`Question::Ask`].
     pub answer: Option<Answer>,
 }
@@ -111,6 +122,10 @@ impl Host for Lent {
 
     fn carry(&self, carry: Carry) -> Result<Value, ProviderError> {
         self.0.carry(carry)
+    }
+
+    fn file(&self, filing: Filing) -> Result<Value, ProviderError> {
+        self.0.file(filing)
     }
 }
 
@@ -274,6 +289,18 @@ impl Opened {
                 match self.guacara.unlock(&self.name, unlocking) {
                     Ok(unlocked) => Reply {
                         unlocked: Some(unlocked),
+                        ..Reply::default()
+                    },
+                    Err(error) => Reply::error(error.to_string()),
+                }
+            }
+            Question::Act { action, input } => {
+                let mut acting = Acting::default();
+                acting.action = action;
+                acting.input = input;
+                match self.guacara.act(&self.name, acting, &caller()) {
+                    Ok(acted) => Reply {
+                        acted: Some(acted),
                         ..Reply::default()
                     },
                     Err(error) => Reply::error(error.to_string()),

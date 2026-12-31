@@ -94,6 +94,20 @@ export const type = (view, fields) => view.run((all) => {
   for (const [name, value] of Object.entries(all)) document.querySelector(name).value = value;
 }, fields);
 export const press = (view, selector) => view.run((at) => document.querySelector(at).click(), selector);
+/** Chooses the first kind of vault whose form shows `selector`. */
+export async function choose(view, selector) {
+  await press(view, "#add");
+  await until(() => view.run("document.getElementById('kind').options.length > 1"), "the kinds");
+  await view.run((wanted) => {
+    const kind = document.getElementById("kind");
+    for (const { value } of [...kind.options]) {
+      kind.value = value;
+      kind.dispatchEvent(new Event("change"));
+      if (document.querySelector(wanted)) return;
+    }
+    throw new Error(`no kind with ${wanted}`);
+  }, selector);
+}
 export const text = (view, selector) => view.run((at) => {
   const seen = document.querySelector(at);
   return seen?.checkVisibility() ? seen.innerText : "";

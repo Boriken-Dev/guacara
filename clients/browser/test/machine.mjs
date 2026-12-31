@@ -1,6 +1,6 @@
 // Another machine for the tests: the `guacara` command, on 127.0.0.1, with one vault of its own. `GUACARA_BUILT` names the
 // folder the command was built in, with its feature `memory`.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,6 +19,34 @@ title = "Mail"
 hosts = ["http://HOST"]
 fields = [{ name = "username", value = "ana", public = true }, { name = "password", value = "${PASSWORD}", kind = "password" }]
 `;
+
+/** What the command lists of the vault file `bytes`, which `password` opens. */
+export function openedHere(bytes, password) {
+  const folder = mkdtempSync(join(tmpdir(), "guacara-copy-"));
+  try {
+    const file = join(folder, "copy.vault");
+    const config = join(folder, "guacara.cfg");
+    writeFileSync(file, bytes);
+    writeFileSync(config, `
+[instances.keys]
+provider = "guacara_secrets_memory"
+[[instances.keys.settings.items]]
+id = "copy"
+title = "copy"
+fields = [{ name = "password", value = ${JSON.stringify(password)}, kind = "password" }]
+[instances.copy]
+provider = "file"
+unlock_with = "secret:keys/copy#password"
+settings = { path = ${JSON.stringify(file)} }
+`, { mode: 0o600 });
+    const env = { ...process.env, GUACARA_NO_REAL_STORE: "1" };
+    const args = ["--config", config, "list", "copy"];
+    const { stdout, stderr } = spawnSync(join(built, "guacara"), args, { env, encoding: "utf8" });
+    return `${stdout}${stderr}`;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 /**
  * The machine: `pair()` shows a PIN and gives it with its address, and `serve()` its address. `origins`

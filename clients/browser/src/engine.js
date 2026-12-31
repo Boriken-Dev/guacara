@@ -1,17 +1,17 @@
 // One vault of this browser's own: the library in WebAssembly, asked in JSON. What waits in the library waits for a
 // promise here, so one question runs at a time.
 
-/** What the library may need of the page: a server, another machine, and an answer of the person. */
-const suspends = ["exchange", "carry", "person"];
+/** What the library may need of the page: a server, another machine, a file, and an answer of the person. */
+const suspends = ["exchange", "carry", "file", "person"];
 
 const text = new TextEncoder();
 const words = new TextDecoder();
 
 /**
- * The page's half of the network. `allowed(origin)` says whether this browser may reach a server, and `far` takes a
- * message to another machine.
+ * What the page does for the library. `allowed(origin)` says whether this browser may reach a server, `far` takes a
+ * message to another machine, and `files` reads and writes what the browser keeps.
  */
-export function network(allowed, far, ask = fetch) {
+export function around(allowed, { far, files, ask = fetch } = {}) {
   let kept = new Uint8Array();
   const keep = (back, body = new Uint8Array()) => {
     const head = text.encode(JSON.stringify(back));
@@ -59,6 +59,18 @@ export function network(allowed, far, ask = fetch) {
         return keep({ fault: error?.fault ?? "unreachable", why: error?.fault ? error.message : undefined });
       }
     },
+    async file(name, content) {
+      try {
+        if (!content) {
+          const bytes = await files.read(name);
+          return bytes ? keep({ status: 200 }, bytes) : keep({ status: 404 });
+        }
+        await files.write(name, content);
+        return keep({ status: 204 });
+      } catch {
+        return keep({ fault: "not_kept" });
+      }
+    },
     taken(into) {
       into.set(kept);
       kept.fill(0);
@@ -68,8 +80,8 @@ export function network(allowed, far, ask = fetch) {
 }
 
 /**
- * Starts the engine from its loader `glue` and its file `source` (what `init` takes), over `page`: the three of
- * `network`, and `person(subject)`, which gives a choice, -1 for a no or -2 when nobody answers. Gives a
+ * Starts the engine from its loader `glue` and its file `source` (what `init` takes), over `page`: the four of
+ * `around`, and `person(subject)`, which gives a choice, -1 for a no or -2 when nobody answers. Gives a
  * function that takes a question and gives its answer. Each needs a worker of its own: the loader and `guacaraPage`
  * are one for all of it.
  */
@@ -77,6 +89,7 @@ export async function start(glue, source, page) {
   globalThis.guacaraPage = {
     exchange: page.exchange,
     carry: page.carry,
+    file: page.file,
     taken: page.taken,
     person: async (subject) => page.person(JSON.parse(words.decode(subject))),
   };

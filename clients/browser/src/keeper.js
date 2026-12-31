@@ -8,7 +8,8 @@ export class Keeper {
   #outside;
   #idle;
   #open = new Map();
-  #locked = new Set();
+  /** The locked ones, each with how it said it stands, or null when it was not asked. */
+  #locked = new Map();
 
   /**
    * `start()` gives a new worker. `outside` answers what a worker asks of the page: `allowed(origin, id)` for the vault
@@ -30,7 +31,8 @@ export class Keeper {
   async ask(vault, question) {
     if (question.op === "lock") return this.lock(vault.id);
     if (this.#locked.has(vault.id)) {
-      if (question.op === "state") return { lock: locked };
+      const lock = this.#locked.get(vault.id);
+      if (question.op === "state" && lock) return { lock };
       if (question.op === "ask") return { answer: { outcome: "locked" } };
     }
     let kept = this.#open.get(vault.id);
@@ -48,8 +50,9 @@ export class Keeper {
     kept.busy += 1;
     const answer = await this.#send(kept, question);
     kept.busy -= 1;
-    if (answer.unlocked?.outcome === "done") this.#locked.delete(vault.id);
-    if (answer.lock?.state === "locked" || answer.answer?.outcome === "locked") this.#locked.add(vault.id);
+    if ((answer.unlocked ?? answer.acted)?.outcome === "done") this.#locked.delete(vault.id);
+    if (answer.lock?.state === "locked") this.#locked.set(vault.id, answer.lock);
+    if (answer.answer?.outcome === "locked") this.#lockedNow(vault.id, null);
     await this.#rest(vault.id, kept);
     return answer;
   }
@@ -66,8 +69,13 @@ export class Keeper {
   lock(id) {
     const kept = this.#open.get(id);
     if (kept) this.#end(id, kept, "the vault was locked");
-    this.#locked.add(id);
+    this.#lockedNow(id, locked);
     return { lock: locked };
+  }
+
+  /** What a locked vault said of itself stays. */
+  #lockedNow(id, lock) {
+    if (!this.#locked.has(id)) this.#locked.set(id, lock);
   }
 
   /** Locks a vault and knows no more of it: it was changed or taken out. */

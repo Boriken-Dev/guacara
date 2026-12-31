@@ -2,6 +2,7 @@
 // tab's address. The popup and the settings page ask it by message; a web page and its scripts cannot.
 
 import { fillTab, frontTab, lookAt, saveTab } from "./filling.js";
+import * as files from "./files.js";
 import { fromKeeper, keeping } from "./keeping.js";
 import { Link, not } from "./link.js";
 import * as own from "./own.js";
@@ -146,9 +147,12 @@ const asked = {
   async drop({ id }) {
     await keeper.forget(id);
     await own.drop(id);
+    await files.remove(id);
     return null;
   },
   unlock: ({ id, secret, input, token }) => askOwn(id, { op: "unlock", secret, input, token }),
+  state: ({ id }) => askOwn(id, { op: "state" }),
+  act: ({ id, action, input }) => askOwn(id, { op: "act", action, input }),
   lock: ({ id }) => askOwn(id, { op: "lock" }),
   minutes: () => own.minutes(),
   async setMinutes({ minutes }) {

@@ -25,9 +25,9 @@ const answers = {
   open({ settings: given }) {
     if (given.account === "nobody") return { error: "there is no such account" };
     server = given.server;
-    return { lock: { state: "locked" } };
+    return { lock: { state: "locked", takes_secret: true } };
   },
-  state: () => ({ lock: { state: open ? "unlocked" : "locked" } }),
+  state: () => ({ lock: { state: open ? "unlocked" : "locked", takes_secret: !open } }),
   async unlock({ secret, input, token }) {
     if (!(await outside({ origin: server }))) return { unlocked: { outcome: "unreachable", why: "no way there" } };
     if (token) {

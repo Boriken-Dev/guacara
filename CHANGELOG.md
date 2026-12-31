@@ -29,6 +29,10 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- The browser extension keeps vaults itself, with no server and no app: each is an encrypted file in the browser's storage, the same as the
+  app's. Its settings save a copy of one, and take one in.
+- `Host::file`: a provider with no files where it runs has its host keep them (`Filing`, `Filed`); `FileStore::at_the_host` is a vault
+  over it. `guacara_sealed` makes and opens a file in a `Place`, a path or a `Kept` of the caller's; `path()` is now `place()`.
 - The browser extension uses the vaults of other machines' Guácaras, with no app on the computer: it pairs by the PIN such a machine
   shows and connects over `ws://` or `wss://`. `serve.browser_origins` says which browsers may connect; absent, this extension in Chrome,
   Edge and Chromium.

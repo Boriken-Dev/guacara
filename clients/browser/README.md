@@ -1,7 +1,7 @@
 # Guácara for the browser
 
-Fills and saves logins from vaults it opens itself, on a Bitwarden server or in Guácara on another machine, and from the
-[Guácara](https://github.com/Boriken-Dev/guacara) app when it runs on the same computer. Neither needs the other. For Chrome,
+Fills and saves logins from vaults it opens itself, on a Bitwarden server, in Guácara on another machine or in an encrypted file
+the browser keeps, and from the [Guácara](https://github.com/Boriken-Dev/guacara) app when it runs on the same computer. Neither needs the other. For Chrome,
 Edge and Chromium 137 and later, and Firefox 153 and later.
 
 ## What it does
@@ -30,6 +30,11 @@ To load it from this folder, first build the part that opens vaults: Rust with t
 
 A vault of its own: in the extension's settings choose **Add a vault**, then unlock it from the popup. The browser asks once
 whether the extension may reach that server.
+
+A vault that is nowhere else: choose **Add a vault**, the kind **File**, and the password that opens it. It is an encrypted file in this
+browser's own storage: removing the extension, or clearing its data, deletes it, so use **Save a copy** in the settings now and then. The
+copy is a vault file like the app's: Guácara on a computer opens it, and **Add a vault** takes it, or a file of the app's, back in. The two do not
+follow each other's changes.
 
 The vaults of another machine: have Guácara there listen at an address that begins with `ws://` or `wss://`
 (`serve.listen = "ws://0.0.0.0:7722"`), and add a machine there, which shows a PIN. Here choose **Add a vault**, the kind **Another
@@ -64,7 +69,8 @@ Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox*
 | `nativeMessaging` | to start `guacara native-host`, the way to the app |
 | `activeTab` | the address and the page of the tab in front, only after your click or shortcut there |
 | `scripting` | to look for the fields in that tab, fill them, and read them when you press **Save this login** |
-| `storage` | the settings of its own vaults, an id it gives their servers, its own keys and each paired app's public id and name; no login, no password |
+| `storage` | the settings of its own vaults, an id it gives their servers, its own keys and each paired app's public id and name; no password, and no login but in an encrypted vault file |
+| `unlimitedStorage` | so that the browser does not clear away a vault it keeps itself when the disk is short |
 | `offscreen` | Chrome only: a page nobody sees, where the open vaults are while the extension's worker sleeps |
 | a server's address | asked for when a vault is first unlocked, for that server alone |
 

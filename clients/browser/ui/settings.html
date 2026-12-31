@@ -21,8 +21,8 @@
       <section id="vaults">
         <h2>Vaults in this browser</h2>
         <p class="muted">
-          A vault here is this browser's own: it needs no program on this computer. Its settings are kept in this
-          browser, and its password never is.
+          A vault here is this browser's own: it needs no program on this computer. It is on a server, on another
+          machine, or in a file this browser keeps. Its password is never kept.
         </p>
         <ul id="own" class="list"></ul>
         <button id="add">Add a vault</button>
@@ -41,11 +41,28 @@
               </span>
             </small>
           </label>
+          <label id="file-row" hidden>
+            A vault file you have already
+            <input id="file" type="file">
+            <small class="muted">
+              Leave it empty for a new vault. Your file stays as it is: this browser keeps a copy.
+            </small>
+          </label>
+          <p id="kept-here" class="muted" hidden>
+            This vault is an encrypted file that only this browser has. Removing the extension, or clearing its data,
+            deletes the vault: save a copy now and then. Guácara on a computer opens the same file.
+          </p>
           <p id="vault-why" class="why" role="status" hidden></p>
           <div class="row">
             <button class="main">Save</button>
             <button id="cancel" type="button">Cancel</button>
           </div>
+        </form>
+        <form id="first" hidden>
+          <p>One more step for <b class="name"></b></p>
+          <div class="fields"></div>
+          <p class="why" role="status" hidden></p>
+          <button class="main"></button>
         </form>
         <label>
           Lock an open vault after this many minutes without use
@@ -95,12 +112,17 @@
             A vault of this browser's own while it is open: it is downloaded, opened here, and forgotten when it locks.
             Your browser asks you before a server is reached for the first time.
           </li>
+          <li>
+            A vault this browser keeps itself is on this computer's disk, encrypted, and goes nowhere else.
+          </li>
         </ul>
       </section>
     </main>
     <template id="own-vault">
       <li>
         <span class="name"></span>
+        <span class="muted where"></span>
+        <button class="copy" hidden>Save a copy</button>
         <button class="change">Change</button>
         <button class="drop">Remove</button>
       </li>

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join as path } from "node:path";
 import { after, before, test } from "node:test";
 
-import { network, start } from "../src/engine.js";
+import { around, start } from "../src/engine.js";
 import { PASSWORD, built, machine } from "./machine.mjs";
 import { loader, root } from "./stand-in.mjs";
 
@@ -59,7 +59,7 @@ test("its logins are listed and filled through the engine, as those of any vault
   there.asksNobody();
   const serving = await there.serve();
 
-  const page = { ...network(async () => true, far.carrying(mine)), person: async () => -1 };
+  const page = { ...around(async () => true, { far: far.carrying(mine) }), person: async () => -1 };
   const wasm = readFileSync(path(root, "engine/guacara_web_bg.wasm"));
   const ask = await start(await import(`file://${loader.replaceAll("\\", "/")}`), wasm, page);
   const { providers } = await ask({ op: "providers" });
