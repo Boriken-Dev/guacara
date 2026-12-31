@@ -15,6 +15,7 @@ mod error;
 #[cfg(feature = "http")]
 mod fetch;
 mod guacara;
+#[cfg(not(target_family = "wasm"))]
 mod host;
 #[cfg(feature = "inject")]
 pub mod inject;
@@ -64,6 +65,7 @@ pub use guacara::{Builder, Changes, Guacara, Library};
 #[cfg(feature = "share")]
 #[cfg_attr(docsrs, doc(cfg(feature = "share")))]
 pub use guacara_link::{Identity, PeerId};
+#[cfg(not(target_family = "wasm"))]
 pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;

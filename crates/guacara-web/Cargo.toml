@@ -1,0 +1,37 @@
+[package]
+name = "guacara-web"
+description = "Guácara in a page's WebAssembly: one vault of the browser extension's own, asked in JSON"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish.workspace = true
+readme = "README.md"
+exclude = [".*", "*.local.*"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+guacara-api = { workspace = true }
+guacara = { workspace = true }
+guacara-browser = { workspace = true, features = ["library"] }
+# The providers that need nothing but the network.
+guacara-providers = { workspace = true, features = ["bitwarden"] }
+guatiao = { workspace = true }
+# A page speaks JSON.
+guatiao-serde = { workspace = true, features = ["json"] }
+zeroize = { workspace = true }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# Exactly the version of the `wasm-bindgen` command that writes the loader. MIT OR Apache-2.0.
+wasm-bindgen = "=0.2.130"
+# The page's `crypto.getRandomValues` as the random source of the ciphers.
+getrandom = { workspace = true, features = ["wasm_js"] }
+
+[dev-dependencies]
+guacara-api = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

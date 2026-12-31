@@ -2,11 +2,11 @@
 //! letting the system show its own window.
 
 use core::time::Duration;
-use std::time::Instant;
 
 use guacara_api::guatiao::{Alloc, FromValue, Schema, Secret, Value};
 use guacara_api::question::{MAX_TEXT, plain};
 use guacara_api::{Answer, Caller, Lock, LockState, Outcome, SecretProvider, Stating, Unlocking};
+use web_time::Instant;
 
 use crate::ask::{Ask, Asked};
 use crate::error::Error;

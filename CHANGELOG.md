@@ -165,6 +165,8 @@ All notable changes to this project are documented here. The format is based on
   password, and a random mark renewed at every save, so two copies show as one vault until either is changed; a file gets both
   the first time it is saved. `Guacara::vaults` asks an instance, and a paired machine asks with `Link::vaults` (`Asking::vaults`):
   it is told of the vaults it may use, with what it may do there, never of a third machine's.
+- `guacara`, the Bitwarden provider and `guacara-browser`'s `desk`, `site`, `login` and `message` build for `wasm32-unknown-unknown`: with
+  no programs, no libraries from files and a page's clock. `guacara_browser::Desk` answers a browser's request from any `Vaults`.
 - `Builder::reads_settings`: a program that keeps its vaults' settings in its own configuration says what its own references
   (`file:…`) stand for in a sensitive one.
 - `guacara`: `Builder::lends` looks for providers in a registry the program goes on using itself, after the library's own.

@@ -37,7 +37,8 @@ the repository fits together and how to work in it.
 | `crates/guacara/` | the library a host links; it depends on no provider |
 | `crates/guacara-providers/` | the only list of the providers built into the command and the app, one feature each |
 | `crates/guacara-cli/` | the `guacara` command: one module per subcommand; `src/bin/guacara.rs` only parses |
-| `crates/guacara-browser/` | the browser link: the app's service, the relay behind `guacara native-host`; depends on `guacara-api`, never on `guacara` |
+| `crates/guacara-browser/` | the browser link: the app's service, the relay behind `guacara native-host`; it depends on `guacara` only with its feature `library` |
+| `crates/guacara-web/` | the engine of the browser extension's own vaults, for `wasm32-unknown-unknown`; built by `clients/browser/tools/build.mjs` |
 | `crates/guacara-sealed/` | the sealed file, with no dependency on the rest of the workspace so it can move unchanged |
 | `crates/guacara-link/` | the link between two machines; it carries requests and decides nothing: grants are `crates/guacara/src/peers.rs` |
 | `providers/secrets/<name>/` | one provider: an ordinary library, tested without a host |

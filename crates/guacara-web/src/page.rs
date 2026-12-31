@@ -1,0 +1,172 @@
+//! The page around the engine: its network, its person, and the four functions its worker calls.
+//!
+//! `exchange` and `person` answer with a promise in the page. The worker hands them over as `WebAssembly.Suspending` and
+//! calls `run` through `WebAssembly.promising`, so that here they are calls that wait. One call runs at a time: a second one
+//! would share this one's stack.
+
+use alloc::string::String;
+use alloc::vec;
+use alloc::vec::Vec;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use guacara_api::error::{bad_value, internal, timed_out, too_large, unreachable, unsupported};
+use guacara_api::{Answer as _, Fetch, Fetched, Header, Host, Run};
+use guacara_browser::{Outcome, Person, Refusal, Subject, Verdict};
+use guatiao::library::ProviderError;
+use guatiao::{FromValue, Schema, Secret, ToValue, Value};
+use guatiao_serde::Presentation;
+use guatiao_serde::text::json;
+use wasm_bindgen::prelude::wasm_bindgen;
+use zeroize::{Zeroize as _, Zeroizing};
+
+use crate::engine::Engine;
+
+#[wasm_bindgen]
+extern "C" {
+    /// Makes the HTTP exchange `head` describes with `body`, and answers how many bytes `taken` gives for it.
+    #[wasm_bindgen(js_namespace = guacaraPage)]
+    fn exchange(head: &[u8], body: Option<Vec<u8>>) -> u32;
+    /// Asks the person, and answers a choice, or a number below zero as [`verdict`] reads it.
+    #[wasm_bindgen(js_namespace = guacaraPage)]
+    fn person(subject: &[u8]) -> i32;
+    /// Gives what the last exchange brought.
+    #[wasm_bindgen(js_namespace = guacaraPage)]
+    fn taken(into: &mut [u8]);
+}
+
+/// The most bytes an answer's body holds when the request names no limit.
+const MAX_RESPONSE: u64 = 64 * 1024 * 1024;
+/// The longest an exchange takes when the request names no limit.
+const TIMEOUT_MS: u64 = 60_000;
+
+/// What the page is told of an exchange. The body goes beside it.
+#[derive(ToValue, FromValue, Schema, Debug)]
+struct Head {
+    method: String,
+    url: String,
+    headers: Vec<Named>,
+    timeout_ms: u64,
+    max_response_bytes: u64,
+}
+
+/// What the page answers, before the body's bytes: its length in four bytes, the lowest first, then this.
+#[derive(ToValue, FromValue, Schema, Debug)]
+struct Back {
+    fault: Option<String>,
+    #[map(default)]
+    status: u16,
+    #[map(default)]
+    headers: Vec<Named>,
+}
+
+#[derive(ToValue, FromValue, Schema, Debug)]
+struct Named {
+    name: String,
+    value: Secret<String>,
+}
+
+struct Page;
+
+impl Host for Page {
+    fn run(&self, _: Run) -> Result<Value, ProviderError> {
+        Err(unsupported("a browser runs no programs"))
+    }
+
+    fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
+        if !(fetch.url.starts_with("https://")
+            || fetch.allow_http && fetch.url.starts_with("http://"))
+        {
+            return Err(bad_value("the address is not one that may be asked"));
+        }
+        let head = Head {
+            method: fetch.method,
+            url: fetch.url,
+            headers: fetch
+                .headers
+                .into_iter()
+                .map(|Header { name, value, .. }| Named { name, value })
+                .collect(),
+            timeout_ms: fetch.timeout_ms.unwrap_or(TIMEOUT_MS),
+            max_response_bytes: fetch.max_response_bytes.unwrap_or(MAX_RESPONSE),
+        };
+        let head = json::to_string_of(&head, Presentation::new())
+            .map(Zeroizing::new)
+            .map_err(|_| internal("the request could not be written"))?;
+        let body = fetch.body.map(|body| body.expose().as_ref().to_vec());
+        let mut all = Zeroizing::new(vec![0; exchange(head.as_bytes(), body) as usize]);
+        taken(&mut all);
+        let broken = || internal("the page's answer could not be read");
+        let (length, rest) = all.split_first_chunk::<4>().ok_or_else(broken)?;
+        let (head, body) = rest
+            .split_at_checked(u32::from_le_bytes(*length) as usize)
+            .ok_or_else(broken)?;
+        let back = core::str::from_utf8(head)
+            .ok()
+            .and_then(|text| json::from_str_as::<Back>(text, Presentation::new()).ok())
+            .ok_or_else(broken)?;
+        match back.fault.as_deref() {
+            None => {}
+            Some("timed_out") => return Err(timed_out("the server did not answer in time")),
+            Some("too_large") => return Err(too_large("the server's answer is too long")),
+            Some("not_allowed") => {
+                return Err(unreachable("this browser may not reach the server yet"));
+            }
+            Some(_) => return Err(unreachable("the server could not be reached")),
+        }
+        let mut fetched = Fetched::new(back.status, body);
+        fetched.headers = back
+            .headers
+            .into_iter()
+            .map(|Named { name, value }| Header::new(name, value.expose().as_str()))
+            .collect();
+        fetched.to_answer()
+    }
+}
+
+struct AtThePage;
+
+impl Person for AtThePage {
+    fn ask(&self, subject: Subject) -> Result<Verdict, Refusal> {
+        let saves = matches!(subject, Subject::Save { .. });
+        let asked = json::to_string_of(&subject, Presentation::new())
+            .map_err(|_| Refusal::new(Outcome::Failed, "the question could not be written"))?;
+        match person(asked.as_bytes()) {
+            choice @ 0.. if saves => Ok(Verdict::Save(choice.unsigned_abs())),
+            0.. => Ok(Verdict::Yes),
+            -1 => Err(Refusal::new(Outcome::Refused, "you said no")),
+            _ => Err(Refusal::new(Outcome::TimedOut, "nobody answered in time")),
+        }
+    }
+}
+
+static ENGINE: Mutex<Option<Engine>> = Mutex::new(None);
+/// The question before `run`, and its answer after.
+static HELD: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+fn held() -> MutexGuard<'static, Vec<u8>> {
+    HELD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Hands the next question over, as JSON.
+#[wasm_bindgen]
+pub fn question(text: Vec<u8>) {
+    *held() = text;
+}
+
+/// Answers it. Called through `WebAssembly.promising`.
+#[wasm_bindgen]
+pub fn run() {
+    let mut asked = core::mem::take(&mut *held());
+    let mut engine = ENGINE.lock().unwrap_or_else(PoisonError::into_inner);
+    let answer = engine
+        .get_or_insert_with(|| Engine::new(Page, AtThePage))
+        .ask(&asked);
+    asked.zeroize();
+    *held() = answer.as_bytes().to_vec();
+}
+
+/// Gives the answer, once.
+#[wasm_bindgen]
+pub fn answer() -> Vec<u8> {
+    core::mem::take(&mut *held())
+}

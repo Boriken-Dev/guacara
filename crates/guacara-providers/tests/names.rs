@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 /// Where a provider's name would be a rule for it, and the endings of the files that hold code there.
-const PLACES: [(&str, &str); 8] = [
+const PLACES: [(&str, &str); 10] = [
     ("crates/guacara-api/src", "rs"),
     ("crates/guacara/src", "rs"),
     ("crates/guacara-cli/src", "rs"),
@@ -12,7 +12,9 @@ const PLACES: [(&str, &str); 8] = [
     ("crates/guacara-browser/src", "rs"),
     ("crates/guacara-native/src", "rs"),
     ("app/lib", "dart"),
+    ("crates/guacara-web/src", "rs"),
     ("clients/browser/src", "js"),
+    ("clients/browser/ui", "js"),
 ];
 
 fn files(dir: &Path, ending: &str, found: &mut Vec<PathBuf>) {
