@@ -10,6 +10,7 @@ use std::sync::{Mutex, PoisonError};
 
 use guacara_api::question::{MAX_LISTED, MAX_TEXT, first_few, plain};
 use guacara_api::{ItemInfo, Looked, Read, Reference, Writing};
+use guatiao::{FromValue, Schema, ToValue};
 
 use crate::login;
 use crate::message::{Answer, Filled, Login, MAX_LOGINS, Match, Outcome, Refusal, Request, Want};
@@ -57,7 +58,8 @@ pub trait Vaults: Send + Sync {
 
 /// What the person is asked. What comes from an item or the browser is made fit for one line of a question
 /// ([`guacara_api::question`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+#[map(tag = "ask", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Subject {
     /// Whether to pair a browser. The code is the one the browser shows.
@@ -104,7 +106,7 @@ pub enum Subject {
 }
 
 /// A login that can be updated, as shown to the person.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 pub struct UpdateLogin {
     /// The vault's name.
     pub vault: String,

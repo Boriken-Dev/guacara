@@ -10,6 +10,8 @@ pub mod desk;
 pub mod door;
 #[cfg(not(target_family = "wasm"))]
 pub mod host;
+#[cfg(feature = "library")]
+pub mod library;
 pub mod login;
 pub mod message;
 #[cfg(not(target_family = "wasm"))]

@@ -12,144 +12,24 @@ use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::PeerStore;
 use coqui_peer::storage::Folder;
-use guacara::Guacara;
-use guacara_api::{Caller, ItemInfo, LockState, Looked, Looking, Outcome, Read, Reading, Writing};
+use guacara_browser::library::OpenVaults;
 use guacara_browser::pairings::Pairings;
-use guacara_browser::{Host, Service, Standing, Subject, Vaults, door};
+use guacara_browser::{Host, Service, Subject, door};
 
 use crate::model::{Asked, BrowserQuestion, BrowserUpdate, Browsers, PairedBrowser};
-use crate::provider::{Opened, PAGE, PAGES};
+use crate::provider::Opened;
 
 /// Who every call for a browser is made for: apart from the window's own, and never attended, so that nothing a
 /// browser asks can put a password prompt in front of the person.
 pub const BROWSER_CALLER: &str = "guacara-browser";
 
-fn caller() -> Caller {
-    Caller::new(BROWSER_CALLER)
-}
-
-/// The library as a browser may use it: open vaults only, and none is opened for it.
-struct Shared(Arc<RwLock<Opened>>);
-
-impl Shared {
-    /// A handle that opens no vault, used without the lock: a slow vault keeps the window from nothing.
-    fn library(&self) -> Guacara {
-        let opened = self.0.read().unwrap_or_else(PoisonError::into_inner);
-        opened.guacara.clone().without_unlocking()
-    }
-
-    fn is_open(guacara: &Guacara, vault: &str) -> bool {
-        guacara
-            .state(vault, &caller())
-            .is_ok_and(|lock| lock.state == LockState::Unlocked)
-    }
-}
-
-impl Vaults for Shared {
-    fn standing(&self) -> Standing {
-        let mut standing = Standing::default();
-        for info in self.library().instances(&caller()) {
-            match info.state {
-                Some(LockState::Unlocked) => standing.open += 1,
-                Some(LockState::Locked) => standing.locked += 1,
-                _ => {}
-            }
-        }
-        standing
-    }
-
-    fn items(&self) -> Vec<(String, ItemInfo)> {
-        let guacara = self.library();
-        let mut items = Vec::new();
-        for info in guacara.instances(&caller()) {
-            if info.state != Some(LockState::Unlocked) {
-                continue;
-            }
-            let mut after = None;
-            for _ in 0..PAGES {
-                let mut listing = guacara_api::Listing::default();
-                listing.after.clone_from(&after);
-                listing.limit = Some(PAGE);
-                listing.caller = caller();
-                let Ok(listed) = guacara.list(&info.name, listing) else {
-                    break;
-                };
-                items.extend(
-                    listed
-                        .items
-                        .into_iter()
-                        .map(|each| (info.name.clone(), each)),
-                );
-                match listed.next {
-                    Some(next) if after.as_ref() != Some(&next) => after = Some(next),
-                    _ => break,
-                }
-            }
-        }
-        items
-    }
-
-    fn look(&self, vault: &str, item: &str) -> Looked {
-        let guacara = self.library();
-        if !Self::is_open(&guacara, vault) {
-            return Looked::not(Outcome::Locked, "the vault is not open");
-        }
-        let mut looking = Looking::default();
-        item.clone_into(&mut looking.item);
-        looking.caller = caller();
-        guacara
-            .look(vault, looking)
-            .unwrap_or_else(|error| Looked::not(Outcome::Unavailable, error.to_string()))
-    }
-
-    fn read(&self, vault: &str, item: &str, fields: Vec<String>) -> Read {
-        let guacara = self.library();
-        if !Self::is_open(&guacara, vault) {
-            return Read::not(Outcome::Locked, "the vault is not open");
-        }
-        let mut reading = Reading::default();
-        reading.item = item.to_owned();
-        reading.fields = fields;
-        reading.caller = caller();
-        reading.caller.purpose = Some("fill a login in a web page".to_owned());
-        guacara
-            .read(vault, reading)
-            .unwrap_or_else(|error| Read::not(Outcome::Unavailable, error.to_string()))
-    }
-
-    fn writable(&self) -> Vec<String> {
-        let guacara = self.library();
-        let caller = caller();
-        guacara
-            .instances(&caller)
-            .into_iter()
-            .filter(|info| info.state == Some(LockState::Unlocked))
-            .filter(|info| {
-                guacara
-                    .describe(&info.name, &caller)
-                    .is_ok_and(|provider| provider.can_write)
-            })
-            .map(|info| info.name)
-            .collect()
-    }
-
-    fn write(&self, vault: &str, mut writing: Writing) -> Outcome {
-        let guacara = self.library();
-        if !Self::is_open(&guacara, vault) {
-            return Outcome::Locked;
-        }
-        writing.caller = caller();
-        writing.caller.purpose = Some("save a login from a web page".to_owned());
-        if !guacara
-            .describe(vault, &writing.caller)
-            .is_ok_and(|provider| provider.can_write)
-        {
-            return Outcome::Refused;
-        }
-        guacara
-            .write(vault, writing)
-            .map_or(Outcome::Unavailable, |written| written.outcome)
-    }
+/// The library's open vaults. It is held no longer than it takes to make a handle: a slow vault keeps the window from nothing.
+fn vaults(library: &Arc<RwLock<Opened>>) -> OpenVaults {
+    let library = Arc::clone(library);
+    OpenVaults::new(BROWSER_CALLER, move || {
+        let opened = library.read().unwrap_or_else(PoisonError::into_inner);
+        opened.guacara.clone()
+    })
 }
 
 /// The link, on or off, and what outlives it: the browsers that were paired.
@@ -225,7 +105,7 @@ impl Link {
         }
         .map_err(|error| error.to_string())?;
         let peers: Arc<dyn PeerStore> = self.pairings.clone();
-        let service = Service::new(Arc::new(Shared(Arc::clone(library))), peers, identity);
+        let service = Service::new(Arc::new(vaults(library)), peers, identity);
         Host::start(service, &name).map_err(|error| error.to_string())
     }
 

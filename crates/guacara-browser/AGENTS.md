@@ -1,7 +1,7 @@
 # `guacara-browser` — API header
 
 Header-file-style reference: every public item with its contract and gotchas. It ships inside the package and is
-self-contained. No Cargo features. MSRV 1.89, edition 2024, no `unsafe`. Every call blocks.
+self-contained. One Cargo feature, off by default: `library` (`library::OpenVaults`, depends on `guacara`). MSRV 1.89, edition 2024, no `unsafe`. Every call blocks.
 
 On a `wasm` target there are `desk`, `login`, `message` and `site` alone: the rest needs a system.
 
@@ -30,6 +30,7 @@ Service::is_stopped(&self) -> bool
 Host::start(service: Service, name: &PipeName) -> Result<Host, DoorError>     // threads of its own; drop ends it
 Host::service(&self) -> &Service
 
+library::OpenVaults::new(who: impl Into<String>, library: impl Fn() -> Guacara + Send + Sync + 'static) -> OpenVaults   // Vaults
 Desk::new(vaults: Arc<dyn Vaults>) -> Desk            // what a browser is answered, with no link: `Service` decides with it
 Desk::answer(&self, browser: &str, request: &Request, person: &dyn Person) -> Answer   // Show: done, and nothing more
 pub trait Person {

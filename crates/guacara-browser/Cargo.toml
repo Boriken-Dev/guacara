@@ -10,7 +10,13 @@ publish.workspace = true
 readme = "README.md"
 exclude = [".*", "*.local.*"]
 
+[features]
+default = []
+# `library::OpenVaults`: the vaults of a `guacara::Guacara` as a browser may use them.
+library = ["dep:guacara"]
+
 [dependencies]
+guacara = { workspace = true, optional = true }
 # Items, references and answers; `guatiao` is named only through it.
 guacara-api = { workspace = true }
 guatiao = { workspace = true }
