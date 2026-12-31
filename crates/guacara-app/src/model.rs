@@ -170,6 +170,10 @@ pub enum Outcome {
     NeedsInput,
     /// Several items answer the name.
     Ambiguous,
+    /// The vault at the other end of a link cannot do this at all.
+    Unsupported,
+    /// The vault keeps the item under a key it does not hold.
+    Sealed,
     /// A word this build does not know. Not done.
     Unknown,
 }
@@ -447,6 +451,12 @@ pub struct Item {
     /// Whether this app holds a lease of it, which reads go under.
     #[map(default)]
     pub leased: bool,
+    /// Whether another program made it: it is read and removed here, and changed there.
+    #[map(default)]
+    pub foreign: bool,
+    /// Who can open it, when its vault cannot; empty when it can.
+    #[map(default)]
+    pub sealed_for: Vec<String>,
 }
 
 /// The items of an instance.

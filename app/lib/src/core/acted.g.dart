@@ -138,6 +138,10 @@ enum ActedOutcome {
   needsInput('needs_input'),
   /// Several items answer the name.
   ambiguous('ambiguous'),
+  /// The vault at the other end of a link cannot do this at all.
+  unsupported('unsupported'),
+  /// The vault keeps the item under a key it does not hold.
+  sealed('sealed'),
   /// A word this build does not know. Not done.
   unknown('unknown');
 
@@ -175,6 +179,8 @@ final class ActedItem {
     this.statusEndsIn,
     this.actions,
     this.leased,
+    this.foreign,
+    this.sealedFor,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -234,6 +240,8 @@ final class ActedItem {
         g.listOf(ActedItemActionsItem.fromDart),
       ),
       leased: g.optional(map, 'leased', path, g.readBool),
+      foreign: g.optional(map, 'foreign', path, g.readBool),
+      sealedFor: g.optional(map, 'sealed_for', path, g.listOf(g.readString)),
     );
   }
 
@@ -276,6 +284,12 @@ final class ActedItem {
   /// Whether this app holds a lease of it, which reads go under.
   final bool? leased;
 
+  /// Whether another program made it: it is read and removed here, and changed there.
+  final bool? foreign;
+
+  /// Who can open it, when its vault cannot; empty when it can.
+  final List<String>? sealedFor;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'reference': reference,
@@ -291,6 +305,8 @@ final class ActedItem {
     'status_ends_in': ?statusEndsIn,
     if (actions case final v?) 'actions': [for (final x11 in v) x11.toDart()],
     'leased': ?leased,
+    'foreign': ?foreign,
+    'sealed_for': ?sealedFor,
   };
 
   /// This as a value.
@@ -312,7 +328,9 @@ final class ActedItem {
           g.equal(status, other.status) &&
           g.equal(statusEndsIn, other.statusEndsIn) &&
           g.equal(actions, other.actions) &&
-          g.equal(leased, other.leased);
+          g.equal(leased, other.leased) &&
+          g.equal(foreign, other.foreign) &&
+          g.equal(sealedFor, other.sealedFor);
 
   @override
   int get hashCode => g.hashAll([
@@ -330,6 +348,8 @@ final class ActedItem {
     statusEndsIn,
     actions,
     leased,
+    foreign,
+    sealedFor,
   ]);
 
   @override
@@ -346,7 +366,9 @@ final class ActedItem {
       'status: $status, '
       'statusEndsIn: $statusEndsIn, '
       'actions: $actions, '
-      'leased: $leased)';
+      'leased: $leased, '
+      'foreign: $foreign, '
+      'sealedFor: $sealedFor)';
 }
 
 final class ActedItemPlacesItem {

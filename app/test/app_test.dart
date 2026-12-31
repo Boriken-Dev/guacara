@@ -819,6 +819,39 @@ void main() {
       expect(find.text('Wiki'), findsOneWidget);
     });
 
+    testWidgets('an item that cannot be changed here says why', (tester) async {
+      core.add(
+        'vault',
+        unlocked: true,
+        holds: [
+          FakeItem(
+            'sealed',
+            title: 'Theirs',
+            values: const {},
+            sealedFor: ['borealis', 'cirrus'],
+          ),
+          FakeItem(
+            'other',
+            title: 'Other program',
+            values: {'password': 'p'},
+            foreign: true,
+          ),
+        ],
+      );
+      await start(tester);
+      await tester.tap(find.text('Theirs'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('opened by borealis, cirrus'), findsOneWidget);
+      expect(find.text('No fields.'), findsNothing);
+      expect(find.byTooltip('Edit'), findsNothing);
+      expect(find.byTooltip('Remove'), findsOneWidget);
+      await tester.tap(find.text('Other program'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Kept by another program'), findsOneWidget);
+      expect(find.byTooltip('Edit'), findsNothing);
+      expect(find.byTooltip('Remove'), findsOneWidget);
+    });
+
     testWidgets('the item editor puts an item in a folder', (tester) async {
       await open(tester);
       await tester.tap(find.text('Mail'));

@@ -7,10 +7,7 @@
 import 'dart:ffi';
 
 import 'package:guatiao/ffi.dart'
-    show
-        guatiao_provider_error,
-        guatiao_str,
-        guatiao_value;
+    show guatiao_provider_error, guatiao_str, guatiao_value;
 import 'package:guatiao/guatiao.dart' show Ref, Value;
 import 'package:guatiao/kind_glue.dart';
 import 'package:guatiao/kinds.dart';
@@ -29,137 +26,191 @@ abstract interface class GuacaraApp {
 
   /// Where the configuration is and what went wrong reading it.
   Object? config();
+
   /// What the library can make instances of, each with the schema of its settings.
   Object? providers();
+
   /// The configured instances, each with its lock state. Never a setting.
   Object? instances();
+
   /// One instance as it stands now. Refused as not found for an unknown name.
   Object? state(String instance);
+
   /// Unlocks an instance and answers an [`Unlocked`](crate::Unlocked). With no secret and no input, on an instance
   /// that takes no secret, the system is asked to show its own window and the answer is `waiting`: ask `state`
   /// until it is unlocked. A second step's token is kept here and given with the next call.
   Object? unlock(String instance, Ref request);
+
   /// Locks an instance, forgetting what unlocked it and any lease or token held for it.
   Object? lock(String instance);
+
   /// Every item of an instance, the provider's pages taken one after the other. Never a value.
   Object? list(String instance, Ref request);
+
   /// Every place of an instance (folders, collections), parents before what they hold. Unavailable, with the
   /// provider's words, for one that keeps none.
   Object? places(String instance);
+
   /// One item by its reference, with the values of its public fields.
   Object? look(String reference);
+
   /// One field's value, by a reference that names it (`secret:<instance>/<item>#<field>`; with none, the item's
   /// main field), and answers a [`Revealed`](crate::Revealed). Read under the lease this app holds, if any.
   Object? readField(String reference);
+
   /// Makes or changes an item and answers a [`Written`].
   Object? write(String instance, Ref request);
+
   /// Removes an item by its reference.
   Object? remove(String reference, Ref request);
+
   /// Runs an action of an item or of the instance and answers an [`Acted`](crate::Acted). A lease it answers is
   /// kept here and read under; a token for its next step too.
   Object? act(String instance, Ref request);
+
   /// A password from the system's randomness, answered as a [`Generated`](crate::Generated).
   Object? generate(Ref request);
+
   /// An instance's settings with every secret replaced by a placeholder, for a form. Refused as not found for an
   /// unknown name.
   Object? instanceSettings(String name);
+
   /// Checks an instance's settings, keeps them in the running library and writes the configuration file; answers
   /// a [`Saved`]. A secret must be a reference to another instance: one written as a value is refused, naming
   /// the setting.
   Object? saveInstance(Ref request);
+
   /// Takes an instance out of the running library and of the configuration file.
   Object? removeInstance(String name);
+
   /// Loads the provider library at `path`, a file or a folder of them, offers its providers at once and keeps it in
   /// the configuration. Refused, and not kept, when nothing there offers a provider. Its code runs in this process.
   Object? addLibrary(String path);
+
   /// Takes `path` out of the configuration. What it loaded is offered until the app ends.
   Object? removeLibrary(String path);
+
   /// The browser link as it stands: whether it is on, the paired browsers, and the question that waits for the
   /// person. Waits for nothing: an app asks again and again while the link is on.
   Object? browsers();
+
   /// Turns the browser link on or off. It is off when the library starts, and serves on threads of its own.
   Object? serveBrowsers(bool on_);
+
   /// Gives the person's answer to the question `question`; nothing for one that no longer waits.
   Object? answerBrowser(int question, bool yes);
+
   /// Forgets a paired browser. The link it has ends, and it must be paired again.
   Object? forgetBrowser(String peer);
+
   /// Which program each browser of this user starts for the extension.
   Object? browserSetup();
+
   /// Has every browser of this user start the command this app came with, or, turned off, start none. What failed is
   /// in the answer's `why`.
   Object? setUpBrowsers(bool on_);
+
   /// What this app serves to programs and machines, and the request that waits for the person. Waits for nothing: an
   /// app asks again and again while anything is served.
   Object? sharing();
+
   /// Gives the person's answer to the request `request`; nothing for one that is not the one shown.
   Object? answerRequest(int request, bool yes);
+
   /// Refuses the request `request` and every other that waits of the same program or machine.
   Object? refuseRequests(int request);
+
   /// Turns the SSH agent on or off, now and when the app next starts. Why it does not run although it is on is in
   /// [`App::sharing`]; turning it on again tries again.
   Object? serveKeys(bool on_);
+
   /// The keys the SSH agent offers.
   Object? sshKeys();
+
   /// Keeps which keys the SSH agent offers. It counts for the next request.
   Object? saveSshKeys(Ref request);
+
   /// Lets paired machines in at `listen` (`ADDRESS:PORT`; empty keeps the address the settings hold), or stops, now
   /// and when the app next starts. As with [`App::serve_keys`], why it does not listen is in [`App::sharing`].
   Object? serveMachines(bool on_, String listen);
+
   /// Tells the local network of this machine while it lets machines in, or no longer, now and when the app next starts.
   /// Everybody there can read its name and its port.
   Object? announceMachines(bool on_);
+
   /// The machines on the local network that say they share vaults. The first call with `listen` begins to listen, and
   /// each one after it answers those heard so far, at once; without `listen` it stops.
   Object? near(bool listen);
+
   /// This machine as others know it, and the paired machines with what each may use.
   Object? machines();
+
   /// Keeps what a paired machine may use, whether the person is asked, and its address. Its name and id stay. What is
   /// taken away counts at once, for a request that waits too.
   Object? saveMachine(Ref request);
+
   /// Forgets a paired machine: it cannot connect any more, and a link it holds ends.
   Object? removeMachine(String name);
+
   /// Begins to pair with a machine and answers a [`Pairing`](crate::Pairing), at once: [`App::pairing`] says how it
   /// goes on. A pairing that runs already ends. The machine is kept with nothing granted. While a PIN is shown here no
   /// paired machine is answered.
   Object? pairMachine(Ref request);
+
   /// The pairing that runs, a [`Pairing`](crate::Pairing). Waits for nothing.
   Object? pairing();
+
   /// Gives up the pairing that runs, and its PIN with it. Answers a [`Pairing`](crate::Pairing).
   Object? stopPairing();
+
   /// What agents may do through `guacara mcp`, and how to start it over these settings.
   Object? agents();
+
   /// Keeps what agents may do; `arguments` is not looked at. An agent that runs keeps the settings it began with.
   Object? saveAgents(Ref request);
+
   /// Lets other programs of this user ask for the vaults open here, or stops, now and when the app next starts. As with
   /// [`App::serve_keys`], why it does not is in [`App::sharing`].
   Object? servePrograms(bool on_);
+
   /// Allows the program whose request `request` is shown and asks to be allowed, and keeps what it may use. With
   /// `Access::None` it is refused for good; `answer_request` with no does the same.
   Object? allowProgram(int request, Ref access, bool ask);
+
   /// The programs that asked, each with what it may use.
   Object? programs();
+
   /// Keeps what a program may use and whether the person is asked. Its name, id and path stay. What is taken away counts
   /// at once.
   Object? saveProgram(Ref request);
+
   /// Forgets a program: the person is asked about it when it next asks.
   Object? removeProgram(String name);
+
   /// How scripts and agents ask over HTTP.
   Object? web();
+
   /// Keeps `request` and answers there, or stops, now and when the app next starts. As with [`App::serve_keys`], why it does
   /// not is in [`App::sharing`].
   Object? serveWeb(Ref request);
+
   /// Makes a key for a script or an agent to be called `name`: a [`KeyMade`](crate::KeyMade), the only time the key is told. From then on it is
   /// one of [`App::programs`].
   Object? addKey(String name, Ref access, bool ask);
+
   /// Keeps what else is said about letting machines in, and listens again by it.
   Object? saveServing(Ref request);
+
   /// The vaults that more than one way leads to, with the same content now. Other machines are asked for it.
   Object? ways();
+
   /// The ways to the network a vault's requests can take: the kinds there are, and those configured.
   Object? routes();
+
   /// Checks a route, keeps it in the running library and writes the configuration file. The vaults that name one that is
   /// renamed go with it, and are locked by that.
   Object? saveRoute(Ref request);
+
   /// Takes a route out. Refused, naming them, while vaults take it.
   Object? removeRoute(String name);
 }
@@ -195,9 +246,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppConfigC>>()
           .asFunction<_GuacaraAppConfigD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'config');
       return c.valueAnswer(out);
@@ -217,9 +266,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppProvidersC>>()
           .asFunction<_GuacaraAppProvidersD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'providers');
       return c.valueAnswer(out);
@@ -239,9 +286,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppInstancesC>>()
           .asFunction<_GuacaraAppInstancesD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'instances');
       return c.valueAnswer(out);
@@ -262,9 +307,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppStateC>>()
           .asFunction<_GuacaraAppStateD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, out, err,
-      );
+      final status = fn(ctx, instance$, out, err);
       gateLeave();
       c.check(status, err, 'state');
       return c.valueAnswer(out);
@@ -288,9 +331,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppUnlockC>>()
           .asFunction<_GuacaraAppUnlockD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, request$, out, err,
-      );
+      final status = fn(ctx, instance$, request$, out, err);
       gateLeave();
       c.check(status, err, 'unlock');
       return c.valueAnswer(out, sensitive: true);
@@ -311,9 +352,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppLockC>>()
           .asFunction<_GuacaraAppLockD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, out, err,
-      );
+      final status = fn(ctx, instance$, out, err);
       gateLeave();
       c.check(status, err, 'lock');
       return c.valueAnswer(out);
@@ -335,9 +374,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppListC>>()
           .asFunction<_GuacaraAppListD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, request$, out, err,
-      );
+      final status = fn(ctx, instance$, request$, out, err);
       gateLeave();
       c.check(status, err, 'list');
       return c.valueAnswer(out);
@@ -359,9 +396,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppPlacesC>>()
           .asFunction<_GuacaraAppPlacesD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, out, err,
-      );
+      final status = fn(ctx, instance$, out, err);
       gateLeave();
       c.check(status, err, 'places');
       return c.valueAnswer(out);
@@ -382,9 +417,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppLookC>>()
           .asFunction<_GuacaraAppLookD>();
       gateEnter();
-      final status = fn(
-        ctx, reference$, out, err,
-      );
+      final status = fn(ctx, reference$, out, err);
       gateLeave();
       c.check(status, err, 'look');
       return c.valueAnswer(out);
@@ -406,9 +439,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppReadFieldC>>()
           .asFunction<_GuacaraAppReadFieldD>();
       gateEnter();
-      final status = fn(
-        ctx, reference$, out, err,
-      );
+      final status = fn(ctx, reference$, out, err);
       gateLeave();
       c.check(status, err, 'read_field');
       return c.valueAnswer(out, sensitive: true);
@@ -430,9 +461,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppWriteC>>()
           .asFunction<_GuacaraAppWriteD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, request$, out, err,
-      );
+      final status = fn(ctx, instance$, request$, out, err);
       gateLeave();
       c.check(status, err, 'write');
       return c.valueAnswer(out, sensitive: true);
@@ -454,9 +483,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRemoveC>>()
           .asFunction<_GuacaraAppRemoveD>();
       gateEnter();
-      final status = fn(
-        ctx, reference$, request$, out, err,
-      );
+      final status = fn(ctx, reference$, request$, out, err);
       gateLeave();
       c.check(status, err, 'remove');
       return c.valueAnswer(out);
@@ -479,9 +506,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppActC>>()
           .asFunction<_GuacaraAppActD>();
       gateEnter();
-      final status = fn(
-        ctx, instance$, request$, out, err,
-      );
+      final status = fn(ctx, instance$, request$, out, err);
       gateLeave();
       c.check(status, err, 'act');
       return c.valueAnswer(out, sensitive: true);
@@ -502,9 +527,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppGenerateC>>()
           .asFunction<_GuacaraAppGenerateD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'generate');
       return c.valueAnswer(out, sensitive: true);
@@ -526,9 +549,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppInstanceSettingsC>>()
           .asFunction<_GuacaraAppInstanceSettingsD>();
       gateEnter();
-      final status = fn(
-        ctx, name$, out, err,
-      );
+      final status = fn(ctx, name$, out, err);
       gateLeave();
       c.check(status, err, 'instance_settings');
       return c.valueAnswer(out);
@@ -551,9 +572,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveInstanceC>>()
           .asFunction<_GuacaraAppSaveInstanceD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_instance');
       return c.valueAnswer(out, sensitive: true);
@@ -574,9 +593,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRemoveInstanceC>>()
           .asFunction<_GuacaraAppRemoveInstanceD>();
       gateEnter();
-      final status = fn(
-        ctx, name$, out, err,
-      );
+      final status = fn(ctx, name$, out, err);
       gateLeave();
       c.check(status, err, 'remove_instance');
       return c.valueAnswer(out);
@@ -598,9 +615,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAddLibraryC>>()
           .asFunction<_GuacaraAppAddLibraryD>();
       gateEnter();
-      final status = fn(
-        ctx, path$, out, err,
-      );
+      final status = fn(ctx, path$, out, err);
       gateLeave();
       c.check(status, err, 'add_library');
       return c.valueAnswer(out);
@@ -621,9 +636,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRemoveLibraryC>>()
           .asFunction<_GuacaraAppRemoveLibraryD>();
       gateEnter();
-      final status = fn(
-        ctx, path$, out, err,
-      );
+      final status = fn(ctx, path$, out, err);
       gateLeave();
       c.check(status, err, 'remove_library');
       return c.valueAnswer(out);
@@ -644,9 +657,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppBrowsersC>>()
           .asFunction<_GuacaraAppBrowsersD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'browsers');
       return c.valueAnswer(out);
@@ -667,9 +678,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppServeBrowsersC>>()
           .asFunction<_GuacaraAppServeBrowsersD>();
       gateEnter();
-      final status = fn(
-        ctx, on_$, out, err,
-      );
+      final status = fn(ctx, on_$, out, err);
       gateLeave();
       c.check(status, err, 'serve_browsers');
       return c.valueAnswer(out);
@@ -691,9 +700,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAnswerBrowserC>>()
           .asFunction<_GuacaraAppAnswerBrowserD>();
       gateEnter();
-      final status = fn(
-        ctx, question$, yes$, out, err,
-      );
+      final status = fn(ctx, question$, yes$, out, err);
       gateLeave();
       c.check(status, err, 'answer_browser');
       return c.valueAnswer(out);
@@ -714,9 +721,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppForgetBrowserC>>()
           .asFunction<_GuacaraAppForgetBrowserD>();
       gateEnter();
-      final status = fn(
-        ctx, peer$, out, err,
-      );
+      final status = fn(ctx, peer$, out, err);
       gateLeave();
       c.check(status, err, 'forget_browser');
       return c.valueAnswer(out);
@@ -736,9 +741,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppBrowserSetupC>>()
           .asFunction<_GuacaraAppBrowserSetupD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'browser_setup');
       return c.valueAnswer(out);
@@ -760,9 +763,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSetUpBrowsersC>>()
           .asFunction<_GuacaraAppSetUpBrowsersD>();
       gateEnter();
-      final status = fn(
-        ctx, on_$, out, err,
-      );
+      final status = fn(ctx, on_$, out, err);
       gateLeave();
       c.check(status, err, 'set_up_browsers');
       return c.valueAnswer(out);
@@ -783,9 +784,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSharingC>>()
           .asFunction<_GuacaraAppSharingD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'sharing');
       return c.valueAnswer(out);
@@ -807,9 +806,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAnswerRequestC>>()
           .asFunction<_GuacaraAppAnswerRequestD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, yes$, out, err,
-      );
+      final status = fn(ctx, request$, yes$, out, err);
       gateLeave();
       c.check(status, err, 'answer_request');
       return c.valueAnswer(out);
@@ -830,9 +827,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRefuseRequestsC>>()
           .asFunction<_GuacaraAppRefuseRequestsD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'refuse_requests');
       return c.valueAnswer(out);
@@ -854,9 +849,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppServeKeysC>>()
           .asFunction<_GuacaraAppServeKeysD>();
       gateEnter();
-      final status = fn(
-        ctx, on_$, out, err,
-      );
+      final status = fn(ctx, on_$, out, err);
       gateLeave();
       c.check(status, err, 'serve_keys');
       return c.valueAnswer(out);
@@ -876,9 +869,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSshKeysC>>()
           .asFunction<_GuacaraAppSshKeysD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'ssh_keys');
       return c.valueAnswer(out);
@@ -899,9 +890,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveSshKeysC>>()
           .asFunction<_GuacaraAppSaveSshKeysD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_ssh_keys');
       return c.valueAnswer(out);
@@ -924,9 +913,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppServeMachinesC>>()
           .asFunction<_GuacaraAppServeMachinesD>();
       gateEnter();
-      final status = fn(
-        ctx, on_$, listen$, out, err,
-      );
+      final status = fn(ctx, on_$, listen$, out, err);
       gateLeave();
       c.check(status, err, 'serve_machines');
       return c.valueAnswer(out);
@@ -948,9 +935,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAnnounceMachinesC>>()
           .asFunction<_GuacaraAppAnnounceMachinesD>();
       gateEnter();
-      final status = fn(
-        ctx, on_$, out, err,
-      );
+      final status = fn(ctx, on_$, out, err);
       gateLeave();
       c.check(status, err, 'announce_machines');
       return c.valueAnswer(out);
@@ -972,9 +957,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppNearC>>()
           .asFunction<_GuacaraAppNearD>();
       gateEnter();
-      final status = fn(
-        ctx, listen$, out, err,
-      );
+      final status = fn(ctx, listen$, out, err);
       gateLeave();
       c.check(status, err, 'near');
       return c.valueAnswer(out);
@@ -994,9 +977,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppMachinesC>>()
           .asFunction<_GuacaraAppMachinesD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'machines');
       return c.valueAnswer(out);
@@ -1018,9 +999,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveMachineC>>()
           .asFunction<_GuacaraAppSaveMachineD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_machine');
       return c.valueAnswer(out);
@@ -1041,9 +1020,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRemoveMachineC>>()
           .asFunction<_GuacaraAppRemoveMachineD>();
       gateEnter();
-      final status = fn(
-        ctx, name$, out, err,
-      );
+      final status = fn(ctx, name$, out, err);
       gateLeave();
       c.check(status, err, 'remove_machine');
       return c.valueAnswer(out);
@@ -1066,9 +1043,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppPairMachineC>>()
           .asFunction<_GuacaraAppPairMachineD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'pair_machine');
       return c.valueAnswer(out, sensitive: true);
@@ -1088,9 +1063,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppPairingC>>()
           .asFunction<_GuacaraAppPairingD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'pairing');
       return c.valueAnswer(out, sensitive: true);
@@ -1110,9 +1083,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppStopPairingC>>()
           .asFunction<_GuacaraAppStopPairingD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'stop_pairing');
       return c.valueAnswer(out, sensitive: true);
@@ -1132,9 +1103,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAgentsC>>()
           .asFunction<_GuacaraAppAgentsD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'agents');
       return c.valueAnswer(out);
@@ -1155,9 +1124,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveAgentsC>>()
           .asFunction<_GuacaraAppSaveAgentsD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_agents');
       return c.valueAnswer(out);
@@ -1182,9 +1149,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAnswerBrowserSaveC>>()
           .asFunction<_GuacaraAppAnswerBrowserSaveD>();
       gateEnter();
-      final status = fn(
-        ctx, question$, choice$, out, err,
-      );
+      final status = fn(ctx, question$, choice$, out, err);
       gateLeave();
       c.check(status, err, 'answer_browser_save');
       return c.valueAnswer(out);
@@ -1206,9 +1171,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppServeProgramsC>>()
           .asFunction<_GuacaraAppServeProgramsD>();
       gateEnter();
-      final status = fn(
-        ctx, on_$, out, err,
-      );
+      final status = fn(ctx, on_$, out, err);
       gateLeave();
       c.check(status, err, 'serve_programs');
       return c.valueAnswer(out);
@@ -1232,9 +1195,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAllowProgramC>>()
           .asFunction<_GuacaraAppAllowProgramD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, access$, ask$, out, err,
-      );
+      final status = fn(ctx, request$, access$, ask$, out, err);
       gateLeave();
       c.check(status, err, 'allow_program');
       return c.valueAnswer(out);
@@ -1254,9 +1215,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppProgramsC>>()
           .asFunction<_GuacaraAppProgramsD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'programs');
       return c.valueAnswer(out);
@@ -1278,9 +1237,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveProgramC>>()
           .asFunction<_GuacaraAppSaveProgramD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_program');
       return c.valueAnswer(out);
@@ -1301,9 +1258,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRemoveProgramC>>()
           .asFunction<_GuacaraAppRemoveProgramD>();
       gateEnter();
-      final status = fn(
-        ctx, name$, out, err,
-      );
+      final status = fn(ctx, name$, out, err);
       gateLeave();
       c.check(status, err, 'remove_program');
       return c.valueAnswer(out);
@@ -1323,9 +1278,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppWebC>>()
           .asFunction<_GuacaraAppWebD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'web');
       return c.valueAnswer(out);
@@ -1347,9 +1300,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppServeWebC>>()
           .asFunction<_GuacaraAppServeWebD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'serve_web');
       return c.valueAnswer(out);
@@ -1373,9 +1324,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppAddKeyC>>()
           .asFunction<_GuacaraAppAddKeyD>();
       gateEnter();
-      final status = fn(
-        ctx, name$, access$, ask$, out, err,
-      );
+      final status = fn(ctx, name$, access$, ask$, out, err);
       gateLeave();
       c.check(status, err, 'add_key');
       return c.valueAnswer(out, sensitive: true);
@@ -1396,9 +1345,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveServingC>>()
           .asFunction<_GuacaraAppSaveServingD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_serving');
       return c.valueAnswer(out);
@@ -1418,9 +1365,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppWaysC>>()
           .asFunction<_GuacaraAppWaysD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'ways');
       return c.valueAnswer(out);
@@ -1440,9 +1385,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRoutesC>>()
           .asFunction<_GuacaraAppRoutesD>();
       gateEnter();
-      final status = fn(
-        ctx, out, err,
-      );
+      final status = fn(ctx, out, err);
       gateLeave();
       c.check(status, err, 'routes');
       return c.valueAnswer(out);
@@ -1464,9 +1407,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppSaveRouteC>>()
           .asFunction<_GuacaraAppSaveRouteD>();
       gateEnter();
-      final status = fn(
-        ctx, request$, out, err,
-      );
+      final status = fn(ctx, request$, out, err);
       gateLeave();
       c.check(status, err, 'save_route');
       return c.valueAnswer(out);
@@ -1487,9 +1428,7 @@ final class GuacaraAppRemote extends KindRemote
           .cast<NativeFunction<_GuacaraAppRemoveRouteC>>()
           .asFunction<_GuacaraAppRemoveRouteD>();
       gateEnter();
-      final status = fn(
-        ctx, name$, out, err,
-      );
+      final status = fn(ctx, name$, out, err);
       gateLeave();
       c.check(status, err, 'remove_route');
       return c.valueAnswer(out);
@@ -1497,7 +1436,6 @@ final class GuacaraAppRemote extends KindRemote
       c.close();
     }
   }
-
 }
 
 /// The `guacara_app` kind as data: its slots, and the glue that calls and serves them.
@@ -1517,13 +1455,23 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('list', required: true, fallible: true),
           KindSlot('places', required: true, fallible: true),
           KindSlot('look', required: true, fallible: true),
-          KindSlot('read_field', required: true, fallible: true, sensitive: true),
+          KindSlot(
+            'read_field',
+            required: true,
+            fallible: true,
+            sensitive: true,
+          ),
           KindSlot('write', required: true, fallible: true, sensitive: true),
           KindSlot('remove', required: true, fallible: true),
           KindSlot('act', required: true, fallible: true, sensitive: true),
           KindSlot('generate', required: true, fallible: true, sensitive: true),
           KindSlot('instance_settings', required: true, fallible: true),
-          KindSlot('save_instance', required: true, fallible: true, sensitive: true),
+          KindSlot(
+            'save_instance',
+            required: true,
+            fallible: true,
+            sensitive: true,
+          ),
           KindSlot('remove_instance', required: true, fallible: true),
           KindSlot('add_library', required: true, fallible: true),
           KindSlot('remove_library', required: true, fallible: true),
@@ -1545,9 +1493,19 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
           KindSlot('machines', required: true, fallible: true),
           KindSlot('save_machine', required: true, fallible: true),
           KindSlot('remove_machine', required: true, fallible: true),
-          KindSlot('pair_machine', required: true, fallible: true, sensitive: true),
+          KindSlot(
+            'pair_machine',
+            required: true,
+            fallible: true,
+            sensitive: true,
+          ),
           KindSlot('pairing', required: true, fallible: true, sensitive: true),
-          KindSlot('stop_pairing', required: true, fallible: true, sensitive: true),
+          KindSlot(
+            'stop_pairing',
+            required: true,
+            fallible: true,
+            sensitive: true,
+          ),
           KindSlot('agents', required: true, fallible: true),
           KindSlot('save_agents', required: true, fallible: true),
           KindSlot('answer_browser_save', fallible: true),
@@ -1821,125 +1779,683 @@ final class GuacaraAppKind extends Kind<GuacaraAppRemote> {
   };
 }
 
-typedef _GuacaraAppConfigC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppConfigD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppProvidersC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppProvidersD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppInstancesC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppInstancesD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppStateC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppStateD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppUnlockC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppUnlockD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppLockC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppLockD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppListC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppListD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppPlacesC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppPlacesD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppLookC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppLookD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppReadFieldC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppReadFieldD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppWriteC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppWriteD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppActC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppActD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppGenerateC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppGenerateD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppInstanceSettingsC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppInstanceSettingsD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveInstanceC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveInstanceD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveInstanceC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveInstanceD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAddLibraryC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAddLibraryD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveLibraryC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveLibraryD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppBrowsersC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppBrowsersD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeBrowsersC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeBrowsersD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnswerBrowserC = Uint32 Function(Pointer<Void>, Uint32, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnswerBrowserD = int Function(Pointer<Void>, int, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppForgetBrowserC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppForgetBrowserD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppBrowserSetupC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppBrowserSetupD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSetUpBrowsersC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSetUpBrowsersD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSharingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSharingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnswerRequestC = Uint32 Function(Pointer<Void>, Uint32, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnswerRequestD = int Function(Pointer<Void>, int, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRefuseRequestsC = Uint32 Function(Pointer<Void>, Uint32, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRefuseRequestsD = int Function(Pointer<Void>, int, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeKeysC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeKeysD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSshKeysC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSshKeysD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveSshKeysC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveSshKeysD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeMachinesC = Uint32 Function(Pointer<Void>, Bool, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeMachinesD = int Function(Pointer<Void>, bool, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnnounceMachinesC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnnounceMachinesD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppNearC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppNearD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppMachinesC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppMachinesD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveMachineC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveMachineD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveMachineC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveMachineD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppPairMachineC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppPairMachineD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppPairingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppPairingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppStopPairingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppStopPairingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveAgentsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveAgentsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnswerBrowserSaveC = Uint32 Function(Pointer<Void>, Uint32, Uint32, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAnswerBrowserSaveD = int Function(Pointer<Void>, int, int, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeProgramsC = Uint32 Function(Pointer<Void>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeProgramsD = int Function(Pointer<Void>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAllowProgramC = Uint32 Function(Pointer<Void>, Uint32, Pointer<guatiao_value>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAllowProgramD = int Function(Pointer<Void>, int, Pointer<guatiao_value>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppProgramsC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppProgramsD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveProgramC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveProgramD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveProgramC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveProgramD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppWebC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppWebD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeWebC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppServeWebD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAddKeyC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppAddKeyD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, bool, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveServingC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveServingD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppWaysC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppWaysD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRoutesC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRoutesD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveRouteC = Uint32 Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppSaveRouteD = int Function(Pointer<Void>, Pointer<guatiao_value>, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveRouteC = Uint32 Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-typedef _GuacaraAppRemoveRouteD = int Function(Pointer<Void>, guatiao_str, Pointer<guatiao_value>, Pointer<guatiao_provider_error>);
-
-final Pointer<NativeFunction<_GuacaraAppConfigC>> _serve_GuacaraAppConfig = Pointer.fromFunction<_GuacaraAppConfigC>(
-  _serve_GuacaraAppConfigBody,
-  100,
+typedef _GuacaraAppConfigC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppConfigD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppProvidersC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppProvidersD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppInstancesC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppInstancesD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppStateC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppStateD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppUnlockC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppUnlockD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppLockC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppLockD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppListC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppListD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppPlacesC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppPlacesD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppLookC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppLookD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppReadFieldC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppReadFieldD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWriteC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWriteD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppActC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppActD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppGenerateC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppGenerateD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppInstanceSettingsC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppInstanceSettingsD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveInstanceC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveInstanceD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveInstanceC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveInstanceD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAddLibraryC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAddLibraryD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveLibraryC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveLibraryD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppBrowsersC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppBrowsersD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeBrowsersC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeBrowsersD = int Function(
+  Pointer<Void>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnswerBrowserC = Uint32 Function(
+  Pointer<Void>,
+  Uint32,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnswerBrowserD = int Function(
+  Pointer<Void>,
+  int,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppForgetBrowserC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppForgetBrowserD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppBrowserSetupC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppBrowserSetupD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSetUpBrowsersC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSetUpBrowsersD = int Function(
+  Pointer<Void>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSharingC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSharingD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnswerRequestC = Uint32 Function(
+  Pointer<Void>,
+  Uint32,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnswerRequestD = int Function(
+  Pointer<Void>,
+  int,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRefuseRequestsC = Uint32 Function(
+  Pointer<Void>,
+  Uint32,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRefuseRequestsD = int Function(
+  Pointer<Void>,
+  int,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeKeysC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeKeysD = int Function(
+  Pointer<Void>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSshKeysC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSshKeysD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveSshKeysC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveSshKeysD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeMachinesC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeMachinesD = int Function(
+  Pointer<Void>,
+  bool,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnnounceMachinesC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnnounceMachinesD = int Function(
+  Pointer<Void>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppNearC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppNearD = int Function(
+  Pointer<Void>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppMachinesC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppMachinesD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveMachineC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveMachineD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveMachineC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveMachineD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppPairMachineC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppPairMachineD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppPairingC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppPairingD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppStopPairingC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppStopPairingD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAgentsC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAgentsD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveAgentsC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveAgentsD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnswerBrowserSaveC = Uint32 Function(
+  Pointer<Void>,
+  Uint32,
+  Uint32,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAnswerBrowserSaveD = int Function(
+  Pointer<Void>,
+  int,
+  int,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeProgramsC = Uint32 Function(
+  Pointer<Void>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeProgramsD = int Function(
+  Pointer<Void>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAllowProgramC = Uint32 Function(
+  Pointer<Void>,
+  Uint32,
+  Pointer<guatiao_value>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAllowProgramD = int Function(
+  Pointer<Void>,
+  int,
+  Pointer<guatiao_value>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppProgramsC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppProgramsD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveProgramC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveProgramD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveProgramC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveProgramD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWebC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWebD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeWebC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppServeWebD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAddKeyC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppAddKeyD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  bool,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveServingC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveServingD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWaysC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppWaysD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRoutesC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRoutesD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveRouteC = Uint32 Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppSaveRouteD = int Function(
+  Pointer<Void>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveRouteC = Uint32 Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
+);
+typedef _GuacaraAppRemoveRouteD = int Function(
+  Pointer<Void>,
+  guatiao_str,
+  Pointer<guatiao_value>,
+  Pointer<guatiao_provider_error>,
 );
 
-int _serve_GuacaraAppConfigBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+final Pointer<NativeFunction<_GuacaraAppConfigC>> _serve_GuacaraAppConfig =
+    Pointer.fromFunction<_GuacaraAppConfigC>(_serve_GuacaraAppConfigBody, 100);
+
+int _serve_GuacaraAppConfigBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.config', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -1952,12 +2468,17 @@ int _serve_GuacaraAppConfigBody(Pointer<Void> ctx, Pointer<guatiao_value> out, P
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppProvidersC>> _serve_GuacaraAppProviders = Pointer.fromFunction<_GuacaraAppProvidersC>(
+final Pointer<NativeFunction<_GuacaraAppProvidersC>>
+_serve_GuacaraAppProviders = Pointer.fromFunction<_GuacaraAppProvidersC>(
   _serve_GuacaraAppProvidersBody,
   100,
 );
 
-int _serve_GuacaraAppProvidersBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppProvidersBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.providers', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -1970,12 +2491,17 @@ int _serve_GuacaraAppProvidersBody(Pointer<Void> ctx, Pointer<guatiao_value> out
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppInstancesC>> _serve_GuacaraAppInstances = Pointer.fromFunction<_GuacaraAppInstancesC>(
+final Pointer<NativeFunction<_GuacaraAppInstancesC>>
+_serve_GuacaraAppInstances = Pointer.fromFunction<_GuacaraAppInstancesC>(
   _serve_GuacaraAppInstancesBody,
   100,
 );
 
-int _serve_GuacaraAppInstancesBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppInstancesBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.instances', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -1988,12 +2514,15 @@ int _serve_GuacaraAppInstancesBody(Pointer<Void> ctx, Pointer<guatiao_value> out
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppStateC>> _serve_GuacaraAppState = Pointer.fromFunction<_GuacaraAppStateC>(
-  _serve_GuacaraAppStateBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppStateC>> _serve_GuacaraAppState =
+    Pointer.fromFunction<_GuacaraAppStateC>(_serve_GuacaraAppStateBody, 100);
 
-int _serve_GuacaraAppStateBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppStateBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.state', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2007,12 +2536,16 @@ int _serve_GuacaraAppStateBody(Pointer<Void> ctx, guatiao_str instance, Pointer<
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppUnlockC>> _serve_GuacaraAppUnlock = Pointer.fromFunction<_GuacaraAppUnlockC>(
-  _serve_GuacaraAppUnlockBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppUnlockC>> _serve_GuacaraAppUnlock =
+    Pointer.fromFunction<_GuacaraAppUnlockC>(_serve_GuacaraAppUnlockBody, 100);
 
-int _serve_GuacaraAppUnlockBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppUnlockBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.unlock', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2027,12 +2560,15 @@ int _serve_GuacaraAppUnlockBody(Pointer<Void> ctx, guatiao_str instance, Pointer
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppLockC>> _serve_GuacaraAppLock = Pointer.fromFunction<_GuacaraAppLockC>(
-  _serve_GuacaraAppLockBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppLockC>> _serve_GuacaraAppLock =
+    Pointer.fromFunction<_GuacaraAppLockC>(_serve_GuacaraAppLockBody, 100);
 
-int _serve_GuacaraAppLockBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppLockBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.lock', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2046,12 +2582,16 @@ int _serve_GuacaraAppLockBody(Pointer<Void> ctx, guatiao_str instance, Pointer<g
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppListC>> _serve_GuacaraAppList = Pointer.fromFunction<_GuacaraAppListC>(
-  _serve_GuacaraAppListBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppListC>> _serve_GuacaraAppList =
+    Pointer.fromFunction<_GuacaraAppListC>(_serve_GuacaraAppListBody, 100);
 
-int _serve_GuacaraAppListBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppListBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.list', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2066,12 +2606,15 @@ int _serve_GuacaraAppListBody(Pointer<Void> ctx, guatiao_str instance, Pointer<g
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppPlacesC>> _serve_GuacaraAppPlaces = Pointer.fromFunction<_GuacaraAppPlacesC>(
-  _serve_GuacaraAppPlacesBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppPlacesC>> _serve_GuacaraAppPlaces =
+    Pointer.fromFunction<_GuacaraAppPlacesC>(_serve_GuacaraAppPlacesBody, 100);
 
-int _serve_GuacaraAppPlacesBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppPlacesBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.places', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2085,12 +2628,15 @@ int _serve_GuacaraAppPlacesBody(Pointer<Void> ctx, guatiao_str instance, Pointer
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppLookC>> _serve_GuacaraAppLook = Pointer.fromFunction<_GuacaraAppLookC>(
-  _serve_GuacaraAppLookBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppLookC>> _serve_GuacaraAppLook =
+    Pointer.fromFunction<_GuacaraAppLookC>(_serve_GuacaraAppLookBody, 100);
 
-int _serve_GuacaraAppLookBody(Pointer<Void> ctx, guatiao_str reference, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppLookBody(
+  Pointer<Void> ctx,
+  guatiao_str reference,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.look', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2104,12 +2650,18 @@ int _serve_GuacaraAppLookBody(Pointer<Void> ctx, guatiao_str reference, Pointer<
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppReadFieldC>> _serve_GuacaraAppReadField = Pointer.fromFunction<_GuacaraAppReadFieldC>(
+final Pointer<NativeFunction<_GuacaraAppReadFieldC>>
+_serve_GuacaraAppReadField = Pointer.fromFunction<_GuacaraAppReadFieldC>(
   _serve_GuacaraAppReadFieldBody,
   100,
 );
 
-int _serve_GuacaraAppReadFieldBody(Pointer<Void> ctx, guatiao_str reference, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppReadFieldBody(
+  Pointer<Void> ctx,
+  guatiao_str reference,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.read_field', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2123,12 +2675,16 @@ int _serve_GuacaraAppReadFieldBody(Pointer<Void> ctx, guatiao_str reference, Poi
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppWriteC>> _serve_GuacaraAppWrite = Pointer.fromFunction<_GuacaraAppWriteC>(
-  _serve_GuacaraAppWriteBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppWriteC>> _serve_GuacaraAppWrite =
+    Pointer.fromFunction<_GuacaraAppWriteC>(_serve_GuacaraAppWriteBody, 100);
 
-int _serve_GuacaraAppWriteBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppWriteBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.write', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2143,12 +2699,16 @@ int _serve_GuacaraAppWriteBody(Pointer<Void> ctx, guatiao_str instance, Pointer<
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRemoveC>> _serve_GuacaraAppRemove = Pointer.fromFunction<_GuacaraAppRemoveC>(
-  _serve_GuacaraAppRemoveBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRemoveC>> _serve_GuacaraAppRemove =
+    Pointer.fromFunction<_GuacaraAppRemoveC>(_serve_GuacaraAppRemoveBody, 100);
 
-int _serve_GuacaraAppRemoveBody(Pointer<Void> ctx, guatiao_str reference, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRemoveBody(
+  Pointer<Void> ctx,
+  guatiao_str reference,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.remove', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2163,12 +2723,16 @@ int _serve_GuacaraAppRemoveBody(Pointer<Void> ctx, guatiao_str reference, Pointe
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppActC>> _serve_GuacaraAppAct = Pointer.fromFunction<_GuacaraAppActC>(
-  _serve_GuacaraAppActBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppActC>> _serve_GuacaraAppAct =
+    Pointer.fromFunction<_GuacaraAppActC>(_serve_GuacaraAppActBody, 100);
 
-int _serve_GuacaraAppActBody(Pointer<Void> ctx, guatiao_str instance, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppActBody(
+  Pointer<Void> ctx,
+  guatiao_str instance,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.act', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2183,12 +2747,18 @@ int _serve_GuacaraAppActBody(Pointer<Void> ctx, guatiao_str instance, Pointer<gu
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppGenerateC>> _serve_GuacaraAppGenerate = Pointer.fromFunction<_GuacaraAppGenerateC>(
-  _serve_GuacaraAppGenerateBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppGenerateC>> _serve_GuacaraAppGenerate =
+    Pointer.fromFunction<_GuacaraAppGenerateC>(
+      _serve_GuacaraAppGenerateBody,
+      100,
+    );
 
-int _serve_GuacaraAppGenerateBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppGenerateBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.generate', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2202,12 +2772,19 @@ int _serve_GuacaraAppGenerateBody(Pointer<Void> ctx, Pointer<guatiao_value> requ
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppInstanceSettingsC>> _serve_GuacaraAppInstanceSettings = Pointer.fromFunction<_GuacaraAppInstanceSettingsC>(
-  _serve_GuacaraAppInstanceSettingsBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppInstanceSettingsC>>
+_serve_GuacaraAppInstanceSettings =
+    Pointer.fromFunction<_GuacaraAppInstanceSettingsC>(
+      _serve_GuacaraAppInstanceSettingsBody,
+      100,
+    );
 
-int _serve_GuacaraAppInstanceSettingsBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppInstanceSettingsBody(
+  Pointer<Void> ctx,
+  guatiao_str name,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.instance_settings', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2221,12 +2798,18 @@ int _serve_GuacaraAppInstanceSettingsBody(Pointer<Void> ctx, guatiao_str name, P
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveInstanceC>> _serve_GuacaraAppSaveInstance = Pointer.fromFunction<_GuacaraAppSaveInstanceC>(
+final Pointer<NativeFunction<_GuacaraAppSaveInstanceC>>
+_serve_GuacaraAppSaveInstance = Pointer.fromFunction<_GuacaraAppSaveInstanceC>(
   _serve_GuacaraAppSaveInstanceBody,
   100,
 );
 
-int _serve_GuacaraAppSaveInstanceBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveInstanceBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_instance', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2240,12 +2823,19 @@ int _serve_GuacaraAppSaveInstanceBody(Pointer<Void> ctx, Pointer<guatiao_value> 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRemoveInstanceC>> _serve_GuacaraAppRemoveInstance = Pointer.fromFunction<_GuacaraAppRemoveInstanceC>(
-  _serve_GuacaraAppRemoveInstanceBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRemoveInstanceC>>
+_serve_GuacaraAppRemoveInstance =
+    Pointer.fromFunction<_GuacaraAppRemoveInstanceC>(
+      _serve_GuacaraAppRemoveInstanceBody,
+      100,
+    );
 
-int _serve_GuacaraAppRemoveInstanceBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRemoveInstanceBody(
+  Pointer<Void> ctx,
+  guatiao_str name,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.remove_instance', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2259,12 +2849,18 @@ int _serve_GuacaraAppRemoveInstanceBody(Pointer<Void> ctx, guatiao_str name, Poi
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAddLibraryC>> _serve_GuacaraAppAddLibrary = Pointer.fromFunction<_GuacaraAppAddLibraryC>(
+final Pointer<NativeFunction<_GuacaraAppAddLibraryC>>
+_serve_GuacaraAppAddLibrary = Pointer.fromFunction<_GuacaraAppAddLibraryC>(
   _serve_GuacaraAppAddLibraryBody,
   100,
 );
 
-int _serve_GuacaraAppAddLibraryBody(Pointer<Void> ctx, guatiao_str path, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAddLibraryBody(
+  Pointer<Void> ctx,
+  guatiao_str path,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.add_library', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2278,12 +2874,19 @@ int _serve_GuacaraAppAddLibraryBody(Pointer<Void> ctx, guatiao_str path, Pointer
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRemoveLibraryC>> _serve_GuacaraAppRemoveLibrary = Pointer.fromFunction<_GuacaraAppRemoveLibraryC>(
-  _serve_GuacaraAppRemoveLibraryBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRemoveLibraryC>>
+_serve_GuacaraAppRemoveLibrary =
+    Pointer.fromFunction<_GuacaraAppRemoveLibraryC>(
+      _serve_GuacaraAppRemoveLibraryBody,
+      100,
+    );
 
-int _serve_GuacaraAppRemoveLibraryBody(Pointer<Void> ctx, guatiao_str path, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRemoveLibraryBody(
+  Pointer<Void> ctx,
+  guatiao_str path,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.remove_library', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2297,12 +2900,17 @@ int _serve_GuacaraAppRemoveLibraryBody(Pointer<Void> ctx, guatiao_str path, Poin
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppBrowsersC>> _serve_GuacaraAppBrowsers = Pointer.fromFunction<_GuacaraAppBrowsersC>(
-  _serve_GuacaraAppBrowsersBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppBrowsersC>> _serve_GuacaraAppBrowsers =
+    Pointer.fromFunction<_GuacaraAppBrowsersC>(
+      _serve_GuacaraAppBrowsersBody,
+      100,
+    );
 
-int _serve_GuacaraAppBrowsersBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppBrowsersBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.browsers', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2315,12 +2923,19 @@ int _serve_GuacaraAppBrowsersBody(Pointer<Void> ctx, Pointer<guatiao_value> out,
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppServeBrowsersC>> _serve_GuacaraAppServeBrowsers = Pointer.fromFunction<_GuacaraAppServeBrowsersC>(
-  _serve_GuacaraAppServeBrowsersBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppServeBrowsersC>>
+_serve_GuacaraAppServeBrowsers =
+    Pointer.fromFunction<_GuacaraAppServeBrowsersC>(
+      _serve_GuacaraAppServeBrowsersBody,
+      100,
+    );
 
-int _serve_GuacaraAppServeBrowsersBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppServeBrowsersBody(
+  Pointer<Void> ctx,
+  bool on_,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.serve_browsers', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2334,12 +2949,20 @@ int _serve_GuacaraAppServeBrowsersBody(Pointer<Void> ctx, bool on_, Pointer<guat
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAnswerBrowserC>> _serve_GuacaraAppAnswerBrowser = Pointer.fromFunction<_GuacaraAppAnswerBrowserC>(
-  _serve_GuacaraAppAnswerBrowserBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppAnswerBrowserC>>
+_serve_GuacaraAppAnswerBrowser =
+    Pointer.fromFunction<_GuacaraAppAnswerBrowserC>(
+      _serve_GuacaraAppAnswerBrowserBody,
+      100,
+    );
 
-int _serve_GuacaraAppAnswerBrowserBody(Pointer<Void> ctx, int question, bool yes, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAnswerBrowserBody(
+  Pointer<Void> ctx,
+  int question,
+  bool yes,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.answer_browser', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2354,12 +2977,19 @@ int _serve_GuacaraAppAnswerBrowserBody(Pointer<Void> ctx, int question, bool yes
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppForgetBrowserC>> _serve_GuacaraAppForgetBrowser = Pointer.fromFunction<_GuacaraAppForgetBrowserC>(
-  _serve_GuacaraAppForgetBrowserBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppForgetBrowserC>>
+_serve_GuacaraAppForgetBrowser =
+    Pointer.fromFunction<_GuacaraAppForgetBrowserC>(
+      _serve_GuacaraAppForgetBrowserBody,
+      100,
+    );
 
-int _serve_GuacaraAppForgetBrowserBody(Pointer<Void> ctx, guatiao_str peer, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppForgetBrowserBody(
+  Pointer<Void> ctx,
+  guatiao_str peer,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.forget_browser', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2373,12 +3003,17 @@ int _serve_GuacaraAppForgetBrowserBody(Pointer<Void> ctx, guatiao_str peer, Poin
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppBrowserSetupC>> _serve_GuacaraAppBrowserSetup = Pointer.fromFunction<_GuacaraAppBrowserSetupC>(
+final Pointer<NativeFunction<_GuacaraAppBrowserSetupC>>
+_serve_GuacaraAppBrowserSetup = Pointer.fromFunction<_GuacaraAppBrowserSetupC>(
   _serve_GuacaraAppBrowserSetupBody,
   100,
 );
 
-int _serve_GuacaraAppBrowserSetupBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppBrowserSetupBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.browser_setup', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2391,12 +3026,19 @@ int _serve_GuacaraAppBrowserSetupBody(Pointer<Void> ctx, Pointer<guatiao_value> 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSetUpBrowsersC>> _serve_GuacaraAppSetUpBrowsers = Pointer.fromFunction<_GuacaraAppSetUpBrowsersC>(
-  _serve_GuacaraAppSetUpBrowsersBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppSetUpBrowsersC>>
+_serve_GuacaraAppSetUpBrowsers =
+    Pointer.fromFunction<_GuacaraAppSetUpBrowsersC>(
+      _serve_GuacaraAppSetUpBrowsersBody,
+      100,
+    );
 
-int _serve_GuacaraAppSetUpBrowsersBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSetUpBrowsersBody(
+  Pointer<Void> ctx,
+  bool on_,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.set_up_browsers', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2410,12 +3052,17 @@ int _serve_GuacaraAppSetUpBrowsersBody(Pointer<Void> ctx, bool on_, Pointer<guat
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSharingC>> _serve_GuacaraAppSharing = Pointer.fromFunction<_GuacaraAppSharingC>(
-  _serve_GuacaraAppSharingBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppSharingC>> _serve_GuacaraAppSharing =
+    Pointer.fromFunction<_GuacaraAppSharingC>(
+      _serve_GuacaraAppSharingBody,
+      100,
+    );
 
-int _serve_GuacaraAppSharingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSharingBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.sharing', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2428,12 +3075,20 @@ int _serve_GuacaraAppSharingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAnswerRequestC>> _serve_GuacaraAppAnswerRequest = Pointer.fromFunction<_GuacaraAppAnswerRequestC>(
-  _serve_GuacaraAppAnswerRequestBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppAnswerRequestC>>
+_serve_GuacaraAppAnswerRequest =
+    Pointer.fromFunction<_GuacaraAppAnswerRequestC>(
+      _serve_GuacaraAppAnswerRequestBody,
+      100,
+    );
 
-int _serve_GuacaraAppAnswerRequestBody(Pointer<Void> ctx, int request, bool yes, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAnswerRequestBody(
+  Pointer<Void> ctx,
+  int request,
+  bool yes,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.answer_request', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2448,12 +3103,19 @@ int _serve_GuacaraAppAnswerRequestBody(Pointer<Void> ctx, int request, bool yes,
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRefuseRequestsC>> _serve_GuacaraAppRefuseRequests = Pointer.fromFunction<_GuacaraAppRefuseRequestsC>(
-  _serve_GuacaraAppRefuseRequestsBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRefuseRequestsC>>
+_serve_GuacaraAppRefuseRequests =
+    Pointer.fromFunction<_GuacaraAppRefuseRequestsC>(
+      _serve_GuacaraAppRefuseRequestsBody,
+      100,
+    );
 
-int _serve_GuacaraAppRefuseRequestsBody(Pointer<Void> ctx, int request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRefuseRequestsBody(
+  Pointer<Void> ctx,
+  int request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.refuse_requests', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2467,12 +3129,18 @@ int _serve_GuacaraAppRefuseRequestsBody(Pointer<Void> ctx, int request, Pointer<
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppServeKeysC>> _serve_GuacaraAppServeKeys = Pointer.fromFunction<_GuacaraAppServeKeysC>(
+final Pointer<NativeFunction<_GuacaraAppServeKeysC>>
+_serve_GuacaraAppServeKeys = Pointer.fromFunction<_GuacaraAppServeKeysC>(
   _serve_GuacaraAppServeKeysBody,
   100,
 );
 
-int _serve_GuacaraAppServeKeysBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppServeKeysBody(
+  Pointer<Void> ctx,
+  bool on_,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.serve_keys', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2486,12 +3154,17 @@ int _serve_GuacaraAppServeKeysBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSshKeysC>> _serve_GuacaraAppSshKeys = Pointer.fromFunction<_GuacaraAppSshKeysC>(
-  _serve_GuacaraAppSshKeysBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppSshKeysC>> _serve_GuacaraAppSshKeys =
+    Pointer.fromFunction<_GuacaraAppSshKeysC>(
+      _serve_GuacaraAppSshKeysBody,
+      100,
+    );
 
-int _serve_GuacaraAppSshKeysBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSshKeysBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.ssh_keys', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2504,12 +3177,18 @@ int _serve_GuacaraAppSshKeysBody(Pointer<Void> ctx, Pointer<guatiao_value> out, 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveSshKeysC>> _serve_GuacaraAppSaveSshKeys = Pointer.fromFunction<_GuacaraAppSaveSshKeysC>(
+final Pointer<NativeFunction<_GuacaraAppSaveSshKeysC>>
+_serve_GuacaraAppSaveSshKeys = Pointer.fromFunction<_GuacaraAppSaveSshKeysC>(
   _serve_GuacaraAppSaveSshKeysBody,
   100,
 );
 
-int _serve_GuacaraAppSaveSshKeysBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveSshKeysBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_ssh_keys', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2523,12 +3202,20 @@ int _serve_GuacaraAppSaveSshKeysBody(Pointer<Void> ctx, Pointer<guatiao_value> r
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppServeMachinesC>> _serve_GuacaraAppServeMachines = Pointer.fromFunction<_GuacaraAppServeMachinesC>(
-  _serve_GuacaraAppServeMachinesBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppServeMachinesC>>
+_serve_GuacaraAppServeMachines =
+    Pointer.fromFunction<_GuacaraAppServeMachinesC>(
+      _serve_GuacaraAppServeMachinesBody,
+      100,
+    );
 
-int _serve_GuacaraAppServeMachinesBody(Pointer<Void> ctx, bool on_, guatiao_str listen, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppServeMachinesBody(
+  Pointer<Void> ctx,
+  bool on_,
+  guatiao_str listen,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.serve_machines', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2543,12 +3230,19 @@ int _serve_GuacaraAppServeMachinesBody(Pointer<Void> ctx, bool on_, guatiao_str 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAnnounceMachinesC>> _serve_GuacaraAppAnnounceMachines = Pointer.fromFunction<_GuacaraAppAnnounceMachinesC>(
-  _serve_GuacaraAppAnnounceMachinesBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppAnnounceMachinesC>>
+_serve_GuacaraAppAnnounceMachines =
+    Pointer.fromFunction<_GuacaraAppAnnounceMachinesC>(
+      _serve_GuacaraAppAnnounceMachinesBody,
+      100,
+    );
 
-int _serve_GuacaraAppAnnounceMachinesBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAnnounceMachinesBody(
+  Pointer<Void> ctx,
+  bool on_,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.announce_machines', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2562,12 +3256,15 @@ int _serve_GuacaraAppAnnounceMachinesBody(Pointer<Void> ctx, bool on_, Pointer<g
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppNearC>> _serve_GuacaraAppNear = Pointer.fromFunction<_GuacaraAppNearC>(
-  _serve_GuacaraAppNearBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppNearC>> _serve_GuacaraAppNear =
+    Pointer.fromFunction<_GuacaraAppNearC>(_serve_GuacaraAppNearBody, 100);
 
-int _serve_GuacaraAppNearBody(Pointer<Void> ctx, bool listen, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppNearBody(
+  Pointer<Void> ctx,
+  bool listen,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.near', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2581,12 +3278,17 @@ int _serve_GuacaraAppNearBody(Pointer<Void> ctx, bool listen, Pointer<guatiao_va
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppMachinesC>> _serve_GuacaraAppMachines = Pointer.fromFunction<_GuacaraAppMachinesC>(
-  _serve_GuacaraAppMachinesBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppMachinesC>> _serve_GuacaraAppMachines =
+    Pointer.fromFunction<_GuacaraAppMachinesC>(
+      _serve_GuacaraAppMachinesBody,
+      100,
+    );
 
-int _serve_GuacaraAppMachinesBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppMachinesBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.machines', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2599,12 +3301,18 @@ int _serve_GuacaraAppMachinesBody(Pointer<Void> ctx, Pointer<guatiao_value> out,
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveMachineC>> _serve_GuacaraAppSaveMachine = Pointer.fromFunction<_GuacaraAppSaveMachineC>(
+final Pointer<NativeFunction<_GuacaraAppSaveMachineC>>
+_serve_GuacaraAppSaveMachine = Pointer.fromFunction<_GuacaraAppSaveMachineC>(
   _serve_GuacaraAppSaveMachineBody,
   100,
 );
 
-int _serve_GuacaraAppSaveMachineBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveMachineBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_machine', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2618,12 +3326,19 @@ int _serve_GuacaraAppSaveMachineBody(Pointer<Void> ctx, Pointer<guatiao_value> r
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRemoveMachineC>> _serve_GuacaraAppRemoveMachine = Pointer.fromFunction<_GuacaraAppRemoveMachineC>(
-  _serve_GuacaraAppRemoveMachineBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRemoveMachineC>>
+_serve_GuacaraAppRemoveMachine =
+    Pointer.fromFunction<_GuacaraAppRemoveMachineC>(
+      _serve_GuacaraAppRemoveMachineBody,
+      100,
+    );
 
-int _serve_GuacaraAppRemoveMachineBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRemoveMachineBody(
+  Pointer<Void> ctx,
+  guatiao_str name,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.remove_machine', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2637,12 +3352,18 @@ int _serve_GuacaraAppRemoveMachineBody(Pointer<Void> ctx, guatiao_str name, Poin
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppPairMachineC>> _serve_GuacaraAppPairMachine = Pointer.fromFunction<_GuacaraAppPairMachineC>(
+final Pointer<NativeFunction<_GuacaraAppPairMachineC>>
+_serve_GuacaraAppPairMachine = Pointer.fromFunction<_GuacaraAppPairMachineC>(
   _serve_GuacaraAppPairMachineBody,
   100,
 );
 
-int _serve_GuacaraAppPairMachineBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppPairMachineBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.pair_machine', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2656,12 +3377,17 @@ int _serve_GuacaraAppPairMachineBody(Pointer<Void> ctx, Pointer<guatiao_value> r
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppPairingC>> _serve_GuacaraAppPairing = Pointer.fromFunction<_GuacaraAppPairingC>(
-  _serve_GuacaraAppPairingBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppPairingC>> _serve_GuacaraAppPairing =
+    Pointer.fromFunction<_GuacaraAppPairingC>(
+      _serve_GuacaraAppPairingBody,
+      100,
+    );
 
-int _serve_GuacaraAppPairingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppPairingBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.pairing', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2674,12 +3400,17 @@ int _serve_GuacaraAppPairingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppStopPairingC>> _serve_GuacaraAppStopPairing = Pointer.fromFunction<_GuacaraAppStopPairingC>(
+final Pointer<NativeFunction<_GuacaraAppStopPairingC>>
+_serve_GuacaraAppStopPairing = Pointer.fromFunction<_GuacaraAppStopPairingC>(
   _serve_GuacaraAppStopPairingBody,
   100,
 );
 
-int _serve_GuacaraAppStopPairingBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppStopPairingBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.stop_pairing', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2692,12 +3423,14 @@ int _serve_GuacaraAppStopPairingBody(Pointer<Void> ctx, Pointer<guatiao_value> o
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAgentsC>> _serve_GuacaraAppAgents = Pointer.fromFunction<_GuacaraAppAgentsC>(
-  _serve_GuacaraAppAgentsBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppAgentsC>> _serve_GuacaraAppAgents =
+    Pointer.fromFunction<_GuacaraAppAgentsC>(_serve_GuacaraAppAgentsBody, 100);
 
-int _serve_GuacaraAppAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAgentsBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.agents', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2710,12 +3443,18 @@ int _serve_GuacaraAppAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> out, P
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveAgentsC>> _serve_GuacaraAppSaveAgents = Pointer.fromFunction<_GuacaraAppSaveAgentsC>(
+final Pointer<NativeFunction<_GuacaraAppSaveAgentsC>>
+_serve_GuacaraAppSaveAgents = Pointer.fromFunction<_GuacaraAppSaveAgentsC>(
   _serve_GuacaraAppSaveAgentsBody,
   100,
 );
 
-int _serve_GuacaraAppSaveAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveAgentsBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_agents', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2729,12 +3468,20 @@ int _serve_GuacaraAppSaveAgentsBody(Pointer<Void> ctx, Pointer<guatiao_value> re
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAnswerBrowserSaveC>> _serve_GuacaraAppAnswerBrowserSave = Pointer.fromFunction<_GuacaraAppAnswerBrowserSaveC>(
-  _serve_GuacaraAppAnswerBrowserSaveBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppAnswerBrowserSaveC>>
+_serve_GuacaraAppAnswerBrowserSave =
+    Pointer.fromFunction<_GuacaraAppAnswerBrowserSaveC>(
+      _serve_GuacaraAppAnswerBrowserSaveBody,
+      100,
+    );
 
-int _serve_GuacaraAppAnswerBrowserSaveBody(Pointer<Void> ctx, int question, int choice, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAnswerBrowserSaveBody(
+  Pointer<Void> ctx,
+  int question,
+  int choice,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.answer_browser_save', err);
   try {
     final target = s.held<GuacaraAppAnswerBrowserSave>(ctx);
@@ -2749,12 +3496,19 @@ int _serve_GuacaraAppAnswerBrowserSaveBody(Pointer<Void> ctx, int question, int 
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppServeProgramsC>> _serve_GuacaraAppServePrograms = Pointer.fromFunction<_GuacaraAppServeProgramsC>(
-  _serve_GuacaraAppServeProgramsBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppServeProgramsC>>
+_serve_GuacaraAppServePrograms =
+    Pointer.fromFunction<_GuacaraAppServeProgramsC>(
+      _serve_GuacaraAppServeProgramsBody,
+      100,
+    );
 
-int _serve_GuacaraAppServeProgramsBody(Pointer<Void> ctx, bool on_, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppServeProgramsBody(
+  Pointer<Void> ctx,
+  bool on_,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.serve_programs', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2768,12 +3522,20 @@ int _serve_GuacaraAppServeProgramsBody(Pointer<Void> ctx, bool on_, Pointer<guat
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAllowProgramC>> _serve_GuacaraAppAllowProgram = Pointer.fromFunction<_GuacaraAppAllowProgramC>(
+final Pointer<NativeFunction<_GuacaraAppAllowProgramC>>
+_serve_GuacaraAppAllowProgram = Pointer.fromFunction<_GuacaraAppAllowProgramC>(
   _serve_GuacaraAppAllowProgramBody,
   100,
 );
 
-int _serve_GuacaraAppAllowProgramBody(Pointer<Void> ctx, int request, Pointer<guatiao_value> access, bool ask, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAllowProgramBody(
+  Pointer<Void> ctx,
+  int request,
+  Pointer<guatiao_value> access,
+  bool ask,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.allow_program', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2789,12 +3551,17 @@ int _serve_GuacaraAppAllowProgramBody(Pointer<Void> ctx, int request, Pointer<gu
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppProgramsC>> _serve_GuacaraAppPrograms = Pointer.fromFunction<_GuacaraAppProgramsC>(
-  _serve_GuacaraAppProgramsBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppProgramsC>> _serve_GuacaraAppPrograms =
+    Pointer.fromFunction<_GuacaraAppProgramsC>(
+      _serve_GuacaraAppProgramsBody,
+      100,
+    );
 
-int _serve_GuacaraAppProgramsBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppProgramsBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.programs', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2807,12 +3574,18 @@ int _serve_GuacaraAppProgramsBody(Pointer<Void> ctx, Pointer<guatiao_value> out,
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveProgramC>> _serve_GuacaraAppSaveProgram = Pointer.fromFunction<_GuacaraAppSaveProgramC>(
+final Pointer<NativeFunction<_GuacaraAppSaveProgramC>>
+_serve_GuacaraAppSaveProgram = Pointer.fromFunction<_GuacaraAppSaveProgramC>(
   _serve_GuacaraAppSaveProgramBody,
   100,
 );
 
-int _serve_GuacaraAppSaveProgramBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveProgramBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_program', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2826,12 +3599,19 @@ int _serve_GuacaraAppSaveProgramBody(Pointer<Void> ctx, Pointer<guatiao_value> r
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRemoveProgramC>> _serve_GuacaraAppRemoveProgram = Pointer.fromFunction<_GuacaraAppRemoveProgramC>(
-  _serve_GuacaraAppRemoveProgramBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRemoveProgramC>>
+_serve_GuacaraAppRemoveProgram =
+    Pointer.fromFunction<_GuacaraAppRemoveProgramC>(
+      _serve_GuacaraAppRemoveProgramBody,
+      100,
+    );
 
-int _serve_GuacaraAppRemoveProgramBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRemoveProgramBody(
+  Pointer<Void> ctx,
+  guatiao_str name,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.remove_program', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2845,12 +3625,14 @@ int _serve_GuacaraAppRemoveProgramBody(Pointer<Void> ctx, guatiao_str name, Poin
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppWebC>> _serve_GuacaraAppWeb = Pointer.fromFunction<_GuacaraAppWebC>(
-  _serve_GuacaraAppWebBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppWebC>> _serve_GuacaraAppWeb =
+    Pointer.fromFunction<_GuacaraAppWebC>(_serve_GuacaraAppWebBody, 100);
 
-int _serve_GuacaraAppWebBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppWebBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.web', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2863,12 +3645,18 @@ int _serve_GuacaraAppWebBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Poin
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppServeWebC>> _serve_GuacaraAppServeWeb = Pointer.fromFunction<_GuacaraAppServeWebC>(
-  _serve_GuacaraAppServeWebBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppServeWebC>> _serve_GuacaraAppServeWeb =
+    Pointer.fromFunction<_GuacaraAppServeWebC>(
+      _serve_GuacaraAppServeWebBody,
+      100,
+    );
 
-int _serve_GuacaraAppServeWebBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppServeWebBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.serve_web', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2882,12 +3670,17 @@ int _serve_GuacaraAppServeWebBody(Pointer<Void> ctx, Pointer<guatiao_value> requ
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppAddKeyC>> _serve_GuacaraAppAddKey = Pointer.fromFunction<_GuacaraAppAddKeyC>(
-  _serve_GuacaraAppAddKeyBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppAddKeyC>> _serve_GuacaraAppAddKey =
+    Pointer.fromFunction<_GuacaraAppAddKeyC>(_serve_GuacaraAppAddKeyBody, 100);
 
-int _serve_GuacaraAppAddKeyBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> access, bool ask, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppAddKeyBody(
+  Pointer<Void> ctx,
+  guatiao_str name,
+  Pointer<guatiao_value> access,
+  bool ask,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.add_key', err, sensitive: true);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2903,12 +3696,18 @@ int _serve_GuacaraAppAddKeyBody(Pointer<Void> ctx, guatiao_str name, Pointer<gua
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveServingC>> _serve_GuacaraAppSaveServing = Pointer.fromFunction<_GuacaraAppSaveServingC>(
+final Pointer<NativeFunction<_GuacaraAppSaveServingC>>
+_serve_GuacaraAppSaveServing = Pointer.fromFunction<_GuacaraAppSaveServingC>(
   _serve_GuacaraAppSaveServingBody,
   100,
 );
 
-int _serve_GuacaraAppSaveServingBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveServingBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_serving', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2922,12 +3721,14 @@ int _serve_GuacaraAppSaveServingBody(Pointer<Void> ctx, Pointer<guatiao_value> r
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppWaysC>> _serve_GuacaraAppWays = Pointer.fromFunction<_GuacaraAppWaysC>(
-  _serve_GuacaraAppWaysBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppWaysC>> _serve_GuacaraAppWays =
+    Pointer.fromFunction<_GuacaraAppWaysC>(_serve_GuacaraAppWaysBody, 100);
 
-int _serve_GuacaraAppWaysBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppWaysBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.ways', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2940,12 +3741,14 @@ int _serve_GuacaraAppWaysBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Poi
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRoutesC>> _serve_GuacaraAppRoutes = Pointer.fromFunction<_GuacaraAppRoutesC>(
-  _serve_GuacaraAppRoutesBody,
-  100,
-);
+final Pointer<NativeFunction<_GuacaraAppRoutesC>> _serve_GuacaraAppRoutes =
+    Pointer.fromFunction<_GuacaraAppRoutesC>(_serve_GuacaraAppRoutesBody, 100);
 
-int _serve_GuacaraAppRoutesBody(Pointer<Void> ctx, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRoutesBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.routes', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2958,12 +3761,18 @@ int _serve_GuacaraAppRoutesBody(Pointer<Void> ctx, Pointer<guatiao_value> out, P
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppSaveRouteC>> _serve_GuacaraAppSaveRoute = Pointer.fromFunction<_GuacaraAppSaveRouteC>(
+final Pointer<NativeFunction<_GuacaraAppSaveRouteC>>
+_serve_GuacaraAppSaveRoute = Pointer.fromFunction<_GuacaraAppSaveRouteC>(
   _serve_GuacaraAppSaveRouteBody,
   100,
 );
 
-int _serve_GuacaraAppSaveRouteBody(Pointer<Void> ctx, Pointer<guatiao_value> request, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppSaveRouteBody(
+  Pointer<Void> ctx,
+  Pointer<guatiao_value> request,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.save_route', err);
   try {
     final target = s.held<GuacaraApp>(ctx);
@@ -2977,12 +3786,18 @@ int _serve_GuacaraAppSaveRouteBody(Pointer<Void> ctx, Pointer<guatiao_value> req
   return s.close();
 }
 
-final Pointer<NativeFunction<_GuacaraAppRemoveRouteC>> _serve_GuacaraAppRemoveRoute = Pointer.fromFunction<_GuacaraAppRemoveRouteC>(
+final Pointer<NativeFunction<_GuacaraAppRemoveRouteC>>
+_serve_GuacaraAppRemoveRoute = Pointer.fromFunction<_GuacaraAppRemoveRouteC>(
   _serve_GuacaraAppRemoveRouteBody,
   100,
 );
 
-int _serve_GuacaraAppRemoveRouteBody(Pointer<Void> ctx, guatiao_str name, Pointer<guatiao_value> out, Pointer<guatiao_provider_error> err) {
+int _serve_GuacaraAppRemoveRouteBody(
+  Pointer<Void> ctx,
+  guatiao_str name,
+  Pointer<guatiao_value> out,
+  Pointer<guatiao_provider_error> err,
+) {
   final s = ServeScope('guacara_app.remove_route', err);
   try {
     final target = s.held<GuacaraApp>(ctx);

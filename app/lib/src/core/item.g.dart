@@ -21,6 +21,8 @@ final class Item {
     this.statusEndsIn,
     this.actions,
     this.leased,
+    this.foreign,
+    this.sealedFor,
   });
 
   /// Reads [value], a node of a value: refused when a required
@@ -80,6 +82,8 @@ final class Item {
         g.listOf(ItemActionsItem.fromDart),
       ),
       leased: g.optional(map, 'leased', path, g.readBool),
+      foreign: g.optional(map, 'foreign', path, g.readBool),
+      sealedFor: g.optional(map, 'sealed_for', path, g.listOf(g.readString)),
     );
   }
 
@@ -122,6 +126,12 @@ final class Item {
   /// Whether this app holds a lease of it, which reads go under.
   final bool? leased;
 
+  /// Whether another program made it: it is read and removed here, and changed there.
+  final bool? foreign;
+
+  /// Who can open it, when its vault cannot; empty when it can.
+  final List<String>? sealedFor;
+
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
     'reference': reference,
@@ -137,6 +147,8 @@ final class Item {
     'status_ends_in': ?statusEndsIn,
     if (actions case final v?) 'actions': [for (final x10 in v) x10.toDart()],
     'leased': ?leased,
+    'foreign': ?foreign,
+    'sealed_for': ?sealedFor,
   };
 
   /// This as a value.
@@ -158,7 +170,9 @@ final class Item {
           g.equal(status, other.status) &&
           g.equal(statusEndsIn, other.statusEndsIn) &&
           g.equal(actions, other.actions) &&
-          g.equal(leased, other.leased);
+          g.equal(leased, other.leased) &&
+          g.equal(foreign, other.foreign) &&
+          g.equal(sealedFor, other.sealedFor);
 
   @override
   int get hashCode => g.hashAll([
@@ -176,6 +190,8 @@ final class Item {
     statusEndsIn,
     actions,
     leased,
+    foreign,
+    sealedFor,
   ]);
 
   @override
@@ -192,7 +208,9 @@ final class Item {
       'status: $status, '
       'statusEndsIn: $statusEndsIn, '
       'actions: $actions, '
-      'leased: $leased)';
+      'leased: $leased, '
+      'foreign: $foreign, '
+      'sealedFor: $sealedFor)';
 }
 
 final class ItemPlacesItem {

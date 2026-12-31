@@ -320,7 +320,9 @@ class _ItemDetailState extends State<ItemDetail> {
         problem: shown.outcome != Outcome.missing,
       );
     }
-    final canWrite = widget.row.canWrite == true;
+    final sealedFor = item.sealedFor ?? const <String>[];
+    final canRemove = widget.row.canWrite == true;
+    final canWrite = canRemove && item.foreign != true && sealedFor.isEmpty;
     final back = ListDetail.isBeside(context)
         ? null
         : ToolButton(
@@ -343,18 +345,18 @@ class _ItemDetailState extends State<ItemDetail> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (canWrite) ...[
+            if (canWrite)
               ToolButton(
                 icon: Icons.edit_outlined,
                 tooltip: 'Edit',
                 onPressed: () => _edit(item),
               ),
+            if (canRemove)
               ToolButton(
                 icon: Icons.delete_outline,
                 tooltip: 'Remove',
                 onPressed: () => _remove(item),
               ),
-            ],
           ],
         ),
         const SizedBox(height: 4),
@@ -369,6 +371,11 @@ class _ItemDetailState extends State<ItemDetail> {
               Text(
                 'Checked out to this app',
                 style: theme.textTheme.bodySmall?.copyWith(color: look.success),
+              ),
+            if (item.foreign == true)
+              Text(
+                'Kept by another program, which changes it',
+                style: theme.textTheme.bodySmall?.copyWith(color: look.muted),
               ),
             if (item.status case final status?)
               Text(
@@ -410,7 +417,13 @@ class _ItemDetailState extends State<ItemDetail> {
         ],
         const SizedBox(height: 20),
         _Label('Fields'),
-        if (item.fields == null || item.fields!.isEmpty)
+        if (sealedFor.isNotEmpty)
+          Text(
+            'This vault has no key for this item. It can be opened by '
+            '${sealedFor.map((name) => oneLine(name, most: 60)).join(', ')}.',
+            style: TextStyle(color: look.muted),
+          )
+        else if (item.fields == null || item.fields!.isEmpty)
           Text('No fields.', style: TextStyle(color: look.muted)),
         for (final field in item.fields ?? const <ItemFieldsItem>[])
           _field(context, field, shown.public[field.name]),

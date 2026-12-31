@@ -96,7 +96,7 @@ pub struct BrowserQuestion { pub id: u32, pub kind: Asked, pub browser: String, 
     pub saved_for: Vec<String> /* the first five */, pub more_hosts: u32 /* how many beside those */, pub related: bool, pub exposed: bool,
     pub username: Option<String>, pub vaults: Vec<String>, pub updates: Vec<BrowserUpdate>, pub default_choice: Option<u32> }   // of a save
 pub struct BrowserUpdate { pub vault, pub item, pub title: String }
-pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Refused, Conflict, NeedsInput, Ambiguous, Unknown }
+pub enum Outcome { Done, Missing, Locked, Unavailable, Unreachable, Waiting, Refused, Conflict, NeedsInput, Ambiguous, Unsupported, Sealed, Unknown }
 pub enum State { Unlocked, Locked, Unavailable, Unknown, Broken }
 pub struct Config { pub path: String, pub problem: Option<String>, pub libraries: Vec<String>, pub failed: Vec<String> }
 pub struct Providers { pub providers: Vec<ProviderRow> }
@@ -119,7 +119,8 @@ pub struct Places { pub outcome: Outcome, pub why: Option<String>, pub needs_per
 pub struct FieldRow { pub name, pub kind: String, pub public, pub main: bool }
 pub struct Item { pub reference, pub id: String, pub title, pub username: Option<String>, pub kind: String, pub hosts: Vec<String>,
     pub places: Vec<Spot>, pub fields: Vec<FieldRow>, pub revision, pub status: Option<String>, pub status_ends_in: Option<u32>,
-    pub actions: Vec<Action>, pub leased: bool }
+    pub actions: Vec<Action>, pub leased: bool, pub foreign: bool,   // foreign: another program made it, and changes it
+    pub sealed_for: Vec<String> }                                    // who can open it, when its vault cannot
 pub struct Items { pub outcome: Outcome, pub why: Option<String>, pub needs_person: bool, pub items: Vec<Item>, pub more: bool }
 pub struct PublicField { pub name, pub value: String }
 pub struct Looked { pub outcome, pub why, pub needs_person, pub item: Option<Item>, pub public: Vec<PublicField> }

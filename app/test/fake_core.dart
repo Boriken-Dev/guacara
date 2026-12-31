@@ -15,6 +15,8 @@ class FakeItem {
     this.public = const {},
     this.kinds = const {},
     this.actions = const [],
+    this.foreign = false,
+    this.sealedFor = const [],
     List<List<String>> places = const [],
   }) : places = [...places];
 
@@ -31,6 +33,12 @@ class FakeItem {
   final Map<String, String> kinds;
 
   final List<ItemActionsItem> actions;
+
+  /// Whether another program made it.
+  final bool foreign;
+
+  /// Who can open it, where the vault has no key for it.
+  final List<String> sealedFor;
 
   /// The places it sits in, by their segments.
   List<List<String>> places;
@@ -219,6 +227,8 @@ class FakeCore implements Core {
     revision: '1',
     actions: item.actions,
     leased: false,
+    foreign: item.foreign,
+    sealedFor: item.sealedFor,
   );
 
   bool _open(String name) => rows[name]?.state == InstanceRowState.unlocked;

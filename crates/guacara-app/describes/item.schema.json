@@ -153,6 +153,19 @@
       "type": "boolean",
       "description": "Whether this app holds a lease of it, which reads go under.",
       "default": false
+    },
+    "foreign": {
+      "type": "boolean",
+      "description": "Whether another program made it: it is read and removed here, and changed there.",
+      "default": false
+    },
+    "sealed_for": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Who can open it, when its vault cannot; empty when it can.",
+      "default": []
     }
   },
   "additionalProperties": false,

@@ -261,6 +261,8 @@ fn outcome(outcome: &guacara_api::Outcome) -> Outcome {
         O::Conflict => Outcome::Conflict,
         O::NeedsInput => Outcome::NeedsInput,
         O::Ambiguous => Outcome::Ambiguous,
+        O::Unsupported => Outcome::Unsupported,
+        O::Sealed => Outcome::Sealed,
         _ => Outcome::Unknown,
     }
 }
@@ -315,6 +317,8 @@ fn item(instance: &str, info: &ItemInfo, leased: bool) -> Item {
         status_ends_in: seconds(info.status_ends_in),
         actions: info.actions.iter().map(action).collect(),
         leased,
+        foreign: info.foreign,
+        sealed_for: info.sealed_for.clone(),
     }
 }
 

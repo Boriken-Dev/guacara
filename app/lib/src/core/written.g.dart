@@ -115,6 +115,10 @@ enum WrittenOutcome {
   needsInput('needs_input'),
   /// Several items answer the name.
   ambiguous('ambiguous'),
+  /// The vault at the other end of a link cannot do this at all.
+  unsupported('unsupported'),
+  /// The vault keeps the item under a key it does not hold.
+  sealed('sealed'),
   /// A word this build does not know. Not done.
   unknown('unknown');
 

@@ -8,6 +8,13 @@
       "description": "The name your entries are filed under in the system's own store. Leave it as it is unless you want a separate set of entries.",
       "x-advanced": true,
       "default": "guacara"
+    },
+    "others": {
+      "type": "boolean",
+      "title": "Show what other programs keep there",
+      "description": "Also lists the entries other programs made in the system's own store. You can read and remove them here, and only change them in the program that made them. The system may ask you before it shows one.",
+      "x-advanced": true,
+      "default": false
     }
   },
   "additionalProperties": false

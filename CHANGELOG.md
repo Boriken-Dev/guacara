@@ -32,6 +32,10 @@ All notable changes to this project are documented here. The format is based on
 - An item can be held: to renew it, by one program at a time, whose hold a write then has to name, or to use it, by as many at once as
   its field `uses_at_once` says. `Guacara::hold`, over paired machines too, in the memory, file and system vaults.
 - `Guacara::watch` waits until an item changes and tells which, without its value.
+- The system vault opens with its password on Linux with GNOME Keyring, with nobody at the screen.
+- The app says when a vault has no key for an item, and who can open it, and marks what another program keeps, which cannot be edited
+  here.
+- The system vault lists, reads and removes what other programs keep in the system's store when its setting `others` is on.
 - A vault can say that an item is kept under a key it does not hold, and who can open it: `Outcome::Sealed` and
   `ItemInfo::sealed_for`.
 - A file vault with a `key` in its settings and `create` is made by the first write, with no password typed.
