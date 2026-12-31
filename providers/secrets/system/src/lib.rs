@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
 use core::hash::BuildHasher;
@@ -21,6 +22,7 @@ use percent_encoding::utf8_percent_encode;
 
 mod keep;
 mod lock;
+mod others;
 mod platform;
 mod real;
 mod record;
@@ -42,6 +44,7 @@ pub use real::NO_REAL_STORE;
 pub use settings::SystemSettings;
 
 use keep::{Keep, SAFE, id_fits, now_ms};
+use others::Other;
 use real::Real;
 use vault::{Fault, Requested, Standing};
 
@@ -49,6 +52,8 @@ use vault::{Fault, Requested, Standing};
 const LONGEST_SERVICE: usize = 64;
 /// What a caller is told when the store is locked: only a person at the system can open it.
 const LOCKED: &str = "the system's store is locked: open it in the system";
+/// What a caller is told who would change what another program keeps in the store.
+const NOT_OURS: &str = "another program keeps this in the system's store: it is changed there";
 /// What a caller is told when the system asked the person and got no way in.
 const DISMISSED: &str =
     "the system's window was closed, or the password given there was not the store's";
@@ -73,6 +78,8 @@ const BY_USE: &str = "the system's own prompt opens the store when it is next us
 )]
 pub struct System {
     keep: Keep,
+    /// Whether what other programs keep in the store is told too.
+    others: bool,
 }
 
 impl fmt::Debug for System {
@@ -111,6 +118,7 @@ impl TryFrom<SystemSettings> for System {
         };
         Ok(Self {
             keep: Keep::new(vault, &lock::data_dir(), service),
+            others: settings.others,
         })
     }
 }
@@ -164,14 +172,36 @@ fn unfit(fault: Fault) -> Result<Lock, ProviderError> {
 }
 
 impl System {
-    /// Asks the system to open its store: done when it is open, `Waiting` at once when its window is up, `Locked`
-    /// with `needs_person` when nobody is there to answer a window or the store cannot be asked.
-    fn unlock_store(&self, request: &Unlocking) -> Result<Unlocked, ProviderError> {
-        if request.secret.is_some() {
+    /// Opens the store with its password, through the program of the system that takes one. That program's own word is not
+    /// asked for: the store is looked at again.
+    fn unlock_with(&self, password: &Secret<String>) -> Result<Unlocked, ProviderError> {
+        if !self.keep.takes_password() {
             return Ok(Unlocked::not(
                 Outcome::Refused,
                 "the system's store takes no secret from here: it asks the person itself",
             ));
+        }
+        match self.keep.is_locked() {
+            Ok(Standing::Open) => return Ok(Unlocked::done(Lock::unlocked())),
+            Ok(_) => {}
+            Err(fault) => return refused_by(fault),
+        }
+        let handed = self.keep.open_with(password.expose());
+        Ok(match handed.and_then(|()| self.keep.is_still_locked()) {
+            Ok(Standing::Open) => Unlocked::done(Lock::unlocked()),
+            Ok(_) => Unlocked::not(
+                Outcome::Refused,
+                "the store is still locked: that is not its password",
+            ),
+            Err(fault) => return refused_by(fault),
+        })
+    }
+
+    /// Asks the system to open its store: done when it is open, `Waiting` at once when its window is up, `Locked`
+    /// with `needs_person` when nobody is there to answer a window or the store cannot be asked.
+    fn unlock_store(&self, request: &Unlocking) -> Result<Unlocked, ProviderError> {
+        if let Some(password) = &request.secret {
+            return self.unlock_with(password);
         }
         let standing = match self.keep.is_locked() {
             Ok(standing) => standing,
@@ -211,8 +241,25 @@ impl System {
         })
     }
 
+    /// The name another program's entry has in the store, for an item id that says one.
+    fn name_of_other<'a>(&self, id: &'a str) -> Option<&'a str> {
+        id.strip_prefix(others::PREFIX).filter(|_| self.others)
+    }
+
+    /// What `id` names: an item of this vault, or what another program keeps where those are told. The revision is that of
+    /// an item of this vault.
+    fn held(&self, id: &str) -> Result<Option<(Option<u64>, KeptItem)>, Fault> {
+        if let Some((head, item)) = self.keep.read(id)? {
+            return Ok(Some((Some(head.revision), item)));
+        }
+        match self.name_of_other(id) {
+            Some(name) => Ok(self.keep.other(name)?.map(|item| (None, item))),
+            None => Ok(None),
+        }
+    }
+
     fn read_item(&self, request: &Reading) -> Result<Read, ProviderError> {
-        let found = match self.keep.read(&request.item) {
+        let found = match self.held(&request.item) {
             Ok(found) => found,
             Err(fault) => {
                 let (outcome, why, person) = trouble(fault)?;
@@ -225,7 +272,14 @@ impl System {
             }
         };
         Ok(match found {
-            Some((_, item)) => item.read(request),
+            Some((Some(_), item)) => item.read(request),
+            Some((None, item)) => {
+                let mut request = request.clone();
+                request.unless_revision = None;
+                let mut read = item.read(&request);
+                read.revision = None;
+                read
+            }
             None => Read::not(Outcome::Missing, "no such item"),
         })
     }
@@ -239,12 +293,23 @@ impl System {
             Ok(ids) => ids,
             Err(fault) => return not_listed(fault),
         };
+        let others = match self.others.then(|| self.keep.others()).transpose() {
+            Ok(others) => others.unwrap_or_default(),
+            Err(fault) => return not_listed(fault),
+        };
+        let others: BTreeMap<String, Other> = others
+            .into_iter()
+            .map(|other| (other.id(), other))
+            .collect();
+        // An item of this vault goes before another program's entry that would have its id.
+        let ids: BTreeSet<&String> = ids.iter().chain(others.keys()).collect();
         let after = request.after.as_deref();
         let infos = ids
-            .iter()
+            .into_iter()
             .filter(|id| after.is_none_or(|after| id.as_str() > after))
             .filter_map(|id| match self.keep.read(id) {
                 Ok(Some((_, item))) => Some(Ok(item.info(id))),
+                Ok(None) if others.contains_key(id) => Some(Ok(others[id].info())),
                 // Taken away since the names were listed, or not an item this provider wrote.
                 Ok(None) | Err(Fault::Damaged(_)) => None,
                 Err(fault) => Some(Err(fault)),
@@ -278,6 +343,9 @@ impl System {
             }
             let (head, mut item) = match before {
                 Some((head, item)) => (Some(head), item),
+                None if self.name_of_other(&id).is_some() => {
+                    return Ok(Written::not(Outcome::Refused, NOT_OURS, None));
+                }
                 None => (None, KeptItem::new(0)),
             };
             item.apply(&request, 0);
@@ -311,6 +379,9 @@ impl System {
         let outcome = (|| {
             let _held = self.keep.locked()?;
             let Some((_, item)) = self.keep.read(&request.item)? else {
+                if self.name_of_other(&request.item).is_some() {
+                    return Ok(Held::not(Outcome::Refused, NOT_OURS));
+                }
                 return Ok(Held::not(Outcome::Missing, "no such item"));
             };
             let now = now_ms();
@@ -342,7 +413,19 @@ impl System {
         let outcome = (|| {
             let _held = self.keep.locked()?;
             let Some(head) = self.keep.head(&request.item)? else {
-                return Ok(Written::not(Outcome::Missing, "no such item", None));
+                let missing = Written::not(Outcome::Missing, "no such item", None);
+                let Some(name) = self.name_of_other(&request.item) else {
+                    return Ok(missing);
+                };
+                if request.expect.is_some() || request.hold.is_some() {
+                    let why = "what another program keeps has no revision, and cannot be held";
+                    return Ok(Written::not(Outcome::Conflict, why, None));
+                }
+                return Ok(if self.keep.forget_other(name)? {
+                    Written::done(Some(request.item.clone()), None)
+                } else {
+                    missing
+                });
             };
             let hold = request.hold.as_ref();
             if let Some(kept_back) = self.held_back(&request.item, hold, Some(head.revision))? {
@@ -413,8 +496,8 @@ impl SecretProvider for System {
             Err(fault) => return unfit(fault),
         };
         Ok(match standing {
-            Standing::Locked => Lock::locked(LOCKED, false),
-            Standing::NoKeyring => Lock::locked(NO_KEYRING, false),
+            Standing::Locked => Lock::locked(LOCKED, self.keep.takes_password()),
+            Standing::NoKeyring => Lock::locked(NO_KEYRING, self.keep.takes_password()),
             Standing::Unknown => Lock::unlocked(),
             Standing::Open => match self.keep.probe() {
                 Ok(()) => Lock::unlocked(),
@@ -435,6 +518,16 @@ impl SecretProvider for System {
     }
 
     fn look(&self, request: Looking, _host: &dyn Host) -> Result<Looked, ProviderError> {
+        // The entry of another program is looked for by its name: reading it may have the system ask the person.
+        if let Some(name) = self.name_of_other(&request.item)
+            && matches!(self.keep.head(&request.item), Ok(None))
+            && let Ok(others) = self.keep.others()
+        {
+            return Ok(match others.iter().find(|other| other.name == name) {
+                Some(other) => Looked::of(other.info()),
+                None => Looked::not(Outcome::Missing, "no such item"),
+            });
+        }
         Ok(match self.keep.read(&request.item) {
             Ok(Some((_, item))) => Looked::of(item.info(&request.item)),
             Ok(None) => Looked::not(Outcome::Missing, "no such item"),

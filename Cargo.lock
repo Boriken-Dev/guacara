@@ -1573,6 +1573,7 @@ name = "guacara-secrets-system"
 version = "0.0.0"
 dependencies = [
  "apple-native-keyring-store",
+ "base64 0.22.1",
  "futures-util",
  "guacara-api",
  "guacara-secrets-system-plugin",

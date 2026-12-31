@@ -18,6 +18,7 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_perc
 use zeroize::Zeroizing;
 
 use crate::lock::{Held, ServiceLock};
+use crate::others::Other;
 use crate::record::{self, CHUNK, Head};
 use crate::vault::{Fault, Requested, Standing, Vault};
 
@@ -92,6 +93,22 @@ impl Keep {
         self.vault.request_unlock()
     }
 
+    /// Whether the store can be handed its password.
+    pub(crate) fn takes_password(&self) -> bool {
+        self.vault.takes_password()
+    }
+
+    /// Hands the store `password`.
+    pub(crate) fn open_with(&self, password: &str) -> Result<(), Fault> {
+        self.vault.open_with(password)
+    }
+
+    /// Whether the store is locked, looked at anew.
+    pub(crate) fn is_still_locked(&self) -> Result<Standing, Fault> {
+        self.vault.look_again();
+        self.vault.is_locked()
+    }
+
     /// Takes the lock of the service until the guard drops.
     pub(crate) fn locked(&self) -> Result<Held, Fault> {
         self.lock.take().map_err(|_| Fault::Unreachable)
@@ -130,6 +147,28 @@ impl Keep {
             return Ok(Some((head, item)));
         }
         Err(Fault::Damaged("an item in the store lost a chunk"))
+    }
+
+    /// What other programs keep in the store, in the order of their names.
+    pub(crate) fn others(&self) -> Result<Vec<Other>, Fault> {
+        let mut others = self.vault.others()?;
+        others.sort();
+        others.dedup_by(|one, other| one.name == other.name);
+        Ok(others)
+    }
+
+    /// What another program keeps under `name`, with its value.
+    pub(crate) fn other(&self, name: &str) -> Result<Option<KeptItem>, Fault> {
+        let Some(found) = self.others()?.into_iter().find(|other| other.name == name) else {
+            return Ok(None);
+        };
+        let value = self.vault.other(name)?;
+        Ok(value.map(|value| found.with_value(&value)))
+    }
+
+    /// Takes the entry another program calls `name` away, and whether there was one.
+    pub(crate) fn forget_other(&self, name: &str) -> Result<bool, Fault> {
+        self.vault.forget_other(name)
     }
 
     /// The id of every item, in order. Only a store that can list answers.
