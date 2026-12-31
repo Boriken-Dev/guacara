@@ -172,7 +172,7 @@ test("the popup has words for every way it can go", () => {
 test("each browser's manifest asks for the same few permissions", () => {
   const chrome = manifestFor("chrome");
   const firefox = manifestFor("firefox");
-  const few = ["nativeMessaging", "activeTab", "scripting", "storage"];
+  const few = ["nativeMessaging", "activeTab", "scripting", "storage", "unlimitedStorage"];
   assert.deepEqual(chrome.permissions, [...few, "offscreen"]);
   assert.deepEqual(firefox.permissions, few);
   for (const manifest of [chrome, firefox]) {
