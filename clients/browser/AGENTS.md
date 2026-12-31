@@ -54,10 +54,10 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 
 ## Firefox verification
 
-Firefox 162.0.2 ran headless on Linux arm64. With `GUACARA_FIREFOX`, `own.test.mjs` and `vault.test.mjs` run there too: the browser's
-own vaults, and that they stay open while its background page would have been ended. In `firefox.test.mjs`, BiDi installs the Firefox build and drives the test. Marionette opens the
-first extension tab because BiDi restricts navigation to extension URLs. The popup and settings run in their own
-tabs and the test copy gets just the loopback site's host permission. The test covers pairing, listing, filling
-with and without confirmation, saving and updating a login, forgetting the browser, app shutdown, permission
-withdrawal and missing registration. The toolbar click, shortcut, `activeTab` grant and graphical app dialog are
-outside the test, as are headed Firefox, other platforms and older versions.
+Firefox 162.0.2 ran headless on Linux arm64. With `GUACARA_FIREFOX`, `own.test.mjs` and `vault.test.mjs` run there too: the
+browser's own vaults on a server, on another machine and in a file, and that they stay open while its background page would have been
+ended. In `firefox.test.mjs`, BiDi installs the Firefox build and drives the test. Marionette opens the first extension tab because
+BiDi restricts navigation to extension URLs. The popup and settings run in their own tabs and the test copy gets just the loopback
+site's host permission. The test covers finding and pairing two apps, listing, filling with and without confirmation, saving and
+updating a login, forgetting the browser, app shutdown, permission withdrawal and missing registration. The toolbar click, shortcut,
+`activeTab` grant and graphical app dialog are outside the test, as are headed Firefox, other platforms and older versions.

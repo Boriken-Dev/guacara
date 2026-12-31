@@ -99,7 +99,14 @@ export class Session extends Connection {
  * Starts the browser with more `flags`; `profile` is its folder, `stop` ends it and removes that. `load` installs the
  * extension in a folder: Chrome takes one from its pipe only, no longer from its command line.
  */
-export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "guacara-browser-")), env = process.env) {
+/** Where no app is: a person's own is not looked for, though their browser knows the way to it. */
+const nobody = () => ({ GUACARA_LINK: process.platform === "win32" ? `pipe:guacara-nobody-${process.pid}` : "unix:/nobody/door" });
+
+export async function launch(
+  flags = [],
+  profile = mkdtempSync(join(tmpdir(), "guacara-browser-")),
+  env = { ...process.env, ...nobody() },
+) {
   const child = spawn(
     program,
     [

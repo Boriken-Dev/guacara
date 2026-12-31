@@ -111,7 +111,7 @@ export function exercise({ skip, start, prepare }) {
   async function clickSave(view) {
     await until(() => view.run(() => {
       const button = document.getElementById("save");
-      if (button.hidden || button.disabled) return false;
+      if (document.getElementById("save-row").hidden || button.disabled) return false;
       button.click();
       return true;
     }), "the Save this login button");

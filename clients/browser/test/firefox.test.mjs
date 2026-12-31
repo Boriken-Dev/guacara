@@ -38,6 +38,8 @@ test("Firefox stops reading the site when access is withdrawn", { skip }, async 
 
 test("Firefox reports a missing native host in the settings", { skip }, async () => {
   uninstallHost();
+  // One that runs already goes on until nothing has asked it for a minute: this build's is ended here.
+  execFileSync("pkill", ["-f", `^${built}/guacara .*dev.boriken.guacara`]);
   const view = await popup();
   for (const { app } of await ask(view, { op: "apps" })) await ask(view, { op: "unpair", app });
   await view.close();
