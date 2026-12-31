@@ -86,6 +86,8 @@ required-features = ["config-file"]
 
 [dependencies]
 guacara-api = { workspace = true }
+# The registry of the providers linked in; named in code only through `guacara_api::guatiao`.
+guatiao = { workspace = true, features = ["registry"] }
 tracing = { workspace = true }
 process-wrap = { workspace = true, optional = true }
 web-time = { workspace = true }
@@ -113,7 +115,7 @@ coqui-transport-pipe = { workspace = true, optional = true }
 # Not named in code: turns on blinding for the RSA signatures `ssh-key` makes.
 rsa = { workspace = true, optional = true }
 
-# What needs a system: programs, and libraries from files (named in code only through `guacara_api::guatiao`).
+# What needs a system: programs, and libraries from files.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 guatiao = { workspace = true, features = ["load"] }
 coqui-transport = { workspace = true, features = ["process"] }
