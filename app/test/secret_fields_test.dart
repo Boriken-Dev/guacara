@@ -249,7 +249,12 @@ void main() {
         }
         checked++;
       }
-      const none = {'settings.system.json', 'settings.remote.json'};
+      const none = {
+        'settings.system.json',
+        'settings.remote.json',
+        // It names where a password is kept, and holds none.
+        'route.manual.json',
+      };
       if (!none.contains(name)) {
         expect(checked, greaterThan(0), reason: '$name has a secret to check');
       }
