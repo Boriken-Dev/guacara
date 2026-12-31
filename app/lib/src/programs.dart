@@ -144,7 +144,11 @@ class _ProgramsPageState extends LoadedPageState<ProgramsPage, List<Program>> {
 /// What [program] may do, in a line; [nothing] where that is nothing.
 String whatItMay(Program program, {String nothing = 'Refused'}) {
   final others = program.otherRules ?? const <String>[];
-  final kept = program.keptFrom?.length ?? 0;
+  final folders = program.folders ?? const <ProgramFoldersItem>[];
+  final closed = folders
+      .where((each) => each.access == ProgramFoldersItemAccess.none)
+      .length;
+  final kept = (program.keptFrom?.length ?? 0) + closed;
   String count(int n, String one, String many) => n == 1 ? one : '$n $many';
   final parts = [
     ?switch (_levelOf(program)) {
@@ -159,6 +163,8 @@ String whatItMay(Program program, {String nothing = 'Refused'}) {
       if (program.write.isNotEmpty)
         'write in ${count(program.write.length, 'one place', 'places')}',
     ],
+    if (folders.length > closed)
+      'use ${count(folders.length - closed, 'one folder', 'folders')} as you chose',
   ];
   if (parts.isEmpty && others.isEmpty) return nothing;
   if (parts.isEmpty) return 'May do what the rules in the settings file say';
@@ -204,6 +210,15 @@ class ProgramView extends StatelessWidget {
       (vault: each.vault, item: each.item),
   ];
 
+  List<FolderMay> get _folders => [
+    for (final each in program.folders ?? const <ProgramFoldersItem>[])
+      (
+        vault: each.vault,
+        folder: each.folder,
+        access: MachineAccess.fromDart(each.access.wire),
+      ),
+  ];
+
   List<Beyond> get _beyond => [
     for (final each in program.beyond ?? const <ProgramBeyondItem>[])
       (
@@ -221,6 +236,7 @@ class ProgramView extends StatelessWidget {
     List<Grant>? write,
     List<Grant>? kept,
     List<Beyond>? beyond,
+    List<FolderMay>? folders,
     bool? ask,
     bool? runs,
   }) => onChanged(
@@ -252,6 +268,14 @@ class ProgramView extends StatelessWidget {
             places: each.places,
             options: each.options,
             leases: each.leases,
+          ),
+      ],
+      folders: [
+        for (final each in folders ?? _folders)
+          ProgramFoldersItem(
+            vault: each.vault,
+            folder: each.folder,
+            access: ProgramFoldersItemAccess.fromDart(each.access.wire),
           ),
       ],
       otherRules: program.otherRules,
@@ -337,6 +361,7 @@ class ProgramView extends StatelessWidget {
             _write.isNotEmpty ||
             _kept.isNotEmpty ||
             _beyond.isNotEmpty ||
+            _folders.isNotEmpty ||
             (program.runsPrograms ?? false) ||
             (program.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
@@ -404,6 +429,11 @@ class ProgramView extends StatelessWidget {
       onAdd: () => _addPlace(context),
       onRemove: (grant) =>
           _change(write: [..._write.where((each) => each != grant)]),
+    ),
+    FolderGroup(
+      vault: vault,
+      held: _folders,
+      onChanged: (folders) => _change(folders: folders),
     ),
     BeyondGroup(
       vault: vault,

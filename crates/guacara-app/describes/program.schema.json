@@ -108,6 +108,51 @@
       },
       "description": "What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was."
     },
+    "folders": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "vault": {
+            "type": "string",
+            "description": "The vault."
+          },
+          "folder": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The folder, as its names from the top. What sits in one beneath it counts too, unless that one is granted by itself."
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "none",
+              "read",
+              "modify",
+              "full"
+            ],
+            "x-enum-labels": {
+              "none": "Nothing.",
+              "read": "See and read the items, but no private key.",
+              "modify": "Add items and change them as well.",
+              "full": "Everything: remove items, read private keys and sign with them."
+            },
+            "description": "This and no more; with [`Access::None`] the folder is kept from it."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "vault",
+          "folder",
+          "access"
+        ]
+      },
+      "description": "What it may do with single folders. Absent in a save: as it was."
+    },
     "beyond": {
       "type": [
         "array",

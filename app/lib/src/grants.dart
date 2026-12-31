@@ -1,6 +1,7 @@
 import 'package:caney/caney.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'access.dart';
 import 'core/core.dart';
 import 'dialogs.dart';
 import 'plain_text.dart';
@@ -311,6 +312,116 @@ class _BeyondGroupState extends State<BeyondGroup> {
   }
 }
 
+/// The folders a machine or a program has a level of its own for.
+class FolderGroup extends StatelessWidget {
+  const FolderGroup({
+    super.key,
+    required this.vault,
+    required this.held,
+    required this.onChanged,
+  });
+
+  final Vault vault;
+  final List<FolderMay> held;
+  final ValueChanged<List<FolderMay>> onChanged;
+
+  static bool _same(FolderMay a, FolderMay b) =>
+      a.vault == b.vault && samePlace(a.folder, b.folder);
+
+  Future<void> _add(BuildContext context) async {
+    final added = await showVaultDialog<FolderMay>(
+      context,
+      vault,
+      label: 'Choose a folder',
+      builder: (context) => _FolderPicker(vault: vault),
+    );
+    if (added != null && !held.any((each) => _same(each, added))) {
+      onChanged([...held, added]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: vault,
+    builder: (context, _) => SettingsGroup(
+      title: 'Single folders',
+      description:
+          'What is in a folder, and in those beneath it, goes by what you choose here and not by what it may do with the '
+          'rest. An item in several of them gets the least.',
+      trailing: TextButton.icon(
+        onPressed: () => _add(context),
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Choose a folder'),
+      ),
+      children: [
+        if (held.isEmpty) const SettingsRow(title: 'No folder'),
+        for (final each in held) _row(each),
+      ],
+    ),
+  );
+
+  Widget _row(FolderMay each) {
+    final name = oneLine(placeText(each.folder), most: 80);
+    final kept = oneLine(each.vault);
+    final isGone =
+        vault.listedOf(each.vault)?.done == true &&
+        !foldersOf(
+          vault,
+          each.vault,
+        ).any((folder) => samePlace(folder, each.folder));
+    return SettingsRow(
+      key: ValueKey('folder ${each.vault} ${placeText(each.folder)}'),
+      leading: const Icon(Icons.folder_outlined, size: 18),
+      title: name,
+      description: vault.rowOf(each.vault) == null
+          ? 'In $kept, which is not among your vaults'
+          : isGone
+          ? 'In $kept, where no folder has that name now'
+          : 'In $kept',
+      control: TextButton(
+        onPressed: () => onChanged([
+          for (final other in held)
+            if (!_same(other, each)) other,
+        ]),
+        child: Text('Remove', semanticsLabel: 'Remove $name'),
+      ),
+      content: SegmentedChoice<MachineAccess>(
+        label: 'What it may do in $name',
+        options: accessOptions,
+        selected: each.access,
+        onChanged: (access) => onChanged([
+          for (final other in held)
+            _same(other, each)
+                ? (vault: each.vault, folder: each.folder, access: access)
+                : other,
+        ]),
+      ),
+    );
+  }
+}
+
+/// The folders of the vault [name], those that hold others included: the ones it tells and the ones its items are in.
+List<List<String>> foldersOf(Vault vault, String name) {
+  final folders = <String, List<String>>{};
+  void note(List<String> segments) {
+    for (var depth = 1; depth <= segments.length; depth++) {
+      final folder = segments.sublist(0, depth);
+      folders[placeText(folder)] = folder;
+    }
+  }
+
+  for (final place in vault.placesOf(name)) {
+    note(place.segments ?? const []);
+  }
+  for (final item in vault.listedOf(name)?.items ?? const <Item>[]) {
+    for (final place in item.places ?? const <ItemPlace>[]) {
+      note(place.segments ?? const []);
+    }
+  }
+  final names = folders.keys.toList()..sort();
+  return [for (final name in names) folders[name]!];
+}
+
 /// How many exceptions there are, to follow what a machine or a program may do; empty for none.
 String exceptions(int count) => switch (count) {
   0 => '',
@@ -471,38 +582,11 @@ class _GrantPickerState extends State<_GrantPicker> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Warnings(warnings),
-          Text('Vault', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final row in rows)
-                ChoiceChip(
-                  key: Key('grant-vault-${row.name}'),
-                  avatar: Icon(
-                    row.state == InstanceRowState.unlocked
-                        ? Icons.lock_open
-                        : Icons.lock_outline,
-                    size: 16,
-                  ),
-                  label: Text(row.name),
-                  showCheckmark: false,
-                  selected: name == row.name,
-                  onSelected: row.state == InstanceRowState.unlocked
-                      ? (_) => setState(() => _choose(row.name))
-                      : null,
-                ),
-            ],
+          _VaultChips(
+            rows: rows,
+            chosen: name,
+            onChosen: (name) => setState(() => _choose(name)),
           ),
-          if (rows.any((row) => row.state != InstanceRowState.unlocked))
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Unlock a vault to choose from it.',
-                style: TextStyle(color: look.muted),
-              ),
-            ),
           const SizedBox(height: 16),
           Text('Item', style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
@@ -609,4 +693,196 @@ class _GrantPickerState extends State<_GrantPicker> {
           ),
         ),
       );
+}
+
+/// The vaults to choose from, of which an open one can be chosen.
+class _VaultChips extends StatelessWidget {
+  const _VaultChips({
+    required this.rows,
+    required this.chosen,
+    required this.onChosen,
+  });
+
+  final List<InstanceRow> rows;
+  final String? chosen;
+  final ValueChanged<String> onChosen;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text('Vault', style: Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final row in rows)
+            ChoiceChip(
+              key: Key('grant-vault-${row.name}'),
+              avatar: Icon(
+                row.state == InstanceRowState.unlocked
+                    ? Icons.lock_open
+                    : Icons.lock_outline,
+                size: 16,
+              ),
+              label: Text(row.name),
+              showCheckmark: false,
+              selected: chosen == row.name,
+              onSelected: row.state == InstanceRowState.unlocked
+                  ? (_) => onChosen(row.name)
+                  : null,
+            ),
+        ],
+      ),
+      if (rows.any((row) => row.state != InstanceRowState.unlocked))
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'Unlock a vault to choose from it.',
+            style: TextStyle(color: LookTokens.of(context).muted),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Asks for a folder of a vault, and what may be done with what is in it.
+class _FolderPicker extends StatefulWidget {
+  const _FolderPicker({required this.vault});
+
+  final Vault vault;
+
+  @override
+  State<_FolderPicker> createState() => _FolderPickerState();
+}
+
+class _FolderPickerState extends State<_FolderPicker> {
+  String? _in;
+  List<String>? _folder;
+  var _access = MachineAccess.read;
+
+  /// Those with something to give: a vault of another machine only where it is passed on.
+  List<InstanceRow> get _rows => [
+    for (final row in widget.vault.rows ?? const <InstanceRow>[])
+      if (row.relays != true || row.passesOn == true) row,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final open = _rows
+        .where((row) => row.state == InstanceRowState.unlocked)
+        .firstOrNull;
+    if (open != null) _choose(open.name);
+  }
+
+  void _choose(String name) {
+    _in = name;
+    _folder = null;
+    final vault = widget.vault;
+    if (vault.listedOf(name) == null && !vault.loadingOf(name)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => vault.load(name));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: widget.vault, builder: _dialog);
+
+  Widget _dialog(BuildContext context, Widget? _) {
+    final theme = Theme.of(context);
+    final look = LookTokens.of(context);
+    final (name, folder) = (_in, _folder);
+    final listed = name == null ? null : widget.vault.listedOf(name);
+    final folders = name == null
+        ? const <List<String>>[]
+        : foldersOf(widget.vault, name);
+    return ShellDialog(
+      title: 'Choose a folder',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _VaultChips(
+            rows: _rows,
+            chosen: name,
+            onChosen: (name) => setState(() => _choose(name)),
+          ),
+          const SizedBox(height: 16),
+          Text('Folder', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 6),
+          if (name == null)
+            Text('No vault is open.', style: TextStyle(color: look.muted))
+          else if (listed == null)
+            const LinearProgressIndicator()
+          else if (!listed.done)
+            Text(
+              listed.why ?? 'Its folders could not be listed.',
+              style: TextStyle(color: look.danger),
+            )
+          else if (folders.isEmpty)
+            Text('It has no folder.', style: TextStyle(color: look.muted))
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240),
+              child: ListView(
+                shrinkWrap: folders.length < 8,
+                children: [
+                  for (final each in folders)
+                    ListTile(
+                      key: Key('grant-folder-${placeText(each)}'),
+                      dense: true,
+                      contentPadding: EdgeInsetsDirectional.only(
+                        start: 16.0 * each.length,
+                        end: 16,
+                      ),
+                      leading: const Icon(Icons.folder_outlined, size: 18),
+                      title: Text(
+                        oneLine(each.last),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      selected: folder != null && samePlace(folder, each),
+                      trailing: folder != null && samePlace(folder, each)
+                          ? _GrantPickerState._chosenMark
+                          : null,
+                      onTap: () => setState(() => _folder = each),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 16),
+          SegmentedChoice<MachineAccess>(
+            label: 'What it may do there',
+            options: accessOptions,
+            selected: _access,
+            onChanged: (access) => setState(() => _access = access),
+          ),
+          const SizedBox(height: 8),
+          Text(switch (_access) {
+            MachineAccess.none =>
+              'It is told of nothing there, whatever else you let it do.',
+            MachineAccess.read => 'It may see and read what is there.',
+            MachineAccess.modify => 'It may add to it and change it as well.',
+            MachineAccess.full => 'It may remove what is there, and read and use the private keys as well.',
+          }),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: name == null || folder == null
+              ? null
+              : () =>
+                    Navigator.of(context)
+                        .pop((vault: name, folder: folder, access: _access)),
+          child: const Text('Add it'),
+        ),
+      ],
+    );
+  }
 }

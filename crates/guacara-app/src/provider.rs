@@ -1579,6 +1579,7 @@ impl App for AppProvider {
                     &peer.rules,
                     request.kept_from.as_deref(),
                     request.beyond.as_deref(),
+                    request.folders.as_deref(),
                 )?;
                 peer.access = request.access;
                 peer.confirm = request.ask;
@@ -1666,6 +1667,7 @@ impl App for AppProvider {
                 &program.rules,
                 request.kept_from.as_deref(),
                 request.beyond.as_deref(),
+                request.folders.as_deref(),
             )?;
             program.access = request.access;
             program.confirm = request.ask;

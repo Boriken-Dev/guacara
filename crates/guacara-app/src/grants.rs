@@ -7,12 +7,14 @@ use alloc::vec::Vec;
 use std::path::PathBuf;
 
 use guacara::{
-    AgentSettings, PeerSettings, ProgramSettings, Rule, RunPolicy, ServeSettings, Settings,
+    Access, AgentSettings, PeerSettings, ProgramSettings, Rule, RunPolicy, ServeSettings, Settings,
     SshAgentSettings,
 };
 
+use guacara_api::Place;
+
 use crate::model::{
-    Agents, Beyond, Grant, Machine, OfferedKey, Program, Running, Serving, SshKeys,
+    Agents, Beyond, FolderGrant, Grant, Machine, OfferedKey, Program, Running, Serving, SshKeys,
 };
 
 /// The vault and the item a line names.
@@ -66,7 +68,9 @@ pub(crate) fn entries(grants: &[Grant]) -> Result<Vec<String>, String> {
 
 /// Whether a rule keeps everything of a vault or an item back and says nothing else, which is what the app draws and writes.
 fn keeps_all(rule: &Rule) -> bool {
-    rule.allow.is_empty() && matches!(rule.deny.as_slice(), [deny] if deny == "full")
+    rule.place.is_none()
+        && rule.allow.is_empty()
+        && matches!(rule.deny.as_slice(), [deny] if deny == "full")
 }
 
 /// The acts no level includes, which the app draws and writes each by its own switch.
@@ -78,7 +82,61 @@ const LEASES: &str = "item.lease";
 /// Whether a rule allows such acts and says nothing else.
 fn goes_beyond(rule: &Rule) -> bool {
     let beyond = |act: &String| [SESSIONS, PLACES, OPTIONS, LEASES].contains(&act.as_str());
-    rule.deny.is_empty() && !rule.allow.is_empty() && rule.allow.iter().all(beyond)
+    rule.place.is_none()
+        && rule.deny.is_empty()
+        && !rule.allow.is_empty()
+        && rule.allow.iter().all(beyond)
+}
+
+/// What a level of a folder is written as: what it allows, and what of the levels above it denies, so that the folder has that level
+/// whatever the machine may do with the rest of the vault.
+const fn level(access: Access) -> (&'static [&'static str], &'static [&'static str]) {
+    match access {
+        Access::None => (&[], &["full"]),
+        Access::Read => (
+            &["read"],
+            &[
+                "item.add",
+                "item.change",
+                "item.remove",
+                "key.read",
+                "key.use",
+            ],
+        ),
+        Access::Modify => (&["modify"], &["item.remove", "key.read", "key.use"]),
+        Access::Full => (&["full"], &[]),
+    }
+}
+
+/// The folder a rule is about and the level it gives there, where it says that and nothing else.
+fn folder(rule: &Rule) -> Option<FolderGrant> {
+    let place = Place::parse(rule.place.as_deref()?);
+    let access = [Access::None, Access::Read, Access::Modify, Access::Full]
+        .into_iter()
+        .find(|access| {
+            let (allow, deny) = level(*access);
+            rule.allow == allow && rule.deny == deny
+        })?;
+    (!rule.on.contains('/')).then(|| FolderGrant {
+        vault: rule.on.clone(),
+        folder: place.segments,
+        access,
+    })
+}
+
+fn of_folder(folder: &FolderGrant) -> Result<Rule, String> {
+    let place = Place::new(folder.folder.iter().cloned());
+    if place.is_top() {
+        return Err("a folder has a name".to_owned());
+    }
+    let (allow, deny) = level(folder.access);
+    let words = |acts: &[&str]| acts.iter().map(|act| (*act).to_owned()).collect();
+    Ok(Rule {
+        on: entry(&folder.vault, None)?,
+        place: Some(place.to_string()),
+        allow: words(allow),
+        deny: words(deny),
+    })
 }
 
 fn beyond(rules: &[Rule]) -> Vec<Beyond> {
@@ -120,6 +178,7 @@ fn ruled(beyond: &Beyond) -> Result<Option<Rule>, String> {
     let on = entry(&beyond.vault, beyond.item.as_deref())?;
     Ok((!allow.is_empty()).then(|| Rule {
         on,
+        place: None,
         allow,
         deny: Vec::new(),
     }))
@@ -141,24 +200,31 @@ fn other_rules(rules: &[Rule]) -> Vec<String> {
         };
         let parts = [part("allow", &rule.allow), part("deny", &rule.deny)];
         let parts: Vec<String> = parts.into_iter().flatten().collect();
-        format!("{}: {}", rule.on, parts.join("; "))
+        let on = match &rule.place {
+            Some(place) => format!("{}, in {place}", rule.on),
+            None => rule.on.clone(),
+        };
+        format!("{on}: {}", parts.join("; "))
     };
     rules
         .iter()
-        .filter(|rule| !keeps_all(rule) && !goes_beyond(rule))
+        .filter(|rule| !keeps_all(rule) && !goes_beyond(rule) && folder(rule).is_none())
         .map(said)
         .collect()
 }
 
-/// `held` with `kept_from` as the vaults and items kept back whole and `beyond` as what goes beyond the levels, each only where it is
-/// said; the finer rules stay.
+/// `held` with `kept_from` as the vaults and items kept back whole, `beyond` as what goes beyond the levels and `folders` as what holds
+/// for single ones, each only where it is said; the finer rules stay.
 pub(crate) fn rules(
     held: &[Rule],
     kept_from: Option<&[Grant]>,
     beyond: Option<&[Beyond]>,
+    folders: Option<&[FolderGrant]>,
 ) -> Result<Vec<Rule>, String> {
     let replaced = |rule: &&Rule| {
-        (kept_from.is_some() && keeps_all(rule)) || (beyond.is_some() && goes_beyond(rule))
+        (kept_from.is_some() && keeps_all(rule))
+            || (beyond.is_some() && goes_beyond(rule))
+            || (folders.is_some() && folder(rule).is_some())
     };
     let mut rules: Vec<Rule> = held
         .iter()
@@ -168,11 +234,15 @@ pub(crate) fn rules(
     let kept = entries(kept_from.unwrap_or_default())?;
     rules.extend(kept.into_iter().map(|on| Rule {
         on,
+        place: None,
         allow: Vec::new(),
         deny: Vec::from(["full".to_owned()]),
     }));
     for beyond in beyond.unwrap_or_default() {
         rules.extend(ruled(beyond)?);
+    }
+    for folder in folders.unwrap_or_default() {
+        rules.push(of_folder(folder)?);
     }
     Ok(rules)
 }
@@ -246,6 +316,7 @@ pub(crate) fn machine(name: &str, peer: &PeerSettings) -> Machine {
         secrets: grants(&peer.secrets),
         write: grants(&peer.write),
         kept_from: Some(kept_from(&peer.rules)),
+        folders: Some(peer.rules.iter().filter_map(folder).collect()),
         beyond: Some(beyond(&peer.rules)),
         other_rules: other_rules(&peer.rules),
         ask: peer.confirm,
@@ -290,6 +361,7 @@ pub(crate) fn program(name: &str, program: &ProgramSettings) -> Program {
         secrets: grants(&program.secrets),
         write: grants(&program.write),
         kept_from: Some(kept_from(&program.rules)),
+        folders: Some(program.rules.iter().filter_map(folder).collect()),
         beyond: Some(beyond(&program.rules)),
         other_rules: other_rules(&program.rules),
         ask: program.confirm,
@@ -471,6 +543,7 @@ mod tests {
         settings.peers.insert("laptop".to_owned(), peer);
         let kept = |on: &str| guacara::Rule {
             on: on.to_owned(),
+            place: None,
             allow: Vec::new(),
             deny: lines(&["full"]),
         };
@@ -502,6 +575,7 @@ mod tests {
     fn what_is_kept_back_is_drawn_and_a_finer_rule_outlives_a_save() {
         let rule = |on: &str, allow: &[&str], deny: &[&str]| Rule {
             on: on.to_owned(),
+            place: None,
             allow: lines(allow),
             deny: lines(deny),
         };
@@ -519,21 +593,22 @@ mod tests {
             vault: "home".to_owned(),
             item: Some("pin".to_owned()),
         };
-        let saved = rules(&held, Some(core::slice::from_ref(&item)), None).unwrap();
+        let saved = rules(&held, Some(core::slice::from_ref(&item)), None, None).unwrap();
         assert_eq!(saved, [held[1].clone(), rule("home/pin", &[], &["full"])]);
         assert_eq!(kept_from(&saved), [item]);
-        assert_eq!(rules(&held, None, None).unwrap(), held);
+        assert_eq!(rules(&held, None, None, None).unwrap(), held);
         let nameless = Grant {
             vault: String::new(),
             item: None,
         };
-        assert!(rules(&held, Some(&[nameless]), None).is_err());
+        assert!(rules(&held, Some(&[nameless]), None, None).is_err());
     }
 
     #[test]
     fn what_goes_beyond_the_levels_is_drawn_by_vault_and_item_and_the_rest_stays() {
         let rule = |on: &str, allow: &[&str], deny: &[&str]| Rule {
             on: on.to_owned(),
+            place: None,
             allow: lines(allow),
             deny: lines(deny),
         };
@@ -562,7 +637,7 @@ mod tests {
             item: Some("off".to_owned()),
             ..Beyond::default()
         });
-        let saved = rules(&held, None, Some(&drawn)).unwrap();
+        let saved = rules(&held, None, Some(&drawn), None).unwrap();
         let kept = [
             held[1].clone(),
             held[2].clone(),
@@ -570,6 +645,39 @@ mod tests {
             rule("home/tv", &["item.lease"], &[]),
         ];
         assert_eq!(saved, kept);
-        assert_eq!(rules(&held, None, None).unwrap(), held);
+        assert_eq!(rules(&held, None, None, None).unwrap(), held);
+    }
+
+    #[test]
+    fn a_folder_has_the_level_it_is_given_and_a_finer_rule_about_one_stays() {
+        let finer = Rule {
+            on: "work".to_owned(),
+            place: Some("Ops".to_owned()),
+            allow: lines(&["read"]),
+            deny: Vec::new(),
+        };
+        let folders: Vec<FolderGrant> = [Access::None, Access::Read, Access::Modify, Access::Full]
+            .into_iter()
+            .map(|access| FolderGrant {
+                vault: "work".to_owned(),
+                folder: lines(&["Ops", "In/Out"]),
+                access,
+            })
+            .collect();
+        let held = core::slice::from_ref(&finer);
+        let saved = rules(held, None, None, Some(&folders)).unwrap();
+        assert_eq!(saved[1].place.as_deref(), Some("Ops/In\\/Out"));
+        assert_eq!(saved[1].deny, ["full"]);
+        let drawn: Vec<_> = saved.iter().filter_map(folder).collect();
+        assert_eq!(drawn, folders);
+        assert!(kept_from(&saved).is_empty(), "it is not the whole vault");
+        assert_eq!(other_rules(&saved), ["work, in Ops: allow read"]);
+        assert_eq!(rules(&saved, Some(&[]), Some(&[]), None).unwrap(), saved);
+        assert_eq!(rules(&saved, None, None, Some(&[])).unwrap(), held);
+        let top = FolderGrant {
+            vault: "work".to_owned(),
+            ..FolderGrant::default()
+        };
+        assert!(rules(held, None, None, Some(&[top])).is_err());
     }
 }

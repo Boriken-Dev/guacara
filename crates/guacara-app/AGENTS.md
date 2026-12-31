@@ -169,16 +169,18 @@ pub struct Machines { pub name, pub id, pub listen: Option<String>, pub announce
 pub struct Serving { pub certificate, pub certificate_key: Option<String> /* whole paths */, pub most_through, pub most_links, pub most_links_of_one: Option<u32> }   // None: the library's
 pub struct Ways { pub same: Vec<SameVault> }   pub struct SameVault { pub ways: Vec<WayTo> /* own first */ }   pub struct WayTo { pub vault, pub within: String }
 pub struct Beyond { pub vault: String, pub item: Option<String>, pub sessions, pub places, pub options, pub leases: bool }   // session.use, item.place, .options, .lease
+pub struct FolderGrant { pub vault: String, pub folder: Vec<String> /* names from the top */, pub access: Access }   // None: kept from it
 pub enum Access { None, Read, Modify, Full }                                            // guacara's: over every vault
 pub struct Nearby { pub machines: Vec<NearMachine>, pub why: Option<String> };  pub struct NearMachine { pub name, pub address: String }   // what each says of itself: no proof
 pub struct Machine { pub name, pub id: String, pub address: Option<String>,
     pub certificate: Option<String> /* None: as it was; "": none */, pub access: Access, pub keys, pub secrets, pub write: Vec<Grant>,
     pub kept_from: Option<Vec<Grant>>,      // denied whatever else is granted; absent in a save: as it was
+    pub folders: Option<Vec<FolderGrant>>,  // this level and no more, there and beneath; absent in a save: as it was
     pub beyond: Option<Vec<Beyond>>,        // what no level includes; absent in a save: as it was
     pub other_rules: Vec<String>,           // the finer rules of the file, to show; a save leaves them
     pub ask: bool }
 pub struct Program { pub name, pub id: String, pub path: Option<String>, pub access: Access, pub secrets, pub write: Vec<Grant>,
-    pub kept_from: Option<Vec<Grant>>, pub beyond: Option<Vec<Beyond>>, pub other_rules: Vec<String>, pub ask: bool,
+    pub kept_from: Option<Vec<Grant>>, pub folders: Option<Vec<FolderGrant>>, pub beyond: Option<Vec<Beyond>>, pub other_rules: Vec<String>, pub ask: bool,
     pub by_key: bool /* over HTTP; a save leaves it */, pub runs_programs: Option<bool> /* absent in a save: as it was */ }
 pub struct Programs { pub programs: Vec<Program> }
 pub struct Web { pub on: bool, pub address: String, pub hosts, pub origins: Vec<String> }

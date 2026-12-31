@@ -1017,6 +1017,17 @@ pub struct Beyond {
     pub leases: bool,
 }
 
+/// What a machine or a program may do with all that sits in one folder or collection of a vault, whatever it may do with the rest.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
+pub struct FolderGrant {
+    /// The vault.
+    pub vault: String,
+    /// The folder, as its names from the top. What sits in one beneath it counts too, unless that one is granted by itself.
+    pub folder: Vec<String>,
+    /// This and no more; with [`Access::None`] the folder is kept from it.
+    pub access: Access,
+}
+
 /// The machines on the local network that say they share vaults. Anybody can say so.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq, Default)]
 pub struct Nearby {
@@ -1056,6 +1067,8 @@ pub struct Machine {
     pub write: Vec<Grant>,
     /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
     pub kept_from: Option<Vec<Grant>>,
+    /// What it may do with single folders. Absent in a save: as it was.
+    pub folders: Option<Vec<FolderGrant>>,
     /// What it may do besides that no level includes. Absent in a save: as it was.
     pub beyond: Option<Vec<Beyond>>,
     /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.
@@ -1090,6 +1103,8 @@ pub struct Program {
     pub write: Vec<Grant>,
     /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
     pub kept_from: Option<Vec<Grant>>,
+    /// What it may do with single folders. Absent in a save: as it was.
+    pub folders: Option<Vec<FolderGrant>>,
     /// What it may do besides that no level includes. Absent in a save: as it was.
     pub beyond: Option<Vec<Beyond>>,
     /// Finer exceptions written in the file by hand, each as a person reads it. A save leaves them as they are.

@@ -38,6 +38,11 @@ typedef PlaceRow = PlacesPlacesItem;
 /// Where an item sits: the place's text and segments.
 typedef ItemPlace = ItemPlacesItem;
 
+/// A place as a person reads and writes it: its segments with `/` between, a `/` or `\` in one written with a `\` before it.
+String placeText(List<String> segments) => segments
+    .map((name) => name.replaceAll('\\', '\\\\').replaceAll('/', '\\/'))
+    .join('/');
+
 /// Whether two lists of segments name the same place.
 bool samePlace(List<String> a, List<String> b) {
   if (a.length != b.length) return false;
@@ -225,6 +230,9 @@ typedef Beyond = ({
   bool options,
   bool leases,
 });
+
+/// What a machine or a program may do with what sits in one folder of a vault, whatever it may do with the rest.
+typedef FolderMay = ({String vault, List<String> folder, MachineAccess access});
 
 /// This machine as others know it, and the ones paired with it.
 class KnownMachines {

@@ -239,7 +239,11 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
 
   static String _summary(Machine machine) {
     final others = machine.otherRules ?? const <String>[];
-    final kept = machine.keptFrom?.length ?? 0;
+    final folders = machine.folders ?? const <MachineFoldersItem>[];
+    final closed = folders
+        .where((each) => each.access == MachineFoldersItemAccess.none)
+        .length;
+    final kept = (machine.keptFrom?.length ?? 0) + closed;
     String count(int n, String one, String many) => n == 1 ? one : '$n $many';
     final parts = [
       ?switch (machine.access) {
@@ -256,6 +260,8 @@ class _MachinesPageState extends LoadedPageState<MachinesPage, KnownMachines> {
         if (machine.write.isNotEmpty)
           'write in ${count(machine.write.length, 'one place', 'places')}',
       ],
+      if (folders.length > closed)
+        'use ${count(folders.length - closed, 'one folder', 'folders')} as you chose',
     ];
     if (parts.isEmpty && others.isEmpty) return 'May use nothing yet';
     if (parts.isEmpty) return 'May do what the rules in the settings file say';
@@ -641,6 +647,15 @@ class MachineView extends StatelessWidget {
       (vault: each.vault, item: each.item),
   ];
 
+  List<FolderMay> get _folders => [
+    for (final each in machine.folders ?? const <MachineFoldersItem>[])
+      (
+        vault: each.vault,
+        folder: each.folder,
+        access: MachineAccess.fromDart(each.access.wire),
+      ),
+  ];
+
   List<Beyond> get _beyond => [
     for (final each in machine.beyond ?? const <MachineBeyondItem>[])
       (
@@ -659,6 +674,7 @@ class MachineView extends StatelessWidget {
     List<Grant>? write,
     List<Grant>? kept,
     List<Beyond>? beyond,
+    List<FolderMay>? folders,
     bool? ask,
     String? address,
     String? certificate,
@@ -694,6 +710,14 @@ class MachineView extends StatelessWidget {
             places: each.places,
             options: each.options,
             leases: each.leases,
+          ),
+      ],
+      folders: [
+        for (final each in folders ?? _folders)
+          MachineFoldersItem(
+            vault: each.vault,
+            folder: each.folder,
+            access: MachineFoldersItemAccess.fromDart(each.access.wire),
           ),
       ],
       otherRules: machine.otherRules,
@@ -800,6 +824,7 @@ class MachineView extends StatelessWidget {
             _write.isNotEmpty ||
             _kept.isNotEmpty ||
             _beyond.isNotEmpty ||
+            _folders.isNotEmpty ||
             (machine.otherRules ?? const []).isNotEmpty,
         title: const Text('Advanced'),
         subtitle: const Text(
@@ -887,6 +912,11 @@ class MachineView extends StatelessWidget {
       onAdd: () => _addPlace(context),
       onRemove: (grant) =>
           _change(write: [..._write.where((each) => each != grant)]),
+    ),
+    FolderGroup(
+      vault: vault,
+      held: _folders,
+      onChanged: (folders) => _change(folders: folders),
     ),
     BeyondGroup(
       vault: vault,

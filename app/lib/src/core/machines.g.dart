@@ -79,7 +79,7 @@ final class Machines {
     'listen': ?listen,
     'announces': ?announces,
     'not_announced': ?notAnnounced,
-    'machines': [for (final x19 in machines) x19.toDart()],
+    'machines': [for (final x22 in machines) x22.toDart()],
     if (serving case final v?) 'serving': v.toDart(),
   };
 
@@ -132,6 +132,7 @@ final class MachinesMachinesItem {
     required this.secrets,
     required this.write,
     this.keptFrom,
+    this.folders,
     this.beyond,
     this.otherRules,
     required this.ask,
@@ -190,6 +191,12 @@ final class MachinesMachinesItem {
         path,
         g.nullable(g.listOf(MachinesMachinesItemKeptFromItem.fromDart)),
       ),
+      folders: g.optional<List<MachinesMachinesItemFoldersItem>?>(
+        map,
+        'folders',
+        path,
+        g.nullable(g.listOf(MachinesMachinesItemFoldersItem.fromDart)),
+      ),
       beyond: g.optional<List<MachinesMachinesItemBeyondItem>?>(
         map,
         'beyond',
@@ -228,6 +235,9 @@ final class MachinesMachinesItem {
   /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
   final List<MachinesMachinesItemKeptFromItem>? keptFrom;
 
+  /// What it may do with single folders. Absent in a save: as it was.
+  final List<MachinesMachinesItemFoldersItem>? folders;
+
   /// What it may do besides that no level includes. Absent in a save: as it was.
   final List<MachinesMachinesItemBeyondItem>? beyond;
 
@@ -248,7 +258,8 @@ final class MachinesMachinesItem {
     'secrets': [for (final x9 in secrets) x9.toDart()],
     'write': [for (final x11 in write) x11.toDart()],
     if (keptFrom case final v?) 'kept_from': [for (final x13 in v) x13.toDart()],
-    if (beyond case final v?) 'beyond': [for (final x16 in v) x16.toDart()],
+    if (folders case final v?) 'folders': [for (final x16 in v) x16.toDart()],
+    if (beyond case final v?) 'beyond': [for (final x19 in v) x19.toDart()],
     'other_rules': ?otherRules,
     'ask': ask,
   };
@@ -269,6 +280,7 @@ final class MachinesMachinesItem {
           g.equal(secrets, other.secrets) &&
           g.equal(write, other.write) &&
           g.equal(keptFrom, other.keptFrom) &&
+          g.equal(folders, other.folders) &&
           g.equal(beyond, other.beyond) &&
           g.equal(otherRules, other.otherRules) &&
           g.equal(ask, other.ask);
@@ -285,6 +297,7 @@ final class MachinesMachinesItem {
     secrets,
     write,
     keptFrom,
+    folders,
     beyond,
     otherRules,
     ask,
@@ -301,6 +314,7 @@ final class MachinesMachinesItem {
       'secrets: $secrets, '
       'write: $write, '
       'keptFrom: $keptFrom, '
+      'folders: $folders, '
       'beyond: $beyond, '
       'otherRules: $otherRules, '
       'ask: $ask)';
@@ -553,6 +567,104 @@ final class MachinesMachinesItemKeptFromItem {
   String toString() =>
       'MachinesMachinesItemKeptFromItem(vault: $vault, '
       'item: $item)';
+}
+
+final class MachinesMachinesItemFoldersItem {
+  const MachinesMachinesItemFoldersItem({
+    required this.vault,
+    required this.folder,
+    required this.access,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory MachinesMachinesItemFoldersItem.fromValue(guatiao.Ref value) =>
+      MachinesMachinesItemFoldersItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory MachinesMachinesItemFoldersItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return MachinesMachinesItemFoldersItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      folder: g.required(map, 'folder', path, g.listOf(g.readString)),
+      access: g.required(
+        map,
+        'access',
+        path,
+        MachinesMachinesItemFoldersItemAccess.fromDart,
+      ),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The folder, as its names from the top. What sits in one beneath it counts too, unless that one is granted by itself.
+  final List<String> folder;
+
+  /// This and no more; with [`Access::None`] the folder is kept from it.
+  final MachinesMachinesItemFoldersItemAccess access;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'folder': folder,
+    'access': access.wire,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MachinesMachinesItemFoldersItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(folder, other.folder) &&
+          g.equal(access, other.access);
+
+  @override
+  int get hashCode => g.hashAll([
+    MachinesMachinesItemFoldersItem,
+    vault,
+    folder,
+    access,
+  ]);
+
+  @override
+  String toString() =>
+      'MachinesMachinesItemFoldersItem(vault: $vault, '
+      'folder: $folder, '
+      'access: $access)';
+}
+
+/// This and no more; with [`Access::None`] the folder is kept from it.
+enum MachinesMachinesItemFoldersItemAccess {
+  /// Nothing.
+  none('none'),
+  /// See and read the items, but no private key.
+  read('read'),
+  /// Add items and change them as well.
+  modify('modify'),
+  /// Everything: remove items, read private keys and sign with them.
+  full('full');
+
+  const MachinesMachinesItemFoldersItemAccess(this.wire);
+
+  /// The text this choice is written as.
+  final String wire;
+
+  /// Reads [value], a node of a value: refused when it is not one of
+  /// the choices.
+  static MachinesMachinesItemFoldersItemAccess fromValue(guatiao.Ref value) =>
+      fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  static MachinesMachinesItemFoldersItemAccess fromDart(Object? plain, [String path = r'$']) =>
+      g.choiceOf(values, (choice) => choice.wire)(plain, path);
+
+  /// This choice as a value.
+  guatiao.Value toValue() => guatiao.Value.string(wire);
 }
 
 final class MachinesMachinesItemBeyondItem {

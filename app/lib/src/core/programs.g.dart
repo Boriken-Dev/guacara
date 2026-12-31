@@ -34,7 +34,7 @@ final class Programs {
 
   /// This as plain Dart: a map of what is written.
   Map<String, Object?> toDart() => {
-    'programs': [for (final x13 in programs) x13.toDart()],
+    'programs': [for (final x16 in programs) x16.toDart()],
   };
 
   /// This as a value.
@@ -66,6 +66,7 @@ final class ProgramsProgramsItem {
     required this.secrets,
     required this.write,
     this.keptFrom,
+    this.folders,
     this.beyond,
     this.otherRules,
     required this.ask,
@@ -109,6 +110,12 @@ final class ProgramsProgramsItem {
         path,
         g.nullable(g.listOf(ProgramsProgramsItemKeptFromItem.fromDart)),
       ),
+      folders: g.optional<List<ProgramsProgramsItemFoldersItem>?>(
+        map,
+        'folders',
+        path,
+        g.nullable(g.listOf(ProgramsProgramsItemFoldersItem.fromDart)),
+      ),
       beyond: g.optional<List<ProgramsProgramsItemBeyondItem>?>(
         map,
         'beyond',
@@ -148,6 +155,9 @@ final class ProgramsProgramsItem {
   /// What is kept from it whatever else is granted: whole vaults, and single items. Absent in a save: as it was.
   final List<ProgramsProgramsItemKeptFromItem>? keptFrom;
 
+  /// What it may do with single folders. Absent in a save: as it was.
+  final List<ProgramsProgramsItemFoldersItem>? folders;
+
   /// What it may do besides that no level includes. Absent in a save: as it was.
   final List<ProgramsProgramsItemBeyondItem>? beyond;
 
@@ -172,7 +182,8 @@ final class ProgramsProgramsItem {
     'secrets': [for (final x2 in secrets) x2.toDart()],
     'write': [for (final x4 in write) x4.toDart()],
     if (keptFrom case final v?) 'kept_from': [for (final x6 in v) x6.toDart()],
-    if (beyond case final v?) 'beyond': [for (final x9 in v) x9.toDart()],
+    if (folders case final v?) 'folders': [for (final x9 in v) x9.toDart()],
+    if (beyond case final v?) 'beyond': [for (final x12 in v) x12.toDart()],
     'other_rules': ?otherRules,
     'ask': ask,
     'by_key': ?byKey,
@@ -193,6 +204,7 @@ final class ProgramsProgramsItem {
           g.equal(secrets, other.secrets) &&
           g.equal(write, other.write) &&
           g.equal(keptFrom, other.keptFrom) &&
+          g.equal(folders, other.folders) &&
           g.equal(beyond, other.beyond) &&
           g.equal(otherRules, other.otherRules) &&
           g.equal(ask, other.ask) &&
@@ -209,6 +221,7 @@ final class ProgramsProgramsItem {
     secrets,
     write,
     keptFrom,
+    folders,
     beyond,
     otherRules,
     ask,
@@ -225,6 +238,7 @@ final class ProgramsProgramsItem {
       'secrets: $secrets, '
       'write: $write, '
       'keptFrom: $keptFrom, '
+      'folders: $folders, '
       'beyond: $beyond, '
       'otherRules: $otherRules, '
       'ask: $ask, '
@@ -424,6 +438,104 @@ final class ProgramsProgramsItemKeptFromItem {
   String toString() =>
       'ProgramsProgramsItemKeptFromItem(vault: $vault, '
       'item: $item)';
+}
+
+final class ProgramsProgramsItemFoldersItem {
+  const ProgramsProgramsItemFoldersItem({
+    required this.vault,
+    required this.folder,
+    required this.access,
+  });
+
+  /// Reads [value], a node of a value: refused when a required
+  /// field is missing or a field is not what the schema says.
+  factory ProgramsProgramsItemFoldersItem.fromValue(guatiao.Ref value) =>
+      ProgramsProgramsItemFoldersItem.fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  factory ProgramsProgramsItemFoldersItem.fromDart(Object? plain, [String path = r'$']) {
+    final map = g.readMap(plain, path);
+    return ProgramsProgramsItemFoldersItem(
+      vault: g.required(map, 'vault', path, g.readString),
+      folder: g.required(map, 'folder', path, g.listOf(g.readString)),
+      access: g.required(
+        map,
+        'access',
+        path,
+        ProgramsProgramsItemFoldersItemAccess.fromDart,
+      ),
+    );
+  }
+
+  /// The vault.
+  final String vault;
+
+  /// The folder, as its names from the top. What sits in one beneath it counts too, unless that one is granted by itself.
+  final List<String> folder;
+
+  /// This and no more; with [`Access::None`] the folder is kept from it.
+  final ProgramsProgramsItemFoldersItemAccess access;
+
+  /// This as plain Dart: a map of what is written.
+  Map<String, Object?> toDart() => {
+    'vault': vault,
+    'folder': folder,
+    'access': access.wire,
+  };
+
+  /// This as a value.
+  guatiao.Value toValue() => guatiao.Value.fromDart(toDart());
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProgramsProgramsItemFoldersItem &&
+          g.equal(vault, other.vault) &&
+          g.equal(folder, other.folder) &&
+          g.equal(access, other.access);
+
+  @override
+  int get hashCode => g.hashAll([
+    ProgramsProgramsItemFoldersItem,
+    vault,
+    folder,
+    access,
+  ]);
+
+  @override
+  String toString() =>
+      'ProgramsProgramsItemFoldersItem(vault: $vault, '
+      'folder: $folder, '
+      'access: $access)';
+}
+
+/// This and no more; with [`Access::None`] the folder is kept from it.
+enum ProgramsProgramsItemFoldersItemAccess {
+  /// Nothing.
+  none('none'),
+  /// See and read the items, but no private key.
+  read('read'),
+  /// Add items and change them as well.
+  modify('modify'),
+  /// Everything: remove items, read private keys and sign with them.
+  full('full');
+
+  const ProgramsProgramsItemFoldersItemAccess(this.wire);
+
+  /// The text this choice is written as.
+  final String wire;
+
+  /// Reads [value], a node of a value: refused when it is not one of
+  /// the choices.
+  static ProgramsProgramsItemFoldersItemAccess fromValue(guatiao.Ref value) =>
+      fromDart(value.toDart());
+
+  /// Reads [plain], what `Ref.toDart()` answers, at [path].
+  static ProgramsProgramsItemFoldersItemAccess fromDart(Object? plain, [String path = r'$']) =>
+      g.choiceOf(values, (choice) => choice.wire)(plain, path);
+
+  /// This choice as a value.
+  guatiao.Value toValue() => guatiao.Value.string(wire);
 }
 
 final class ProgramsProgramsItemBeyondItem {

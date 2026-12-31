@@ -529,6 +529,55 @@ void main() {
     expect(core.paired.single.access, MachineAccess.read);
   });
 
+  testWidgets('a machine has a level of its own for one folder', (
+    tester,
+  ) async {
+    core.add(
+      'personal',
+      unlocked: true,
+      places: true,
+      holds: [
+        FakeItem(
+          'mail',
+          title: 'Mail',
+          values: {'password': 'x'},
+          places: [
+            ['Ops', 'Mail'],
+          ],
+        ),
+      ],
+    );
+    core.paired.add(_laptop);
+    await open(tester, 'Other machines');
+    await press(tester, find.text('Change'));
+    await press(tester, find.text('Advanced'));
+    await press(tester, find.text('Choose a folder'));
+    await press(tester, find.byKey(const Key('grant-folder-Ops')));
+    await press(tester, find.text('Add it'));
+    final given = core.paired.single.folders!.single;
+    expect((given.vault, given.folder.join('/')), ('personal', 'Ops'));
+    expect(given.access, MachineFoldersItemAccess.read);
+    final row = find.byKey(const ValueKey('folder personal Ops'));
+    await press(
+      tester,
+      find.descendant(of: row, matching: find.text('Modify')),
+    );
+    expect(
+      core.paired.single.folders!.single.access,
+      MachineFoldersItemAccess.modify,
+    );
+    await press(tester, find.text('Ask me each time'));
+    expect(core.paired.single.folders, hasLength(1), reason: 'it stays');
+    await press(tester, find.text('Other machines').last);
+    expect(
+      find.text('May use one folder as you chose, without asking you'),
+      findsOneWidget,
+    );
+    await press(tester, find.text('Change'));
+    await press(tester, find.bySemanticsLabel('Remove Ops'));
+    expect(core.paired.single.folders, isEmpty);
+  });
+
   testWidgets('a whole vault is kept from a program', (tester) async {
     core.known.add(
       const Program(

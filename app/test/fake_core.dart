@@ -44,11 +44,6 @@ class FakeItem {
   List<List<String>> places;
 }
 
-/// A place's text as the library writes it: `/` between names, `\/` for one inside a name.
-String placeText(List<String> segments) => segments
-    .map((name) => name.replaceAll('\\', '\\\\').replaceAll('/', '\\/'))
-    .join('/');
-
 /// A place's segments from its text.
 List<String> placeSegments(String text) {
   final segments = <String>[];

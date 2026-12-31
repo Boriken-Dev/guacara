@@ -30,12 +30,7 @@ class AccessChoice extends StatelessWidget {
     children: [
       SegmentedChoice<MachineAccess>(
         label: 'What it may do here',
-        options: const [
-          SegmentOption(value: MachineAccess.none, label: 'None'),
-          SegmentOption(value: MachineAccess.read, label: 'Read'),
-          SegmentOption(value: MachineAccess.modify, label: 'Modify'),
-          SegmentOption(value: MachineAccess.full, label: 'Full'),
-        ],
+        options: accessOptions,
         selected: selected,
         onChanged: onChanged,
       ),
@@ -51,3 +46,11 @@ class AccessChoice extends StatelessWidget {
     ],
   );
 }
+
+/// The levels to choose from.
+const accessOptions = [
+  SegmentOption(value: MachineAccess.none, label: 'None'),
+  SegmentOption(value: MachineAccess.read, label: 'Read'),
+  SegmentOption(value: MachineAccess.modify, label: 'Modify'),
+  SegmentOption(value: MachineAccess.full, label: 'Full'),
+];

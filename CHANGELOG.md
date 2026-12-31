@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- What a paired machine or a program may do can be set for one folder or collection of a vault, in the app (Single folders) and with
+  `place` in a rule of the settings file: that folder alone, or everything but that folder.
 - Two programs can pair over a connection they made themselves, such as one a gateway passes on (`pair_answer_over`,
   `pair_join_over`).
 - An item can be held: to renew it, by one program at a time, whose hold a write then has to name, or to use it, by as many at once as
