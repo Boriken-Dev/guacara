@@ -151,6 +151,13 @@ async function draw() {
   // With nothing else to do here, the one vault is ready to be unlocked.
   if (own.length === 1 && !logins.length) at("own").firstElementChild.open = true;
 
+  const opened = (answer.saves ?? []).filter(({ id }) => id !== "app");
+  at("lock").hidden = !opened.length;
+  at("lock").onclick = async () => {
+    await Promise.all(opened.map(({ id }) => ask({ op: "lock", id })));
+    draw();
+  };
+
   // The app that is closed is worth a word only beside vaults that answer.
   const [trouble] = answer.outcome === "done" ? (answer.troubles ?? []) : [];
   if (trouble) say(`${trouble.name ?? "Guácara on this computer"}: ${trouble.why ?? "it did not answer"}`);

@@ -116,7 +116,13 @@ async function drawVaults() {
     const item = at("own-vault").content.cloneNode(true).firstElementChild;
     item.querySelector(".name").textContent = vault.name;
     item.querySelector(".change").addEventListener("click", () => edit(vault));
-    item.querySelector(".drop").addEventListener("click", async () => {
+    const drop = item.querySelector(".drop");
+    drop.addEventListener("blur", () => { drop.textContent = "Remove"; });
+    drop.addEventListener("click", async () => {
+      if (drop.textContent === "Remove") {
+        drop.textContent = "Remove it?";
+        return;
+      }
       await ask({ op: "drop", id: vault.id });
       close();
       drawVaults();

@@ -7,11 +7,20 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | --- | --- |
 | `manifest.json` | Chrome's manifest; `tools/build.mjs` makes Firefox's from it |
 | `src/background.js` | Chrome's worker and Firefox's background page: the only part that talks to the app or reads a tab's address |
+| `src/sources.js` | the app and each vault of the browser's own as one: who is asked for logins, and whose answer is whose |
+| `src/own.js` | what is stored of the browser's own vaults: name, provider, settings, the id for servers, the minutes |
+| `src/keeper.js` | the open vaults, one worker each; ending a worker locks its vault |
+| `src/keeping.js`, `src/keeper-page.js` | where the keeper is: a page nobody sees in Chrome, the background page in Firefox |
+| `src/vault-worker.js`, `src/engine.js` | one vault: the library in WebAssembly, and the only `fetch` there is |
+| `engine/` | that library as built, never committed |
 | `src/link.js` | one native host at a time, requests and answers by id |
 | `src/pairing.js` | what is stored: this browser's key, the app's id, the name |
 | `src/filling.js` | the tab in front, the frame, the filling and the saving |
 | `src/page.js` | put into the page after a click: which fields there are, values into them, and a login out of them |
 | `ui/` | the popup, the settings page, their words and look |
+| `ui/form.js`, `ui/unlocking.js` | a form drawn from a provider's schema; a vault's password and whatever it asks after |
+| `test/own.test.mjs` | the pages for the browser's own vaults, over a stand-in for a vault's worker |
+| `test/engine.test.mjs`, `test/vault.test.mjs` | the engine as built, in Node and in a browser, against a provider's stand-in server |
 | `test/click.test.mjs` | what a click on the Chromium button gives, with the manifest as it ships |
 | `test/whole.test.mjs`, `test/firefox.test.mjs` | the shared scenarios in `test/whole.mjs`, from the browser to the app's library |
 | `test/browser.mjs` | an installed browser with a temporary profile, over its DevTools protocol |
@@ -21,7 +30,9 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 - `key` in the manifest fixes the extension's id, which `guacara-browser`'s `EXTENSION` names. It is a public key; its private
   half is not kept, and a store gives the extension an id of its own (`guacara native install --extension <id>`).
 - The site is `tab.url` in the worker, never a word from the page. The worker does not decide whether a login fits:
-  it sends the site and the app answers.
+  it sends the site and the app, or the vault's engine, answers.
+- No provider is named here, nor a setting of one: what a form holds comes from the provider's schema.
+- A master password goes from the popup through the background to the vault's worker, and is in no storage, error or answer.
 - A password is in one local variable of `fillTab` between the app's answer and the page, or of `saveTab` between the page
   and the app. It is not stored, logged, put in an error, or sent to the popup. The popup gets a one-time code only when
   the person asks to see it.
@@ -29,7 +40,8 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
   the frame `chooseFrame` picks and while the tab is on the same site.
 - `src/page.js` runs in the isolated world, where the page's scripts cannot reach it, and sends no message.
 - Every text of a login or a page is put in with `textContent`. The lint refuses `innerHTML`, `eval` and `console`.
-- A new permission needs its line and its reason in `README.md`; a host permission is not to be added.
+- A new permission needs its line and its reason in `README.md`; no host is in the manifest's `host_permissions`, and one a
+  vault needs is asked for by name when it is unlocked.
 - Tests use a profile of their own, never the person's, and write no registry.
 
 ## Firefox verification

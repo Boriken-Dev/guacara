@@ -110,6 +110,8 @@ export async function launch(flags = [], profile = mkdtempSync(join(tmpdir(), "g
       "--enable-unsafe-extension-debugging",
       "--no-first-run",
       "--no-default-browser-check",
+      // The tests work in tabs behind another, whose process a busy computer would hardly run.
+      "--disable-renderer-backgrounding",
       "--mute-audio",
       "--disable-sync",
       "--disable-background-networking",

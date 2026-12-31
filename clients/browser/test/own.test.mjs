@@ -2,79 +2,24 @@
 // The vault is a stand-in (`own-worker.js`); `engine.test.mjs` has the real one. `GUACARA_SHOTS` names a folder for
 // pictures of the pages.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { launch, skip, until } from "./browser.mjs";
+import { skip, until } from "./browser.mjs";
+import { press, says, text, type, withExtension } from "./pages.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HOST = "mail.example.test";
-const PAGE = `<!doctype html><title>Sign in</title><form>
-  <input name="user" autocomplete="username"><input name="pass" type="password"><button>Sign in</button></form>`;
 
-let folder;
-let browser;
-let server;
+let kit;
 let page;
-let base;
 
 before(async () => {
   if (skip) return;
-  folder = mkdtempSync(join(tmpdir(), "guacara-own-"));
-  const extension = join(folder, "extension");
-  const kept = (path) => !/(node_modules|build|engine|test)$/.test(path);
-  cpSync(root, extension, { recursive: true, filter: kept });
-  cpSync(join(root, "test/own-worker.js"), join(extension, "src/vault-worker.js"));
-  // A page opened as a tab has no click that gives the tab in front, and no test can answer the browser's own question.
-  const manifest = JSON.parse(readFileSync(join(extension, "manifest.json"), "utf8"));
-  manifest.host_permissions = [`http://${HOST}/*`];
-  writeFileSync(join(extension, "manifest.json"), JSON.stringify(manifest));
-
-  server = createServer((_, answer) => answer.setHeader("content-type", "text/html").end(PAGE));
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  browser = await launch([`--host-resolver-rules=MAP ${HOST} 127.0.0.1`], join(folder, "profile"));
-  await browser.load(extension);
-  const worker = await until(
-    async () => (await browser.targets()).find((each) => each.url.endsWith("/src/background.js")),
-    "the extension's start",
-  );
-  base = `chrome-extension://${new URL(worker.url).host}/`;
-  page = await browser.open(`http://${HOST}:${server.address().port}/`);
-  await browser.front(page);
-  await until(() => page.run("document.forms.length === 1"), "the page");
+  kit = await withExtension({ host: HOST, worker: "own-worker.js" });
+  page = kit.page;
 });
+after(() => kit?.stop());
 
-after(async () => {
-  await browser?.stop();
-  server?.close();
-  if (folder) rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-});
-
-const open = (path) => browser.open(`${base}ui/${path}`, page);
-const type = (view, fields) => view.run((all) => {
-  for (const [name, value] of Object.entries(all)) document.querySelector(name).value = value;
-}, fields);
-const press = (view, selector) => view.run((at) => document.querySelector(at).click(), selector);
-const text = (view, selector) => view.run((at) => {
-  const seen = document.querySelector(at);
-  return seen?.checkVisibility() ? seen.innerText : "";
-}, selector);
-const says = (view, selector, what) =>
-  until(async () => (await text(view, selector)).includes(what), `"${what}" in ${selector}`);
-
-async function shoot(view, name, width, height) {
-  if (!process.env.GUACARA_SHOTS) return;
-  await view.call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: false });
-  // A tab behind another may never be drawn.
-  await browser.front(view);
-  const { data } = await view.call("Page.captureScreenshot", { format: "png" });
-  await browser.front(page);
-  writeFileSync(join(process.env.GUACARA_SHOTS, `${name}.png`), Buffer.from(data, "base64"));
-}
+const open = (path) => kit.open(path);
 
 async function add(view, settings) {
   await press(view, "#add");
@@ -85,7 +30,7 @@ async function add(view, settings) {
 test("a vault is set up from what its provider says, and kept only when it can be used", { skip }, async () => {
   const popup = await open("popup.html");
   await says(popup, "#state", "No vault yet");
-  await shoot(popup, "popup-nowhere", 340, 260);
+  await kit.shoot(popup, "popup-nowhere", 340, 260);
   await popup.close();
 
   const view = await open("settings.html");
@@ -98,13 +43,13 @@ test("a vault is set up from what its provider says, and kept only when it can b
   assert.equal(await view.run("chrome.storage.local.get('vaults').then((kept) => kept.vaults?.length ?? 0)"), 0);
 
   await type(view, { "[name=account]": "ana", "[name=server]": "https://elsewhere.example.test" });
-  await shoot(view, "settings-add", 700, 1000);
+  await kit.shoot(view, "settings-add", 700, 1000);
   await view.run("document.getElementById('vault').requestSubmit()");
   await says(view, "#own", "Mine");
   const { vaults, installation } = await view.run("chrome.storage.local.get(null)");
   assert.deepEqual(vaults[0].settings, { account: "ana", server: "https://elsewhere.example.test" });
   assert.match(installation, /^[0-9a-f-]{36}$/);
-  await shoot(view, "settings", 700, 1000);
+  await kit.shoot(view, "settings", 700, 1000);
   await view.close();
 });
 
@@ -115,7 +60,7 @@ test("a server the browser may not reach yet is named, with a way to allow it", 
   await view.run("document.querySelector('#own form').requestSubmit()");
   await says(view, "#own .why", "elsewhere.example.test");
   assert.equal(await text(view, "#own button.main"), "Allow and unlock");
-  await shoot(view, "popup-allow", 340, 330);
+  await kit.shoot(view, "popup-allow", 340, 330);
   await view.close();
 
   const settings = await open("settings.html");
@@ -139,11 +84,11 @@ test("it is unlocked in the popup, step by step", { skip }, async () => {
   await type(view, { "#own input": "open-1" });
   await view.run(send);
   await says(view, "#own .why", "Type the code");
-  await shoot(view, "popup-step", 340, 330);
+  await kit.shoot(view, "popup-step", 340, 330);
   await type(view, { "#own input": "246810" });
   await view.run(send);
   await says(view, "#logins", "Mail");
-  await shoot(view, "popup-logins", 340, 360);
+  await kit.shoot(view, "popup-logins", 340, 360);
   const kept = JSON.stringify(await view.run("chrome.storage.local.get(null)"));
   assert.ok(!kept.includes("open-1") && !kept.includes("246810"), "no password is kept");
   await view.close();
@@ -161,7 +106,7 @@ test("a login is filled, and one of another site only after a yes in the popup",
   for (const [choice, outcome] of [["No", "refused"], ["Fill", "done"]]) {
     const filled = ask({ op: "fill", ...bank });
     await says(view, "#question", "bank.example.org");
-    if (choice === "No") await shoot(view, "popup-question", 340, 420);
+    if (choice === "No") await kit.shoot(view, "popup-question", 340, 420);
     await view.run((label) => {
       [...document.querySelectorAll("#choices button")].find((each) => each.textContent === label).click();
     }, choice);
@@ -188,12 +133,18 @@ test("a typed login is saved where the person says", { skip }, async () => {
 });
 
 test("a vault that is locked gives nothing more, and one that is taken out is gone", { skip }, async () => {
+  const popup = await open("popup.html");
+  await until(() => popup.run("document.getElementById('lock')?.hidden === false"), "the lock");
+  await press(popup, "#lock");
+  await says(popup, "#own", "Mine is locked");
+  await popup.close();
   const view = await open("settings.html");
   const ask = (message) => view.run((m) => chrome.runtime.sendMessage(m), message);
-  const [{ id }] = await ask({ op: "vaults" });
-  await ask({ op: "lock", id });
   assert.equal((await ask({ op: "show" })).answer.outcome, "locked");
   await until(() => view.run("!!document.querySelector('#own .drop')"), "the vault");
+  await press(view, "#own .drop");
+  assert.equal(await text(view, "#own .drop"), "Remove it?");
+  assert.equal((await ask({ op: "vaults" })).length, 1);
   await press(view, "#own .drop");
   await until(async () => (await ask({ op: "show" })).answer.outcome === "nowhere", "its end");
   await view.close();

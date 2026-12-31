@@ -107,15 +107,13 @@ test("a tab and its page are the extension's only after a click", { skip, timeou
     assert.equal(await reached(), true);
     const shown = () => browser.run(popup.targetId, "document.getElementById('site')?.textContent");
     assert.equal(await until(shown, "the site"), new URL(address).host);
-    const save = await until(() => browser.run(popup.targetId,
-      'document.querySelector("#save:not([hidden])")?.textContent'), "the save button");
-    assert.equal(save, "Save this login");
-    assert.ok(!(await browser.run(popup.targetId, "document.body.innerText")).includes("PAGE-MARKER"));
-    // Pressed by a browser that is not paired: the page is read and the worker's answer comes back.
-    await browser.run(popup.targetId, "document.getElementById('save').click()");
-    const said = () => browser.run(popup.targetId,
-      "[document.getElementById('said').textContent].find((text) => text && text !== 'Answer in Guácara.')");
-    assert.equal(await until(said, "the answer to a save"), "this browser is not paired with Guácara");
+    const ask = (message) => browser.run(popup.targetId, `chrome.runtime.sendMessage(${JSON.stringify(message)})`);
+    const { save } = await ask({ op: "show" });
+    assert.ok(save, "the page has a typed password");
+    // There is no vault to save it in: no button, and an answer that says so.
+    assert.equal(await browser.run(popup.targetId, "document.getElementById(\"save\").checkVisibility()"), false);
+    const { why } = await ask({ op: "save", tab: save, from: "app" });
+    assert.equal(why, "this browser is not paired with Guácara");
     assert.ok(!(await browser.run(popup.targetId, "document.body.innerText")).includes("PAGE-MARKER"));
   } finally {
     await browser.stop();

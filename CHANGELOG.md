@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- The browser extension opens vaults of its own, with no app on the computer: a vault on a server is set up in its settings, unlocked
+  in its popup and filled from, by the same library and provider built for the browser. It needs Chrome 137 or Firefox 153, and asks
+  the browser for each server by name.
 - A setting that is a path has a button that chooses the file or the folder. A provider says which by `format`: `file-path`,
   `new-file-path` or `folder-path`.
 - A server that knows its clients by an id (Bitwarden) sees one device: the app and the command make a UUID once, keep it in

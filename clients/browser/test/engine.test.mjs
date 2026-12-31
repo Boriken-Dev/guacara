@@ -1,29 +1,14 @@
 // A vault of the extension's own, with no browser: the engine as it is built, against the stand-in server of the
 // provider's own tests.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { network, start } from "../src/engine.js";
+import { loader, root, standIn, unbuilt } from "./stand-in.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const loader = join(root, "engine/guacara_web.js");
-const skip = !WebAssembly.Suspending
-  ? "this Node cannot let WebAssembly wait: 26 or later can"
-  : existsSync(loader) ? false : "the engine is not built: node tools/build.mjs engine";
-
-/** The stand-in server, over HTTP on this computer. */
-async function standIn() {
-  const args = ["build", "--locked", "-p", "guacara-secrets-bitwarden", "--example", "stand_in"];
-  const built = spawnSync("cargo", [...args, "--message-format", "json"], { cwd: join(root, "../.."), encoding: "utf8" });
-  const { executable } = built.stdout.split("\n").filter((line) => line.includes('"executable":"')).map(JSON.parse).at(-1);
-  const child = spawn(executable, { stdio: ["pipe", "pipe", "inherit"] });
-  const said = await new Promise((resolve) => child.stdout.once("data", resolve));
-  return { ...JSON.parse(said), stop: () => child.stdin.end() };
-}
+const skip = WebAssembly.Suspending ? unbuilt : "this Node cannot let WebAssembly wait: 26 or later can";
 
 let server;
 let ask;

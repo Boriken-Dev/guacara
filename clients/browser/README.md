@@ -1,17 +1,21 @@
 # Guácara for the browser
 
-Fills and saves the logins of the [Guácara](https://github.com/Boriken-Dev/guacara) app that runs on the same computer. For
-Chrome, Edge and Chromium 121 and later, and Firefox 128 and later.
+Fills and saves logins from vaults it opens itself, such as a Bitwarden server's, and from the
+[Guácara](https://github.com/Boriken-Dev/guacara) app when it runs on the same computer. Neither needs the other. For Chrome,
+Edge and Chromium 137 and later, and Firefox 153 and later.
 
 ## What it does
 
 - Click its button, or press Ctrl+Shift+L (Command+Shift+L on a Mac): it lists the logins saved for the site in front, and
   **Fill** puts one in the page. It never fills by itself and never submits a form.
-- It has no vault. The app decides each request: a login saved for another host, or an `http` page, is filled only after
-  a yes in the app's own window.
+- A vault of its own is opened by the same library and provider as the app's, built for the browser. Its settings are kept in
+  the browser; its password is typed each time and kept nowhere. It locks when it is not used for 15 minutes (the settings
+  change that), when you lock it, and when the browser ends.
+- A login saved for another host, or an `http` page, is filled only after a yes: in the popup for a vault of its own, in the
+  app's own window for the app's.
 - It fills only the page itself or a frame of the same origin, and only fields that can be seen. A form that asks for a
   new password is left alone.
-- **Save this login**, shown when the page has a password typed into it. The app asks in its own window: the site, the
+- **Save this login**, shown when the page has a password typed into it. The popup, or the app in its own window, asks: the site, the
   user name, and which vault, or whether to put the new password in the login of that site and user name. Nothing is
   offered or read until you click, and the password is read only when you press the button. With no hint from the
   page, the last password typed is the one saved.
@@ -19,6 +23,15 @@ Chrome, Edge and Chromium 121 and later, and Firefox 128 and later.
   popup; the clipboard keeps it until something else is copied.
 
 ## Set it up
+
+To load it from this folder, first build the part that opens vaults: Rust with the target `wasm32-unknown-unknown`, the
+`wasm-bindgen` command 0.2.130, and `node tools/build.mjs engine`. Then open `chrome://extensions` (`edge://extensions`), turn on
+**Developer mode**, choose **Load unpacked** and this folder.
+
+A vault of its own: in the extension's settings choose **Add a vault**, then unlock it from the popup. The browser asks once
+whether the extension may reach that server.
+
+The app on this computer as well:
 
 1. In the app, under **Settings, General, Browser extension**, turn on **Fill and save logins in a browser** and choose **Set up**: it
    tells your browsers where the `guacara` command beside the app is. The app must stay where it was; after moving it,
@@ -29,9 +42,7 @@ Chrome, Edge and Chromium 121 and later, and Firefox 128 and later.
    target/release/guacara native install     # --browser chrome, edge, chromium or firefox for only one
    ```
 
-2. In the browser open `chrome://extensions` (`edge://extensions`), turn on **Developer mode**, choose **Load unpacked**
-   and this folder.
-3. Open the extension's settings, choose **Pair with Guácara**, and accept in the app if both show the same six digits.
+2. Open the extension's settings, choose **Pair with Guácara**, and accept in the app if both show the same six digits.
 
 To undo it: in the app's settings remove the browser and choose **Undo**, and remove the extension. `guacara native
 uninstall` does what **Undo** does.
@@ -46,7 +57,9 @@ Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox*
 | `nativeMessaging` | to start `guacara native-host`, the way to the app |
 | `activeTab` | the address and the page of the tab in front, only after your click or shortcut there |
 | `scripting` | to look for the fields in that tab, fill them, and read them when you press **Save this login** |
-| `storage` | its own key and the app's public id; no login, no password |
+| `storage` | the settings of its own vaults, an id it gives their servers, its own key and the app's public id; no login, no password |
+| `offscreen` | Chrome only: a page nobody sees, where the open vaults are while the extension's worker sleeps |
+| a server's address | asked for when a vault is first unlocked, for that server alone |
 
 It asks for no site: it cannot read a page you did not click it on.
 
@@ -54,7 +67,10 @@ It asks for no site: it cannot read a page you did not click it on.
 
 - The browser tells the extension, and so the app, which site is in front. A compromised browser can lie about it and
   is given the login saved for the site it names.
-- A program that runs as you can read the browser's profile, with the key this extension proves itself by.
+- A program that runs as you can read the browser's profile, with the key this extension proves itself by, and the browser's
+  memory, with a vault that is open.
+- A web page cannot see where a server sends a request on to, so a vault's server that redirects is not followed: type the
+  address it redirects to.
 - Once a field is filled, the page's own scripts can read it.
 - What you save is what the page's fields hold then, which its scripts can change.
 - A page can hide a field in ways that are not looked for, such as text of the background's colour. Fields that are
@@ -62,12 +78,14 @@ It asks for no site: it cannot read a page you did not click it on.
 
 ## Work on it
 
-Plain JavaScript modules, no dependency and no build step; Node 22 or later for the tools.
+Plain JavaScript modules with no dependency; the vaults' engine is `crates/guacara-web`. Node 22 or later for the tools, 26 for
+`test/engine.test.mjs`.
 
 ```bash
 node tools/lint.mjs                 # syntax, forbidden calls, the manifest
 node --test "test/*.test.mjs"       # an installed Chrome, Chromium or Edge, headless, with a profile of its own
-node tools/build.mjs                # build/chrome and build/firefox
+node tools/build.mjs engine         # the vaults' engine, into engine/
+node tools/build.mjs                # that, build/chrome and build/firefox
 ```
 
 `icons/` is written by [`app/tool/brand.py`](https://github.com/Boriken-Dev/guacara/blob/main/app/tool/brand.py)
