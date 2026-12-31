@@ -45,7 +45,7 @@ name = "two_machines"
 required-features = ["memory"]
 
 [dependencies]
-guacara = { workspace = true, features = ["config-file", "http", "cache-file", "installation", "inject", "mcp", "near", "rest"] }
+guacara = { workspace = true, features = ["config-file", "http", "cache-file", "installation", "inject", "mcp", "near", "rest", "routes"] }
 guacara-api = { workspace = true }
 # What the command can reach without loading a library.
 guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote"] }

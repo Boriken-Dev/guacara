@@ -37,6 +37,7 @@ mod resolve;
 #[cfg(feature = "rest")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rest")))]
 pub mod rest;
+mod route;
 #[cfg(feature = "serve")]
 #[cfg_attr(docsrs, doc(cfg(feature = "serve")))]
 pub mod serve;
@@ -69,9 +70,12 @@ pub use guacara_link::{Identity, PeerId};
 pub use host::ProcessHost;
 pub use report::{InstanceInfo, Line, ProviderEntry, Report};
 pub use resolve::field_of;
+#[cfg(feature = "routes")]
+#[cfg_attr(docsrs, doc(cfg(feature = "routes")))]
+pub use route::RouteKind;
 pub use settings::{
     Access, CacheFileSettings, CacheSettings, InstanceSettings, PeerSettings, ProgramSettings,
-    Rule, ServeSettings, Settings, SshAgentSettings,
+    RouteSettings, Rule, ServeSettings, Settings, SshAgentSettings,
 };
 #[cfg(feature = "sign")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sign")))]

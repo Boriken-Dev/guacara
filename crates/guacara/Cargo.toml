@@ -16,6 +16,8 @@ default = []
 cache-file = ["dep:guacara-sealed", "dep:base64", "dep:zeroize"]
 # `ProcessHost::fetch`: HTTP exchanges through the system's proxy and certificate verifier (coqui-syshttp, ureq).
 http = ["dep:coqui-syshttp", "dep:rustls", "dep:ureq"]
+# `Settings::routes`: an instance's requests take a route of their own, such as a proxy (`batey-net`).
+routes = ["http", "dep:batey-net"]
 # `Builder::installation`: the id a server knows this installation by, made once and kept in a file.
 installation = ["dep:getrandom"]
 # Running a program with secrets handed to it and its output masked (`inject`), and generating a value: the system's random source.
@@ -69,6 +71,10 @@ name = "onward"
 required-features = ["peers"]
 
 [[test]]
+name = "routes"
+required-features = ["routes"]
+
+[[test]]
 name = "serve"
 required-features = ["serve"]
 
@@ -93,6 +99,7 @@ process-wrap = { workspace = true, optional = true }
 web-time = { workspace = true }
 guacara-link = { workspace = true, optional = true }
 batey = { workspace = true, optional = true }
+batey-net = { workspace = true, optional = true, features = ["routes"] }
 axum = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 coqui-access-kit = { workspace = true, optional = true }
