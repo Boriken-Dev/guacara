@@ -49,9 +49,10 @@ holds under this service that is not one this provider wrote. A `why` never quot
   `key`. Fields not named by a write stay; `drop` takes fields away; `hosts` absent leaves them, a list replaces
   them, an empty list clears them. `options` is a bad value.
 - **Revisions.** One counter of the service, in the store; every write takes the next number. It is never a digest of
-  a value, never repeats while the service holds an item, and survives a removed item written again. Removing the
-  last item takes the counter away (where the store can list), so a service that is empty leaves nothing behind and
-  its revisions start at 1 again with the next first write; a store that cannot list keeps the counter. `expect` and `create_only` are checked with the
+  a value, never repeats, and survives a removed item written again. Removing the
+  last item takes the counter away (where the store can list), so a service that is empty leaves nothing behind; a new
+  counter starts at the time in milliseconds, past every revision before it unless the clock was set back; a store that
+  cannot list keeps the counter. `expect` and `create_only` are checked with the
   write under a lock file shared by every process using the service: `Conflict` with the revision held, nothing
   changed.
 - **Entries.** Under the escaped service: `h/<id>` (the head: revision, chunk count, length), `c/<id>/<revision>/<n>`

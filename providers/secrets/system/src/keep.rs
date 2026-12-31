@@ -3,8 +3,8 @@
 //! An item is the entry `h/<id>` (its [`Head`]) and the entries `c/<id>/<revision>/<n>` (its record, cut into chunks).
 //! A new copy's chunks are written before the head points at them, so a write that stops half way leaves the old
 //! copy whole. One counter of the service hands out every revision, so a removed item written again never repeats
-//! one and a revision says nothing of the value; the counter goes with the last item, so revisions start again only
-//! once a service is empty. A check and the write it guards hold a file lock.
+//! one and a revision says nothing of the value; the counter goes with the last item, and a new one starts at the time
+//! in milliseconds, so past the one before it. A check and the write it guards hold a file lock.
 
 use alloc::sync::Arc;
 use std::path::Path;
@@ -41,6 +41,15 @@ fn head_user(id: &str) -> String {
 
 fn chunk_user(id: &str, revision: u64, number: u64) -> String {
     format!("c/{}/{revision}/{number}", utf8_percent_encode(id, SAFE))
+}
+
+/// Milliseconds since 1970.
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u64::try_from(since.as_millis()).ok())
+        .unwrap_or(0)
 }
 
 /// Whether an id fits in the name of an entry.
@@ -196,7 +205,7 @@ impl Keep {
     /// The next revision of the service.
     fn next_revision(&self) -> Result<u64, Fault> {
         let last = match self.vault.get(COUNTER)? {
-            None => 0,
+            None => now_ms(),
             Some(bytes) => {
                 let bytes: [u8; 8] = bytes
                     .as_slice()

@@ -183,10 +183,13 @@ fn a_revision_counts_up_across_items_and_a_removed_item_never_repeats_one() {
 }
 
 #[test]
-fn the_counter_goes_with_the_last_item_and_a_new_first_write_starts_again() {
+fn the_counter_goes_with_the_last_item_and_a_later_item_repeats_no_revision() {
     let rig = Rig::new(true);
     put(&rig, "a", vec![Field::new("password", SECRET)]);
-    put(&rig, "b", vec![Field::new("password", SECRET)]);
+    let before: u64 = put(&rig, "b", vec![Field::new("password", SECRET)])
+        .revision
+        .and_then(|revision| revision.parse().ok())
+        .expect("a revision");
     for (item, counter_stays) in [("a", true), ("b", false)] {
         let mut remove = Removing::default();
         remove.item = item.to_owned();
@@ -202,10 +205,13 @@ fn the_counter_goes_with_the_last_item_and_a_new_first_write_starts_again() {
         );
     }
     assert!(rig.double.names().is_empty(), "nothing is left");
-    let restarted = put(&rig, "c", vec![Field::new("password", SECRET)])
+    // Two writes and a removal took less than two milliseconds only on a clock that stands still.
+    std::thread::sleep(core::time::Duration::from_millis(5));
+    let after: u64 = put(&rig, "b", vec![Field::new("password", SECRET)])
         .revision
+        .and_then(|revision| revision.parse().ok())
         .expect("a revision");
-    assert_eq!(restarted, "1");
+    assert!(after > before);
 }
 
 #[test]
