@@ -498,7 +498,7 @@ also takes a `&dyn Host`), and `run_all(provider: &dyn SecretProvider, setup: &S
 | `drop_takes_fields_away` | dropped fields are gone, a name not there is no fault |
 | `a_stale_revision_conflicts_and_leaves_the_value` | `Conflict` for write and remove, with the revision held |
 | `two_writers_at_once_leave_one_done_and_one_conflict` | two threads with one `expect`, and two with `create_only`: one done, one `Conflict` |
-| `a_revision_is_never_a_digest_of_the_value` | two items with one value have two revisions; one value twice changes it |
+| `a_revision_is_never_a_digest_of_the_value` | revisions do not tell that two items have one value; one value written twice changes it |
 | `unchanged_answers_when_the_item_is_at_the_revision` | `unchanged` with no fields, then the fields after a write |
 | `removing_what_is_not_there_answers_missing` | `Missing`, also the second time |
 | `a_listing_never_holds_a_value_and_pages` | pages through `next` hold each item once; a query keeps what holds it; a user name it says is the value of a public field |
