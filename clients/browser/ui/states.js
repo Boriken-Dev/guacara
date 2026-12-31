@@ -16,7 +16,7 @@ const states = {
   },
   nowhere: {
     title: "No vault yet",
-    text: "Add a vault to this browser, or pair it with Guácara on this computer.",
+    text: "Add a vault to this browser, or pair it with a Guácara on this computer.",
     act: "settings",
     label: "Set it up",
   },
@@ -27,8 +27,8 @@ const states = {
     label: "Pair this browser",
   },
   other_app: {
-    title: "This is not the Guácara you paired with",
-    text: "It has another key. If you set the app up again, forget the pairing here and pair once more.",
+    title: "The Guácara you paired with is not running",
+    text: "Another one is: pair with it as well, or open the first. One that was set up again counts as another.",
     act: "settings",
     label: "Settings",
   },

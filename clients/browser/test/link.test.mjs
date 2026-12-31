@@ -152,11 +152,21 @@ test("a link nobody uses is let go of", async () => {
 
 test("pairing shows the code before the answer", async () => {
   const fake = runtime((message, say) => {
-    assert.deepEqual(message.pair, { key: "new", name: "a test" });
+    assert.deepEqual(message.pair, { key: "new", name: "a test", app: "app-id" });
     say({ code: "123 456" });
     say({ answer: { ...done, app: "app-id" } });
   });
   const codes = [];
-  const answer = await new Link(fake, paired).pair({ key: "new", name: "a test" }, (code) => codes.push(code));
+  const asked = { key: "new", name: "a test", app: "app-id" };
+  const answer = await new Link(fake, paired).pair(asked, (code) => codes.push(code));
   assert.deepEqual([codes, answer.app, fake.open], [["123 456"], "app-id", 0]);
+});
+
+test("the apps that run are asked for with no pairing", async () => {
+  const found = [{ app: "app-id", name: "Guácara" }];
+  const fake = runtime((message, say) => say({ answer: done, found: message.find && found }));
+  const link = new Link(fake, async () => null);
+  assert.deepEqual((await link.find()).found, found);
+  assert.deepEqual(fake.sent, [{ id: 1, find: {} }]);
+  link.close();
 });

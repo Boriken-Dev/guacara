@@ -36,14 +36,12 @@ test("Firefox stops reading the site when access is withdrawn", { skip }, async 
   await view.close();
 });
 
-test("Firefox reports a missing native host when pairing", { skip }, async () => {
+test("Firefox reports a missing native host in the settings", { skip }, async () => {
   uninstallHost();
   const view = await popup();
-  await ask(view, { op: "unpair" });
+  for (const { app } of await ask(view, { op: "apps" })) await ask(view, { op: "unpair", app });
   await view.close();
   const settings = await settingsPage();
-  await until(() => settings.run("!document.getElementById('unpaired').hidden"), "the settings page");
-  await settings.run("document.getElementById('pair').requestSubmit()");
   await until(
     () => settings.run("document.getElementById('said').textContent.includes('guacara native install')"),
     "the missing-host message",

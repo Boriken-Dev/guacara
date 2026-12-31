@@ -177,7 +177,12 @@ impl Vaults for Empty {
 
 fn service() -> Service {
     let identity = Identity::generate(Method::Noise).unwrap();
-    Service::new(Arc::new(Empty), Arc::new(MemoryPeers::default()), identity)
+    Service::new(
+        "A test's app",
+        Arc::new(Empty),
+        Arc::new(MemoryPeers::default()),
+        identity,
+    )
 }
 
 #[test]
@@ -187,10 +192,18 @@ fn the_door_opens_with_the_host_and_closes_with_it() {
     } else {
         format!("unix:{}", folder("s").join("s").display())
     };
-    let name = door::named(&own).unwrap();
+    let doors = door::doors(Some(&own)).unwrap();
+    assert_eq!(doors.len(), door::MOST);
+    let name = doors[0].clone();
     assert_eq!(door::knock(&name).unwrap_err(), DoorError::NotRunning);
-    let host = Host::start(service(), &name).unwrap();
-    assert_eq!(Host::start(service(), &name).unwrap_err(), DoorError::Taken);
+    let host = Host::start(service(), &doors[..2]).unwrap();
+    let second = Host::start(service(), &doors[..2]).unwrap();
+    assert!(door::knock(&doors[1]).is_ok());
+    assert_eq!(
+        Host::start(service(), &doors[..2]).unwrap_err(),
+        DoorError::Taken
+    );
+    drop(second);
     let channel = door::knock(&name).unwrap();
     // It waits for a proof, and says nothing by itself.
     assert!(channel.receive(Some(Duration::from_millis(50))).is_err());

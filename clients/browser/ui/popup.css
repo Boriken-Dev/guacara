@@ -195,3 +195,15 @@ footer {
   border-top: 1px solid var(--line);
   font-size: 12px;
 }
+
+#found {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 6px 14px;
+  font-size: 12px;
+}
+
+#found span {
+  flex: 1;
+}

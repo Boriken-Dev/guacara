@@ -17,7 +17,7 @@ use guacara_app::{
     App, AppProvider, AppSettings, Asked, BrowserQuestion, Listing, Removing, Unlocking, Writing,
     Written,
 };
-use guacara_browser::relay::{self, FromBrowser, Open, Pair, ToBrowser};
+use guacara_browser::relay::{self, Find, Found, FromBrowser, Open, Pair, ToBrowser};
 use guacara_browser::{Answer, Outcome, Request, Want, door};
 use guatiao::{FromValue, Secret};
 use guatiao_serde::Presentation;
@@ -108,10 +108,10 @@ struct Browser {
 impl Browser {
     fn new(link: &str) -> Self {
         let (ours, theirs) = pipe(1 << 16);
-        let name = door::named(link).expect("a door");
+        let doors = door::doors(Some(link)).expect("the doors");
         thread::spawn(move || {
-            relay::run(&relay::browser(theirs).expect("framed"), || {
-                door::knock(&name)
+            relay::run(&relay::browser(theirs).expect("framed"), |door| {
+                doors.get(door).map(door::knock)
             });
         });
         let channel = Arc::new(framed(ours));
@@ -134,13 +134,29 @@ impl Browser {
     }
 
     fn send(&mut self, open: Option<Open>, pair: Option<Pair>, ask: Option<Request>) {
-        self.last += 1;
-        let message = FromBrowser {
-            id: self.last,
+        self.tell(FromBrowser {
+            id: 0,
+            find: None,
             open,
             pair,
             ask,
-        };
+        });
+    }
+
+    fn find(&mut self) -> Vec<Found> {
+        self.tell(FromBrowser {
+            id: 0,
+            find: Some(Find {}),
+            open: None,
+            pair: None,
+            ask: None,
+        });
+        self.next().found.expect("which ones")
+    }
+
+    fn tell(&mut self, mut message: FromBrowser) {
+        self.last += 1;
+        message.id = self.last;
         let text = json::to_string_of(&message, Presentation::new()).expect("written");
         self.channel.send(text.as_bytes()).expect("sent");
     }
@@ -208,11 +224,13 @@ fn a_paired_browser_can_create_and_update_a_login_with_approval() {
     let app = open(&config(&folder), &link);
     app.serve_browsers(true).unwrap();
     let mut browser = Browser::new(&link);
+    let found = browser.find().remove(0).app;
     browser.send(
         None,
         Some(Pair {
             key: key(),
             name: "Test browser".into(),
+            app: found,
         }),
         None,
     );
@@ -306,10 +324,15 @@ fn it_is_off_until_it_is_turned_on_and_off_again_after() {
     );
     assert!(door::knock(&door).is_ok());
 
-    // Another window of the same person says so, and is not broken by it.
-    let other = open(&folder.join("guacara.cfg"), &link);
-    let taken = other.serve_browsers(true).expect("answers");
-    assert!(!taken.on && taken.why.is_some_and(|why| why.contains("another")));
+    // One with other settings runs beside it, and a browser finds both and tells them apart.
+    let work = folder.join("work.cfg");
+    std::fs::copy(folder.join("guacara.cfg"), &work).expect("copied");
+    let other = open(&work, &link);
+    assert!(other.serve_browsers(true).expect("answers").on);
+    let found = Browser::new(&link).find();
+    assert_eq!(found.len(), 2);
+    assert_ne!(found[0].app, found[1].app);
+    assert_eq!(found[1].name, "Guácara (work)");
 
     assert!(!app.serve_browsers(false).expect("answers").on);
     assert_eq!(door::knock(&door).unwrap_err(), door::DoorError::NotRunning);
@@ -326,6 +349,7 @@ fn paired_in_the_app_filled_from_an_open_vault_and_forgotten() {
     let pair = Pair {
         key: key(),
         name: "Chrome on Windows".to_owned(),
+        app: browser.find().remove(0).app,
     };
     browser.send(None, Some(pair), None);
     let code = browser.next().code.expect("a code");

@@ -32,6 +32,8 @@ All notable changes to this project are documented here. The format is based on
 - The browser extension uses the vaults of other machines' Guácaras, with no app on the computer: it pairs by the PIN such a machine
   shows and connects over `ws://` or `wss://`. `serve.browser_origins` says which browsers may connect; absent, this extension in Chrome,
   Edge and Chromium.
+- Up to eight apps of one user, each with its own configuration, take browsers at the same time. The browser extension shows which run, is
+  paired with each by itself, and lists the logins of all together.
 - `Host::carry`: a provider built for a browser has its host take messages to a paired machine (`Carry`, `Carried`).
 - The browser extension opens vaults of its own, with no app on the computer: a vault on a server is set up in its settings, unlocked
   in its popup and filled from, by the same library and provider built for the browser. It needs Chrome 137 or Firefox 153, and asks

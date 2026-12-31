@@ -1,4 +1,4 @@
-// The link to the app: one native host at a time, opened when something is asked and let go of when nothing is.
+// The link to one app: one native host at a time, opened when something is asked and let go of when nothing is.
 
 export const HOST = "dev.boriken.guacara";
 
@@ -18,8 +18,8 @@ export class Link {
   #waiting = new Map();
 
   /**
-   * `identity()` gives `{key, app}` once this browser is paired, else null: it is asked for at each opening and never
-   * kept here. `idle` is how long an unused native host is kept.
+   * `identity()` gives `{key, app}` once this browser is paired with the app, else null: it is asked for at each
+   * opening and never kept here. `idle` is how long an unused native host is kept.
    */
   constructor(runtime, identity, { idle = 60_000 } = {}) {
     this.#runtime = runtime;
@@ -43,10 +43,15 @@ export class Link {
     return answer;
   }
 
-  /** Asks the person to pair this browser. `code` is called with the code to compare, then the answer comes. */
-  async pair({ key, name }, code) {
+  /** Which apps run now, paired or not: an answer with `found`, each `{app, name}`. */
+  find() {
+    return this.#send({ find: {} });
+  }
+
+  /** Asks the person to pair this browser with `app`. `code` is given the code to compare, then the answer comes. */
+  async pair({ key, name, app }, code) {
     this.close();
-    const answer = await this.#send({ pair: { key, name } }, code);
+    const answer = await this.#send({ pair: { key, name, app } }, code);
     // Paired or not, the next request opens the link as what this browser then is.
     this.close();
     return answer;
@@ -114,7 +119,8 @@ export class Link {
     const waiting = this.#waiting.get(message?.id);
     if (!waiting) return;
     if (message.code) waiting.code?.(message.code);
-    if (message.answer) this.#answer(message.id, message.answer);
+    const { answer, found } = message;
+    if (answer) this.#answer(message.id, found ? { ...answer, found } : answer);
   }
 
   #answer(id, answer) {

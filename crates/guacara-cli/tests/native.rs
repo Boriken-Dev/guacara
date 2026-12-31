@@ -108,8 +108,8 @@ fn a_browser_starts_it_and_reaches_the_app() {
     let browser = Identity::from_secret(Method::Noise, &key).unwrap();
     let record = PeerRecord::new(&browser.peer_id().to_string()).granting(LOGINS);
     peers.put(&record).unwrap();
-    let service = Service::new(Arc::new(Empty), Arc::new(peers), app);
-    let _host = Host::start(service, &door::named(&own).unwrap()).unwrap();
+    let service = Service::new("A test's app", Arc::new(Empty), Arc::new(peers), app);
+    let _host = Host::start(service, &door::doors(Some(&own)).unwrap()).unwrap();
     for arguments in [&[origin.as_str()][..], &["native-host"]] {
         let mut child = start(&own, arguments);
         let answer = say(&mut child, &open(&id));

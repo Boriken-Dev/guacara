@@ -1,4 +1,4 @@
-// The settings page: this browser's own vaults, and pairing it with the app.
+// The settings page: this browser's own vaults, and pairing it with each Guácara on this computer.
 
 import { drawForm, settingFor } from "./form.js";
 import { stateOf } from "./states.js";
@@ -23,51 +23,87 @@ function say(text) {
   at("said").hidden = !text;
 }
 
-function waiting(on) {
-  at("pair").hidden = on;
-  at("waiting").hidden = !on;
-}
+/** The pairing that waits for the person, if one does. */
+let pairing = null;
 
-async function draw() {
-  const pairing = await browser.runtime.sendMessage({ op: "paired" });
-  at("paired").hidden = !pairing;
-  at("unpaired").hidden = Boolean(pairing);
-  at("paired-name").textContent = pairing?.name ?? "";
-  waiting(false);
+function wait(port) {
+  pairing = port;
   at("code").textContent = "";
+  at("waiting").hidden = true;
 }
 
-at("pair").addEventListener("submit", (event) => {
-  event.preventDefault();
+function line({ name, says, label, act }) {
+  const item = at("app").content.cloneNode(true).firstElementChild;
+  item.querySelector(".name").textContent = name;
+  item.querySelector(".muted").textContent = says;
+  const button = item.querySelector("button");
+  button.textContent = label;
+  button.setAttribute("aria-label", `${label} ${name}`);
+  button.addEventListener("click", act);
+  return item;
+}
+
+async function drawApps() {
+  const paired = await ask({ op: "apps" });
+  at("apps").replaceChildren(...paired.map(({ app, name }) => line({
+    name,
+    says: "paired",
+    label: "Forget",
+    async act() {
+      await ask({ op: "unpair", app });
+      say("To end its access as well, take this browser out of the list in that app's settings.");
+      drawApps();
+      lookAround();
+    },
+  })));
+}
+
+/** What runs beside what is paired, drawn again only when it changed: a button under a pointer stays. */
+let drawn = "";
+async function lookAround() {
+  const { outcome, why: reason, found } = await ask({ op: "found" });
+  const now = JSON.stringify([outcome, found]);
+  if (now === drawn) return;
+  drawn = now;
+  at("running").replaceChildren(...found.map(({ app, name }) =>
+    line({ name, says: "running", label: "Pair", act: () => pair(app) })));
+  if (outcome === "no_host") {
+    const { title, text, code } = stateOf(null, { outcome, why: reason });
+    say(`${title}. ${text} ${code}`);
+  }
+}
+
+function pair(app) {
+  if (pairing) return;
   say("");
   const port = browser.runtime.connect({ name: "pair" });
+  wait(port);
+  const end = () => {
+    if (pairing !== port) return;
+    wait(null);
+    drawApps();
+    lookAround();
+  };
   at("stop").onclick = () => {
     port.disconnect();
-    draw();
+    end();
   };
   port.onDisconnect.addListener(() => {
     void browser.runtime.lastError;
-    draw();
+    end();
   });
-  port.onMessage.addListener(async ({ code, answer }) => {
+  port.onMessage.addListener(({ code, answer }) => {
     if (code) {
       at("code").textContent = code;
-      waiting(true);
+      at("waiting").hidden = false;
     }
     if (!answer) return;
     port.disconnect();
-    await draw();
-    if (answer.outcome === "done") return;
-    const state = ["no_host", "not_running"].includes(answer.outcome) ? stateOf(null, answer) : null;
-    say(state ? `${state.title}. ${state.text} ${state.code ?? ""}` : (answer.why ?? "It was not paired."));
+    end();
+    if (answer.outcome !== "done") say(answer.why ?? "It was not paired.");
   });
-  port.postMessage({ name: at("name").value.trim() || called() });
-});
-
-at("forget").addEventListener("click", async () => {
-  await browser.runtime.sendMessage({ op: "unpair" });
-  draw();
-});
+  port.postMessage({ app, name: at("name").value.trim() || called() });
+}
 
 const ask = (message) => browser.runtime.sendMessage(message);
 let providers = [];
@@ -175,4 +211,7 @@ const keys = commands.find((each) => each.name === "fill")?.shortcut;
 at("keys").textContent = keys ?? "";
 at("keyed").hidden = !keys;
 at("unkeyed").hidden = Boolean(keys);
-draw();
+drawApps();
+lookAround();
+// One that is started while the page is in front appears in it.
+setInterval(() => document.visibilityState === "visible" && lookAround(), 3000);

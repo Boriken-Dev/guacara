@@ -48,7 +48,8 @@ The app on this computer as well:
    target/release/guacara native install     # --browser chrome, edge, chromium or firefox for only one
    ```
 
-2. Open the extension's settings, choose **Pair with Guácara**, and accept in the app if both show the same six digits.
+2. Open the extension's settings: each Guácara that runs on this computer is listed there. Choose **Pair**, and accept in the app if both
+   show the same six digits. The popup says so too when one runs that the browser is not paired with.
 
 To undo it: in the app's settings remove the browser and choose **Undo**, and remove the extension. `guacara native
 uninstall` does what **Undo** does.
@@ -63,7 +64,7 @@ Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox*
 | `nativeMessaging` | to start `guacara native-host`, the way to the app |
 | `activeTab` | the address and the page of the tab in front, only after your click or shortcut there |
 | `scripting` | to look for the fields in that tab, fill them, and read them when you press **Save this login** |
-| `storage` | the settings of its own vaults, an id it gives their servers, its own key and the app's public id; no login, no password |
+| `storage` | the settings of its own vaults, an id it gives their servers, its own keys and each paired app's public id and name; no login, no password |
 | `offscreen` | Chrome only: a page nobody sees, where the open vaults are while the extension's worker sleeps |
 | a server's address | asked for when a vault is first unlocked, for that server alone |
 

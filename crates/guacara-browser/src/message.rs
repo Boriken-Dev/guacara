@@ -12,6 +12,10 @@ pub const LOGINS: &str = "guacara-logins/1";
 /// one a browser that is not paired may open.
 pub const PAIR: &str = "guacara-pair/1";
 
+/// The protocol of a stream that carries one [`Who`] and one [`Answer`] with the app's id and name. Any program of this
+/// user may open it: it is how a browser finds the apps it can be paired with.
+pub const WHO: &str = "guacara-who/1";
+
 /// The longest message either side takes.
 pub const MAX_MESSAGE: usize = 256 * 1024;
 
@@ -71,6 +75,10 @@ pub struct Pairing {
     pub name: String,
 }
 
+/// Asks an app what it is called.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Who {}
+
 /// How a request ended.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
 #[map(rename_all = "snake_case")]
@@ -115,8 +123,10 @@ pub struct Answer {
     pub logins: Vec<Login>,
     /// The values to fill.
     pub filled: Option<Filled>,
-    /// The app's own id, once paired: what the browser holds the next link to.
+    /// The app's own id, to a [`Who`] and once paired: what the browser holds the next link to.
     pub app: Option<String>,
+    /// What the app is called, beside `app`.
+    pub name: Option<String>,
 }
 
 impl Answer {
@@ -140,6 +150,7 @@ impl Answer {
             logins: Vec::new(),
             filled: None,
             app: None,
+            name: None,
         }
     }
 }

@@ -7,7 +7,7 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | --- | --- |
 | `manifest.json` | Chrome's manifest; `tools/build.mjs` makes Firefox's from it |
 | `src/background.js` | Chrome's worker and Firefox's background page: the only part that talks to the app or reads a tab's address |
-| `src/sources.js` | the app and each vault of the browser's own as one: who is asked for logins, and whose answer is whose |
+| `src/sources.js` | each paired app and each vault of the browser's own as one: who is asked for logins, and whose answer is whose |
 | `src/own.js` | what is stored of the browser's own vaults: name, provider, settings, the id for servers, the minutes |
 | `src/keeper.js` | the open vaults, one worker each; ending a worker locks its vault |
 | `src/keeping.js`, `src/keeper-page.js` | where the keeper is: a page nobody sees in Chrome, the background page in Firefox |
@@ -15,7 +15,7 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | `src/far.js` | another machine's Guácara: pairing by a PIN, the proof, and the only `WebSocket` there is |
 | `engine/` | that library as built and, in `engine/link`, the modules `src/far.js` is over; never committed |
 | `src/link.js` | one native host at a time, requests and answers by id |
-| `src/pairing.js` | what is stored: this browser's key, the app's id, the name |
+| `src/pairing.js` | what is stored of each app it is paired with: this browser's key there, the app's id and name |
 | `src/filling.js` | the tab in front, the frame, the filling and the saving |
 | `src/page.js` | put into the page after a click: which fields there are, values into them, and a login out of them |
 | `ui/` | the popup, the settings page, their words and look |

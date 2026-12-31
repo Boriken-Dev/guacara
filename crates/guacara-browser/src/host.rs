@@ -31,13 +31,17 @@ impl fmt::Debug for Host {
 }
 
 impl Host {
-    /// Serves `service` at the door `name`.
+    /// Serves `service` at the first of `doors` that nobody serves at.
     ///
     /// # Errors
     ///
-    /// [`DoorError::Taken`] when another app serves there; otherwise the system's refusal.
-    pub fn start(service: Service, name: &PipeName) -> Result<Self, DoorError> {
-        let listener = door::listen(name)?;
+    /// [`DoorError::Taken`] when there is an app at each; otherwise the system's refusal.
+    pub fn start(service: Service, doors: &[PipeName]) -> Result<Self, DoorError> {
+        let listener = doors
+            .iter()
+            .map(door::listen)
+            .find(|opened| !matches!(opened, Err(DoorError::Taken)))
+            .unwrap_or(Err(DoorError::Taken))?;
         let serving = service.clone();
         let listening = thread::Builder::new()
             .name("guacara-browser".into())

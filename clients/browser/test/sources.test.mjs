@@ -101,43 +101,60 @@ test("the providers are asked of a worker that ends", async () => {
   assert.ok(made[0].ended);
 });
 
-function places({ app, vaults = [] }) {
+const THERE = `${APP}one`;
+
+/** Over the links to the apps `one`, `two` and so on, which answer as `apps` say. */
+function places({ apps = [], vaults = [] }) {
   const { keeper: kept } = keeper();
-  const link = { ask: async (request) => (link.asked.push(request.op), app), asked: [] };
-  const sources = new Sources({ app: link, paired: async () => Boolean(app), vaults: async () => vaults, keeper: kept });
+  const names = ["one", "two"].slice(0, apps.length);
+  const link = { asked: [] };
+  const sources = new Sources({
+    apps: async () => names.map((app) => ({ app, name: `Guácara ${app}` })),
+    link: (app) => ({ ask: async ({ op }) => (link.asked.push([app, op]), apps[names.indexOf(app)]) }),
+    vaults: async () => vaults,
+    keeper: kept,
+  });
   return { kept, link, sources };
 }
 
 test("logins come from every place, each with where it is", async () => {
   const vaults = [vault("mine"), vault("other")];
   const app = { outcome: "done", logins: [{ title: "there", item: "x" }], locked_vaults: 2 };
-  const { kept, sources } = places({ app, vaults });
+  const { kept, sources } = places({ apps: [app], vaults });
   await kept.ask(vaults[0], { op: "unlock", secret: "right" });
   const all = await sources.logins("https://a.example.test");
   assert.equal(all.outcome, "done");
-  assert.deepEqual(all.logins.map(({ from, title }) => [from, title]), [[APP, "there"], ["mine", "logins"]]);
+  assert.deepEqual(all.logins.map(({ from, title }) => [from, title]), [[THERE, "there"], ["mine", "logins"]]);
   assert.deepEqual([all.locked_vaults, all.locked], [2, [{ id: "other", name: "the other" }]]);
 });
 
 test("an app that is closed hides nothing of the browser's own vaults", async () => {
   const vaults = [vault("mine")];
-  const { kept, sources } = places({ app: { outcome: "not_running", why: "closed" }, vaults });
+  const { kept, sources } = places({ apps: [{ outcome: "not_running", why: "closed" }], vaults });
   const before = await sources.logins("https://a.example.test");
   assert.equal(before.outcome, "locked");
   await kept.ask(vaults[0], { op: "unlock", secret: "right" });
   const all = await sources.logins("https://a.example.test");
   assert.equal(all.logins.length, 1);
-  assert.deepEqual(all.troubles.map(({ from, outcome }) => [from, outcome]), [[APP, "not_running"]]);
+  assert.deepEqual(all.troubles.map(({ from, outcome }) => [from, outcome]), [[THERE, "not_running"]]);
+});
+
+test("two apps are one list, and the one that is locked is the one to open", async () => {
+  const apps = [{ outcome: "done", logins: [{ title: "a" }], locked_vaults: 0 }, { outcome: "locked", locked_vaults: 1 }];
+  const all = await places({ apps }).sources.logins("https://a.example.test");
+  assert.deepEqual([all.outcome, all.logins.length, all.locked_vaults, all.raises], ["done", 1, 1, `${APP}two`]);
+  assert.deepEqual(all.saves, [{ id: THERE, name: "Guácara one" }]);
 });
 
 test("a login is asked for only where it is", async () => {
   const vaults = [vault("mine")];
-  const { kept, link, sources } = places({ app: { outcome: "done" }, vaults });
+  const { kept, link, sources } = places({ apps: [{ outcome: "done" }], vaults });
   await kept.ask(vaults[0], { op: "unlock", secret: "right" });
   assert.equal((await sources.of("mine").ask({ op: "fill" })).logins[0].title, "fill");
   assert.deepEqual(link.asked, []);
-  await sources.of(APP).ask({ op: "fill" });
-  assert.deepEqual(link.asked, ["fill"]);
+  await sources.of(THERE).ask({ op: "fill" });
+  assert.deepEqual(link.asked, [["one", "fill"]]);
+  assert.equal((await sources.of(`${APP}gone`).ask({ op: "fill" })).outcome, "unpaired");
   assert.equal((await sources.of("gone").ask({ op: "fill" })).outcome, "nothing");
 });
 

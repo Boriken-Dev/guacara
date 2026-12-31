@@ -29,16 +29,11 @@ section {
 }
 
 form,
-#waiting,
-#paired {
+#waiting {
   display: grid;
   justify-items: start;
   gap: 12px;
   margin-top: 14px;
-}
-
-#paired {
-  margin-top: 0;
 }
 
 #code {
@@ -64,19 +59,20 @@ section ul {
   padding-left: 18px;
 }
 
-#vaults {
+#vaults,
+#pairing {
   display: grid;
   justify-items: start;
   gap: 12px;
 }
 
-#own {
+section .list {
   width: 100%;
   padding: 0;
   list-style: none;
 }
 
-#own li {
+.list li {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -84,7 +80,7 @@ section ul {
   border-bottom: 1px solid var(--line);
 }
 
-#own .name {
+.list .name {
   flex: 1;
 }
 

@@ -1,17 +1,20 @@
 //! The browser link as the app runs it: off until it is turned on, on threads of its own, over the same library the
 //! window uses.
 
+use alloc::borrow::ToOwned;
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock};
 
 use cabuya::auth::{Identity, Method};
 use cabuya::peers::PeerStore;
 use coqui_peer::storage::Folder;
+use guacara::Settings;
 use guacara_browser::library::OpenVaults;
 use guacara_browser::pairings::Pairings;
 use guacara_browser::{Host, Service, Subject, door};
@@ -32,12 +35,27 @@ fn vaults(library: &Arc<RwLock<Opened>>) -> OpenVaults {
     })
 }
 
+/// What tells the app of one configuration from that of another: the file's name, or its folder's where that says nothing.
+fn called(config: &Path) -> String {
+    let own = Settings::default_path().is_ok_and(|path| path == config);
+    let part = |part: Option<&OsStr>| part.map(|part| part.to_string_lossy().into_owned());
+    let named = part(config.file_stem())
+        .filter(|name| name != "guacara")
+        .or_else(|| part(config.parent().and_then(Path::file_name)));
+    match named {
+        Some(name) if !own => format!("Guácara ({name})"),
+        _ => "Guácara".to_owned(),
+    }
+}
+
 /// The link, on or off, and what outlives it: the browsers that were paired.
 pub(crate) struct Link {
     /// The app's key and the paired browsers, beside the configuration.
     folder: PathBuf,
-    /// Another door than this user's, for tests.
+    /// Another first door than this user's, for tests.
     door: Option<String>,
+    /// What a browser is told this app is called.
+    name: String,
     pairings: Arc<Pairings>,
     running: Mutex<Running>,
 }
@@ -65,6 +83,7 @@ impl Link {
         name.push(".browsers");
         let folder = config.with_file_name(name);
         Self {
+            name: called(config),
             pairings: Arc::new(Pairings::new(folder.join("paired.json"))),
             folder,
             door,
@@ -99,14 +118,15 @@ impl Link {
         let identity =
             Identity::open_or_create(&Folder::at(&self.folder), "app.key", Method::Noise)
                 .map_err(|error| format!("the app's own key could not be read: {error}"))?;
-        let name = match &self.door {
-            Some(text) => door::named(text),
-            None => door::name(),
-        }
-        .map_err(|error| error.to_string())?;
+        let doors = door::doors(self.door.as_deref()).map_err(|error| error.to_string())?;
         let peers: Arc<dyn PeerStore> = self.pairings.clone();
-        let service = Service::new(Arc::new(vaults(library)), peers, identity);
-        Host::start(service, &name).map_err(|error| error.to_string())
+        let service = Service::new(
+            self.name.clone(),
+            Arc::new(vaults(library)),
+            peers,
+            identity,
+        );
+        Host::start(service, &doors).map_err(|error| error.to_string())
     }
 
     pub(crate) fn answer(&self, question: u32, yes: bool) {

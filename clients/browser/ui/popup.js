@@ -1,5 +1,6 @@
 // The popup: what the worker answers, drawn; the way to unlock this browser's own vaults; and the questions they have.
 
+import { APP } from "../src/sources.js";
 import { questionOf, stateOf } from "./states.js";
 import { unlocking } from "./unlocking.js";
 
@@ -7,11 +8,13 @@ const browser = globalThis.browser ?? globalThis.chrome;
 const at = (id) => document.getElementById(id);
 const ask = (message) => browser.runtime.sendMessage(message);
 
+/** The app whose vaults are locked, for the button that shows it. */
+let raises;
 const acts = {
   settings: () => browser.runtime.openOptionsPage(),
   again: () => draw(),
   async raise() {
-    const answer = await ask({ op: "raise" });
+    const answer = await ask({ op: "raise", from: raises });
     say(answer.outcome === "done" ? "Guácara has shown a notice: choose it to open the window." : answer.why);
   },
 };
@@ -53,7 +56,7 @@ people.onMessage.addListener(({ id, subject }) => {
 });
 
 /** Where a login is asked for: in the app's own window, or in this popup. */
-const answerThere = (from) => (from === "app" ? "Answer in Guácara." : "");
+const answerThere = (from) => (from.startsWith(APP) ? "Answer in Guácara." : "");
 
 function ownVault({ id, name }) {
   const item = at("vault").content.cloneNode(true).firstElementChild;
@@ -114,6 +117,7 @@ async function draw() {
   say("");
   const { site, answer, save } = await ask({ op: "show" });
   at("site").textContent = site ? new URL(site).host : "";
+  raises = answer.raises;
   const button = at("save");
   const to = at("save-to");
   const places = answer.saves ?? [];
@@ -151,16 +155,16 @@ async function draw() {
   // With nothing else to do here, the one vault is ready to be unlocked.
   if (own.length === 1 && !logins.length) at("own").firstElementChild.open = true;
 
-  const opened = (answer.saves ?? []).filter(({ id }) => id !== "app");
+  const opened = (answer.saves ?? []).filter(({ id }) => !id.startsWith(APP));
   at("lock").hidden = !opened.length;
   at("lock").onclick = async () => {
     await Promise.all(opened.map(({ id }) => ask({ op: "lock", id })));
     draw();
   };
 
-  // The app that is closed is worth a word only beside vaults that answer.
+  // An app that is closed is worth a word only beside vaults that answer.
   const [trouble] = answer.outcome === "done" ? (answer.troubles ?? []) : [];
-  if (trouble) say(`${trouble.name ?? "Guácara on this computer"}: ${trouble.why ?? "it did not answer"}`);
+  if (trouble) say(`${trouble.name}: ${trouble.why ?? "it did not answer"}`);
 
   const locked = answer.outcome === "done" ? (answer.locked_vaults ?? 0) : 0;
   at("locked").hidden = !locked;
@@ -168,6 +172,21 @@ async function draw() {
   at("logins").querySelector(".fill")?.focus();
 }
 
+/** Says that a Guácara this browser is not paired with runs here, until the person passes on it. */
+async function lookAround() {
+  const { found } = await ask({ op: "found" });
+  const next = found.find((each) => !each.passed);
+  at("found").hidden = !next;
+  if (!next) return;
+  at("found-name").textContent = next.name;
+  at("found-pass").onclick = async () => {
+    await ask({ op: "pass", app: next.app });
+    lookAround();
+  };
+}
+
+at("found-pair").addEventListener("click", acts.settings);
 at("settings").addEventListener("click", acts.settings);
 at("open-app").addEventListener("click", acts.raise);
 draw();
+lookAround();

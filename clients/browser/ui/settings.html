@@ -24,7 +24,7 @@
           A vault here is this browser's own: it needs no program on this computer. Its settings are kept in this
           browser, and its password never is.
         </p>
-        <ul id="own"></ul>
+        <ul id="own" class="list"></ul>
         <button id="add">Add a vault</button>
         <form id="vault" hidden>
           <label id="kind-row">Kind <select id="kind"></select></label>
@@ -56,30 +56,19 @@
 
       <section id="pairing">
         <h2>Guácara on this computer</h2>
-        <div id="unpaired" hidden>
-          <p class="muted">
-            To fill logins from the app's vaults as well, pair this browser with it once. Open Guácara and turn on
-            <b>Settings, Browser extension</b> first.
-          </p>
-          <form id="pair">
-            <label>What the app should call this browser <input id="name" maxlength="60" required></label>
-            <button class="main">Pair with Guácara</button>
-          </form>
-          <div id="waiting" hidden>
-            <p>Guácara shows a code. Accept there only if it is this one:</p>
-            <output id="code"></output>
-            <button id="stop">Stop</button>
-          </div>
-        </div>
-        <div id="paired" hidden>
-          <p>Paired as <b id="paired-name"></b>.</p>
-          <p class="muted">
-            To pair again, forget the pairing here. Take this browser out of the list in the app's settings as well:
-            that is what ends its access.
-          </p>
-          <button id="forget">Forget the pairing</button>
+        <p class="muted">
+          To fill logins from the app's vaults as well, pair this browser with it once. Open Guácara and turn on
+          <b>Settings, Browser extension</b>: it appears here. More than one can run, each with its own settings.
+        </p>
+        <ul id="apps" class="list"></ul>
+        <ul id="running" class="list"></ul>
+        <div id="waiting" hidden>
+          <p>Guácara shows a code. Accept there only if it is this one:</p>
+          <output id="code"></output>
+          <button id="stop">Stop</button>
         </div>
         <p id="said" role="status" hidden></p>
+        <label>What an app should call this browser <input id="name" maxlength="60" required></label>
       </section>
 
       <section>
@@ -114,6 +103,13 @@
         <span class="name"></span>
         <button class="change">Change</button>
         <button class="drop">Remove</button>
+      </li>
+    </template>
+    <template id="app">
+      <li>
+        <span class="name"></span>
+        <span class="muted"></span>
+        <button></button>
       </li>
     </template>
   </body>

@@ -22,12 +22,12 @@ pub trait Vaults: Send + Sync {
     fn writable(&self) -> Vec<String> { vec![] }          // open vaults that take writes, by name
     fn write(&self, vault: &str, writing: Writing) -> guacara_api::Outcome { Refused }
 }
-Service::new(vaults: Arc<dyn Vaults>, peers: Arc<dyn PeerStore>, identity: Identity) -> Service   // Clone
+Service::new(name: impl Into<String>, vaults: Arc<dyn Vaults>, peers: Arc<dyn PeerStore>, identity: Identity) -> Service   // Clone
 Service::serve<C: Channel>(&self, channel: &C) -> Result<(), cabuya::Error>   // one connection, until it ends
 Service::asking(&self) -> &Asking
 Service::stop(&self)
 Service::is_stopped(&self) -> bool
-Host::start(service: Service, name: &PipeName) -> Result<Host, DoorError>     // threads of its own; drop ends it
+Host::start(service: Service, doors: &[PipeName]) -> Result<Host, DoorError>  // at the first free one, on threads of its own; drop ends it
 Host::service(&self) -> &Service
 
 library::OpenVaults::new(who: impl Into<String>, library: impl Fn() -> Guacara + Send + Sync + 'static) -> OpenVaults   // Vaults
@@ -45,7 +45,7 @@ Refusal::new(outcome: Outcome, why: impl Into<String>) -> Refusal
   and takes writes: it may have closed while the person decided. Its `Writing` names no caller: the app sets one.
 - `identity` is a Noise key (`Method::Noise`), kept by the app in a file of its own.
 - Dropping a `Host` waits for its threads: at most two seconds, for a connection that proved nothing.
-- `DoorError::Taken`: another app of this user serves already.
+- `DoorError::Taken`: an app serves at each of the doors. `name` is what a person tells this one by where several run.
 
 ```rust
 Asking::question(&self) -> Option<Question>      // { id: u32, subject: Subject }
@@ -92,13 +92,14 @@ One stream carries one `Request` and one `Answer`, in guatiao's wire format, at 
 
 | Protocol | Carries | Open to |
 | --- | --- | --- |
+| `guacara-who/1` (`WHO`) | `Who {}`, answered with `app` and `name` | any key that was proved |
 | `guacara-pair/1` (`PAIR`) | `Pairing { name }` | any key that was proved |
 | `guacara-logins/1` (`LOGINS`) | `Request` | paired browsers |
 
 `Request` (tagged by `op`): `Status {}`, `Logins { url }`, `Fill { url, item, want: Vec<Want> }`, `Show {}`,
 `Save { url, username: Option<String>, password: Secret<String> }`. An app that does not know an `op` answers `failed`
 and the link goes on; a relay that does not know one answers under id 0. `Want`:
-`Username`, `Password`, `Code`. `Answer { outcome, why, locked_vaults, logins, filled, app }`; `Outcome`: `done`,
+`Username`, `Password`, `Code`. `Answer { outcome, why, locked_vaults, logins, filled, app, name }`; `Outcome`: `done`,
 `unpaired`, `locked`, `missing`, `refused`, `timed_out`, `busy`, `failed`, and from the relay `not_running` and
 `other_app`; a word this build does not know is `Unknown`, which is not done. `why` never holds a value. `Filled` holds
 `Secret`s and only what was asked for.
@@ -122,15 +123,17 @@ or a password. The README has the table of the rule.
 ```rust
 relay::native_host() -> io::Result<()>           // over standard input and output, until the browser closes them
 relay::started_by_browser(arguments: &[String]) -> bool
-relay::run(browser: &impl Channel, dial: impl Fn() -> Result<StreamChannel, DoorError> + Send + Sync)
+relay::run(browser: &impl Channel, dial: impl Fn(usize) -> Option<Result<StreamChannel, DoorError>> + Send + Sync)   // the nth door; None past the last
 relay::browser(stream) -> io::Result<StreamChannel>
-door::{name, named, listen, knock}, DoorError    // `GUACARA_LINK` (door::VARIABLE) names another door on both sides
+door::doors(first: Option<&str>) -> Result<Vec<PipeName>, DoorError>   // `first`, else `GUACARA_LINK` (door::VARIABLE), else this user's; then it with -2 to -8
+door::{named, listen, knock}, DoorError
 registration::Places::{of_this_user() -> io::Result<Places>, install, uninstall, status}
 registration::{Browser, Registry, Registered, is_extension_id}
 ```
 
-- To the relay the browser sends `{id, open: {key, app}}`, `{id, pair: {key, name}}` or `{id, ask: Request}`, and is
-  sent `{id, code}` while a pairing waits and `{id, answer}`. `key` is 32 bytes in base64. A message it cannot read is
+- To the relay the browser sends `{id, find: {}}`, `{id, open: {key, app}}`, `{id, pair: {key, name, app}}` or `{id, ask: Request}`, and is
+  sent `{id, code}` while a pairing waits and `{id, answer}`, with `found: [{app, name}]` to a `find`. It looks for `app` at every door:
+  which app is behind one is what it proves. `key` is 32 bytes in base64. A message it cannot read is
   answered with id 0; a length over 64 KiB ends the relay.
 - **While `native_host` runs nothing else may write to standard output**, and the caller may hold no lock on it.
 - `Places` writes a manifest for each browser: on Windows in `%LOCALAPPDATA%\guacara\native\<browser>\`, named by

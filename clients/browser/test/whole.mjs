@@ -38,6 +38,8 @@ title = "Bank"
 hosts = ["bank.example.org"]
 fields = [{ name = "password", value = "bank-pass-11" }]
 `;
+/** What the app of the test's configuration is called. */
+const NAME = "Guácara (vaults)";
 const PAGE = `<!doctype html><title>Sign in</title><form>
   <input name="user" autocomplete="username"><input name="pass" type="password">
   <input name="trap" type="password" style="position:absolute;left:-9999px"><button>Sign in</button></form>
@@ -45,10 +47,53 @@ const PAGE = `<!doctype html><title>Sign in</title><form>
 
 /** Exercises the extension pages, relay and app for each browser. */
 export function exercise({ skip, start, prepare }) {
-  let folder, browser, server, app, appEnded, page, extensionUrl;
-  const questions = [];
-  const tell = (line) => app.stdin.write(`${line}\n`);
-  const question = () => until(() => questions.shift(), "a question in the app");
+  let folder, browser, server, app, env, page, extensionUrl;
+  /** The place of the app's logins, once it is paired. */
+  let from;
+  const tell = (line) => app.tell(line);
+  const question = () => app.question();
+
+  /** An app with the vaults of `config`. */
+  async function startApp(config) {
+    const child = spawn(join(built, "examples", "browser_link"), [config], { env, stdio: ["pipe", "pipe", "inherit"] });
+    const ended = new Promise((done) => child.once("close", done));
+    const questions = [];
+    const lines = createInterface({ input: child.stdout });
+    await Promise.race([
+      new Promise((done, fail) => {
+        child.once("error", fail);
+        lines.on("line", (line) => (line === "ready" ? done() : questions.push(JSON.parse(line))));
+      }),
+      ended.then((code) => { throw new Error(`the app's side ended with ${code}`); }),
+    ]);
+    return {
+      tell: (line) => child.stdin.write(`${line}\n`),
+      question: () => until(() => questions.shift(), "a question in the app"),
+      end: () => child.stdin.end(),
+      stop: async () => (child.kill(), await ended),
+    };
+  }
+
+  /** Pairs with the one app the settings page offers, which is `other`, and gives its place. */
+  async function pairWith(other, offered) {
+    const settings = await settingsPage();
+    const names = () => settings.run(() => [...document.querySelectorAll("#running .name")].map((e) => e.textContent));
+    await until(async () => (await names()).join() === offered, `the offer of ${offered}`);
+    const before = await settings.run("document.querySelectorAll('#apps li').length");
+    await settings.run("document.querySelector('#running button').click()");
+    const pairing = await other.question();
+    assert.equal(pairing.kind, "pair");
+    assert.equal(
+      await until(() => settings.run("document.getElementById('code').textContent"), "the code"),
+      pairing.code,
+    );
+    other.tell("yes");
+    await until(() => settings.run(`document.querySelectorAll('#apps li').length === ${before + 1}`), "the pairing");
+    const apps = await ask(settings, { op: "apps" });
+    await settings.close();
+    await browser.front(page);
+    return `app:${apps.find(({ name }) => name === offered).app}`;
+  }
   const settingsPage = () => browser.open(extensionUrl + "ui/settings.html", page);
 
   async function popup() {
@@ -86,7 +131,7 @@ export function exercise({ skip, start, prepare }) {
     folder = mkdtempSync(join(tmpdir(), "guacara-whole-"));
     const profile = join(folder, "profile");
     const extension = join(folder, "extension");
-    const config = join(folder, "guacara.cfg");
+    const config = join(folder, "vaults.cfg");
     writeFileSync(config, CONFIG, { mode: 0o600 });
     prepare(extension);
     // Opening the popup as a tab does not grant activeTab. Give only the test copy access to the loopback site.
@@ -97,21 +142,12 @@ export function exercise({ skip, start, prepare }) {
     server = createServer((_, answer) => answer.setHeader("content-type", "text/html").end(PAGE));
     await new Promise((done, fail) => server.once("error", fail).listen(0, "127.0.0.1", done));
 
-    const env = {
+    env = {
       ...process.env,
       GUACARA_NO_REAL_STORE: "1",
       GUACARA_LINK: windows ? `pipe:guacara-whole-${process.pid}` : `unix:${join(folder, "door")}`,
     };
-    app = spawn(join(built, "examples", "browser_link"), [config], { env, stdio: ["pipe", "pipe", "inherit"] });
-    appEnded = new Promise((done) => app.once("close", done));
-    const lines = createInterface({ input: app.stdout });
-    await Promise.race([
-      new Promise((done, fail) => {
-        app.once("error", fail);
-        lines.on("line", (line) => (line === "ready" ? done() : questions.push(JSON.parse(line))));
-      }),
-      appEnded.then((code) => { throw new Error(`the app's side ended with ${code}`); }),
-    ]);
+    app = await startApp(config);
 
     ({ browser, extensionUrl } = await start({ folder, profile, extension, env }));
     page = await browser.open(`http://${siteHost}:${server.address().port}/`);
@@ -123,8 +159,7 @@ export function exercise({ skip, start, prepare }) {
     try {
       await browser?.stop();
     } finally {
-      app?.kill();
-      await appEnded;
+      await app?.stop();
       server?.close();
       if (folder) rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
@@ -134,19 +169,7 @@ export function exercise({ skip, start, prepare }) {
     const view = await popup();
     assert.equal((await ask(view, { op: "show" })).answer.outcome, "nowhere");
 
-    const settings = await settingsPage();
-    await until(() => settings.run("!document.getElementById('unpaired').hidden"), "the settings page");
-    await settings.run("document.getElementById('pair').requestSubmit()");
-    const pairing = await question();
-    assert.equal(pairing.kind, "pair");
-    assert.equal(
-      await until(() => settings.run("document.getElementById('code').textContent"), "the code"),
-      pairing.code,
-    );
-    tell("yes");
-    await until(() => settings.run("!document.getElementById('paired').hidden"), "the pairing");
-    await settings.close();
-    await browser.front(page);
+    from = await pairWith(app, NAME);
 
     const locked = await ask(view, { op: "show" });
     assert.equal(locked.site, `http://mail.example.test:${server.address().port}`);
@@ -177,13 +200,13 @@ export function exercise({ skip, start, prepare }) {
     await page.run("document.forms[0].reset()");
     const item = "secret:home/sealed";
 
-    let answer = ask(view, { op: "fill", item, from: "app" });
+    let answer = ask(view, { op: "fill", item, from });
     assert.equal((await question()).exposed, true);
     tell("no");
     assert.equal((await answer).outcome, "refused");
     assert.ok((await values()).pass === "", "a refused fill leaves the password empty");
 
-    answer = ask(view, { op: "fill", item, from: "app" });
+    answer = ask(view, { op: "fill", item, from });
     await question();
     tell("yes");
     assert.equal((await answer).outcome, "done");
@@ -208,7 +231,7 @@ export function exercise({ skip, start, prepare }) {
     });
     const shown = await ask(view, { op: "show" });
     assert.ok(shown.save && !JSON.stringify(shown).includes("typed-pass"));
-    const answer = ask(view, { op: "save", tab: shown.save, from: "app" });
+    const answer = ask(view, { op: "save", tab: shown.save, from });
     let asked = await question();
     assert.deepEqual([asked.kind, asked.site, asked.username], ["save", shown.site, "ben"]);
     assert.deepEqual([asked.vaults, asked.updates ?? [], asked.default_choice], [["home"], [], 0]);
@@ -234,7 +257,7 @@ export function exercise({ skip, start, prepare }) {
     tell("save 1");
     await saved(view);
     await type("", "");
-    assert.equal((await ask(view, { op: "fill", item: "secret:home/plain", from: "app" })).outcome, "done");
+    assert.equal((await ask(view, { op: "fill", item: "secret:home/plain", from })).outcome, "done");
     await filledValues("typed-pass-88");
 
     const kept = JSON.stringify(await view.run(() => chrome.storage.local.get(null)));
@@ -242,9 +265,36 @@ export function exercise({ skip, start, prepare }) {
     await view.close();
   });
 
+  test("a second app beside it is offered, paired and listed as well", { skip }, async () => {
+    const config = join(folder, "work.cfg");
+    writeFileSync(config, CONFIG.replaceAll("home", "work"), { mode: 0o600 });
+    const work = await startApp(config);
+    try {
+      const there = await pairWith(work, "Guácara (work)");
+      work.tell("unlock work open-7c1");
+      const view = await popup();
+      const both = await until(async () => {
+        const { answer } = await ask(view, { op: "show" });
+        return new Set(answer.logins?.map((each) => each.from)).size === 2 && answer;
+      }, "the logins of both");
+      const [mail] = both.logins.filter((each) => each.from === there && each.title === "Mail");
+      assert.equal(mail.vault, "work");
+      assert.equal((await ask(view, { op: "fill", item: mail.item, from: there })).outcome, "done");
+      await filledValues(PASSWORD);
+
+      work.end();
+      await until(async () => (await ask(view, { op: "show" })).answer.troubles?.length === 1, "the end of one");
+      assert.ok((await ask(view, { op: "show" })).answer.logins.every((each) => each.from === from));
+      await ask(view, { op: "unpair", app: there.slice("app:".length) });
+      await view.close();
+    } finally {
+      await work.stop();
+    }
+  });
+
   test("a login of another site is not given without a yes, and nothing after the browser is forgotten", { skip }, async () => {
     const view = await popup();
-    const answer = ask(view, { op: "fill", item: "secret:home/other", from: "app" });
+    const answer = ask(view, { op: "fill", item: "secret:home/other", from });
     const asked = await question();
     assert.deepEqual([asked.related ?? false, asked.saved_for], [false, ["bank.example.org"]]);
     tell("no");
@@ -260,14 +310,14 @@ export function exercise({ skip, start, prepare }) {
   test("what the extension keeps is its own key and the app's id", { skip }, async () => {
     const view = await popup();
     const kept = await view.run(() => chrome.storage.local.get(null));
-    assert.deepEqual(Object.keys(kept), ["pairing"]);
-    assert.deepEqual(Object.keys(kept.pairing).sort(), ["app", "key", "name"]);
+    assert.deepEqual(Object.keys(kept), ["pairings"]);
+    assert.deepEqual(Object.keys(kept.pairings[0]).sort(), ["app", "key", "name"]);
     await view.close();
   });
 
   test("the app ended, the extension says it is not running", { skip }, async () => {
     const view = await popup();
-    app.stdin.end();
+    app.end();
     await until(async () => (await ask(view, { op: "show" })).answer.outcome === "not_running", "the end");
     await view.close();
   });

@@ -1,11 +1,12 @@
 //! The program a browser starts for the extension: JSON the browser frames on one side, the paired link on the other.
 //!
-//! It decides nothing. It proves the key the extension keeps, holds the app to the id it was paired with, and passes
-//! one request at a time per id. It keeps nothing on disk, and ends when the browser closes its input.
+//! It decides nothing. It says which apps run, proves the key the extension keeps, holds the app to the id it was paired
+//! with, wherever that one answers, and passes one request at a time per id. It keeps nothing on disk, and ends when the browser closes its input.
 
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
@@ -27,8 +28,13 @@ use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
 use zeroize::Zeroizing;
 
+use guacara_api::question::plain;
+
+use crate::desk::MAX_NAME;
 use crate::door::DoorError;
-use crate::message::{Answer, LOGINS, MAX_MESSAGE, Outcome, PAIR, Pairing, Refusal, Request};
+use crate::message::{
+    Answer, LOGINS, MAX_MESSAGE, Outcome, PAIR, Pairing, Refusal, Request, WHO, Who,
+};
 use crate::service::{code, send};
 
 /// The longest message taken from the browser. Nothing the extension says comes near it.
@@ -44,18 +50,35 @@ const CLOSING: Duration = Duration::from_millis(400);
 const PROOF_WAIT: Duration = Duration::from_secs(5);
 /// Longer than the app waits for its person, whose verdict is the better answer.
 const ANSWER_WAIT: Duration = Duration::from_secs(200);
+/// An app says what it is called without asking anybody.
+const NAME_WAIT: Duration = Duration::from_secs(2);
 
-/// What the extension sends: an id of its choosing and one of the three.
+/// What the extension sends: an id of its choosing and one of the four.
 #[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq)]
 pub struct FromBrowser {
     /// Comes back in every [`ToBrowser`] about this message.
     pub id: u32,
+    /// Asks which apps run.
+    pub find: Option<Find>,
     /// Opens the link of a browser that is paired.
     pub open: Option<Open>,
     /// Asks the person to pair this browser.
     pub pair: Option<Pair>,
     /// A request for the app, over the open link.
     pub ask: Option<Request>,
+}
+
+/// Asks which apps of this user run and take browsers.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Find {}
+
+/// An app that runs.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// Its id, which it proved.
+    pub app: String,
+    /// What it calls itself.
+    pub name: String,
 }
 
 /// Opens the link as the key that was paired, to the app it was paired with.
@@ -74,6 +97,8 @@ pub struct Pair {
     pub key: Secret<String>,
     /// What the browser calls itself.
     pub name: String,
+    /// The app to pair with, as [`Found::app`] names it.
+    pub app: String,
 }
 
 /// What the extension is sent: a code to show while a pairing waits, and then the answer.
@@ -85,6 +110,8 @@ pub struct ToBrowser {
     pub code: Option<String>,
     /// The answer, and the last word about that message.
     pub answer: Option<Answer>,
+    /// The apps that run, with the answer to a [`Find`].
+    pub found: Option<Vec<Found>>,
 }
 
 /// The browser's streams as whole messages: a 32-bit length in the machine's own byte order, then the message.
@@ -118,6 +145,7 @@ type LinkMux = Mux<'static, Sealed<'static, StreamChannel>>;
 /// A proven link to the app.
 struct Link {
     mux: LinkMux,
+    app: PeerId,
     code: String,
     ended: Arc<AtomicBool>,
 }
@@ -158,12 +186,12 @@ struct Relay<'a, B, D> {
     busy: AtomicUsize,
 }
 
-/// Relays between `browser` and the app `dial` reaches, until the browser closes its side. Each `dial` is a new
-/// connection that has proved nothing yet.
+/// Relays between `browser` and the apps `dial` reaches, until the browser closes its side. `dial` is given a door's place in
+/// their order, and answers with a new connection that has proved nothing yet, or none past the last.
 pub fn run<B, D>(browser: &B, dial: D)
 where
     B: Channel,
-    D: Fn() -> Result<StreamChannel, DoorError> + Send + Sync,
+    D: Fn(usize) -> Option<Result<StreamChannel, DoorError>> + Send + Sync,
 {
     let relay = Relay {
         browser,
@@ -193,8 +221,17 @@ where
             }
             scope.spawn(move || {
                 let id = message.id;
-                let answer = relay.one(message);
-                relay.answer(id, answer);
+                if message.find.is_some() {
+                    relay.say(&ToBrowser {
+                        id,
+                        code: None,
+                        answer: Some(Answer::done()),
+                        found: Some(relay.find()),
+                    });
+                } else {
+                    let answer = relay.one(message);
+                    relay.answer(id, answer);
+                }
                 relay.busy.fetch_sub(1, Ordering::SeqCst);
             });
         }
@@ -208,7 +245,7 @@ where
 impl<B, D> Relay<'_, B, D>
 where
     B: Channel,
-    D: Fn() -> Result<StreamChannel, DoorError> + Send + Sync,
+    D: Fn(usize) -> Option<Result<StreamChannel, DoorError>> + Send + Sync,
 {
     fn held(&self) -> MutexGuard<'_, Option<Arc<Link>>> {
         self.link.lock().unwrap_or_else(PoisonError::into_inner)
@@ -226,6 +263,7 @@ where
             id,
             code: None,
             answer: Some(answer),
+            found: None,
         });
     }
 
@@ -242,6 +280,7 @@ where
                 pair: Some(pair),
                 open: None,
                 ask: None,
+                ..
             } => self.pair(id, &pair).unwrap_or_else(Into::into),
             FromBrowser {
                 ask: Some(ask),
@@ -252,37 +291,77 @@ where
                 let Some(link) = self.held().clone() else {
                     return Answer::not(Outcome::NotRunning, "no link is open");
                 };
-                exchange(&link, LOGINS, &ask)
+                exchange(&link, LOGINS, &ask, ANSWER_WAIT)
             }
             _ => Answer::not(Outcome::Failed, "a message holds one thing"),
         }
     }
 
-    fn open(&self, open: &Open) -> Result<Answer, Refusal> {
-        let app = open
-            .app
+    /// The apps that run, each once.
+    fn find(&self) -> Vec<Found> {
+        let mut found: Vec<Found> = Vec::new();
+        // Nothing is asked of them that a key of the browser's would have to be shown for.
+        let Ok(nobody) = Identity::generate(Method::Noise) else {
+            return found;
+        };
+        for dialed in (0..).map_while(|door| (self.dial)(door)) {
+            let Ok(link) = connect(dialed, nobody.clone(), Trust::asked(|_, _, _| true)) else {
+                continue;
+            };
+            let answer = exchange(&link, WHO, &Who {}, NAME_WAIT);
+            link.end();
+            let app = link.app.to_string();
+            if answer.outcome == Outcome::Done && !found.iter().any(|each| each.app == app) {
+                found.push(Found {
+                    app,
+                    name: plain(&answer.name.unwrap_or_default(), MAX_NAME),
+                });
+            }
+        }
+        found
+    }
+
+    /// The link to `app`, at whichever door it is.
+    fn reach(&self, key: &Secret<String>, app: &str) -> Result<Arc<Link>, Refusal> {
+        let app = app
             .parse::<PeerId>()
             .map_err(|_| Refusal::new(Outcome::Failed, "that is not an app's id"))?;
-        let link = self.connect(&open.key, Trust::pinned([app]))?;
-        let answer = exchange(&link, LOGINS, &Request::Status {});
+        let secret = secret(key)
+            .ok_or_else(|| Refusal::new(Outcome::Failed, "the browser's key is not 32 bytes"))?;
+        let identity = Identity::from_secret(Method::Noise, &secret).map_err(unproved)?;
+        let mut why = Refusal::new(Outcome::NotRunning, "Guácara is not running");
+        for dialed in (0..).map_while(|door| (self.dial)(door)) {
+            match connect(dialed, identity.clone(), Trust::pinned([app])) {
+                Ok(link) => return Ok(link),
+                // A door with nobody behind it says less than another app does.
+                Err(refusal) if why.0 == Outcome::NotRunning => why = refusal,
+                Err(_) => {}
+            }
+        }
+        Err(why)
+    }
+
+    fn open(&self, open: &Open) -> Result<Answer, Refusal> {
+        let link = self.reach(&open.key, &open.app)?;
+        let answer = exchange(&link, LOGINS, &Request::Status {}, ANSWER_WAIT);
         self.keep(link);
         Ok(answer)
     }
 
     fn pair(&self, id: u32, pair: &Pair) -> Result<Answer, Refusal> {
-        // Whoever holds this user's door is the app to pair with; the code is what the person compares.
-        let link = self.connect(&pair.key, Trust::asked(|_, _, _| true))?;
+        let link = self.reach(&pair.key, &pair.app)?;
         self.say(&ToBrowser {
             id,
             code: Some(link.code.clone()),
             answer: None,
+            found: None,
         });
         // Held already, so that the browser closing its side ends the question in the app.
         self.keep(Arc::clone(&link));
         let pairing = Pairing {
             name: pair.name.clone(),
         };
-        Ok(exchange(&link, PAIR, &pairing))
+        Ok(exchange(&link, PAIR, &pairing, ANSWER_WAIT))
     }
 
     fn keep(&self, link: Arc<Link>) {
@@ -291,51 +370,57 @@ where
             old.end();
         }
     }
+}
 
-    fn connect(&self, key: &Secret<String>, app: Trust) -> Result<Arc<Link>, Refusal> {
-        let secret = secret(key)
-            .ok_or_else(|| Refusal::new(Outcome::Failed, "the browser's key is not 32 bytes"))?;
-        let failed = |_| Refusal::new(Outcome::Failed, "the link could not be proved");
-        let identity = Identity::from_secret(Method::Noise, &secret).map_err(failed)?;
-        let proof = Proof::builder(identity)
-            .responders(app)
-            .build()
-            .map_err(failed)?;
-        let channel = (self.dial)().map_err(|error| {
-            let outcome = match error {
-                DoorError::NotRunning => Outcome::NotRunning,
-                DoorError::NotOurs => Outcome::OtherApp,
-                _ => Outcome::Failed,
-            };
-            Refusal::new(outcome, error.to_string())
-        })?;
-        let record = Method::Noise.record_length(MAX_MESSAGE);
-        let proven = prove_out(&proof, &channel, PROOF_WAIT, record).map_err(|error| {
-            tracing::debug!("the app did not prove itself: {error}");
-            match error {
-                cabuya::Error::Proof(_) => Refusal::new(
-                    Outcome::OtherApp,
-                    "what answered is not the Guácara this browser was paired with",
-                ),
-                _ => Refusal::new(Outcome::NotRunning, "Guácara ended the connection"),
-            }
-        })?;
-        let code = code(&proven.session).map_err(failed)?;
-        let mut limits = Limits::default();
-        limits.max_message = MAX_MESSAGE;
-        limits.max_streams = MOST;
-        limits.max_per_protocol = MOST;
-        let ended = Arc::new(AtomicBool::new(false));
-        let ending = Arc::clone(&ended);
-        let sealed = Sealed::owning(channel, proven.session)
-            .with_check(move || !ending.load(Ordering::SeqCst))
-            .with_check_every(LOOK);
-        Ok(Arc::new(Link {
-            mux: Mux::start(sealed, Side::Dialed, limits, None),
-            code,
-            ended,
-        }))
-    }
+fn unproved<E>(_: E) -> Refusal {
+    Refusal::new(Outcome::Failed, "the link could not be proved")
+}
+
+/// A link as `identity` over a new connection, to one of the apps `app` takes.
+fn connect(
+    dialed: Result<StreamChannel, DoorError>,
+    identity: Identity,
+    app: Trust,
+) -> Result<Arc<Link>, Refusal> {
+    let proof = Proof::builder(identity)
+        .responders(app)
+        .build()
+        .map_err(unproved)?;
+    let channel = dialed.map_err(|error| {
+        let outcome = match error {
+            DoorError::NotRunning => Outcome::NotRunning,
+            DoorError::NotOurs => Outcome::OtherApp,
+            _ => Outcome::Failed,
+        };
+        Refusal::new(outcome, error.to_string())
+    })?;
+    let record = Method::Noise.record_length(MAX_MESSAGE);
+    let proven = prove_out(&proof, &channel, PROOF_WAIT, record).map_err(|error| {
+        tracing::debug!("the app did not prove itself: {error}");
+        match error {
+            cabuya::Error::Proof(_) => Refusal::new(
+                Outcome::OtherApp,
+                "the Guácara this browser was paired with is not running, and another one is",
+            ),
+            _ => Refusal::new(Outcome::NotRunning, "Guácara ended the connection"),
+        }
+    })?;
+    let code = code(&proven.session).map_err(unproved)?;
+    let mut limits = Limits::default();
+    limits.max_message = MAX_MESSAGE;
+    limits.max_streams = MOST;
+    limits.max_per_protocol = MOST;
+    let ended = Arc::new(AtomicBool::new(false));
+    let ending = Arc::clone(&ended);
+    let sealed = Sealed::owning(channel, proven.session)
+        .with_check(move || !ending.load(Ordering::SeqCst))
+        .with_check_every(LOOK);
+    Ok(Arc::new(Link {
+        mux: Mux::start(sealed, Side::Dialed, limits, None),
+        app: proven.peer,
+        code,
+        ended,
+    }))
 }
 
 /// The key's bytes.
@@ -351,13 +436,13 @@ fn secret(key: &Secret<String>) -> Option<Zeroizing<[u8; 32]>> {
 }
 
 /// The answer on `stream`. The end of the link ends the stream, and this wait with it.
-fn answer_of(stream: &dyn LinkStream) -> Option<Answer> {
-    let bytes = stream.receive(Some(ANSWER_WAIT)).ok()??;
+fn answer_of(stream: &dyn LinkStream, wait: Duration) -> Option<Answer> {
+    let bytes = stream.receive(Some(wait)).ok()??;
     wire::decode_as(&Zeroizing::new(bytes)).ok()
 }
 
 /// One request and its answer, on a stream of their own.
-fn exchange(link: &Link, protocol: &str, request: &impl guatiao::Walk) -> Answer {
+fn exchange(link: &Link, protocol: &str, request: &impl guatiao::Walk, wait: Duration) -> Answer {
     let gone = || Answer::not(Outcome::NotRunning, "Guácara has closed the link");
     let Ok(stream) = link.mux.open(protocol) else {
         return if link.is_up() {
@@ -368,7 +453,7 @@ fn exchange(link: &Link, protocol: &str, request: &impl guatiao::Walk) -> Answer
     };
     // A stream refused at once may refuse the sending too: the reason is in how it ended.
     let answer = if send(&stream, request) {
-        answer_of(&stream)
+        answer_of(&stream, wait)
     } else {
         None
     };
@@ -402,22 +487,21 @@ pub fn started_by_browser(arguments: &[String]) -> bool {
     }
 }
 
-/// Runs the relay for the browser that started this process, over its standard streams and this user's door. Nothing
+/// Runs the relay for the browser that started this process, over its standard streams and this user's doors. Nothing
 /// else in the process may write to standard output.
 ///
 /// # Errors
 ///
-/// When the streams cannot be framed.
+/// When the streams cannot be framed, or the system does not say where this user's doors are.
 pub fn native_host() -> io::Result<()> {
     let browser = browser(coqui_transport::stdio::current())?;
-    run(&browser, || crate::door::knock(&crate::door::name()?));
+    let doors = crate::door::doors(None).map_err(|error| io::Error::other(error.to_string()))?;
+    run(&browser, |door| doors.get(door).map(crate::door::knock));
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use alloc::vec::Vec;
-
     use super::*;
 
     #[test]
@@ -465,6 +549,7 @@ mod tests {
     fn nothing_the_relay_handles_prints_a_value() {
         let open = FromBrowser {
             id: 1,
+            find: None,
             open: Some(Open {
                 key: Secret::new("MARKER".into()),
                 app: "x".into(),

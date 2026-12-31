@@ -5,11 +5,19 @@ import { fillTab, frontTab, lookAt, saveTab } from "./filling.js";
 import { fromKeeper, keeping } from "./keeping.js";
 import { Link, not } from "./link.js";
 import * as own from "./own.js";
-import { forget, identity, keep, newKey } from "./pairing.js";
-import { Sources } from "./sources.js";
+import { forget, keep, newKey, pairing, pairings, pass, passed } from "./pairing.js";
+import { APP, Sources } from "./sources.js";
 
 const browser = globalThis.browser ?? globalThis.chrome;
-const link = new Link(browser.runtime, identity);
+const links = new Map();
+/** Asks which apps run: it is paired with none. */
+const finder = new Link(browser.runtime, async () => null);
+
+/** The link to one app. */
+function linkTo(app) {
+  if (!links.has(app)) links.set(app, new Link(browser.runtime, () => pairing(app)));
+  return links.get(app);
+}
 
 /** The servers each vault asked for that this browser may not reach yet. */
 const wanted = new Map();
@@ -42,8 +50,8 @@ const outside = {
 };
 const keeper = keeping(browser, outside);
 const sources = new Sources({
-  app: link,
-  paired: async () => Boolean(await identity()),
+  apps: pairings,
+  link: linkTo,
   async vaults() {
     const vaults = await own.vaults();
     const installation = vaults.length ? await own.installation() : null;
@@ -100,19 +108,27 @@ const asked = {
     return answer;
   },
   code: ({ item, from }) => code(item, from),
-  raise: () => link.ask({ op: "show" }),
+  raise: ({ from }) => sources.of(from).ask({ op: "show" }),
   async fill({ item, from }) {
     const answer = await fillTab(browser, sources.of(from), item);
     mark(answer);
     return answer;
   },
-  async paired() {
-    const kept = await identity();
-    return kept ? { name: kept.name } : null;
+  apps: async () => (await pairings()).map(({ app, name }) => ({ app, name })),
+  /** The apps that run and are not paired; `passed` is one the person does not want to hear of. */
+  async found() {
+    const [{ outcome, why, found = [] }, kept, not] = await Promise.all([finder.find(), pairings(), passed()]);
+    const others = found.filter(({ app }) => !kept.some((each) => each.app === app));
+    return { outcome, why, found: others.map((each) => ({ ...each, passed: not.includes(each.app) })) };
   },
-  async unpair() {
-    link.close();
-    await forget();
+  async pass({ app }) {
+    await pass(app);
+    return null;
+  },
+  async unpair({ app }) {
+    links.get(app)?.close();
+    links.delete(app);
+    await forget(app);
     return null;
   },
   providers: () => keeper.providers(),
@@ -163,16 +179,19 @@ browser.runtime.onConnect.addListener((port) => {
     return;
   }
   if (port.name !== "pair" || !isOurs(port.sender)) return port.disconnect();
-  let gone = false;
-  port.onDisconnect.addListener(() => {
-    gone = true;
-    link.close();
-  });
-  port.onMessage.addListener(async ({ name }) => {
+  let gone = () => {};
+  port.onDisconnect.addListener(() => gone());
+  port.onMessage.addListener(async ({ name, app }) => {
     const key = newKey();
-    const answer = await link.pair({ key, name }, (shown) => !gone && port.postMessage({ code: shown }));
-    if (answer.outcome === "done" && answer.app) await keep({ key, app: answer.app, name });
-    if (!gone) port.postMessage({ answer: { outcome: answer.outcome, why: answer.why } });
+    const link = linkTo(app);
+    let there = true;
+    gone = () => {
+      there = false;
+      link.close();
+    };
+    const answer = await link.pair({ key, name, app }, (shown) => there && port.postMessage({ code: shown }));
+    if (answer.outcome === "done" && answer.app === app) await keep({ app, key, name: answer.name || "Guácara" });
+    if (there) port.postMessage({ answer: { outcome: answer.outcome, why: answer.why } });
   });
 });
 

@@ -112,7 +112,7 @@ test("a tab and its page are the extension's only after a click", { skip, timeou
     assert.ok(save, "the page has a typed password");
     // There is no vault to save it in: no button, and an answer that says so.
     assert.equal(await browser.run(popup.targetId, "document.getElementById(\"save\").checkVisibility()"), false);
-    const { why } = await ask({ op: "save", tab: save, from: "app" });
+    const { why } = await ask({ op: "save", tab: save, from: "app:none" });
     assert.equal(why, "this browser is not paired with Guácara");
     assert.ok(!(await browser.run(popup.targetId, "document.body.innerText")).includes("PAGE-MARKER"));
   } finally {

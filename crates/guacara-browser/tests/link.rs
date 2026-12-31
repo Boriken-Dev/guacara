@@ -20,7 +20,7 @@ use coqui_transport::{Channel, Failure, StreamChannel, StreamChannelBuilder};
 use guacara_api::{Field, FieldInfo, ItemInfo, Looked, Outcome as Kept, Read, Writing};
 use guacara_browser::door::DoorError;
 use guacara_browser::message::{LOGINS, MAX_MESSAGE, PAIR};
-use guacara_browser::relay::{self, FromBrowser, Open, Pair, ToBrowser};
+use guacara_browser::relay::{self, Find, Found, FromBrowser, Open, Pair, ToBrowser};
 use guacara_browser::{
     Answer, Match, Outcome, Question, Request, Service, Standing, Subject, Vaults, Want,
 };
@@ -184,7 +184,7 @@ impl App {
         let peers = Arc::new(MemoryPeers::default());
         let vaults = Arc::new(Fake::default());
         Self {
-            service: Service::new(vaults.clone(), peers.clone(), identity),
+            service: Service::new("A test's app", vaults.clone(), peers.clone(), identity),
             peers,
             vaults,
             id,
@@ -202,7 +202,9 @@ impl App {
 
     fn browser(&self, key: u8) -> Browser {
         let service = self.service.clone();
-        Browser::new(key, move || Ok(Self::knock(&service)))
+        Browser::new(key, move |door| {
+            (door == 0).then(|| Ok(Self::knock(&service)))
+        })
     }
 
     /// A browser the person has paired, with its link open.
@@ -267,7 +269,7 @@ struct Browser {
 impl Browser {
     fn new(
         key: u8,
-        dial: impl Fn() -> Result<StreamChannel, DoorError> + Send + Sync + 'static,
+        dial: impl Fn(usize) -> Option<Result<StreamChannel, DoorError>> + Send + Sync + 'static,
     ) -> Self {
         let (ours, theirs) = pipe(1 << 16);
         let relay = thread::spawn(move || relay::run(&relay::browser(theirs).unwrap(), dial));
@@ -317,6 +319,7 @@ impl Browser {
     fn start(&mut self, ask: Request) -> u32 {
         self.send(FromBrowser {
             id: 0,
+            find: None,
             open: None,
             pair: None,
             ask: Some(ask),
@@ -335,6 +338,7 @@ impl Browser {
         };
         let id = self.send(FromBrowser {
             id: 0,
+            find: None,
             open: Some(open),
             pair: None,
             ask: None,
@@ -342,13 +346,27 @@ impl Browser {
         self.answer(id)
     }
 
-    fn pair(&mut self, name: &str) -> u32 {
+    /// Which apps run, each with its name.
+    fn find(&mut self) -> Vec<Found> {
+        let id = self.send(FromBrowser {
+            id: 0,
+            find: Some(Find {}),
+            open: None,
+            pair: None,
+            ask: None,
+        });
+        self.next(id).found.expect("which ones")
+    }
+
+    fn pair(&mut self, app: &str, name: &str) -> u32 {
         let pair = Pair {
             key: self.key(),
             name: name.into(),
+            app: app.into(),
         };
         self.send(FromBrowser {
             id: 0,
+            find: None,
             open: None,
             pair: Some(pair),
             ask: None,
@@ -389,7 +407,7 @@ const ALL: &[Want] = &[Want::Username, Want::Password, Want::Code];
 fn pairing_shows_both_sides_one_code_and_keeps_only_the_public_key() {
     let app = App::new();
     let mut browser = app.browser(1);
-    let id = browser.pair("Chrome \u{202e}on this\ncomputer");
+    let id = browser.pair(&app.id, "Chrome \u{202e}on this\ncomputer");
     let shown = browser.next(id);
     assert!(shown.answer.is_none());
     let question = app.question();
@@ -426,7 +444,7 @@ fn pairing_shows_both_sides_one_code_and_keeps_only_the_public_key() {
 fn a_pairing_the_person_refuses_gives_nothing() {
     let app = App::new();
     let mut browser = app.browser(1);
-    let id = browser.pair("Chrome");
+    let id = browser.pair(&app.id, "Chrome");
     browser.next(id);
     app.service.asking().answer(app.question().id, false);
     let answer = browser.answer(id);
@@ -440,11 +458,11 @@ fn a_pairing_the_person_refuses_gives_nothing() {
 fn a_second_pairing_waits_for_no_one_and_a_closed_browser_withdraws_its_own() {
     let app = App::new();
     let mut first = app.browser(1);
-    let id = first.pair("First");
+    let id = first.pair(&app.id, "First");
     first.next(id);
     app.question();
     let mut second = app.browser(2);
-    let asked = second.pair("Second");
+    let asked = second.pair(&app.id, "Second");
     second.next(asked);
     assert_eq!(second.answer(asked).outcome, Outcome::Busy);
     first.close();
@@ -768,7 +786,7 @@ fn a_locked_app_says_locked_and_nothing_more() {
 
 #[test]
 fn an_app_that_is_not_there_or_goes_away_is_said_to_be() {
-    let mut alone = Browser::new(1, || Err(DoorError::NotRunning));
+    let mut alone = Browser::new(1, |door| (door < 2).then_some(Err(DoorError::NotRunning)));
     assert_eq!(alone.open(&peer(9)).outcome, Outcome::NotRunning);
     assert_eq!(alone.ask(Request::Status {}).outcome, Outcome::NotRunning);
 
@@ -816,6 +834,39 @@ fn another_app_is_not_taken_for_the_one_that_was_paired() {
 }
 
 #[test]
+fn every_app_that_runs_is_found_and_each_is_reached_wherever_it_is() {
+    let apps = [App::new(), App::new()];
+    let doors: Vec<Service> = apps.iter().map(|app| app.service.clone()).collect();
+    // The first door is one nobody is behind, and the last is the first app's again.
+    let mut browser = Browser::new(1, move |door| match door {
+        0 => Some(Err(DoorError::NotRunning)),
+        1..=3 => Some(Ok(App::knock(&doors[(door - 1) % 2]))),
+        _ => None,
+    });
+    let found = browser.find();
+    let ids: Vec<&str> = found.iter().map(|each| each.app.as_str()).collect();
+    assert_eq!(ids, [apps[0].id.as_str(), apps[1].id.as_str()]);
+    assert_eq!(found[1].name, "A test's app");
+    // Nobody is asked, and nobody is paired by it.
+    assert!(
+        apps.iter()
+            .all(|app| app.service.asking().question().is_none())
+    );
+
+    let id = browser.pair(&apps[1].id, "Chrome");
+    assert!(browser.next(id).code.is_some());
+    let question = apps[1].question();
+    assert!(apps[0].service.asking().question().is_none());
+    assert!(apps[1].service.asking().answer(question.id, true));
+    assert_eq!(browser.answer(id).app.as_ref(), Some(&apps[1].id));
+    assert_eq!(browser.open(&apps[1].id).outcome, Outcome::Done);
+    assert_eq!(browser.open(&apps[0].id).outcome, Outcome::Unpaired);
+
+    apps[1].service.stop();
+    assert_eq!(browser.find().len(), 1);
+}
+
+#[test]
 fn the_relay_answers_what_it_cannot_read_and_goes_on() {
     let app = App::new();
     let mut browser = app.paired(1);
@@ -838,6 +889,7 @@ fn the_relay_answers_what_it_cannot_read_and_goes_on() {
     assert_eq!(browser.answer(0).outcome, Outcome::Failed);
     let id = browser.send(FromBrowser {
         id: 0,
+        find: None,
         open: None,
         pair: None,
         ask: None,
@@ -855,9 +907,7 @@ fn a_frame_over_the_limit_ends_the_relay_without_being_kept() {
     ] {
         let (mut ours, theirs) = pipe(1 << 16);
         let relay = thread::spawn(move || {
-            relay::run(&relay::browser(theirs).unwrap(), || {
-                Err(DoorError::NotRunning)
-            });
+            relay::run(&relay::browser(theirs).unwrap(), |_| None);
         });
         ours.write_all(&head.to_ne_bytes()).unwrap();
         until(|| relay.is_finished().then_some(()));

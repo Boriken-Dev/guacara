@@ -23,7 +23,9 @@ use zeroize::Zeroizing;
 
 use crate::asking::Asking;
 use crate::desk::{Desk, MAX_NAME, Person, Subject, Vaults, Verdict};
-use crate::message::{Answer, LOGINS, MAX_MESSAGE, Outcome, PAIR, Pairing, Refusal, Request};
+use crate::message::{
+    Answer, LOGINS, MAX_MESSAGE, Outcome, PAIR, Pairing, Refusal, Request, WHO, Who,
+};
 
 /// How long a connection may take to prove its key.
 const PROOF_WAIT: Duration = Duration::from_secs(2);
@@ -71,6 +73,7 @@ struct Shared {
     asking: Asking,
     stopped: AtomicBool,
     app: String,
+    name: String,
 }
 
 /// The service: one for as long as the link is on.
@@ -89,7 +92,7 @@ impl fmt::Debug for Service {
     }
 }
 
-/// The store as the link reads it: a paired browser may ask, and any that proved its key may ask to be paired.
+/// The store as the link reads it: a paired browser may ask, and any that proved its key may ask who this is and to be paired.
 struct Grants<'a>(&'a dyn PeerStore);
 
 impl PeerStore for Grants<'_> {
@@ -98,7 +101,8 @@ impl PeerStore for Grants<'_> {
         Ok(Some(
             record
                 .unwrap_or_else(|| PeerRecord::new(peer))
-                .granting(PAIR),
+                .granting(PAIR)
+                .granting(WHO),
         ))
     }
 
@@ -112,9 +116,15 @@ impl PeerStore for Grants<'_> {
 }
 
 impl Service {
-    /// A service over `vaults` that keeps the paired browsers in `peers` and proves itself as `identity`, a Noise key.
+    /// A service over `vaults` that keeps the paired browsers in `peers` and proves itself as `identity`, a Noise key. `name` is
+    /// what a person tells it by where more than one runs.
     #[must_use]
-    pub fn new(vaults: Arc<dyn Vaults>, peers: Arc<dyn PeerStore>, identity: Identity) -> Self {
+    pub fn new(
+        name: impl Into<String>,
+        vaults: Arc<dyn Vaults>,
+        peers: Arc<dyn PeerStore>,
+        identity: Identity,
+    ) -> Self {
         let app = identity.peer_id().to_string();
         Self {
             shared: Arc::new(Shared {
@@ -123,6 +133,7 @@ impl Service {
                 asking: Asking::default(),
                 stopped: AtomicBool::new(false),
                 app,
+                name: name.into(),
             }),
             identity,
         }
@@ -163,6 +174,7 @@ impl Service {
 
         let answering = Arc::clone(&self.shared);
         let pairing = Arc::clone(&self.shared);
+        let naming = Arc::clone(&self.shared);
         let services = Services::default()
             .with(
                 LOGINS,
@@ -175,7 +187,8 @@ impl Service {
                 Box::new(move |stream, accepted| {
                     pairing.pair_stream(stream, &accepted.peer, &code);
                 }),
-            );
+            )
+            .with(WHO, Box::new(move |stream, _| naming.who_stream(stream)));
         let mut options = Options::default();
         options.limits.max_message = MAX_MESSAGE;
         options.limits.max_streams = 8;
@@ -278,6 +291,26 @@ impl Shared {
         }
     }
 
+    fn who_stream(&self, stream: &dyn LinkStream) {
+        let answer = match receive::<Who>(stream, REQUEST_WAIT) {
+            Some(Who {}) if self.stopped.load(Ordering::SeqCst) => {
+                Answer::not(Outcome::NotRunning, "the link was turned off")
+            }
+            Some(Who {}) => self.named(),
+            None => Answer::not(Outcome::Failed, "not a request this app knows"),
+        };
+        if send(stream, &answer) {
+            let _ = stream.receive(Some(ANSWER_WAIT));
+        }
+    }
+
+    fn named(&self) -> Answer {
+        let mut answer = Answer::done();
+        answer.app = Some(self.app.clone());
+        answer.name = Some(self.name.clone());
+        answer
+    }
+
     fn pair(&self, peer: &str, pairing: &Pairing, code: &str, gone: &dyn Fn() -> bool) -> Answer {
         let mut name = plain(&pairing.name, MAX_NAME);
         if name.is_empty() {
@@ -300,9 +333,7 @@ impl Shared {
         if self.peers.put(&record).is_err() {
             return Answer::not(Outcome::Failed, "the pairing could not be kept");
         }
-        let mut answer = Answer::done();
-        answer.app = Some(self.app.clone());
-        answer
+        self.named()
     }
 
     fn ask(
