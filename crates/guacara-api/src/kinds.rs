@@ -8,9 +8,9 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Carry, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing, ProviderInfo,
-    Reading, Removing, Run, Signed, Signing, Stating, Unlocking, Vaulted, Vaulting, Writing,
-    Written,
+    Acting, Carry, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing,
+    ProviderInfo, Reading, Removing, Run, Signed, Signing, Stating, Unlocking, Vaulted, Vaulting,
+    Writing, Written,
 };
 
 /// What a host lends a provider for the length of one call.

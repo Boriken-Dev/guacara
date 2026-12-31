@@ -10,8 +10,8 @@ use std::sync::mpsc;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asks as _, Asking, Error, Identity, Link, Listener, Listening, PeerId, Protocol, Route, Serving,
-    pair_answer, pair_join, serve,
+    Asking, Asks as _, Error, Identity, Link, Listener, Listening, PeerId, Protocol, Route,
+    Serving, pair_answer, pair_join, serve,
 };
 
 struct Echo(PeerId);

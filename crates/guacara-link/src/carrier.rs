@@ -41,7 +41,12 @@ impl Asks for Carrier<'_> {
             });
         }
         let within = within.map_or(ANSWER_WITHIN, |within| within.min(ANSWER_WITHIN));
-        let mut carry = Carry::new(self.address, self.peer.to_string(), protocol.name(), message);
+        let mut carry = Carry::new(
+            self.address,
+            self.peer.to_string(),
+            protocol.name(),
+            message,
+        );
         carry.certificate = self.certificate.map(str::to_owned);
         carry.timeout_ms = Some(u64::try_from(within.as_millis()).unwrap_or(u64::MAX));
         let answer = self.host.carry(carry).map_err(|error| {
@@ -63,7 +68,9 @@ impl Asks for Carrier<'_> {
         match carried.outcome {
             Outcome::Done => Ok(Zeroizing::new(carried.message.expose().as_ref().to_vec())),
             _ => Err(Error::Refused {
-                why: carried.why.unwrap_or_else(|| "it does not say why".to_owned()),
+                why: carried
+                    .why
+                    .unwrap_or_else(|| "it does not say why".to_owned()),
             }),
         }
     }

@@ -157,10 +157,7 @@ impl Host for Page {
         let (back, answer) = brought(carry(head.as_bytes(), message))?;
         match back.fault {
             None => Carried::back(&answer),
-            Some(_) => Carried::not(
-                guacara_api::Outcome::Refused,
-                back.why.unwrap_or_default(),
-            ),
+            Some(_) => Carried::not(guacara_api::Outcome::Refused, back.why.unwrap_or_default()),
         }
         .to_answer()
     }

@@ -8,10 +8,11 @@ use guacara_api::guatiao::library::Kind;
 use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
-    Acted, Acting, ActionInfo, Caller, Carried, Carry, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
-    ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place,
-    PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider,
-    Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting, Writing, Written,
+    Acted, Acting, ActionInfo, Caller, Carried, Carry, EnvVar, Fetch, Fetched, Field, FieldInfo,
+    Header, Host, ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking,
+    Outcome, Place, PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run,
+    SecretProvider, Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting,
+    Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -392,7 +393,12 @@ fn no_model_that_holds_a_secret_prints_it() {
     fetch.body = Some(guacara_api::guatiao::Buffer::new(MARKER.as_bytes()).into());
     let mut fetched = Fetched::new(200, MARKER.as_bytes());
     fetched.headers = vec![Header::new("Set-Cookie", MARKER)];
-    let carry = Carry::new("wss://desk.example", "sha256:00", "guacara-secrets/1", MARKER.as_bytes());
+    let carry = Carry::new(
+        "wss://desk.example",
+        "sha256:00",
+        "guacara-secrets/1",
+        MARKER.as_bytes(),
+    );
     let carried = Carried::back(MARKER.as_bytes());
     shown(&[&fetch, &fetch.headers[0], &fetched, &carry, &carried]);
     shown(&[

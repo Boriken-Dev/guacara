@@ -20,7 +20,8 @@ use guacara_api::{
     VaultInfo, Vaulted, Vaulting, Writing, Written,
 };
 use guacara_link::{
-    Asks as _, Asking, Error, Identity, Link, MAX_REQUEST, PeerId, Protocol, Serving, pipe, serve_link,
+    Asking, Asks as _, Error, Identity, Link, MAX_REQUEST, PeerId, Protocol, Serving, pipe,
+    serve_link,
 };
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 use signature::Verifier;

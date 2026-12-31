@@ -13,9 +13,9 @@ use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asks as _, Asking, Error, Identity, Link, Listener, Listening, MAX_ANSWER, MAX_LINKS, MAX_LINKS_OF_A_PEER,
-    MAX_LINKS_OF_A_PROGRAM, MAX_REQUEST, MAX_STRANGERS, MAX_UNPROVEN, PeerId, Protocol, Serving,
-    door, pair_answer, pair_join, serve, serve_door,
+    Asking, Asks as _, Error, Identity, Link, Listener, Listening, MAX_ANSWER, MAX_LINKS,
+    MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM, MAX_REQUEST, MAX_STRANGERS, MAX_UNPROVEN, PeerId,
+    Protocol, Serving, door, pair_answer, pair_join, serve, serve_door,
 };
 
 fn work(name: &str) -> PathBuf {

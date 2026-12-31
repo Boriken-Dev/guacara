@@ -28,12 +28,12 @@ mod wire;
 
 #[cfg(not(target_family = "wasm"))]
 pub use address::{Listener, Listening, Route};
+pub use asks::Asks;
+pub use carrier::Carrier;
 #[cfg(not(target_family = "wasm"))]
 pub use client::Link;
 #[cfg(not(target_family = "wasm"))]
 pub use dialer::Dialer;
-pub use asks::Asks;
-pub use carrier::Carrier;
 pub use error::Error;
 #[cfg(not(target_family = "wasm"))]
 pub use identity::Identity;

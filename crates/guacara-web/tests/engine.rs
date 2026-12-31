@@ -18,9 +18,17 @@ impl Person for Nobody {
 fn what_is_asked_and_answered_is_json() {
     let mut engine = Engine::new(NoHost, Nobody);
     let providers = engine.ask(br#"{"op":"providers"}"#);
-    assert!(providers.contains(r#""providers":[{"id":"#), "{}", *providers);
+    assert!(
+        providers.contains(r#""providers":[{"id":"#),
+        "{}",
+        *providers
+    );
     println!("{}", *providers);
-    assert!(engine.ask(br#"{"op":"state"}"#).contains("no vault is set up"));
+    assert!(
+        engine
+            .ask(br#"{"op":"state"}"#)
+            .contains("no vault is set up")
+    );
 }
 
 #[test]

@@ -8,7 +8,9 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use guacara::{Guacara, InstanceSettings, Settings};
-use guacara_api::{Caller, Carry, Fetch, Host, Lock, ProviderInfo, Run, SettingUse, Unlocked, Unlocking};
+use guacara_api::{
+    Caller, Carry, Fetch, Host, Lock, ProviderInfo, Run, SettingUse, Unlocked, Unlocking,
+};
 use guacara_browser::library::OpenVaults;
 use guacara_browser::{Answer, Desk, Person, Request};
 use guatiao::library::ProviderError;
