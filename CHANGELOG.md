@@ -100,17 +100,16 @@ All notable changes to this project are documented here. The format is based on
 - `guacara-api`: `include/guacara.kinds.json`, the description other languages' kinds are generated from, and
   `include/guacara.schemas.json`, each model's schema by name for script SDKs; the kinds' tables, the models'
   required keys and both documents are pinned by a test.
-- `guacara-api`: the slots and models are generation 0. From here a kind grows only by appending slots with a default
-  body, and a model only by adding fields that default; the contract test fails on any other change to a signature.
-- `guacara-api`: generation 1 of `guacara_host` appends `Host::fetch`, one HTTP exchange made by the host (`Fetch`,
+- `guacara-api`: each kind is one generation until a release. A new slot is appended with a default body and a model grows
+  by fields that default; the contract test pins each kind's hash, and a provider built before a slot changed is refused at load.
+- `guacara-api`: `Host::fetch` of `guacara_host`, one HTTP exchange made by the host (`Fetch`,
   `Fetched`, `Header`; header values and bodies are secrets). `https` only unless the provider's settings allow `http`
   for that server and the host agrees; the host applies its proxy and certificates and follows no redirect to another
   origin; a server that cannot be reached, the time limit and the size limit are faults of their own
-  (`error::unreachable`, `timed_out`, `too_large`). A host built before it answers unsupported. The contract test
-  pins the generation's hash beside the unchanged floor hash, and `NoisyHost::fetch` answers a server error made of
-  `PROGRAM_SECRET`.
-- `guacara-api`: generation 2 of `guacara_secrets` appends `SecretProvider::sign` (`Signing`, `Signed`), for a provider
-  whose private keys cannot be read out; it answers unsupported from a provider built before it.
+  (`error::unreachable`, `timed_out`, `too_large`). A host without a network answers unsupported.
+  `NoisyHost::fetch` answers a server error made of `PROGRAM_SECRET`.
+- `guacara-api`: `SecretProvider::sign` (`Signing`, `Signed`), for a provider whose private keys cannot be read out; it
+  answers unsupported from any other.
   `ProviderInfo::can_sign` says it, `ProviderInfo::relays` says that what a provider answers is another machine's, and
   the suite holds a signing provider to a public `public_key` field and to refusing SHA-1.
 - `guacara` feature `sign`: `Guacara::sign` signs with the private key an item of kind `key` holds (Ed25519, ECDSA,
@@ -154,12 +153,12 @@ All notable changes to this project are documented here. The format is based on
   `Place::parse` and `Display` write one for people (`/` between segments, `\/` inside one). `ItemInfo::places` (none
   is the top, the first the main one, several for an item in several), `Listing::under` and `deep`,
   `Writing::places` (absent leaves, empty moves to the top) and `ProviderInfo::can_place` and `can_write_places`.
-  Generation 1 of `guacara_secrets` appends `SecretProvider::places` (`Placing`, `Placed`, `PlaceInfo`: each place's
-  kind, whether it is writable and how many items sit directly in it), which answers unsupported from a provider
-  built before it. The contract test pins the generation's hash beside the unchanged floor hash, and the suite holds
+  `SecretProvider::places` (`Placing`, `Placed`, `PlaceInfo`: each place's
+  kind, whether it is writable and how many items sit directly in it) answers unsupported from a provider
+  that keeps none, and the suite holds
   a provider that keeps places to listing by place, `deep`, moves, an item in two places, segments holding `/`, and
   `places` naming every place above an item. A reference still names an item by its id.
-- `guacara-api`: generation 3 of `guacara_secrets` appends `SecretProvider::vaults` (`Vaulting`, `Vaulted`, `VaultInfo`): the
+- `guacara-api`: `SecretProvider::vaults` (`Vaulting`, `Vaulted`, `VaultInfo`): the
   vaults a provider reaches, whether each can be read, what the caller may do there (`read`, `use`, `add`, `change`, `remove`),
   and an `id` and `revision` by which two ways to one vault are shown as one. `ProviderInfo::can_tell_vaults` says it answers.
 - Each built-in provider tells its vaults. A sealed file holds a random id, kept as it is moved, renamed or given another

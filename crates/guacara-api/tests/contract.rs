@@ -1,5 +1,5 @@
 //! The contract: each kind's table, each model's required keys and the committed descriptions (the kinds and the
-//! models' schemas) are what providers already built were built against; no answer defaults how it ended; no model
+//! models' schemas) are what other builds and languages go by; no answer defaults how it ended; no model
 //! prints a value.
 
 use std::path::PathBuf;
@@ -25,56 +25,22 @@ fn table<K: ?Sized + Kind>() -> (&'static str, bool, u32) {
 }
 
 const PINNED: [(&str, bool, u32); 2] = [
-    ("guacara_secrets", false, 3_050_769_312),
-    ("guacara_host", true, 557_659_212),
+    ("guacara_secrets", false, 1_338_228_883),
+    ("guacara_host", true, 1_691_643_206),
 ];
 
 #[test]
-fn every_kind_has_the_table_built_providers_were_built_against() {
+fn every_kind_has_the_table_written_here() {
     let tables = [table::<dyn SecretProvider>(), table::<dyn Host>()];
+    assert!(
+        <dyn SecretProvider as Kind>::GENERATIONS.is_empty()
+            && <dyn Host as Kind>::GENERATIONS.is_empty(),
+        "one generation until a release"
+    );
     assert_eq!(
         tables, PINNED,
         "a slot of a kind was added, removed or changed: every provider built before this change is now refused at load"
     );
-}
-
-/// Each generation after the first, by kind: the hash its word holds. Generation 0 is the floor hash above.
-fn generations<K: ?Sized + Kind>() -> Vec<u32> {
-    K::GENERATIONS.iter().map(|(_, hash)| *hash).collect()
-}
-
-/// Generation 1 of `guacara_secrets` added `places`, generation 2 `sign` and generation 3 `vaults`; generation 1 of `guacara_host` added
-/// `fetch`.
-const PINNED_GENERATIONS: [(&str, &[u32]); 2] = [
-    (
-        "guacara_secrets",
-        &[
-            GENERATION_1_OF_SECRETS,
-            GENERATION_2_OF_SECRETS,
-            GENERATION_3_OF_SECRETS,
-        ],
-    ),
-    ("guacara_host", &[GENERATION_1_OF_HOST]),
-];
-const GENERATION_1_OF_SECRETS: u32 = 599_644_807;
-const GENERATION_2_OF_SECRETS: u32 = 2_914_243_595;
-const GENERATION_3_OF_SECRETS: u32 = 1_338_228_883;
-const GENERATION_1_OF_HOST: u32 = 1_691_643_206;
-
-#[test]
-fn every_later_generation_has_the_hash_built_providers_and_hosts_were_built_against() {
-    let found = [
-        ("guacara_secrets", generations::<dyn SecretProvider>()),
-        ("guacara_host", generations::<dyn Host>()),
-    ];
-    for ((name, hashes), (pinned_name, pinned)) in found.iter().zip(PINNED_GENERATIONS) {
-        assert_eq!(*name, pinned_name);
-        assert_eq!(
-            hashes.as_slice(),
-            pinned,
-            "a slot of a later generation of {name} was added, removed or changed: what was built against it is refused"
-        );
-    }
 }
 
 fn required<T: Schema>() -> Vec<String> {
@@ -435,7 +401,7 @@ fn no_model_that_holds_a_secret_prints_it() {
     ]);
 }
 
-/// A provider written against generation 0 only: no `places` of its own.
+/// A provider with the slots every provider has, and no other.
 struct Floor;
 
 impl SecretProvider for Floor {
@@ -460,7 +426,7 @@ impl Host for Nowhere {
 }
 
 #[test]
-fn a_provider_of_generation_0_answers_places_unsupported_and_says_it_keeps_none() {
+fn a_provider_without_places_answers_them_unsupported_and_says_it_keeps_none() {
     let floor = Floor;
     let error = floor
         .places(Placing::new(Caller::new("contract")), &Nowhere)
@@ -468,32 +434,33 @@ fn a_provider_of_generation_0_answers_places_unsupported_and_says_it_keeps_none(
     assert!(guacara_api::error::is_unsupported(&error));
     let info = floor.describe().expect("described");
     assert!(!info.can_place && !info.can_write_places);
-    let old = ProviderInfo::from_value(&map_of(&[("title", "old")]))
-        .expect("an older description decodes");
+    let bare = ProviderInfo::from_value(&map_of(&[("title", "bare")])).expect("it decodes");
     assert!(
-        !old.can_place && !old.can_write_places,
+        !bare.can_place && !bare.can_write_places,
         "a description without the flags keeps no places"
     );
-    let listing =
-        Listing::from_value(&map_of(&[("query", "x")])).expect("an older listing decodes");
+    let listing = Listing::from_value(&map_of(&[("query", "x")])).expect("it decodes");
     assert!(
         listing.under.is_none() && !listing.deep,
-        "an older listing asks for items wherever they sit"
+        "a listing that names no place asks for items wherever they sit"
     );
-    let writing = Writing::from_value(&map_of(&[("item", "x")])).expect("an older write decodes");
-    assert!(writing.places.is_none(), "an older write leaves places");
-    let item = ItemInfo::from_value(&map_of(&[("id", "x")])).expect("an older item decodes");
-    assert!(item.places.is_empty(), "an older item sits at the top");
+    let writing = Writing::from_value(&map_of(&[("item", "x")])).expect("it decodes");
+    assert!(
+        writing.places.is_none(),
+        "a write that names no place leaves them"
+    );
+    let item = ItemInfo::from_value(&map_of(&[("id", "x")])).expect("it decodes");
+    assert!(item.places.is_empty(), "an item sits at the top");
 }
 
 #[test]
-fn a_provider_built_before_vaults_answers_it_unsupported_and_says_it_tells_none() {
+fn a_provider_without_vaults_answers_them_unsupported_and_says_it_tells_none() {
     let error = Floor
         .vaults(Vaulting::new(Caller::new("contract")), &Nowhere)
         .expect_err("a provider that tells no vaults");
     assert!(guacara_api::error::is_unsupported(&error));
-    let old = ProviderInfo::from_value(&map_of(&[("title", "old")])).expect("it decodes");
-    assert!(!old.can_tell_vaults);
+    let bare = ProviderInfo::from_value(&map_of(&[("title", "bare")])).expect("it decodes");
+    assert!(!bare.can_tell_vaults);
 }
 
 #[test]

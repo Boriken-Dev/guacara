@@ -70,10 +70,9 @@ The app's own commands (Flutter at caney's revision) are in `app/README.md`, the
   `ProviderInfo` or with `SettingUse` on a setting.
 - Providers name Guatiao only through `guacara_api::guatiao`, and pass `crate = ::guacara_api::guatiao` to its
   derives and attributes.
-- The slots and models of generation 0 are frozen: a kind grows only by appending slots with a default body and
-  `#[guatiao(since = N)]`, a model only by fields that default. `tests/contract.rs` pins each kind's floor hash, each
-  later generation's hash, each model's required keys and the two committed
-  descriptions; a change that breaks providers already built changes them in the same commit.
+- Each kind is one generation until a release (no `#[guatiao(since = N)]`): a new slot is appended with a default body, a
+  model grows by fields that default. `tests/contract.rs` pins each kind's hash, each model's required keys and the two
+  committed descriptions; a change to them is in the same commit.
 - Every answer that is not a fault is an `Outcome`. A `ProviderError` is for a fault; its message names a field or a
   setting and never holds a value. No model prints a value, and no argument of a program is a secret.
 - The library keeps no process-global state, installs no logger, and neither prints nor exits. `unsafe` is
