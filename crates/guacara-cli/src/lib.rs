@@ -213,7 +213,7 @@ pub fn status_of(outcome: &Outcome) -> u8 {
         Outcome::Locked => LOCKED,
         Outcome::Unavailable | Outcome::Unreachable => UNAVAILABLE,
         Outcome::Waiting | Outcome::NeedsInput => WAITING,
-        Outcome::Refused => REFUSED,
+        Outcome::Refused | Outcome::Sealed => REFUSED,
         _ => FAILED,
     }
 }
@@ -248,6 +248,8 @@ pub(crate) fn word(outcome: &Outcome) -> &'static str {
         Outcome::Conflict => "conflict",
         Outcome::NeedsInput => "needs_input",
         Outcome::Ambiguous => "ambiguous",
+        Outcome::Unsupported => "unsupported",
+        Outcome::Sealed => "sealed",
         _ => "unknown",
     }
 }

@@ -7,7 +7,10 @@ use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use guacara_api::guatiao::{Alloc, ToValue, Value};
 use guacara_api::testing::{NoHost, Setup, suite};
-use guacara_api::{Answer, Looked, Outcome, Read, Reading, SecretProvider, Writing, Written};
+use guacara_api::{
+    Answer, Looked, Looking, News, Outcome, Read, Reading, SecretProvider, Watched, Writing,
+    Written,
+};
 use guacara_link::{
     Asking, Dialer, Error, Identity, Link, PeerId, Protocol, Serving, door, pipe, serve_door,
     serve_link,
@@ -52,6 +55,22 @@ impl Serving for Far {
         if let Some(removing) = asking.remove {
             let removed = self.memory.remove(removing, &NoHost).ok()?;
             return removed.to_value_in(Alloc::wiping()).ok();
+        }
+        if let Some(holding) = asking.hold {
+            return self.memory.hold(holding, &NoHost).ok();
+        }
+        if let Some(watching) = asking.watch {
+            // The memory provider hears of no change, so it is looked at once.
+            let news = watching.items.iter().filter_map(|known| {
+                let mut looking = Looking::default();
+                looking.item.clone_from(&known.item);
+                match self.memory.look(looking, &NoHost).ok()?.item {
+                    Some(now) if now.revision == known.revision => None,
+                    Some(now) => Some(News::new(now.id, now.revision, now.expires_at)),
+                    None => Some(News::gone(&known.item)),
+                }
+            });
+            return Watched::of(news.collect()).to_value().ok();
         }
         self.memory.read(asking.read?, &NoHost).ok()
     }

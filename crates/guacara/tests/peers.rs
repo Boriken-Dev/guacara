@@ -16,8 +16,9 @@ use guacara::peers::{KEPT_FOR, MAX_SITES, Memory, Peers, sites_in_question};
 use guacara::{Access, Ask, Asked, Asker, Guacara, PeerSettings, ProgramSettings, Rule, Settings};
 use guacara_api::guatiao::{FromValue, Map, Secret, ToValue, Value};
 use guacara_api::{
-    Caller, Field, ItemInfo, Listed, Listing, Looking, Outcome, Place, Read, Reading, Removing,
-    VaultInfo, Vaulted, Vaulting, Writing, Written,
+    Caller, Field, Held, HoldAct, HoldPurpose, Holding, ItemInfo, Known, Listed, Listing, Looking,
+    Outcome, Place, Read, Reading, Removing, VaultInfo, Vaulted, Vaulting, Watching, Writing,
+    Written,
 };
 use guacara_link::{
     Asking, Asks as _, Error, Identity, Link, MAX_REQUEST, PeerId, Protocol, Serving, pipe,
@@ -739,6 +740,98 @@ fn each_level_gives_what_the_one_before_gives_and_more() {
         of(Access::Full),
         ([Done, Done, Done, Done, Done, Done], false, true)
     );
+}
+
+fn hold(link: &Link, holding: Holding) -> Held {
+    link.hold(holding, None).expect("answered")
+}
+
+#[test]
+fn a_hold_goes_by_what_a_machine_may_do_with_the_item() {
+    use HoldAct::{Free, See, Take};
+    use HoldPurpose::{Renew, Use};
+    use Outcome::{Done, Refused};
+    let of = |access: Access| {
+        let two = Two::at(access, false);
+        let link = two.link();
+        let mut taking = Holding::new("github", Take, Renew);
+        taking.holder = Some("here".to_owned());
+        let own = two.guacara.hold("vault", &taking, Duration::ZERO).unwrap();
+        let mut freeing = Holding::new("vault/github", Free, Renew);
+        freeing.id = Some(own.holders[0].id.clone());
+        [
+            hold(&link, Holding::new("vault/github", See, Use)).outcome,
+            hold(&link, Holding::new("vault/github", Take, Use)).outcome,
+            hold(&link, Holding::new("vault/prod", Take, Renew)).outcome,
+            hold(&link, freeing).outcome,
+        ]
+    };
+    assert_eq!(of(Access::Read), [Done, Done, Refused, Refused]);
+    assert_eq!(of(Access::Modify), [Done, Done, Done, Refused]);
+    assert_eq!(of(Access::Full), [Done, Done, Done, Done]);
+
+    let two = Two::at(Access::Full, false);
+    let link = two.link();
+    let session = hold(&link, Holding::new("vault/web", Take, Use));
+    assert_eq!(session.outcome, Refused, "a session");
+
+    let mut taking = Holding::new("vault/github", Take, Renew);
+    taking.holder = Some("Desk".to_owned());
+    let held = hold(&link, taking);
+    let here = two
+        .guacara
+        .hold("vault", &Holding::new("github", See, Use), Duration::ZERO)
+        .unwrap();
+    assert_eq!(here.holders[0].name, "Desk on laptop");
+    let refused = two
+        .guacara
+        .write("vault", writing(Some("github"), "password"));
+    assert_eq!(refused.unwrap().outcome, Outcome::Waiting);
+    let mut renewed = writing(Some("vault/github"), "password");
+    renewed.hold = held.hold;
+    let renewed = link.write(renewed, None).expect("answered");
+    assert_eq!(renewed.outcome, Done);
+}
+
+#[test]
+fn a_machine_is_told_of_a_change_of_what_it_may_see() {
+    let two = Two::new(
+        &[],
+        &["vault/github", "vault/web", "loose/mail"],
+        false,
+        false,
+    );
+    let link = two.link();
+    let watch = |items: &[&str], wait_ms| {
+        let mut watching = Watching::default();
+        for item in items {
+            let (vault, id) = item.split_once('/').unwrap();
+            let found = two.guacara.find(vault, id, &Caller::new("tests")).unwrap();
+            let revision = found.item.and_then(|item| item.revision);
+            watching.items.push(Known::new(*item, revision));
+        }
+        watching.wait_ms = Some(wait_ms);
+        let link = &link;
+        move || link.watch(watching, None).expect("answered")
+    };
+    assert!(watch(&["vault/github"], 0)().news.is_empty());
+    for unseen in ["vault/prod", "vault/web"] {
+        assert_eq!(watch(&[unseen], 0)().outcome, Outcome::Refused, "{unseen}");
+    }
+    for items in [&["vault/github"][..], &["loose/mail", "vault/github"][..]] {
+        let waiting = watch(items, 20_000);
+        let news = std::thread::scope(|scope| {
+            let waiting = scope.spawn(waiting);
+            let written = two
+                .guacara
+                .write("vault", writing(Some("github"), "password"))
+                .unwrap();
+            assert!(written.outcome.is_done());
+            waiting.join().unwrap().news
+        });
+        assert_eq!(news.len(), 1);
+        assert_eq!(news[0].item, "vault/github");
+    }
 }
 
 #[test]

@@ -17,8 +17,8 @@ use common::{attended, control, item, plugin_library, registry, unattended};
 use guacara::{Ask, Asked, Asker, Error, Guacara, InstanceSettings, Settings};
 use guacara_api::guatiao::{Map, ToValue, Value};
 use guacara_api::{
-    Field, Listing, LockState, Looking, Outcome, Place, Placing, Reading, Reference, Removing,
-    Unlocking, Writing,
+    Field, HoldAct, HoldPurpose, Holding, Known, Listing, LockState, Looking, Outcome, Place,
+    Placing, Reading, Reference, Removing, Unlocking, Watching, Writing,
 };
 use guacara_secrets_memory::MemorySettings;
 
@@ -216,6 +216,81 @@ fn write_read_list_look_remove_go_through() {
             .outcome,
         Outcome::Missing
     );
+}
+
+fn site(password: &str) -> Writing {
+    let mut write = Writing::default();
+    write.item = Some("site".into());
+    write.fields = vec![Field::new("password", password)];
+    write.caller = unattended();
+    write
+}
+
+#[test]
+fn whoever_wants_an_item_somebody_renews_waits_for_it() {
+    let guacara = build(vec![("vault", memory(vec![], None))]);
+    guacara.write("vault", site("one")).unwrap();
+    let mut taking = Holding::new("site", HoldAct::Take, HoldPurpose::Renew);
+    taking.caller = unattended();
+    let first = guacara.hold("vault", &taking, Duration::ZERO).unwrap();
+    let hold = first.hold.expect("held");
+
+    let short = Duration::from_millis(50);
+    let refused = guacara.hold("vault", &taking, short).unwrap();
+    assert_eq!(refused.outcome, Outcome::Waiting);
+    assert_eq!(refused.holders[0].name, unattended().who);
+
+    std::thread::scope(|scope| {
+        let second = scope.spawn(|| guacara.hold("vault", &taking, Duration::from_secs(30)));
+        let mut renewed = site("two");
+        renewed.hold = Some(hold.clone());
+        assert!(guacara.write("vault", renewed).unwrap().outcome.is_done());
+        let mut release = Holding::new("site", HoldAct::Release, HoldPurpose::Renew).naming(hold);
+        release.caller = unattended();
+        guacara.hold("vault", &release, Duration::ZERO).unwrap();
+        let second = second.join().unwrap().unwrap();
+        assert_eq!(second.outcome, Outcome::Done);
+    });
+}
+
+#[test]
+fn a_watch_ends_with_the_change_and_looks_where_the_provider_does_not_tell() {
+    let guacara = build(vec![("vault", memory(vec![], None))]);
+    let known = guacara.write("vault", site("one")).unwrap().revision;
+    let mut watching = Watching::default();
+    watching.items = vec![Known::new("site", known)];
+    watching.caller = unattended();
+    watching.wait_ms = Some(50);
+    let none = guacara.watch("vault", watching.clone()).unwrap();
+    assert!(none.outcome.is_done() && none.news.is_empty());
+
+    watching.wait_ms = Some(30_000);
+    let news = std::thread::scope(|scope| {
+        let watched = scope.spawn(|| guacara.watch("vault", watching.clone()));
+        let written = guacara.write("vault", site("two")).unwrap();
+        let news = watched.join().unwrap().unwrap().news;
+        assert_eq!(news[0].revision, written.revision);
+        news
+    });
+    assert_eq!((news.len(), news[0].gone), (1, false));
+
+    let mut removing = Removing::default();
+    removing.item = "site".into();
+    removing.caller = unattended();
+    guacara.remove("vault", removing).unwrap();
+    assert!(guacara.watch("vault", watching).unwrap().news[0].gone);
+}
+
+#[test]
+fn a_locked_instance_is_not_opened_for_a_watch() {
+    let guacara = build(vec![("vault", memory(vec![], Some("pw")))]);
+    let mut watching = Watching::default();
+    watching.items = vec![Known::new("site", None)];
+    watching.caller = attended();
+    watching.wait_ms = Some(30_000);
+    let watched = guacara.watch("vault", watching).unwrap();
+    assert_eq!(watched.outcome, Outcome::Locked);
+    assert!(watched.needs_person);
 }
 
 #[test]

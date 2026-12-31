@@ -29,6 +29,12 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- An item can be held: to renew it, by one program at a time, whose hold a write then has to name, or to use it, by as many at once as
+  its field `uses_at_once` says. `Guacara::hold`, over paired machines too, in the memory, file and system vaults.
+- `Guacara::watch` waits until an item changes and tells which, without its value.
+- A vault can say that an item is kept under a key it does not hold, and who can open it: `Outcome::Sealed` and
+  `ItemInfo::sealed_for`.
+- A file vault with a `key` in its settings and `create` is made by the first write, with no password typed.
 - A vault may take a way to the network of its own: a proxy that is named, a script that chooses one, or none. `routes` in the
   configuration keeps them, `route` of an instance names one, and the app has them in Settings, Network. A proxy's password is a
   reference to where it is kept. A way that does not work is not gone around.
