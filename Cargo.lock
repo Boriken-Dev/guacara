@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "aead"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -235,12 +241,28 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 [[package]]
 name = "batey"
 version = "0.0.0-alpha.0"
-source = "git+https://github.com/Boriken-Dev/batey?rev=32ed533bd012bdcb18b1014ba15533fda77eff1c#32ed533bd012bdcb18b1014ba15533fda77eff1c"
+source = "git+https://github.com/Boriken-Dev/batey?rev=d060884115d06e280c4df55866a60c4a00842f4f#d060884115d06e280c4df55866a60c4a00842f4f"
 dependencies = [
  "coqui-access",
  "coqui-access-acl",
  "coqui-transport-pipe",
  "mdns-sd",
+]
+
+[[package]]
+name = "batey-net"
+version = "0.0.0-alpha.0"
+source = "git+https://github.com/Boriken-Dev/batey?rev=d060884115d06e280c4df55866a60c4a00842f4f#d060884115d06e280c4df55866a60c4a00842f4f"
+dependencies = [
+ "coqui-syshttp",
+ "data-encoding",
+ "flate2",
+ "guatiao",
+ "guatiao-intake",
+ "rustls",
+ "tracing",
+ "ureq",
+ "url",
 ]
 
 [[package]]
@@ -476,7 +498,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 [[package]]
 name = "coqui-access"
 version = "0.1.0"
-source = "git+https://github.com/Boriken-Dev/coqui-access?rev=9fde5fa8de7cf2fe4d221813007737faa60d1bb4#9fde5fa8de7cf2fe4d221813007737faa60d1bb4"
+source = "git+https://github.com/Boriken-Dev/coqui-access?rev=7fd0eeb90aba927061b65bcd54edf3fc0be79f80#7fd0eeb90aba927061b65bcd54edf3fc0be79f80"
 dependencies = [
  "coqui-builder",
  "guatiao",
@@ -485,7 +507,7 @@ dependencies = [
 [[package]]
 name = "coqui-access-acl"
 version = "0.1.0"
-source = "git+https://github.com/Boriken-Dev/coqui-access?rev=9fde5fa8de7cf2fe4d221813007737faa60d1bb4#9fde5fa8de7cf2fe4d221813007737faa60d1bb4"
+source = "git+https://github.com/Boriken-Dev/coqui-access?rev=7fd0eeb90aba927061b65bcd54edf3fc0be79f80#7fd0eeb90aba927061b65bcd54edf3fc0be79f80"
 dependencies = [
  "coqui-access",
  "coqui-builder",
@@ -494,7 +516,7 @@ dependencies = [
 [[package]]
 name = "coqui-access-kit"
 version = "0.1.0"
-source = "git+https://github.com/Boriken-Dev/coqui-access?rev=9fde5fa8de7cf2fe4d221813007737faa60d1bb4#9fde5fa8de7cf2fe4d221813007737faa60d1bb4"
+source = "git+https://github.com/Boriken-Dev/coqui-access?rev=7fd0eeb90aba927061b65bcd54edf3fc0be79f80#7fd0eeb90aba927061b65bcd54edf3fc0be79f80"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -762,6 +784,15 @@ name = "crc-catalog"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
+
+[[package]]
+name = "crc32fast"
+version = "1.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
+dependencies = [
+ "cfg-if",
+]
 
 [[package]]
 name = "crossterm"
@@ -1144,6 +1175,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b7ac824320a75a52197e8f2d787f6a38b6718bb6897a35142d749af3c0e8f4fe"
 
 [[package]]
+name = "flate2"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide",
+]
+
+[[package]]
 name = "flume"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1269,6 +1310,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "batey",
+ "batey-net",
  "cabuya",
  "coqui-access-kit",
  "coqui-syshttp",
@@ -1478,6 +1520,7 @@ dependencies = [
  "guacara-sealed",
  "guacara-secrets-file-plugin",
  "guatiao",
+ "web-time",
  "zeroize",
 ]
 
@@ -1583,7 +1626,7 @@ source = "git+https://github.com/Boriken-Dev/guamo?rev=0bc9afc725172314c0cb9cab0
 [[package]]
 name = "guatiao"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "guatiao-derive",
  "libloading",
@@ -1596,7 +1639,7 @@ dependencies = [
 [[package]]
 name = "guatiao-derive"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1606,15 +1649,16 @@ dependencies = [
 [[package]]
 name = "guatiao-intake"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "guatiao",
+ "guatiao-derive",
 ]
 
 [[package]]
 name = "guatiao-serde"
 version = "0.0.0-alpha.1"
-source = "git+https://github.com/Boriken-Dev/guatiao?rev=59714ff29dde2e8a1213852ddb50d562cb200518#59714ff29dde2e8a1213852ddb50d562cb200518"
+source = "git+https://github.com/Boriken-Dev/guatiao?rev=0f8ef9acf2ef1baa42c2e353cda02d13a5797597#0f8ef9acf2ef1baa42c2e353cda02d13a5797597"
 dependencies = [
  "anycfg",
  "guatiao",
@@ -2137,6 +2181,16 @@ name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
 
 [[package]]
 name = "mio"
@@ -3311,6 +3365,12 @@ dependencies = [
  "digest 0.11.3",
  "rand_core 0.10.1",
 ]
+
+[[package]]
+name = "simd-adler32"
+version = "0.3.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 
 [[package]]
 name = "simd_cesu8"

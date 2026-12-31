@@ -18,7 +18,7 @@ export async function standIn() {
 }
 
 function build() {
-  const args = ["build", "-p", "guacara-secrets-bitwarden", "--example", "stand_in"];
+  const args = ["build", "-p", "guacara-secrets-bitwarden", "--example", "stand_in", "--locked"];
   const cwd = join(root, "../..");
   const built = spawnSync("cargo", [...args, "--message-format", "json"], { cwd, encoding: "utf8" });
   const made = built.stdout.split("\n").filter((line) => line.includes('"executable":"'));
