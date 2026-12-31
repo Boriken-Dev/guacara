@@ -1,5 +1,6 @@
-// The settings page: pairing this browser with the app, and forgetting it.
+// The settings page: this browser's own vaults, and pairing it with the app.
 
+import { drawForm } from "./form.js";
 import { stateOf } from "./states.js";
 
 const browser = globalThis.browser ?? globalThis.chrome;
@@ -67,6 +68,81 @@ at("forget").addEventListener("click", async () => {
   await browser.runtime.sendMessage({ op: "unpair" });
   draw();
 });
+
+const ask = (message) => browser.runtime.sendMessage(message);
+let providers = [];
+let editing;
+let read;
+
+const kind = () => providers.find(({ id }) => id === at("kind").value);
+
+function why(text) {
+  at("vault-why").textContent = text ?? "";
+  at("vault-why").hidden = !text;
+}
+
+const drawFields = (values) => {
+  read = drawForm(at("fields"), kind()?.settings, { values, secrets: false });
+};
+
+/** Opens the form for `vault`, or for a new one. */
+async function edit(vault) {
+  if (!providers.length) {
+    const answer = await ask({ op: "providers" });
+    if (!answer.providers) return why(answer.error);
+    providers = answer.providers;
+    at("kind").replaceChildren(...providers.map(({ id, name }) =>
+      Object.assign(document.createElement("option"), { value: id, textContent: name })));
+  }
+  editing = vault;
+  if (vault) at("kind").value = vault.provider;
+  at("kind").disabled = Boolean(vault);
+  at("kind-row").hidden = providers.length < 2;
+  at("vault-name").value = vault?.name ?? kind()?.name ?? "";
+  drawFields(vault?.settings);
+  why("");
+  at("vault").hidden = false;
+  at("add").hidden = true;
+}
+
+function close() {
+  at("vault").hidden = true;
+  at("add").hidden = false;
+}
+
+async function drawVaults() {
+  const kept = await ask({ op: "vaults" });
+  at("own").replaceChildren(...kept.map((vault) => {
+    const item = at("own-vault").content.cloneNode(true).firstElementChild;
+    item.querySelector(".name").textContent = vault.name;
+    item.querySelector(".change").addEventListener("click", () => edit(vault));
+    item.querySelector(".drop").addEventListener("click", async () => {
+      await ask({ op: "drop", id: vault.id });
+      close();
+      drawVaults();
+    });
+    return item;
+  }));
+}
+
+at("add").addEventListener("click", () => edit());
+at("cancel").addEventListener("click", close);
+at("kind").addEventListener("change", () => drawFields());
+at("vault").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  why("");
+  const settings = read();
+  const vault = { id: editing?.id, name: at("vault-name").value.trim(), provider: kind().id, settings };
+  const answer = await ask({ op: "put", vault });
+  if (answer.error) return why(answer.error);
+  close();
+  drawVaults();
+});
+at("minutes").value = await ask({ op: "minutes" });
+at("minutes").addEventListener("change", () => {
+  if (at("minutes").validity.valid) ask({ op: "setMinutes", minutes: Number(at("minutes").value) });
+});
+drawVaults();
 
 at("name").value = called();
 const commands = (await browser.commands?.getAll()) ?? [];

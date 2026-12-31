@@ -31,14 +31,33 @@
         <code id="state-code" hidden></code>
         <button id="state-act" class="main" hidden></button>
       </section>
+      <section id="question" role="alertdialog" aria-labelledby="question-title" hidden>
+        <h2 id="question-title"></h2>
+        <p id="question-text" class="muted"></p>
+        <div id="choices"></div>
+      </section>
       <ul id="logins" aria-label="Logins for this site"></ul>
-      <button id="save" class="main" hidden>Save this login</button>
+      <div id="own"></div>
+      <div id="save-row" hidden>
+        <button id="save" class="main">Save this login</button>
+        <select id="save-to" aria-label="Where to save it"></select>
+      </div>
       <p id="said" role="status" hidden></p>
       <footer id="locked" class="muted" hidden>
         <span id="locked-text"></span>
         <button id="open-app" class="plain">Open Guácara</button>
       </footer>
     </main>
+    <template id="vault">
+      <details class="unlock">
+        <summary><span class="name"></span> is locked</summary>
+        <form>
+          <div class="fields"></div>
+          <p class="why" role="status" hidden></p>
+          <button class="main">Unlock</button>
+        </form>
+      </details>
+    </template>
     <template id="login">
       <li>
         <div class="who">

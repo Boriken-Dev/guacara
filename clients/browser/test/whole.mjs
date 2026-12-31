@@ -132,7 +132,7 @@ export function exercise({ skip, start, prepare }) {
 
   test("unpaired it gets nothing; paired in the app it lists and fills, and nothing is sent", { skip }, async () => {
     const view = await popup();
-    assert.equal((await ask(view, { op: "show" })).answer.outcome, "unpaired");
+    assert.equal((await ask(view, { op: "show" })).answer.outcome, "nowhere");
 
     const settings = await settingsPage();
     await until(() => settings.run("!document.getElementById('unpaired').hidden"), "the settings page");
@@ -164,7 +164,7 @@ export function exercise({ skip, start, prepare }) {
     assert.ok(!JSON.stringify(open).includes("pass-"), "a list holds no secret");
 
     const plain = open.logins.find((each) => each.title === "Mail");
-    const filled = await ask(view, { op: "fill", item: plain.item });
+    const filled = await ask(view, { op: "fill", item: plain.item, from: plain.from });
     assert.equal(filled.outcome, "done");
     assert.ok(!JSON.stringify(filled).includes(PASSWORD), "the popup is not given the password");
     await filledValues(PASSWORD);
@@ -177,13 +177,13 @@ export function exercise({ skip, start, prepare }) {
     await page.run("document.forms[0].reset()");
     const item = "secret:home/sealed";
 
-    let answer = ask(view, { op: "fill", item });
+    let answer = ask(view, { op: "fill", item, from: "app" });
     assert.equal((await question()).exposed, true);
     tell("no");
     assert.equal((await answer).outcome, "refused");
     assert.ok((await values()).pass === "", "a refused fill leaves the password empty");
 
-    answer = ask(view, { op: "fill", item });
+    answer = ask(view, { op: "fill", item, from: "app" });
     await question();
     tell("yes");
     assert.equal((await answer).outcome, "done");
@@ -208,7 +208,7 @@ export function exercise({ skip, start, prepare }) {
     });
     const shown = await ask(view, { op: "show" });
     assert.ok(shown.save && !JSON.stringify(shown).includes("typed-pass"));
-    const answer = ask(view, { op: "save", tab: shown.save });
+    const answer = ask(view, { op: "save", tab: shown.save, from: "app" });
     let asked = await question();
     assert.deepEqual([asked.kind, asked.site, asked.username], ["save", shown.site, "ben"]);
     assert.deepEqual([asked.vaults, asked.updates ?? [], asked.default_choice], [["home"], [], 0]);
@@ -234,7 +234,7 @@ export function exercise({ skip, start, prepare }) {
     tell("save 1");
     await saved(view);
     await type("", "");
-    assert.equal((await ask(view, { op: "fill", item: "secret:home/plain" })).outcome, "done");
+    assert.equal((await ask(view, { op: "fill", item: "secret:home/plain", from: "app" })).outcome, "done");
     await filledValues("typed-pass-88");
 
     const kept = JSON.stringify(await view.run(() => chrome.storage.local.get(null)));
@@ -244,7 +244,7 @@ export function exercise({ skip, start, prepare }) {
 
   test("a login of another site is not given without a yes, and nothing after the browser is forgotten", { skip }, async () => {
     const view = await popup();
-    const answer = ask(view, { op: "fill", item: "secret:home/other" });
+    const answer = ask(view, { op: "fill", item: "secret:home/other", from: "app" });
     const asked = await question();
     assert.deepEqual([asked.related ?? false, asked.saved_for], [false, ["bank.example.org"]]);
     tell("no");

@@ -22,6 +22,9 @@ build/
 dist/
 site/
 
+# The browser extension's engine, built from crates/guacara-web
+/clients/browser/engine/
+
 # Rust (the workspace builds a binary, so Cargo.lock is committed)
 /target/
 

@@ -39,6 +39,45 @@ button.plain:hover {
   color: var(--muted);
 }
 
+#question,
+#own:not(:empty),
+#save-row {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+#question {
+  border-bottom: 1px solid var(--line);
+  background: var(--warn-card);
+}
+
+#question h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+#choices,
+.unlock form {
+  display: grid;
+  gap: 8px;
+}
+
+#choices button {
+  white-space: normal;
+}
+
+.unlock {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.unlock form {
+  margin-top: 10px;
+}
+
 #state {
   display: grid;
   justify-items: center;

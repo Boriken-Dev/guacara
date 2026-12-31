@@ -8,13 +8,13 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const files = readdirSync(root, { recursive: true })
   .map((name) => name.replaceAll("\\", "/"))
-  .filter((name) => !/^(build|node_modules)\//.test(name));
+  .filter((name) => !/^(build|engine|node_modules)\//.test(name));
 
 const never = [
   [/\bconsole\.|\bdebugger\b/, "writes to the console"],
   [/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|document\.write/, "makes markup out of text"],
   [/\beval\(|new Function\(/, "runs text as code"],
-  [/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\//, "reaches the network"],
+  [/\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\//, "reaches the network", ["src/engine.js", "manifest.json"]],
   [/\.submit\(|requestSubmit|\.click\(\)/, "submits or presses something of the page"],
   [/onMessageExternal|onConnectExternal|externally_connectable/, "listens to other extensions or to pages"],
 ];
@@ -27,9 +27,9 @@ for (const file of files.filter((name) => /\.m?js$/.test(name))) {
 for (const file of files.filter((name) => /^(src|ui)\/.*\.(js|html|css)$/.test(name) || name === "manifest.json")) {
   const lines = readFileSync(join(root, file), "utf8").split("\n");
   for (const [index, line] of lines.entries()) {
-    if (line.length > 120 && !line.includes('"key":')) problems.push(`${file}:${index + 1}: longer than 120`);
-    for (const [pattern, what] of never) {
-      if (pattern.test(line)) problems.push(`${file}:${index + 1}: ${what}`);
+    if (line.length > 120 && !/"(key|extension_pages)":/.test(line)) problems.push(`${file}:${index + 1}: longer than 120`);
+    for (const [pattern, what, but = []] of never) {
+      if (!but.includes(file) && pattern.test(line)) problems.push(`${file}:${index + 1}: ${what}`);
     }
   }
 }

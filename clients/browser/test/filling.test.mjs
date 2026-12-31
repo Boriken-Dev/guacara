@@ -172,9 +172,13 @@ test("the popup has words for every way it can go", () => {
 test("each browser's manifest asks for the same few permissions", () => {
   const chrome = manifestFor("chrome");
   const firefox = manifestFor("firefox");
+  const few = ["nativeMessaging", "activeTab", "scripting", "storage"];
+  assert.deepEqual(chrome.permissions, [...few, "offscreen"]);
+  assert.deepEqual(firefox.permissions, few);
   for (const manifest of [chrome, firefox]) {
-    assert.deepEqual(manifest.permissions, ["nativeMessaging", "activeTab", "scripting", "storage"]);
-    for (const wide of ["host_permissions", "optional_host_permissions", "content_scripts", "externally_connectable"]) {
+    // Asked for one server at a time, when a vault needs it.
+    assert.deepEqual(manifest.optional_host_permissions, ["https://*/*", "http://*/*"]);
+    for (const wide of ["host_permissions", "content_scripts", "externally_connectable"]) {
       assert.equal(manifest[wide], undefined);
     }
   }

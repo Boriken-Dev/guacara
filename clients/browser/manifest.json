@@ -2,10 +2,11 @@
   "manifest_version": 3,
   "name": "Guácara",
   "version": "0.1.0",
-  "description": "Fill logins from the Guácara app on this computer.",
+  "description": "Fill logins from your vaults: here in the browser, or in the Guácara app.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAi1GRaLhTdwQnwmQi3+iXI6UOUGQn5255o+DM5p8pGQAAYzbblU4JFmb1pTXfvdCbwe+tS4k6kx8GOFmnPGr+23ReCJ053vuD4mY4Ftf7yfcItj+ipJCGEuXM/kjNIc2DvCrm3kp+N/u1Tqp9YETX7sX6iVdZMHdIIlgpDH9rpjUgb/beFzLZPKM7CSDsKiU+aGqM7npNkJtoAKr/hQmLtBiHnRe3+q1oCRfzyEipd75+TmZ2iZSOWIgS+7t1cd7iwckKOxmkYPpHanJ7vsyN01ANLdZf4CY4YCkpbJvQHn/XwgANhJLh2z7gSjtHmYvwIJJUQjmrBUFzwG3IZaDHQwIDAQAB",
-  "minimum_chrome_version": "121",
-  "permissions": ["nativeMessaging", "activeTab", "scripting", "storage"],
+  "minimum_chrome_version": "137",
+  "permissions": ["nativeMessaging", "activeTab", "scripting", "storage", "offscreen"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": { "service_worker": "src/background.js", "type": "module" },
   "action": {
     "default_title": "Guácara",
@@ -22,6 +23,6 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https: http:; style-src 'self'; img-src 'self'"
   }
 }

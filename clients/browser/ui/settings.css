@@ -41,22 +41,6 @@ form,
   margin-top: 0;
 }
 
-label {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-}
-
-input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--page);
-  color: inherit;
-  font: inherit;
-}
-
 #code {
   font: 600 34px ui-monospace, monospace;
   letter-spacing: 3px;
@@ -78,4 +62,41 @@ kbd {
 section ul {
   margin: 0;
   padding-left: 18px;
+}
+
+#vaults {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+#own {
+  width: 100%;
+  padding: 0;
+  list-style: none;
+}
+
+#own li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+#own .name {
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+}
+
+#minutes {
+  max-width: 120px;
+}
+
+form {
+  width: 100%;
 }

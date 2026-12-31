@@ -1,6 +1,7 @@
-// The popup: what the worker answers, drawn. It asks for nothing secret but a one-time code the person asked to see.
+// The popup: what the worker answers, drawn; the way to unlock this browser's own vaults; and the questions they have.
 
-import { stateOf } from "./states.js";
+import { questionOf, stateOf } from "./states.js";
+import { unlocking } from "./unlocking.js";
 
 const browser = globalThis.browser ?? globalThis.chrome;
 const at = (id) => document.getElementById(id);
@@ -27,6 +28,41 @@ async function copy(text, button) {
   setTimeout(() => (button.textContent = label), 1500);
 }
 
+const people = browser.runtime.connect({ name: "person" });
+let asking = null;
+people.onMessage.addListener(({ id, subject }) => {
+  const question = questionOf(subject);
+  // One at a time: a question that comes while another is there is not one the person can tell apart from it.
+  if (!question || asking) return people.postMessage({ id, choice: -1 });
+  asking = id;
+  at("question-title").textContent = question.title;
+  at("question-text").textContent = question.text;
+  at("choices").replaceChildren(...question.choices.map(({ label, choice }) => {
+    const button = Object.assign(document.createElement("button"), { textContent: label });
+    button.addEventListener("click", () => {
+      at("question").hidden = true;
+      asking = null;
+      people.postMessage({ id, choice });
+    });
+    return button;
+  }));
+  say("");
+  at("question").hidden = false;
+  // The last one is always the no.
+  at("choices").lastElementChild.focus();
+});
+
+/** Where a login is asked for: in the app's own window, or in this popup. */
+const answerThere = (from) => (from === "app" ? "Answer in Guácara." : "");
+
+function ownVault({ id, name }) {
+  const item = at("vault").content.cloneNode(true).firstElementChild;
+  item.querySelector(".name").textContent = name;
+  unlocking(item.querySelector("form"), id, draw);
+  item.addEventListener("toggle", () => item.open && item.querySelector("input")?.focus());
+  return item;
+}
+
 function row(login) {
   const item = at("login").content.cloneNode(true).firstElementChild;
   const part = (name) => item.querySelector(`.${name}`);
@@ -39,8 +75,8 @@ function row(login) {
 
   part("fill").addEventListener("click", async () => {
     lock(true);
-    say(login.asks ? "Answer in Guácara." : "");
-    const answer = await ask({ op: "fill", item: login.item });
+    say(login.asks ? answerThere(login.from) : "");
+    const answer = await ask({ op: "fill", item: login.item, from: login.from });
     lock(false);
     if (answer.outcome === "done") window.close();
     else say(answer.why ?? "It was not filled.");
@@ -53,8 +89,8 @@ function row(login) {
   part("code").hidden = !login.has_code;
   part("code").addEventListener("click", async () => {
     lock(true);
-    say(login.asks ? "Answer in Guácara." : "");
-    const answer = await ask({ op: "code", item: login.item });
+    say(login.asks ? answerThere(login.from) : "");
+    const answer = await ask({ op: "code", item: login.item, from: login.from });
     lock(false);
     if (answer.outcome !== "done" || !answer.code) return say(answer.why ?? "There is no code.");
     const digits = part("digits");
@@ -79,12 +115,17 @@ async function draw() {
   const { site, answer, save } = await ask({ op: "show" });
   at("site").textContent = site ? new URL(site).host : "";
   const button = at("save");
-  button.hidden = !save;
+  const to = at("save-to");
+  const places = answer.saves ?? [];
+  at("save-row").hidden = !save || !places.length;
+  to.hidden = places.length < 2;
+  to.replaceChildren(...places.map(({ id, name }) =>
+    Object.assign(document.createElement("option"), { value: id, textContent: name })));
   button.onclick = save ? async () => {
     lock(true);
-    say("Answer in Guácara.");
+    say(answerThere(to.value));
     try {
-      const answer = await ask({ op: "save", tab: save });
+      const answer = await ask({ op: "save", tab: save, from: to.value });
       say(answer.outcome === "done" ? "Login saved." : answer.why ?? "The login was not saved.");
     } finally {
       lock(false);
@@ -104,6 +145,15 @@ async function draw() {
     at("state-act").textContent = state.label ?? "";
     at("state-act").onclick = acts[state.act];
   }
+
+  const own = answer.locked ?? [];
+  at("own").replaceChildren(...own.map(ownVault));
+  // With nothing else to do here, the one vault is ready to be unlocked.
+  if (own.length === 1 && !logins.length) at("own").firstElementChild.open = true;
+
+  // The app that is closed is worth a word only beside vaults that answer.
+  const [trouble] = answer.outcome === "done" ? (answer.troubles ?? []) : [];
+  if (trouble) say(`${trouble.name ?? "Guácara on this computer"}: ${trouble.why ?? "it did not answer"}`);
 
   const locked = answer.outcome === "done" ? (answer.locked_vaults ?? 0) : 0;
   at("locked").hidden = !locked;
