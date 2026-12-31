@@ -37,7 +37,7 @@ PLACE]... [--no-place] [--show]`,
 `run [--env NAME=ref]... [--stdin ref] [--file NAME=ref]... [--mask|--no-mask] [--timeout s] -- <program> [args]...`, `mcp`,
 `ssh-agent [--endpoint PATH] [--from PEER]`, `serve [--listen ADDRESS] [--announce] [--http ADDR:PORT]`, `peers list`, `peers near [--wait s]`,
 `peers pair <name> [[--listen ADDRESS] [--announce] | --to ADDRESS [--certificate HASH] [--address ADDRESS]]`, `peers remove <name>`, `clients list`, `clients add <name> [--access LEVEL] [--unasked] [--runs-programs]`, `clients remove <name>`,
-`native install [--browser B]... [--extension ID]... [--profile DIR]`, `native uninstall`, `native status`, `native-host`,
+`native install [--browser B]... [--extension ID]... [--profile DIR]`, `native uninstall [--browser B]... [--profile DIR]`, `native status [--browser B]... [--profile DIR]`, `native-host`,
 `cache state`, `cache unlock [--key]`, `cache lock`, `cache clear [--key]`.
 
 - A secret (`set`, `unlock`, `cache unlock`, an `--input key=-`) is read from standard input when it is not a terminal (one

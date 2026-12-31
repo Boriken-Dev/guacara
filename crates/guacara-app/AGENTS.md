@@ -4,8 +4,8 @@ Header-file-style reference for the `guacara-app` crate: the kind the desktop ap
 that serves it. It ships inside the package and is self-contained. Development documentation lives with the source at
 <https://github.com/Boriken-Dev/guacara>.
 
-MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `http`, `cache-file`, `peers`),
-`guacara-providers` (every provider the app has built in; one the configuration's `libraries` hold works the same), `guacara-api`, `guacara-browser`, `guacara-link`, `cabuya`, `guatiao`, `getrandom` and `zeroize`. No features. The crate forbids `unsafe`.
+MSRV 1.89, edition 2024. Depends on `guacara` (features `config-file`, `http`, `cache-file`, `installation`, `serve`, `near`, `rest`, `routes`),
+`guacara-providers` (every provider the app has built in; one the configuration's `libraries` hold works the same), `guacara-api`, `guacara-browser`, `guacara-link`, `cabuya`, `coqui-peer`, `guatiao`, `getrandom`, `zeroize`, `tracing` and, on Unix, `rustix`. No features. The crate forbids `unsafe`.
 
 Imports: the root re-exports `App`, `KINDS`, `AppProvider`, `CALLER`, `KEYS_CALLER`, `MACHINES_CALLER`, `BROWSER_CALLER`, `PLACEHOLDER` and every model; `generate`
 (the password generator) is public.
@@ -66,6 +66,11 @@ pub trait App: Send + Sync {
     fn agents(&self) -> Result<Agents, ProviderError>;
     fn save_agents(&self, request: Agents) -> Result<Saved, ProviderError>;           // `arguments` is not looked at
     fn answer_browser_save(&self, question: u32, choice: u32) -> Result<Browsers, ProviderError>;   // has a default
+    fn serve_programs(&self, on: bool) -> Result<Saved, ProviderError>;               // other programs of this user, at the door
+    fn allow_program(&self, request: u32, access: Access, ask: bool) -> Result<Sharing, ProviderError>;   // yes to a `Wants::Allow` request
+    fn programs(&self) -> Result<Programs, ProviderError>;
+    fn save_program(&self, request: Program) -> Result<Saved, ProviderError>;
+    fn remove_program(&self, name: &str) -> Result<Saved, ProviderError>;
 }
 pub const KINDS: &[Describe];   // the kind's description, for the committed document
 ```
@@ -149,7 +154,7 @@ pub struct Sharing { pub keys, pub machines, pub programs, pub web: Served, pub 
     pub changes: u32 /* as in Browsers */ }
 pub struct Served { pub on: bool, pub at: Option<String> /* while it answers */, pub why: Option<String> /* on, and it does not */,
     pub certificate: Option<String> /* the hash another machine knows it by, over wss and webtransport */ }
-pub enum Wants { Sign, Read, Add, Change, Remove }
+pub enum Wants { Sign, Read, Add, Change, Remove, Allow }
 pub struct Request { pub id: u32, pub wants: Wants, pub machine, pub machine_id, pub program, pub program_id,
     pub program_path: Option<String> /* where it runs from now */,
     pub asked_first: Option<String> /* the id whose request is passed on, as the one that asks tells it */, pub vault, pub item: String,
@@ -175,6 +180,7 @@ pub struct Machine { pub name, pub id: String, pub address: Option<String>,
 pub struct Program { pub name, pub id: String, pub path: Option<String>, pub access: Access, pub secrets, pub write: Vec<Grant>,
     pub kept_from: Option<Vec<Grant>>, pub beyond: Option<Vec<Beyond>>, pub other_rules: Vec<String>, pub ask: bool,
     pub by_key: bool /* over HTTP; a save leaves it */, pub runs_programs: Option<bool> /* absent in a save: as it was */ }
+pub struct Programs { pub programs: Vec<Program> }
 pub struct Web { pub on: bool, pub address: String, pub hosts, pub origins: Vec<String> }
 pub struct KeyMade { pub outcome: Outcome, pub why: Option<String>, pub key: Option<Secret<String>> }
 pub struct PairingRequest { pub name: String, pub to: Option<String>, pub certificate: Option<String> /* the one it shows */, pub pin: Option<Secret<String>>, pub access: Access /* None */, pub ask: Option<bool> /* none: asked */ }

@@ -307,7 +307,7 @@ pub struct ProgramSettings { pub id: String, pub by_key: bool /* false: over the
                              pub write: Vec<String> /* [] */, pub rules: Vec<Rule> /* [] */,
                              pub confirm: bool /* true */ }   // as_peer(&self) -> PeerSettings
 pub struct ServeSettings { pub listen: Option<String> /* none */, pub certificate: Option<PathBuf>, pub certificate_key: Option<PathBuf> /* the same file */, pub browser_origins: Option<Vec<String>> /* guacara_link::EXTENSION_ORIGIN; "*" any */, pub announce: bool /* false */, pub http: Option<String> /* none */, pub http_in_app: bool /* false */, pub http_hosts: Vec<String> /* [] */, pub http_origins: Vec<String> /* [] */, pub identity: Option<PathBuf>,
-                           pub most_links: usize /* 32 */, pub most_links_of_one: usize /* 4 */,
+                           pub most_through: Option<u32> /* 3 */, pub most_links: Option<u32> /* 32 */, pub most_links_of_one: Option<u32> /* 4 */,
                            pub in_app: bool /* false */,
                            pub programs_in_app: bool /* false */, pub door: Option<String>,
                            pub programs_id: Option<String> /* the app's id, written by the app */ }
@@ -320,7 +320,7 @@ pub struct CacheSettings { pub enabled: bool /* false */, pub ceiling: u64 /* 30
                            pub serve_when_unreachable: bool /* false */, pub max_entries: u32 /* 1024 */,
                            pub file: Option<CacheFileSettings>, pub file_allowed: bool /* true */,
                            pub serve_fresh_from_file: bool /* false */ }
-pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */ }
+pub struct CacheFileSettings { pub path: PathBuf, pub key: Option<Reference> /* text */, pub ask: bool /* false */ }
 pub struct AgentSettings { pub accept_values: bool /* false */, pub run: RunPolicy /* never */,
                            pub programs: Vec<String> /* [] */, pub variables: Vec<String> /* [] */, pub reveal: Vec<String> /* [] */,
                            pub write: Vec<String> /* [] */, pub hosts: bool /* false */ }
@@ -336,7 +336,7 @@ pub struct Denied { pub why: String }                 // names the setting that 
 // feature config-file
 Settings::default_path() -> Result<PathBuf, Error>        // guacara/guacara.cfg in %APPDATA%; $XDG_CONFIG_HOME, else ~/.config
 Settings::from_file(&Path) -> Result<Settings, Error>     // .cfg: TOML, or what a first line names (#!json); .toml; .json. Relative `libraries`,
-                                                          // `cache.file.path`, `serve.identity` and `serve.certificate(_key)` are made relative to the file's directory
+                                                          // `cache.file.path`, `serve.identity`, `serve.certificate(_key)` and a `unix:` path in `serve.door` are made relative to the file's directory
 Settings::from_slice(&[u8], name: &str) -> Result<Settings, Error>   // `name` is the file's: its extension and the first line choose the format
 Settings::to_text(&self, name: &str) -> Result<String, Error>        // JSON for a `.json` name, else TOML; LF, trailing newline
 Settings::write_file(&self, &Path) -> Result<(), Error>              // makes the folder and replaces the file by a rename, under a lock on
@@ -346,6 +346,7 @@ Settings::write_file(&self, &Path) -> Result<(), Error>              // makes th
                                                                      // A new file is 0600 on Unix; one that is there keeps its mode
 Settings::change_file<T>(&Path, impl FnOnce(&mut Settings) -> T) -> Result<T, Error>   // read, changed and written under that lock; no file: the
                                                                      // defaults; a file that cannot be read is an error and stays
+Settings::make_absolute(&mut self, dir: &Path)                       // the paths `from_file` makes relative to the file's directory, made so for a file in `dir`
 ```
 
 `InstanceSettings::settings` is the provider's own settings: they are checked against the provider's schema before it

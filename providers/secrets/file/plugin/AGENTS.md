@@ -10,7 +10,7 @@ exports `guatiao_library_entry` and `guatiao_declares`. The library offers one p
 
 | Id | Kind | Built from |
 | --- | --- | --- |
-| `file` | `guacara_secrets` | `guacara_secrets_file::FileStoreSettings` |
+| `file` | `guacara_secrets` | `guacara_secrets_file::FileSettings` |
 
 The library's id and version are this crate's. A provider that is also linked into a host as a Rust library uses
 `guacara-secrets-file` and `local_providers!`, never this crate: a crate that depends on this one and exports the

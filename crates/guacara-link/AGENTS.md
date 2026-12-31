@@ -75,6 +75,7 @@ Dialer::ask_once(&self, impl FnOnce(&Link) -> Result<T, Error>) -> Result<T, Err
 pub trait Serving: Send + Sync {
     fn admits(&self, &PeerId) -> bool;
     fn knows(&self, &PeerId) -> bool { self.admits(..) }              // whether the person decided about it: at a door others have few links
+    fn most_through(&self) -> usize { MOST_THROUGH }                  // the most machines and programs a request may have come through before the one that asks
     fn grants(&self, &PeerId, Protocol) -> bool;
     fn ssh_agent(&self, &PeerId, request: &[u8]) -> Vec<u8>;
     fn secrets(&self, &PeerId, Asking) -> Option<Value>;              // Listed, Looked, Read, Written or Vaulted as a value; None: no answer
@@ -115,7 +116,7 @@ pub const MAX_LINKS_OF_A_PROGRAM = 16; MAX_STRANGERS = 8; MAX_STRANGERS_OF_A_PRO
   door::listen(&PipeName) -> Result<Listener, DoorError>
   door::knock(&PipeName) -> Result<Stream, DoorError>           // a connection, once the system says it is this user's
   door::is_ours(&Stream) -> bool                                // not being told counts as no
-  pub enum DoorError { NotRunning, NotOurs, Taken, Failed(String) }   // non_exhaustive
+  pub enum DoorError { NotRunning, NotOurs, Taken, NoPlace { variable: Option<String>, why: String }, Failed(String) }   // non_exhaustive
   ```
 
   `door::shared` never goes on: a text that names no door, or a door where nobody answers, is the answer. Only programs that ask
