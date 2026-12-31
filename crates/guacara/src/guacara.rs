@@ -6,6 +6,7 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use core::time::Duration;
 #[cfg(not(target_family = "wasm"))]
 use std::path::Path;
+#[cfg(any(feature = "installation", feature = "share", not(target_family = "wasm")))]
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 

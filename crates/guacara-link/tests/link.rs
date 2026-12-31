@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, Listener, Listening, MAX_ANSWER, MAX_LINKS, MAX_LINKS_OF_A_PEER,
+    Asks as _, Asking, Error, Identity, Link, Listener, Listening, MAX_ANSWER, MAX_LINKS, MAX_LINKS_OF_A_PEER,
     MAX_LINKS_OF_A_PROGRAM, MAX_REQUEST, MAX_STRANGERS, MAX_UNPROVEN, PeerId, Protocol, Serving,
     door, pair_answer, pair_join, serve, serve_door,
 };

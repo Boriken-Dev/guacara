@@ -23,7 +23,7 @@ use guacara_api::{
     Vaulting, Writing,
 };
 use guacara_link::{
-    Asking, Error, Identity, Link, Listener, Listening, Protocol, Serving, pipe, serve, serve_link,
+    Asks as _, Asking, Error, Identity, Link, Listener, Listening, Protocol, Serving, pipe, serve, serve_link,
 };
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 use signature::Verifier;

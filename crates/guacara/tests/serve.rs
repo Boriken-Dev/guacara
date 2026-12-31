@@ -18,7 +18,7 @@ use guacara::serve::{Given, Keeper, Question, Questions, Shares, Verdict, Wants}
 use guacara::{Access, Guacara, Rule, Settings};
 use guacara_api::guatiao::ToValue;
 use guacara_api::{Outcome, Reading};
-use guacara_link::{Error, Identity, Link, door};
+use guacara_link::{Asks as _, Error, Identity, Link, door};
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 
 const SECRET: &str = "marker-4d07";

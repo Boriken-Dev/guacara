@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use guacara::{Guacara, InstanceSettings, Settings};
-use guacara_api::{Caller, Fetch, Host, Lock, ProviderInfo, Run, SettingUse, Unlocked, Unlocking};
+use guacara_api::{Caller, Carry, Fetch, Host, Lock, ProviderInfo, Run, SettingUse, Unlocked, Unlocking};
 use guacara_browser::library::OpenVaults;
 use guacara_browser::{Answer, Desk, Person, Request};
 use guatiao::library::ProviderError;
@@ -105,6 +105,10 @@ impl Host for Lent {
 
     fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
         self.0.fetch(fetch)
+    }
+
+    fn carry(&self, carry: Carry) -> Result<Value, ProviderError> {
+        self.0.carry(carry)
     }
 }
 

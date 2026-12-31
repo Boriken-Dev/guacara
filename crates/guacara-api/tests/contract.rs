@@ -8,7 +8,7 @@ use guacara_api::guatiao::library::Kind;
 use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
-    Acted, Acting, ActionInfo, Caller, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
+    Acted, Acting, ActionInfo, Caller, Carried, Carry, EnvVar, Fetch, Fetched, Field, FieldInfo, Header, Host,
     ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking, Outcome, Place,
     PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider,
     Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting, Writing, Written,
@@ -26,7 +26,7 @@ fn table<K: ?Sized + Kind>() -> (&'static str, bool, u32) {
 
 const PINNED: [(&str, bool, u32); 2] = [
     ("guacara_secrets", false, 1_338_228_883),
-    ("guacara_host", true, 1_691_643_206),
+    ("guacara_host", true, 4_200_332_472),
 ];
 
 #[test]
@@ -90,6 +90,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("Header", required::<Header>()),
         ("Fetch", required::<Fetch>()),
         ("Fetched", required::<Fetched>()),
+        ("Carry", required::<Carry>()),
+        ("Carried", required::<Carried>()),
         ("Place", required::<Place>()),
         ("PlaceInfo", required::<PlaceInfo>()),
         ("Placing", required::<Placing>()),
@@ -134,6 +136,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("Header", keys(&["name", "value"])),
         ("Fetch", keys(&[])),
         ("Fetched", keys(&["status"])),
+        ("Carry", keys(&[])),
+        ("Carried", keys(&["outcome"])),
         ("Place", keys(&[])),
         ("PlaceInfo", keys(&[])),
         ("Placing", keys(&[])),
@@ -216,6 +220,8 @@ fn schemas() -> String {
     schema::<Header>(&mut map, "Header");
     schema::<Fetch>(&mut map, "Fetch");
     schema::<Fetched>(&mut map, "Fetched");
+    schema::<Carry>(&mut map, "Carry");
+    schema::<Carried>(&mut map, "Carried");
     schema::<Place>(&mut map, "Place");
     schema::<PlaceInfo>(&mut map, "PlaceInfo");
     schema::<Placing>(&mut map, "Placing");
@@ -386,7 +392,9 @@ fn no_model_that_holds_a_secret_prints_it() {
     fetch.body = Some(guacara_api::guatiao::Buffer::new(MARKER.as_bytes()).into());
     let mut fetched = Fetched::new(200, MARKER.as_bytes());
     fetched.headers = vec![Header::new("Set-Cookie", MARKER)];
-    shown(&[&fetch, &fetch.headers[0], &fetched]);
+    let carry = Carry::new("wss://desk.example", "sha256:00", "guacara-secrets/1", MARKER.as_bytes());
+    let carried = Carried::back(MARKER.as_bytes());
+    shown(&[&fetch, &fetch.headers[0], &fetched, &carry, &carried]);
     shown(&[
         &read,
         &read.fields[0],

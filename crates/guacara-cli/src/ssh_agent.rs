@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use clap::Args as ClapArgs;
 use guacara_api::guatiao::ToValue;
-use guacara_link::{Dialer, Protocol, Route};
+use guacara_link::{Asks as _, Dialer, Protocol, Route};
 
 use super::output::print;
 use super::{Context, Fail, Run};

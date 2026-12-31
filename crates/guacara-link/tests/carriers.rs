@@ -10,7 +10,7 @@ use std::sync::mpsc;
 
 use guacara_api::guatiao::Value;
 use guacara_link::{
-    Asking, Error, Identity, Link, Listener, Listening, PeerId, Protocol, Route, Serving,
+    Asks as _, Asking, Error, Identity, Link, Listener, Listening, PeerId, Protocol, Route, Serving,
     pair_answer, pair_join, serve,
 };
 

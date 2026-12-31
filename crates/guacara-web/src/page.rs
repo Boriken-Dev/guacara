@@ -1,6 +1,6 @@
 //! The page around the engine: its network, its person, and the four functions its worker calls.
 //!
-//! `exchange` and `person` answer with a promise in the page. The worker hands them over as `WebAssembly.Suspending` and
+//! `exchange`, `carry` and `person` answer with a promise in the page. The worker hands them over as `WebAssembly.Suspending` and
 //! calls `run` through `WebAssembly.promising`, so that here they are calls that wait. One call runs at a time: a second one
 //! would share this one's stack.
 
@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use guacara_api::error::{bad_value, internal, timed_out, too_large, unreachable, unsupported};
-use guacara_api::{Answer as _, Fetch, Fetched, Header, Host, Run};
+use guacara_api::{Answer as _, Carried, Carry, Fetch, Fetched, Header, Host, Run};
 use guacara_browser::{Outcome, Person, Refusal, Subject, Verdict};
 use guatiao::library::ProviderError;
 use guatiao::{FromValue, Schema, Secret, ToValue, Value};
@@ -26,10 +26,13 @@ extern "C" {
     /// Makes the HTTP exchange `head` describes with `body`, and answers how many bytes `taken` gives for it.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn exchange(head: &[u8], body: Option<Vec<u8>>) -> u32;
+    /// Takes `message` to the machine `head` names, and answers how many bytes `taken` gives for it.
+    #[wasm_bindgen(js_namespace = guacaraPage)]
+    fn carry(head: &[u8], message: Vec<u8>) -> u32;
     /// Asks the person, and answers a choice, or a number below zero as [`verdict`] reads it.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn person(subject: &[u8]) -> i32;
-    /// Gives what the last exchange brought.
+    /// Gives what the last `exchange` or `carry` brought.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn taken(into: &mut [u8]);
 }
@@ -49,10 +52,21 @@ struct Head {
     max_response_bytes: u64,
 }
 
+/// Which machine the page takes a message to. The message goes beside it.
+#[derive(ToValue, FromValue, Schema, Debug)]
+struct Far {
+    address: String,
+    peer: String,
+    certificate: Option<String>,
+    protocol: String,
+    timeout_ms: u64,
+}
+
 /// What the page answers, before the body's bytes: its length in four bytes, the lowest first, then this.
 #[derive(ToValue, FromValue, Schema, Debug)]
 struct Back {
     fault: Option<String>,
+    why: Option<String>,
     #[map(default)]
     status: u16,
     #[map(default)]
@@ -63,6 +77,37 @@ struct Back {
 struct Named {
     name: String,
     value: Secret<String>,
+}
+
+/// What the page brought for a call that answered `length`, its body in memory that is wiped. A fault of the network is
+/// the error.
+fn brought(length: u32) -> Result<(Back, Zeroizing<Vec<u8>>), ProviderError> {
+    let mut all = Zeroizing::new(vec![0; length as usize]);
+    taken(&mut all);
+    let broken = || internal("the page's answer could not be read");
+    let (length, rest) = all.split_first_chunk::<4>().ok_or_else(broken)?;
+    let (head, body) = rest
+        .split_at_checked(u32::from_le_bytes(*length) as usize)
+        .ok_or_else(broken)?;
+    let back = core::str::from_utf8(head)
+        .ok()
+        .and_then(|text| json::from_str_as::<Back>(text, Presentation::new()).ok())
+        .ok_or_else(broken)?;
+    match back.fault.as_deref() {
+        None | Some("refused") => Ok((back, Zeroizing::new(body.to_vec()))),
+        Some("timed_out") => Err(timed_out("no answer came in time")),
+        Some("too_large") => Err(too_large("the server's answer is too long")),
+        Some("not_allowed") => Err(unreachable("this browser may not reach the server yet")),
+        Some("wrong") => Err(bad_value(back.why.unwrap_or_default())),
+        Some(_) => Err(unreachable("it could not be reached")),
+    }
+}
+
+/// `head` as the page reads it, in memory that is wiped.
+fn said(head: &impl guatiao::value::visit::Walk) -> Result<Zeroizing<String>, ProviderError> {
+    json::to_string_of(head, Presentation::new())
+        .map(Zeroizing::new)
+        .map_err(|_| internal("the request could not be written"))
 }
 
 struct Page;
@@ -78,7 +123,7 @@ impl Host for Page {
         {
             return Err(bad_value("the address is not one that may be asked"));
         }
-        let head = Head {
+        let head = said(&Head {
             method: fetch.method,
             url: fetch.url,
             headers: fetch
@@ -88,38 +133,36 @@ impl Host for Page {
                 .collect(),
             timeout_ms: fetch.timeout_ms.unwrap_or(TIMEOUT_MS),
             max_response_bytes: fetch.max_response_bytes.unwrap_or(MAX_RESPONSE),
-        };
-        let head = json::to_string_of(&head, Presentation::new())
-            .map(Zeroizing::new)
-            .map_err(|_| internal("the request could not be written"))?;
+        })?;
         let body = fetch.body.map(|body| body.expose().as_ref().to_vec());
-        let mut all = Zeroizing::new(vec![0; exchange(head.as_bytes(), body) as usize]);
-        taken(&mut all);
-        let broken = || internal("the page's answer could not be read");
-        let (length, rest) = all.split_first_chunk::<4>().ok_or_else(broken)?;
-        let (head, body) = rest
-            .split_at_checked(u32::from_le_bytes(*length) as usize)
-            .ok_or_else(broken)?;
-        let back = core::str::from_utf8(head)
-            .ok()
-            .and_then(|text| json::from_str_as::<Back>(text, Presentation::new()).ok())
-            .ok_or_else(broken)?;
-        match back.fault.as_deref() {
-            None => {}
-            Some("timed_out") => return Err(timed_out("the server did not answer in time")),
-            Some("too_large") => return Err(too_large("the server's answer is too long")),
-            Some("not_allowed") => {
-                return Err(unreachable("this browser may not reach the server yet"));
-            }
-            Some(_) => return Err(unreachable("the server could not be reached")),
-        }
-        let mut fetched = Fetched::new(back.status, body);
+        let (back, body) = brought(exchange(head.as_bytes(), body))?;
+        let mut fetched = Fetched::new(back.status, &body);
         fetched.headers = back
             .headers
             .into_iter()
             .map(|Named { name, value }| Header::new(name, value.expose().as_str()))
             .collect();
         fetched.to_answer()
+    }
+
+    fn carry(&self, asked: Carry) -> Result<Value, ProviderError> {
+        let head = said(&Far {
+            address: asked.address,
+            peer: asked.peer,
+            certificate: asked.certificate,
+            protocol: asked.protocol,
+            timeout_ms: asked.timeout_ms.unwrap_or(TIMEOUT_MS),
+        })?;
+        let message = asked.message.expose().as_ref().to_vec();
+        let (back, answer) = brought(carry(head.as_bytes(), message))?;
+        match back.fault {
+            None => Carried::back(&answer),
+            Some(_) => Carried::not(
+                guacara_api::Outcome::Refused,
+                back.why.unwrap_or_default(),
+            ),
+        }
+        .to_answer()
     }
 }
 

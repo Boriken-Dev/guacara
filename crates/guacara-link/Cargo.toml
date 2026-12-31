@@ -19,14 +19,17 @@ serial = ["cabuya/serial"]
 
 [dependencies]
 guacara-api = { workspace = true }
+coqui-peer = { workspace = true }
+zeroize = { workspace = true }
+
+# What connects by itself. In a browser the host does (`Carrier`).
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 batey = { workspace = true, features = ["place"] }
 cabuya = { workspace = true, features = ["places", "tcp", "pipe"] }
 coqui-transport = { workspace = true }
 coqui-transport-pipe = { workspace = true }
-coqui-peer = { workspace = true }
 anycfg = { workspace = true }
 tracing = { workspace = true }
-zeroize = { workspace = true }
 
 [lints]
 workspace = true

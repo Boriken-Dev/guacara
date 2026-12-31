@@ -8,7 +8,7 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing, ProviderInfo,
+    Acting, Carry, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing, ProviderInfo,
     Reading, Removing, Run, Signed, Signing, Stating, Unlocking, Vaulted, Vaulting, Writing,
     Written,
 };
@@ -33,6 +33,15 @@ pub trait Host: Send + Sync {
     fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
         let _ = fetch;
         Err(unsupported("this host offers no network"))
+    }
+
+    /// Takes one message to another machine and answers a [`Carried`](crate::Carried) as a value, in memory that is wiped,
+    /// as [`Carry`] says. A machine that is not there and one that does not answer in time are the faults of
+    /// [`Host::fetch`]. For a provider that cannot connect by itself, as in a browser. The default: unsupported.
+    #[sensitive]
+    fn carry(&self, carry: Carry) -> Result<Value, ProviderError> {
+        let _ = carry;
+        Err(unsupported("this host reaches no other machine"))
     }
 }
 

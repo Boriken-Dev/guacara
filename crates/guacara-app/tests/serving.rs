@@ -12,7 +12,7 @@ use coqui_transport_pipe::{PipeName, Stream};
 use guacara::Access;
 use guacara_api::{Read, Reading};
 use guacara_app::*;
-use guacara_link::{Error, Identity, Link, PeerId, door};
+use guacara_link::{Asks as _, Error, Identity, Link, PeerId, door};
 use guatiao::{FromValue, Map, Secret, TryAsRef, Value};
 use signature::Verifier as _;
 use ssh_agent_lib::proto::{PublicCredential, Request as Message, Response, SignRequest};

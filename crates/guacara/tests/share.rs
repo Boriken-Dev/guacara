@@ -17,7 +17,7 @@ use guacara::peers::Peers;
 use guacara::{Access, Guacara, ProgramSettings, Settings};
 use guacara_api::guatiao::{Secret, ToValue};
 use guacara_api::{Caller, Field, Listing, Looking, Outcome, Reading, Signing, Unlocking, Writing};
-use guacara_link::{Identity, Serving, door, serve_door};
+use guacara_link::{Asks as _, Identity, Serving, door, serve_door};
 use guacara_secrets_memory::{MemorySettings, SeedField, SeedItem};
 
 const PASSWORD: &str = "the-password";

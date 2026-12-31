@@ -1653,3 +1653,81 @@ impl Fetched {
             .map(|header| header.value.expose().as_str())
     }
 }
+
+/// One message to another machine, for [`Host::carry`](crate::Host::carry).
+///
+/// **The contract.** The host connects as itself, by its own key, which it never tells. It sends the message only once the
+/// other end proved the key `peer` names, over a connection sealed with both keys, and once: a message whose answer did not
+/// come may have been acted on. Who asks is the host's key, so nothing here says it.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Carry {
+    /// Where the machine listens, such as `wss://HOST/PATH`. An address the host has no way to is a wrong value.
+    pub address: String,
+    /// The id of its key, `sha256:...`.
+    pub peer: String,
+    /// The hash of the certificate it has there, `sha256:...`; absent, the authorities the host trusts say.
+    pub certificate: Option<String>,
+    /// The protocol the message is of, by the name both ends know it.
+    pub protocol: String,
+    /// The message.
+    pub message: Secret<Buffer>,
+    /// The longest the answer may take, in milliseconds; absent leaves it to the host.
+    pub timeout_ms: Option<u64>,
+}
+
+impl Carry {
+    /// `message` of `protocol` to the machine with the key `peer` at `address`.
+    #[must_use]
+    pub fn new(
+        address: impl Into<String>,
+        peer: impl Into<String>,
+        protocol: impl Into<String>,
+        message: &[u8],
+    ) -> Self {
+        Self {
+            address: address.into(),
+            peer: peer.into(),
+            protocol: protocol.into(),
+            message: Secret::new(Buffer::new(message)),
+            ..Self::default()
+        }
+    }
+}
+
+/// What came back of a [`Carry`].
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+#[non_exhaustive]
+pub struct Carried {
+    /// `done` with the answer; `refused` when the machine takes nothing of that protocol from this one, or proved another
+    /// key.
+    pub outcome: Outcome,
+    /// The answer.
+    #[map(default)]
+    pub message: Secret<Buffer>,
+    /// Why there is none, in words for a person.
+    pub why: Option<String>,
+}
+
+impl Carried {
+    /// An answer.
+    #[must_use]
+    pub fn back(message: &[u8]) -> Self {
+        Self {
+            outcome: Outcome::Done,
+            message: Secret::new(Buffer::new(message)),
+            why: None,
+        }
+    }
+
+    /// No answer, and why.
+    #[must_use]
+    pub fn not(outcome: Outcome, why: impl Into<String>) -> Self {
+        Self {
+            outcome,
+            message: Secret::default(),
+            why: Some(why.into()),
+        }
+    }
+}
