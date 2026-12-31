@@ -74,6 +74,7 @@ assert_eq!(**link.request(Protocol::SshAgent, b"hello", None)?, *b"hello");
 | --- | --- |
 | `Identity`, `PeerId` | this machine's key, and what a machine is known by |
 | `pair_answer`, `pair_join`, `Shown` | pairing: show a PIN and wait; type it |
+| `pair_answer_over`, `pair_join_over` | the same over connections your program made |
 | `Route`, `Listener`, `Listening` | where a machine is, and where this one listens |
 | `Link`, `Dialer` | ask a machine; ask it again after a link ended |
 | `Serving`, `serve`, `serve_link` | answer machines |

@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- Two programs can pair over a connection they made themselves, such as one a gateway passes on (`pair_answer_over`,
+  `pair_join_over`).
 - An item can be held: to renew it, by one program at a time, whose hold a write then has to name, or to use it, by as many at once as
   its field `uses_at_once` says. `Guacara::hold`, over paired machines too, in the memory, file and system vaults.
 - `Guacara::watch` waits until an item changes and tells which, without its value.

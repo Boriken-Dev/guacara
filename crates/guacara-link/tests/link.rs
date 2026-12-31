@@ -15,7 +15,8 @@ use guacara_api::guatiao::Value;
 use guacara_link::{
     Asking, Asks as _, Error, Identity, Link, Listener, Listening, MAX_ANSWER, MAX_LINKS,
     MAX_LINKS_OF_A_PEER, MAX_LINKS_OF_A_PROGRAM, MAX_REQUEST, MAX_STRANGERS, MAX_UNPROVEN, PeerId,
-    Protocol, Serving, door, pair_answer, pair_join, serve, serve_door,
+    Protocol, Serving, door, pair_answer, pair_answer_over, pair_join, pair_join_over, pipe, serve,
+    serve_door,
 };
 
 fn work(name: &str) -> PathBuf {
@@ -144,6 +145,44 @@ fn a_strangers_wrong_pin_does_not_end_the_pairing() {
     });
     assert_eq!(answer.unwrap(), there.peer_id());
     assert_eq!(joined.unwrap().unwrap(), here.peer_id());
+}
+
+#[test]
+fn two_machines_pair_over_a_connection_their_programs_made() {
+    let (here, there) = (Identity::generate().unwrap(), Identity::generate().unwrap());
+    let stop = Arc::new(AtomicBool::new(false));
+    let (told, pins) = mpsc::channel();
+    let (hand, wires) = mpsc::channel();
+    let (answer, joined) = std::thread::scope(|scope| {
+        let answer = scope.spawn(|| {
+            let (told, wires) = (told, wires);
+            pair_answer_over(&wires, &here, &stop, |shown| {
+                told.send((shown.pin.to_owned(), shown.wrong)).unwrap();
+            })
+        });
+        let join = |identity: &Identity, pin: &str| {
+            let (near, far) = pipe().unwrap();
+            hand.send((far, None)).unwrap();
+            pair_join_over(near, identity, pin)
+        };
+        let (first, _) = pins.recv().unwrap();
+        assert!(join(&Identity::generate().unwrap(), &wrong(&first)).is_err());
+        let second = pins.recv_timeout(Duration::from_secs(30));
+        let joined = second.map(|(pin, _)| join(&there, &pin));
+        (answer.join().unwrap(), joined)
+    });
+    assert_eq!(answer.unwrap(), there.peer_id());
+    assert_eq!(joined.unwrap().unwrap(), here.peer_id());
+}
+
+#[test]
+fn a_pairing_ends_when_no_connection_can_come_any_more() {
+    let (hand, wires) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let here = Identity::generate().unwrap();
+    let mut hand = Some(hand);
+    let answer = pair_answer_over(&wires, &here, &stop, |_| drop(hand.take()));
+    assert!(matches!(answer, Err(Error::Pairing { .. })), "{answer:?}");
 }
 
 #[test]
