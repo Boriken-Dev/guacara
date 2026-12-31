@@ -9,10 +9,10 @@ use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
     Acted, Acting, ActionInfo, Caller, Carried, Carry, EnvVar, Fetch, Fetched, Field, FieldInfo,
-    Header, Host, ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking, Looked, Looking,
-    Outcome, Place, PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading, Removing, Run,
-    SecretProvider, Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting,
-    Writing, Written,
+    Filed, Filing, Header, Host, ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking,
+    Looked, Looking, Outcome, Place, PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading,
+    Removing, Run, SecretProvider, Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo,
+    Vaulted, Vaulting, Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -27,7 +27,7 @@ fn table<K: ?Sized + Kind>() -> (&'static str, bool, u32) {
 
 const PINNED: [(&str, bool, u32); 2] = [
     ("guacara_secrets", false, 1_338_228_883),
-    ("guacara_host", true, 4_200_332_472),
+    ("guacara_host", true, 3_604_731_069),
 ];
 
 #[test]
@@ -93,6 +93,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("Fetched", required::<Fetched>()),
         ("Carry", required::<Carry>()),
         ("Carried", required::<Carried>()),
+        ("Filing", required::<Filing>()),
+        ("Filed", required::<Filed>()),
         ("Place", required::<Place>()),
         ("PlaceInfo", required::<PlaceInfo>()),
         ("Placing", required::<Placing>()),
@@ -139,6 +141,8 @@ fn every_model_requires_the_keys_providers_send() {
         ("Fetched", keys(&["status"])),
         ("Carry", keys(&[])),
         ("Carried", keys(&["outcome"])),
+        ("Filing", keys(&[])),
+        ("Filed", keys(&[])),
         ("Place", keys(&[])),
         ("PlaceInfo", keys(&[])),
         ("Placing", keys(&[])),
@@ -223,6 +227,8 @@ fn schemas() -> String {
     schema::<Fetched>(&mut map, "Fetched");
     schema::<Carry>(&mut map, "Carry");
     schema::<Carried>(&mut map, "Carried");
+    schema::<Filing>(&mut map, "Filing");
+    schema::<Filed>(&mut map, "Filed");
     schema::<Place>(&mut map, "Place");
     schema::<PlaceInfo>(&mut map, "PlaceInfo");
     schema::<Placing>(&mut map, "Placing");
@@ -401,6 +407,8 @@ fn no_model_that_holds_a_secret_prints_it() {
     );
     let carried = Carried::back(MARKER.as_bytes());
     shown(&[&fetch, &fetch.headers[0], &fetched, &carry, &carried]);
+    let filing = Filing::write("vault", MARKER.as_bytes());
+    shown(&[&filing, &Filed::holding(Some(MARKER.as_bytes()))]);
     shown(&[
         &read,
         &read.fields[0],

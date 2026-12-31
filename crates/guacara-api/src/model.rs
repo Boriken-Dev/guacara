@@ -1731,3 +1731,56 @@ impl Carried {
         }
     }
 }
+
+/// One use of a file the host keeps, for [`Host::file`](crate::Host::file).
+///
+/// **The contract.** The host keeps the bytes as they are and in no other place, for the program it runs in alone. A
+/// replacement is whole: what is read after a fault is what was there before.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Filing {
+    /// The file's name, as the provider's settings give it.
+    pub name: String,
+    /// What to put in its place, making it when it is not there. Absent, it is read.
+    pub content: Option<Secret<Buffer>>,
+}
+
+impl Filing {
+    /// Reads the file `name`.
+    #[must_use]
+    pub fn read(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            content: None,
+        }
+    }
+
+    /// Puts `content` in the place of the file `name`.
+    #[must_use]
+    pub fn write(name: impl Into<String>, content: &[u8]) -> Self {
+        Self {
+            name: name.into(),
+            content: Some(Secret::new(Buffer::new(content))),
+        }
+    }
+}
+
+/// What came of a [`Filing`].
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+#[non_exhaustive]
+pub struct Filed {
+    /// The file that was read. Absent when it is not there, and after a replacement.
+    pub content: Option<Secret<Buffer>>,
+}
+
+impl Filed {
+    /// What a file that was read holds, or that it is not there.
+    #[must_use]
+    pub fn holding(content: Option<&[u8]>) -> Self {
+        Self {
+            content: content.map(|bytes| Secret::new(Buffer::new(bytes))),
+        }
+    }
+}

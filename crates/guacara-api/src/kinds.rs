@@ -8,7 +8,7 @@ use guatiao::library::ProviderError;
 
 use crate::error::unsupported;
 use crate::model::{
-    Acting, Carry, Fetch, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing,
+    Acting, Carry, Fetch, Filing, Listed, Listing, Lock, Locking, Looked, Looking, Placed, Placing,
     ProviderInfo, Reading, Removing, Run, Signed, Signing, Stating, Unlocking, Vaulted, Vaulting,
     Writing, Written,
 };
@@ -42,6 +42,14 @@ pub trait Host: Send + Sync {
     fn carry(&self, carry: Carry) -> Result<Value, ProviderError> {
         let _ = carry;
         Err(unsupported("this host reaches no other machine"))
+    }
+
+    /// Reads or replaces a file the host keeps, and answers a [`Filed`](crate::Filed) as a value, in memory that is wiped, as
+    /// [`Filing`] says. For a provider that has no files where it runs, as in a browser. The default: unsupported.
+    #[sensitive]
+    fn file(&self, filing: Filing) -> Result<Value, ProviderError> {
+        let _ = filing;
+        Err(unsupported("this host keeps no files"))
     }
 }
 
