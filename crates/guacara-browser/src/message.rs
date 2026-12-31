@@ -146,10 +146,11 @@ impl Answer {
 
 /// An answer that is not done, small enough to be an error on the way to one.
 #[derive(Debug)]
-pub(crate) struct Refusal(pub(crate) Outcome, pub(crate) String);
+pub struct Refusal(pub(crate) Outcome, pub(crate) String);
 
 impl Refusal {
-    pub(crate) fn new(outcome: Outcome, why: impl Into<String>) -> Self {
+    /// One that ended so, and why: never with a value.
+    pub fn new(outcome: Outcome, why: impl Into<String>) -> Self {
         Self(outcome, why.into())
     }
 }

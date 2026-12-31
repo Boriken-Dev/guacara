@@ -1,73 +1,14 @@
 //! The questions the link puts to the person in the app: one at a time, on the asking thread, with the app reading the
 //! question and giving the answer from any other.
 
-use alloc::string::String;
-use alloc::vec::Vec;
 use core::time::Duration;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::desk::{Subject, Verdict};
+
 /// How often a waiting question looks whether whoever asked is still there.
 const LOOK: Duration = Duration::from_millis(200);
-
-/// What the person is asked. What comes from an item or the browser is made fit for one line of a question
-/// ([`guacara_api::question`]).
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Subject {
-    /// Whether to pair a browser. The code is the one the browser shows.
-    Pair {
-        /// What the browser calls itself.
-        browser: String,
-        /// Six digits, both sides'.
-        code: String,
-    },
-    /// Whether to give a login to a page it does not plainly belong to.
-    Fill {
-        /// The paired browser.
-        browser: String,
-        /// The login's title.
-        title: String,
-        /// The vault it is in.
-        vault: String,
-        /// The page, as the browser reports it.
-        site: String,
-        /// The first hosts the login is saved for, at most [`MAX_LISTED`](guacara_api::question::MAX_LISTED).
-        saved_for: Vec<String>,
-        /// How many more there are.
-        more_hosts: u32,
-        /// Whether one of those is of the page's registered domain.
-        related: bool,
-        /// Whether the page is plain `http`, which anyone on the way can read.
-        exposed: bool,
-    },
-    /// Where to save a login brought from a page.
-    Save {
-        /// What the paired browser calls itself.
-        browser: String,
-        /// The page, as the browser reports it.
-        site: String,
-        /// The user name, when there is one.
-        username: Option<String>,
-        /// Open, writable vaults, in choice order.
-        vaults: Vec<String>,
-        /// Logins offered after the vault choices.
-        updates: Vec<UpdateLogin>,
-        /// The preferred new-login choice: none beside a login to update.
-        default_choice: Option<u32>,
-    },
-}
-
-/// A login that can be updated, as shown to the person.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdateLogin {
-    /// The vault's name.
-    pub vault: String,
-    /// The item's id.
-    pub item: String,
-    /// The item's title.
-    pub title: String,
-}
 
 /// A question that waits for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,24 +18,6 @@ pub struct Question {
     pub id: u32,
     /// What is asked.
     pub subject: Subject,
-}
-
-/// How a question ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum Verdict {
-    /// The person said yes.
-    Yes,
-    /// The zero-based save choice.
-    Save(u32),
-    /// The person said no.
-    No,
-    /// Nobody answered in time.
-    TimedOut,
-    /// Another question is waiting.
-    Busy,
-    /// Whoever asked has gone, or the link was turned off.
-    Gone,
 }
 
 #[derive(Debug, Default)]

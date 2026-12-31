@@ -3,21 +3,33 @@
 
 extern crate alloc;
 
+#[cfg(not(target_family = "wasm"))]
 pub mod asking;
+pub mod desk;
+#[cfg(not(target_family = "wasm"))]
 pub mod door;
+#[cfg(not(target_family = "wasm"))]
 pub mod host;
 pub mod login;
 pub mod message;
+#[cfg(not(target_family = "wasm"))]
 pub mod pairings;
+#[cfg(not(target_family = "wasm"))]
 pub mod registration;
+#[cfg(not(target_family = "wasm"))]
 pub mod relay;
+#[cfg(not(target_family = "wasm"))]
 pub mod service;
 pub mod site;
 
-pub use asking::{Asking, Question, Subject, UpdateLogin};
+#[cfg(not(target_family = "wasm"))]
+pub use asking::{Asking, Question};
+pub use desk::{Desk, Person, Standing, Subject, UpdateLogin, Vaults, Verdict};
+#[cfg(not(target_family = "wasm"))]
 pub use host::Host;
-pub use message::{Answer, Filled, Login, Match, Outcome, Pairing, Request, Want};
-pub use service::{Paired, Service, Standing, Vaults};
+pub use message::{Answer, Filled, Login, Match, Outcome, Pairing, Refusal, Request, Want};
+#[cfg(not(target_family = "wasm"))]
+pub use service::{Paired, Service};
 pub use site::Site;
 
 /// The name the extension starts its native host by, and the manifest's file name.

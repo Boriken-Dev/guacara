@@ -4,7 +4,6 @@ use guacara_api::{Field, Outcome as Kept};
 use guatiao::Secret;
 
 use super::*;
-use crate::asking::UpdateLogin;
 
 const MAX_LOGIN_VALUE: usize = 1024;
 
@@ -15,7 +14,7 @@ struct Update {
     revision: String,
 }
 
-impl Shared {
+impl Desk {
     fn updates(&self, site: &Site, vaults: &[String], username: &str) -> Vec<Update> {
         self.vaults
             .items()
@@ -48,12 +47,11 @@ impl Shared {
 
     pub(super) fn save(
         &self,
-        paired: &Paired,
+        browser: &str,
         url: &str,
         username: Option<&str>,
         password: &Secret<String>,
-        wait: Duration,
-        gone: &dyn Fn() -> bool,
+        person: &dyn Person,
     ) -> Result<(), Refusal> {
         let site = Site::parse(url)
             .ok_or_else(|| Refusal::new(Outcome::Refused, "only web pages have logins to save"))?;
@@ -107,7 +105,7 @@ impl Shared {
             .filter(|_| updates.is_empty())
             .and_then(|index| u32::try_from(index).ok());
         let subject = Subject::Save {
-            browser: plain(&paired.name, MAX_NAME),
+            browser: plain(browser, MAX_NAME),
             site: plain(&site.to_string(), MAX_SITE),
             username: username.map(|name| plain(name, MAX_TEXT)),
             vaults: vaults.iter().map(|vault| plain(vault, MAX_TEXT)).collect(),
@@ -121,13 +119,13 @@ impl Shared {
                 .collect(),
             default_choice,
         };
-        let Verdict::Save(choice) = self.ask(subject, wait, gone)? else {
+        let Verdict::Save(choice) = person.ask(subject)? else {
             return Err(Refusal::new(
                 Outcome::Refused,
                 "choose where to save the login",
             ));
         };
-        self.paired(&paired.peer)?;
+        person.allows()?;
         let choice = choice as usize;
         let mut writing = Writing::default();
         let (vault, name) = if let Some(vault) = vaults.get(choice) {
@@ -181,7 +179,7 @@ fn too_long(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use cabuya::peers::MemoryPeers;
+    use alloc::format;
 
     use super::*;
 
@@ -223,42 +221,33 @@ mod tests {
         }
     }
 
-    fn outcome(vaults: Bare, wait: Duration) -> Outcome {
-        let identity = Identity::from_secret(Method::Noise, &[1; 32]).expect("a key");
-        let service = Service::new(Arc::new(vaults), Arc::new(MemoryPeers::default()), identity);
-        let paired = Paired {
-            peer: "a peer".to_owned(),
-            name: "a browser".to_owned(),
-            paired_at: None,
+    /// Somebody who never answers.
+    struct Nobody;
+
+    impl Person for Nobody {
+        fn ask(&self, _: Subject) -> Result<Verdict, Refusal> {
+            Err(Refusal::new(Outcome::TimedOut, "nobody answered"))
+        }
+    }
+
+    fn outcome(vaults: Bare) -> Outcome {
+        let request = Request::Save {
+            url: "https://example.com".to_owned(),
+            username: None,
+            password: Secret::new("MARKER".to_owned()),
         };
-        let password = Secret::new("MARKER".to_owned());
-        let refusal = service
-            .shared
-            .save(
-                &paired,
-                "https://example.com",
-                None,
-                &password,
-                wait,
-                &|| false,
-            )
-            .expect_err("nothing is saved");
-        let answer = Answer::from(refusal);
+        let answer = Desk::new(Arc::new(vaults)).answer("a browser", &request, &Nobody);
         assert!(!format!("{answer:?}").contains("MARKER"));
-        assert!(service.asking().question().is_none());
         answer.outcome
     }
 
     #[test]
-    fn a_save_nobody_answers_times_out() {
+    fn a_save_nobody_answers_writes_nothing() {
         let vaults = Bare {
             writable: &["home"],
             locked: 0,
         };
-        assert_eq!(
-            outcome(vaults, Duration::from_millis(20)),
-            Outcome::TimedOut
-        );
+        assert_eq!(outcome(vaults), Outcome::TimedOut);
     }
 
     #[test]
@@ -268,7 +257,7 @@ mod tests {
                 writable: &[],
                 locked,
             };
-            assert_eq!(outcome(vaults, Duration::from_secs(20)), expected);
+            assert_eq!(outcome(vaults), expected);
         }
     }
 }

@@ -3,6 +3,8 @@
 Header-file-style reference: every public item with its contract and gotchas. It ships inside the package and is
 self-contained. No Cargo features. MSRV 1.89, edition 2024, no `unsafe`. Every call blocks.
 
+On a `wasm` target there are `desk`, `login`, `message` and `site` alone: the rest needs a system.
+
 ```rust
 pub const NATIVE_HOST: &str        // "dev.boriken.guacara"
 pub const EXTENSION: &str          // the id in Chrome and Edge: SHA-256 of the manifest's `key`, 16 bytes as a..p
@@ -27,6 +29,14 @@ Service::stop(&self)
 Service::is_stopped(&self) -> bool
 Host::start(service: Service, name: &PipeName) -> Result<Host, DoorError>     // threads of its own; drop ends it
 Host::service(&self) -> &Service
+
+Desk::new(vaults: Arc<dyn Vaults>) -> Desk            // what a browser is answered, with no link: `Service` decides with it
+Desk::answer(&self, browser: &str, request: &Request, person: &dyn Person) -> Answer   // Show: done, and nothing more
+pub trait Person {
+    fn ask(&self, subject: Subject) -> Result<Verdict, Refusal>;   // Yes or Save(choice); anything else is a Refusal
+    fn allows(&self) -> Result<(), Refusal> { Ok(()) }             // asked again after a question
+}
+Refusal::new(outcome: Outcome, why: impl Into<String>) -> Refusal
 ```
 
 - **No method of `Vaults` may ask a person or unlock a vault.** Answer `Locked` for one that is not open, before the
