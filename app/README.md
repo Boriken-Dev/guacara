@@ -59,6 +59,8 @@ guacara.exe --config demo.toml
 - **Right:** the item: the folders it sits in, each a link; its hosts as links, its public fields, its secrets as dots
   with Reveal and Copy (a one-time code with the seconds it has left), its actions, Edit (its folder among the rest)
   and Remove. A copy is cleared from the clipboard after 30 seconds, and as a vault locks or you quit the app.
+- **Settings, Network:** the ways to the network a vault can take, such as a proxy only some need. A vault's own settings choose one,
+  under Network; without a choice it goes as this computer is set up.
 - **Settings, Providers:** the types of vault on offer, and the provider libraries that add more. A library is added after
   a warning, since its code runs inside the app; its type can be chosen at once, with nothing written for it here.
 - **Settings, General:** the look (Guácara's own or one of caney's), its mode (the system's, light or dark), when the vaults lock by themselves (as the screen locks, the computer sleeps, or after

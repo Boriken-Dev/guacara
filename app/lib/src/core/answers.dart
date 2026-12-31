@@ -4,6 +4,7 @@ import 'instance_row.g.dart';
 import 'item.g.dart';
 import 'places.g.dart';
 import 'providers.g.dart';
+import 'routes.g.dart';
 
 export 'acting.g.dart';
 export 'config.g.dart';
@@ -14,7 +15,9 @@ export 'item.g.dart';
 export 'places.g.dart' show PlacesPlacesItem;
 export 'providers.g.dart'
     show ProvidersProvidersItem, ProvidersProvidersItemMachine;
+export 'routes.g.dart' show Routes, RoutesKindsItem, RoutesRoutesItem;
 export 'saving_instance.g.dart';
+export 'saving_route.g.dart';
 export 'writing.g.dart';
 
 /// A provider of instances, with the schema of its settings.
@@ -22,6 +25,12 @@ typedef ProviderRow = ProvidersProvidersItem;
 
 /// The settings of a type of vault that a paired machine fills in, by their names.
 typedef ProviderRowMachine = ProvidersProvidersItemMachine;
+
+/// What a way to the network can be, with the schema of its settings.
+typedef RouteKind = RoutesKindsItem;
+
+/// A way to the network the person set up.
+typedef RouteRow = RoutesRoutesItem;
 
 /// One place of a vault (a folder, a collection): its text, which a listing and a write take back, and its segments.
 typedef PlaceRow = PlacesPlacesItem;

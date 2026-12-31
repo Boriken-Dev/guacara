@@ -29,6 +29,13 @@
       ],
       "description": "The reference of the secret that unlocks it."
     },
+    "route": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The route its requests take: empty for the system's own way. Absent leaves it as it was."
+    },
     "passes_on": {
       "type": [
         "boolean",

@@ -657,6 +657,8 @@ pub struct InstanceForm {
     pub placeholder: String,
     /// The reference of the secret that unlocks it, when another instance holds it.
     pub unlock_with: Option<String>,
+    /// The route its requests take, when it has one of its own.
+    pub route: Option<String>,
     /// Whether paired machines and programs reach another machine's items through this one.
     #[map(default)]
     pub passes_on: bool,
@@ -683,12 +685,74 @@ pub struct SavingInstance {
     pub settings: Option<Value>,
     /// The reference of the secret that unlocks it.
     pub unlock_with: Option<String>,
+    /// The route its requests take: empty for the system's own way. Absent leaves it as it was.
+    pub route: Option<String>,
     /// Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was.
     pub passes_on: Option<bool>,
     /// Whether they may be let sign in with its keys too. Absent leaves it as it was.
     pub passes_on_keys: Option<bool>,
     /// Whether its RSA keys sign with SHA-1 for a program that asks for that. Absent leaves it as it was.
     pub signs_sha1: Option<bool>,
+}
+
+/// The ways to the network a vault's requests can take.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct Routes {
+    /// What a route can be.
+    pub kinds: Vec<RouteKindRow>,
+    /// Those configured, by name.
+    pub routes: Vec<RouteRow>,
+    /// What stands where a secret is kept; given back where the person left it alone.
+    pub placeholder: String,
+}
+
+/// One kind of route.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+pub struct RouteKindRow {
+    /// Its id, what a route names.
+    pub id: String,
+    /// Its name for people.
+    pub name: String,
+    /// What it does, in a line.
+    pub description: Option<String>,
+    /// The JSON Schema of its settings.
+    pub settings: Option<Value>,
+    /// The settings that take a reference to where a secret is kept.
+    #[map(default)]
+    pub references: Vec<String>,
+    /// Whether a vault may name it as it is, with no settings, and goes another way with it than without.
+    #[map(default)]
+    pub ready: bool,
+}
+
+/// One route.
+#[derive(ToValue, FromValue, Schema, Debug, Clone)]
+pub struct RouteRow {
+    /// Its name, what a vault names.
+    pub name: String,
+    /// Its kind's id.
+    pub kind: String,
+    /// Its settings, with every secret replaced by the placeholder.
+    pub settings: Value,
+    /// The vaults that take it.
+    #[map(default)]
+    pub used_by: Vec<String>,
+    /// Why it cannot be taken, when that is known with nothing sent.
+    pub why: Option<String>,
+}
+
+/// A route to keep in the configuration file.
+#[derive(ToValue, FromValue, Schema, Debug, Clone, Default)]
+#[map(default)]
+pub struct SavingRoute {
+    /// Its name.
+    pub name: String,
+    /// The name it had, when it is renamed or edited; absent for a new one.
+    pub previous: Option<String>,
+    /// Its kind's id.
+    pub kind: String,
+    /// Its settings. The placeholder of [`Routes`] keeps what the file holds there.
+    pub settings: Option<Value>,
 }
 
 /// How a change to the configuration ended.

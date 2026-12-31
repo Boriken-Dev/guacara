@@ -24,7 +24,8 @@
       "maximum": 18446744073709551615,
       "format": "seconds",
       "title": "Lock after",
-      "description": "How many seconds after it was opened this vault locks itself. Leave empty to keep it open."
+      "description": "How many seconds after it was opened this vault locks itself. Leave empty to keep it open.",
+      "x-advanced": true
     },
     "key": {
       "type": [

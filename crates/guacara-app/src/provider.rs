@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use guacara::serve::Given;
-use guacara::{Access, Changes, Error, Guacara, InstanceSettings, ProgramSettings, Settings, rest};
+use guacara::{
+    Access, Changes, Error, Guacara, InstanceSettings, ProgramSettings, RouteSettings, Settings,
+    rest,
+};
 use guacara_api::{
     ActionInfo, Caller, Field, ItemInfo, LockState, Looking, Place, Placing, Reading, Reference,
     SettingUse,
@@ -28,9 +31,9 @@ use crate::model::{
     Acted, Acting, Action, Agents, AppSettings, BrowserSetup, Browsers, Config, FieldRow,
     Generated, Generating, InstanceForm, InstanceRow, Instances, Item, Items, KeyMade, Listing,
     Looked, Machine, MachineSettings, Machines, Nearby, Outcome, PairingRequest, PlaceRow, Places,
-    Program, Programs, ProviderRow, Providers, PublicField, Removing, Revealed, SameVault, Saved,
-    SavingInstance, Serving, Sharing, Spot, SshKeys, State, Unlocked, Unlocking, WayTo, Ways, Web,
-    Writing, Written,
+    Program, Programs, ProviderRow, Providers, PublicField, Removing, Revealed, RouteKindRow,
+    RouteRow, Routes, SameVault, Saved, SavingInstance, SavingRoute, Serving, Sharing, Spot,
+    SshKeys, State, Unlocked, Unlocking, WayTo, Ways, Web, Writing, Written,
 };
 use crate::registering::Registering;
 use crate::serving::{Sharer, WEB, is_name, machine_id, own_id};
@@ -73,6 +76,15 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
+    /// The instances that take the route `name`.
+    fn taking(&self, name: &str) -> Vec<String> {
+        let instances = self.settings.instances.iter();
+        instances
+            .filter(|(_, settings)| settings.route.as_deref() == Some(name))
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
     /// The name of the setting that `provider` says is for `what`.
     fn setting(&self, provider: &str, what: SettingUse) -> Option<String> {
         what.find(&self.guacara.settings_schema(provider)?)
@@ -492,30 +504,13 @@ impl AppProvider {
         let passes_on = kept(request.passes_on, |stored| stored.passes_on);
         let passes_on_keys = kept(request.passes_on_keys, |stored| stored.passes_on_keys);
         let signs_sha1 = kept(request.signs_sha1, |stored| stored.signs_sha1);
-        let stored = stored
-            .map(|stored| stored.settings.clone_in(Alloc::wiping()))
-            .transpose()
-            .map_err(|_| "the stored settings could not be copied".to_owned())?
-            .unwrap_or_else(|| Map::new_in(Alloc::wiping()));
-        let submitted = match &request.settings {
-            Some(value) => value
-                .clone_in(Alloc::wiping())
-                .map_err(|_| "the settings could not be copied".to_owned())?,
-            None => Value::from(Map::new_in(Alloc::wiping())),
+        let route = match request.route.as_deref().map(str::trim) {
+            None => stored.and_then(|stored| stored.route.clone()),
+            Some(named) => Some(named.to_owned()).filter(|named| !named.is_empty()),
         };
-        let merged = match opened.guacara.settings_schema(&request.provider) {
-            Some(schema) => {
-                let inlined = inline_refs(&schema)
-                    .map_err(|_| "the provider's schema could not be read".to_owned())?;
-                match SchemaRef::new(&inlined) {
-                    Some(reader) => unredact(reader, &submitted, &Value::from(stored), PLACEHOLDER)
-                        .map_err(|error| to_type_again(reader, &error))?,
-                    None => submitted,
-                }
-            }
-            None => submitted,
-        };
-        let map = Map::from_value(&merged).map_err(|_| "the settings are not a map".to_owned())?;
+        let schema = opened.guacara.settings_schema(&request.provider);
+        let stored = stored.map(|stored| &stored.settings);
+        let map = put_back(schema.as_ref(), request.settings.as_ref(), stored)?;
         let unlock_with = match request.unlock_with.as_deref().map(str::trim) {
             None | Some("") => None,
             Some(text) => Some(
@@ -527,11 +522,54 @@ impl AppProvider {
             provider: request.provider.clone(),
             settings: map,
             unlock_with,
+            route,
             passes_on,
             passes_on_keys,
             signs_sha1,
         })
     }
+}
+
+/// The settings a form gave, with what is `stored` put back where it left the placeholder.
+fn put_back(
+    schema: Option<&Value>,
+    submitted: Option<&Value>,
+    stored: Option<&Map>,
+) -> Result<Map, String> {
+    let copied = |_| "the settings could not be copied".to_owned();
+    let empty = || Map::new_in(Alloc::wiping());
+    let stored = stored.map(|stored| stored.clone_in(Alloc::wiping()));
+    let stored = stored.transpose().map_err(copied)?.unwrap_or_else(empty);
+    let submitted = submitted.map(|given| given.clone_in(Alloc::wiping()));
+    let submitted = submitted.transpose().map_err(copied)?;
+    let submitted = submitted.unwrap_or_else(|| Value::from(empty()));
+    let inlined = schema.map(inline_refs).transpose();
+    let inlined = inlined.map_err(|_| "the schema could not be read".to_owned())?;
+    let merged = match inlined.as_ref().and_then(SchemaRef::new) {
+        Some(reader) => unredact(reader, &submitted, &Value::from(stored), PLACEHOLDER)
+            .map_err(|error| to_type_again(reader, &error))?,
+        None => submitted,
+    };
+    Map::from_value(&merged).map_err(|_| "the settings are not a map".to_owned())
+}
+
+/// Settings for a form: every place the schema marks secret holds the placeholder, or the reference that is written there.
+fn shown(schema: Option<&Value>, settings: &Map) -> Result<Value, ProviderError> {
+    let failed = |what: &str| ProviderError::internal(what);
+    let empty = || Value::from(Map::new());
+    let Some(schema) = schema else {
+        return Ok(empty());
+    };
+    let value = settings.clone_in(Alloc::wiping()).map(Value::from);
+    let value = value.map_err(|_| failed("the settings could not be copied"))?;
+    let inlined = inline_refs(schema).map_err(|_| failed("the schema could not be read"))?;
+    let Some(reader) = SchemaRef::new(&inlined) else {
+        return Ok(empty());
+    };
+    let mut redacted = redact(reader, &value, PLACEHOLDER)
+        .map_err(|_| failed("the settings could not be redacted"))?;
+    show_references(&mut redacted, &value);
+    Ok(redacted)
 }
 
 /// Which secrets the form must bring again, by the titles the person sees: one kept for an address that changed is not
@@ -1052,36 +1090,15 @@ impl App for AppProvider {
             .guacara
             .instance_settings(name)
             .ok_or_else(|| ProviderError::not_found(&format!("no instance named {name:?}")))?;
-        let empty = || Value::from(Map::new());
-        let settings = match opened.guacara.settings_schema(&stored.provider) {
-            None => empty(),
-            Some(schema) => {
-                let value = stored
-                    .settings
-                    .clone_in(Alloc::wiping())
-                    .map(Value::from)
-                    .map_err(|_| ProviderError::internal("the settings could not be copied"))?;
-                let inlined = inline_refs(&schema).map_err(|_| {
-                    ProviderError::internal("the provider's schema could not be read")
-                })?;
-                match SchemaRef::new(&inlined) {
-                    Some(reader) => {
-                        let mut redacted = redact(reader, &value, PLACEHOLDER).map_err(|_| {
-                            ProviderError::internal("the settings could not be redacted")
-                        })?;
-                        show_references(&mut redacted, &value);
-                        redacted
-                    }
-                    None => empty(),
-                }
-            }
-        };
+        let schema = opened.guacara.settings_schema(&stored.provider);
+        let settings = shown(schema.as_ref(), &stored.settings)?;
         Ok(InstanceForm {
             name: name.to_owned(),
             provider: stored.provider.clone(),
             settings,
             placeholder: PLACEHOLDER.to_owned(),
             unlock_with: stored.unlock_with.as_ref().map(ToString::to_string),
+            route: stored.route.clone(),
             passes_on: stored.passes_on,
             passes_on_keys: stored.passes_on_keys,
             signs_sha1: stored.signs_sha1,
@@ -1348,6 +1365,134 @@ impl App for AppProvider {
                 })
                 .collect(),
         })
+    }
+
+    fn routes(&self) -> Result<Routes, ProviderError> {
+        let opened = self.read();
+        let guacara = &opened.guacara;
+        let kinds = guacara.route_kinds();
+        let schema = |id: &str| kinds.iter().find(|kind| kind.id == id)?.settings.as_ref();
+        let routes = guacara.routes().iter().map(|(name, route)| {
+            Ok(RouteRow {
+                name: name.clone(),
+                kind: route.provider.clone(),
+                settings: shown(schema(&route.provider), &route.settings)?,
+                used_by: opened.taking(name),
+                why: guacara
+                    .check_route(name, route)
+                    .err()
+                    .map(|error| error.to_string()),
+            })
+        });
+        let routes = routes.collect::<Result<_, ProviderError>>()?;
+        let kinds = kinds.into_iter().map(|kind| RouteKindRow {
+            // What the app does for a vault that names no route.
+            ready: kind.ready && kind.id != "system",
+            settings: kind
+                .settings
+                .as_ref()
+                .and_then(|schema| inline_refs(schema).ok()),
+            id: kind.id,
+            name: kind.title,
+            description: kind.description,
+            references: kind.references,
+        });
+        Ok(Routes {
+            kinds: kinds.collect(),
+            routes,
+            placeholder: PLACEHOLDER.to_owned(),
+        })
+    }
+
+    fn save_route(&self, request: SavingRoute) -> Result<Saved, ProviderError> {
+        let name = request.name.trim().to_owned();
+        let mut opened = self.write_opened();
+        let previous = request.previous.as_deref().filter(|name| !name.is_empty());
+        if name.is_empty() {
+            return Ok(saved(Outcome::Refused, "a route needs a name"));
+        }
+        let kinds = opened.guacara.route_kinds();
+        // A vault that names a kind would mean the route from then on.
+        let taken =
+            opened.settings.routes.contains_key(&name) || kinds.iter().any(|kind| kind.id == name);
+        if previous != Some(name.as_str()) && taken {
+            let why = format!("a route named {name:?} is there already");
+            return Ok(saved(Outcome::Conflict, why));
+        }
+        let stored = previous.and_then(|previous| opened.settings.routes.get(previous));
+        let stored = stored.filter(|stored| stored.provider == request.kind);
+        let schema = kinds.iter().find(|kind| kind.id == request.kind);
+        let settings = put_back(
+            schema.and_then(|kind| kind.settings.as_ref()),
+            request.settings.as_ref(),
+            stored.map(|stored| &stored.settings),
+        );
+        let settings = match settings {
+            Ok(settings) => settings,
+            Err(why) => return Ok(saved(Outcome::Refused, why)),
+        };
+        let route = RouteSettings {
+            provider: request.kind,
+            settings,
+        };
+        let mut routes = opened.settings.routes.clone();
+        routes.insert(name.clone(), route);
+        let renamed = previous.filter(|previous| *previous != name);
+        let takers = renamed.map_or_else(Vec::new, |previous| opened.taking(previous));
+        let before = opened.settings.routes.clone();
+        // The old name stays until the vaults that take it have the new one.
+        if let Err(error) = opened.guacara.set_routes(routes.clone()) {
+            return Ok(saved(Outcome::Refused, error.to_string()));
+        }
+        if let Some(previous) = renamed {
+            routes.remove(previous);
+        }
+        let kept = opened.change(|settings| {
+            settings.routes.clone_from(&routes);
+            for taker in &takers {
+                if let Some(instance) = settings.instances.get_mut(taker) {
+                    instance.route = Some(name.clone());
+                }
+            }
+            Ok(())
+        });
+        if kept.is_err() {
+            let _ = opened.guacara.set_routes(before);
+            return Ok(ended(kept));
+        }
+        for taker in &takers {
+            let settings = opened.settings.instances[taker].clone();
+            let _ = opened.guacara.set_instance(taker, settings);
+            self.held().forget(taker);
+        }
+        if renamed.is_some() {
+            let _ = opened.guacara.set_routes(routes);
+        }
+        Ok(ended(kept))
+    }
+
+    fn remove_route(&self, name: &str) -> Result<Saved, ProviderError> {
+        let mut opened = self.write_opened();
+        let mut routes = opened.settings.routes.clone();
+        if routes.remove(name).is_none() {
+            return Ok(saved(Outcome::Missing, format!("no route named {name:?}")));
+        }
+        let takers = opened.taking(name);
+        if !takers.is_empty() {
+            let why = format!(
+                "it is the way of {}: give them another first",
+                takers.join(", ")
+            );
+            return Ok(saved(Outcome::Refused, why));
+        }
+        let kept = opened.change(|settings| {
+            settings.routes.clone_from(&routes);
+            Ok(())
+        });
+        if kept.is_ok() {
+            let _ = opened.guacara.set_routes(routes);
+        }
+        Ok(ended(kept))
     }
 
     fn near(&self, listen: bool) -> Result<Nearby, ProviderError> {

@@ -13,6 +13,7 @@ final class InstanceForm {
     required this.settings,
     required this.placeholder,
     this.unlockWith,
+    this.route,
     this.passesOn,
     this.passesOnKeys,
     this.signsSha1,
@@ -37,6 +38,7 @@ final class InstanceForm {
         path,
         g.nullable(g.readString),
       ),
+      route: g.optional<String?>(map, 'route', path, g.nullable(g.readString)),
       passesOn: g.optional(map, 'passes_on', path, g.readBool),
       passesOnKeys: g.optional(map, 'passes_on_keys', path, g.readBool),
       signsSha1: g.optional(map, 'signs_sha1', path, g.readBool),
@@ -58,6 +60,9 @@ final class InstanceForm {
   /// The reference of the secret that unlocks it, when another instance holds it.
   final String? unlockWith;
 
+  /// The route its requests take, when it has one of its own.
+  final String? route;
+
   /// Whether paired machines and programs reach another machine's items through this one.
   final bool? passesOn;
 
@@ -74,6 +79,7 @@ final class InstanceForm {
     'settings': settings,
     'placeholder': placeholder,
     'unlock_with': ?unlockWith,
+    'route': ?route,
     'passes_on': ?passesOn,
     'passes_on_keys': ?passesOnKeys,
     'signs_sha1': ?signsSha1,
@@ -91,6 +97,7 @@ final class InstanceForm {
           g.equal(settings, other.settings) &&
           g.equal(placeholder, other.placeholder) &&
           g.equal(unlockWith, other.unlockWith) &&
+          g.equal(route, other.route) &&
           g.equal(passesOn, other.passesOn) &&
           g.equal(passesOnKeys, other.passesOnKeys) &&
           g.equal(signsSha1, other.signsSha1);
@@ -103,6 +110,7 @@ final class InstanceForm {
     settings,
     placeholder,
     unlockWith,
+    route,
     passesOn,
     passesOnKeys,
     signsSha1,
@@ -115,6 +123,7 @@ final class InstanceForm {
       'settings: [any value], '
       'placeholder: $placeholder, '
       'unlockWith: $unlockWith, '
+      'route: $route, '
       'passesOn: $passesOn, '
       'passesOnKeys: $passesOnKeys, '
       'signsSha1: $signsSha1)';

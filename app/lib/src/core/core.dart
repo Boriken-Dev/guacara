@@ -111,6 +111,15 @@ abstract interface class Core {
   /// Takes an instance out, and out of the configuration file.
   Future<InstanceSaved> removeInstance(String name);
 
+  /// The ways to the network a vault can take.
+  Future<Routes> routes();
+
+  /// Keeps one and writes the configuration file.
+  Future<InstanceSaved> saveRoute(SavingRoute request);
+
+  /// Takes one out; refused while a vault takes it.
+  Future<InstanceSaved> removeRoute(String name);
+
   /// The browser link as it stands: whether it is on, the paired browsers, what waits for the person. Answered at
   /// once, so it is asked again and again.
   Future<Browsers> browsers();
@@ -517,6 +526,17 @@ class NativeCore implements Core {
   }
 
   @override
+  Future<Routes> routes() async => Routes.fromDart(await _ask('routes'));
+
+  @override
+  Future<InstanceSaved> saveRoute(SavingRoute request) =>
+      _saved('save_route', [request.toDart()]);
+
+  @override
+  Future<InstanceSaved> removeRoute(String name) =>
+      _saved('remove_route', [name]);
+
+  @override
   Future<Browsers> browsers() async =>
       Browsers.fromDart(await _ask('browsers'));
 
@@ -806,6 +826,9 @@ Value _call(GuacaraAppRemote app, String slot, List<Object?> a) =>
       'instance_settings' => app.instanceSettings(a[0]! as String),
       'save_instance' => app.saveInstance(a[0]),
       'remove_instance' => app.removeInstance(a[0]! as String),
+      'routes' => app.routes(),
+      'save_route' => app.saveRoute(a[0]),
+      'remove_route' => app.removeRoute(a[0]! as String),
       'browsers' => app.browsers(),
       'serve_browsers' => app.serveBrowsers(a[0]! as bool),
       'answer_browser' => app.answerBrowser(a[0]! as int, a[1]! as bool),

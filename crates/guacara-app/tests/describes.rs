@@ -76,6 +76,8 @@ fn the_committed_documents_are_what_this_build_describes() {
     held("instance_form.schema.json", &schema::<InstanceForm>());
     held("saving_instance.schema.json", &schema::<SavingInstance>());
     held("saved.schema.json", &schema::<Saved>());
+    held("routes.schema.json", &schema::<Routes>());
+    held("saving_route.schema.json", &schema::<SavingRoute>());
     held("web.schema.json", &schema::<Web>());
     held("key_made.schema.json", &schema::<KeyMade>());
     held("browsers.schema.json", &schema::<Browsers>());
@@ -140,6 +142,16 @@ fn the_forms_the_app_draws_are_what_this_build_serves() {
             titled(SchemaRef::new(settings).expect("a schema").fields(), id);
         }
     }
+
+    let kinds = app.routes().expect("answers").kinds;
+    let proxy = kinds.iter().find(|kind| kind.id == "manual");
+    let settings = proxy.and_then(|kind| kind.settings.as_ref());
+    let settings = settings.expect("a route by a proxy that is named");
+    held("forms/route.manual.json", settings);
+    titled(
+        SchemaRef::new(settings).expect("a schema").fields(),
+        "manual",
+    );
 
     let unlocked = app
         .unlock(

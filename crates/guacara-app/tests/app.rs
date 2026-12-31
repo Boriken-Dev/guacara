@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use guacara::Settings;
 use guacara_app::{
     Acted, Acting, App, AppProvider, AppSettings, Generated, Generating, Listing, NewField,
-    Outcome, PLACEHOLDER, Removing, Revealed, SameVault, Saved, SavingInstance, State, Unlocked,
-    Unlocking, WayTo, Ways, Writing, Written,
+    Outcome, PLACEHOLDER, Removing, Revealed, SameVault, Saved, SavingInstance, SavingRoute, State,
+    Unlocked, Unlocking, WayTo, Ways, Writing, Written,
 };
 use guatiao::{FromValue, Secret, ToValue, Value};
 use guatiao_serde::Presentation;
@@ -402,6 +402,7 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
             provider: form.provider.clone(),
             settings: Some(form.settings.clone_in(guatiao::Alloc::rust()).unwrap()),
             unlock_with: None,
+            route: None,
             passes_on: None,
             passes_on_keys: None,
             signs_sha1: None,
@@ -433,6 +434,7 @@ fn instances_are_saved_to_the_file_with_secrets_as_references_only() {
             provider: vault.provider.clone(),
             settings: Some(vault.settings.clone_in(guatiao::Alloc::rust()).unwrap()),
             unlock_with: None,
+            route: None,
             passes_on: None,
             passes_on_keys: None,
             signs_sha1: None,
@@ -550,4 +552,88 @@ fn one_file_kept_as_two_vaults_is_told_to_be_one() {
         ways: vec![way("one"), way("two")],
     };
     assert_eq!(app.ways().expect("answers").same, [same]);
+}
+
+#[test]
+fn a_route_is_kept_named_by_a_vault_renamed_and_removed() {
+    let dir = dir("routes");
+    let path = config(&dir);
+    let app = open(&path);
+    let there = app.routes().expect("answers");
+    assert!(there.routes.is_empty());
+    let kind = |id: &str| there.kinds.iter().find(|kind| kind.id == id).expect(id);
+    assert!(kind("direct").ready && !kind("manual").ready && !kind("system").ready);
+    assert_eq!(kind("manual").references, ["password_secret"]);
+
+    let settings = |proxy: &str| {
+        let mut map = guatiao::Map::new();
+        map.set("http_proxy", proxy);
+        map.set("user", "ana");
+        map.set("password_secret", "secret:vault/deploy#token");
+        Some(Value::from(map))
+    };
+    let keep = |name: &str, previous: Option<&str>, proxy: &str| {
+        app.save_route(SavingRoute {
+            name: name.to_owned(),
+            previous: previous.map(str::to_owned),
+            kind: "manual".to_owned(),
+            settings: settings(proxy),
+        })
+        .expect("answers")
+    };
+    assert_eq!(
+        keep("direct", None, "proxy.example:1").outcome,
+        Outcome::Conflict
+    );
+    let saved = keep("office", None, "proxy.example:8080");
+    assert_eq!(saved.outcome, Outcome::Done, "{:?}", saved.why);
+
+    let vault = |route: Option<&str>| {
+        let form = app.instance_settings("vault").expect("answers");
+        let request = SavingInstance {
+            name: "work".to_owned(),
+            previous: app
+                .instance_settings("work")
+                .is_ok()
+                .then(|| "work".to_owned()),
+            provider: form.provider,
+            route: route.map(str::to_owned),
+            ..SavingInstance::default()
+        };
+        Saved::from_value(&app.save_instance(request).expect("answers")).expect("a Saved")
+    };
+    assert_eq!(vault(Some("nowhere")).outcome, Outcome::Refused);
+    let saved = vault(Some("office"));
+    assert_eq!(saved.outcome, Outcome::Done, "{:?}", saved.why);
+    assert_eq!(vault(None).outcome, Outcome::Done);
+    let route = || app.instance_settings("work").expect("answers").route;
+    assert_eq!(route().as_deref(), Some("office"), "absent leaves it");
+
+    let refused = app.remove_route("office").expect("answers");
+    assert_eq!(refused.outcome, Outcome::Refused);
+    assert!(refused.why.expect("why").contains("work"));
+
+    let saved = keep("hq", Some("office"), "other.example:8080");
+    assert_eq!(saved.outcome, Outcome::Done, "{:?}", saved.why);
+    assert_eq!(route().as_deref(), Some("hq"));
+    let rows = app.routes().expect("answers").routes;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].name.as_str(), rows[0].used_by.as_slice()),
+        ("hq", ["work".to_owned()].as_slice())
+    );
+    assert!(text(&rows[0]).contains("other.example"));
+
+    let again = open(&path);
+    assert_eq!(
+        again.routes().expect("answers").routes.len(),
+        1,
+        "it is in the file"
+    );
+    assert_eq!(vault(Some("")).outcome, Outcome::Done);
+    assert_eq!(
+        app.remove_route("hq").expect("answers").outcome,
+        Outcome::Done
+    );
+    assert!(open(&path).routes().expect("answers").routes.is_empty());
 }

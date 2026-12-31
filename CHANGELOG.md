@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- A vault may take a way to the network of its own: a proxy that is named, a script that chooses one, or none. `routes` in the
+  configuration keeps them, `route` of an instance names one, and the app has them in Settings, Network. A proxy's password is a
+  reference to where it is kept. A way that does not work is not gone around.
 - The browser extension keeps vaults itself, with no server and no app: each is an encrypted file in the browser's storage, the same as the
   app's. Its settings save a copy of one, and take one in.
 - `Host::file`: a provider with no files where it runs has its host keep them (`Filing`, `Filed`); `FileStore::at_the_host` is a vault

@@ -866,6 +866,50 @@ class FakeCore implements Core {
         placeholder: '\u0001held\u0001',
       );
 
+  /// The ways to the network, by name.
+  final networkWays = <String, SavingRoute>{};
+
+  @override
+  Future<Routes> routes() async => Routes(
+    placeholder: '\u0001held\u0001',
+    kinds: [
+      const RouteKind(id: 'system', name: 'System'),
+      const RouteKind(id: 'direct', name: 'Direct', ready: true),
+      RouteKind(
+        id: 'manual',
+        name: 'Manual proxy',
+        description: 'The proxy you type',
+        settings: _form('route.manual'),
+        references: const ['password_secret'],
+      ),
+    ],
+    routes: [
+      for (final way in networkWays.values)
+        RouteRow(
+          name: way.name!,
+          kind: way.kind!,
+          settings: way.settings,
+          usedBy: [
+            for (final MapEntry(:key, :value) in settingsOf.entries)
+              if (value.route == way.name) key,
+          ],
+        ),
+    ],
+  );
+
+  @override
+  Future<InstanceSaved> saveRoute(SavingRoute request) async {
+    networkWays.remove(request.previous);
+    networkWays[request.name!] = request;
+    return const InstanceSaved(Outcome.done);
+  }
+
+  @override
+  Future<InstanceSaved> removeRoute(String name) async {
+    networkWays.remove(name);
+    return const InstanceSaved(Outcome.done);
+  }
+
   /// What the last write was asked.
   Writing? wrote;
 

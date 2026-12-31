@@ -10,6 +10,7 @@ import 'src/instance_dialog.dart';
 import 'src/item_dialog.dart';
 import 'src/machines.dart';
 import 'src/programs.dart';
+import 'src/network.dart';
 import 'src/providers.dart';
 import 'src/quick.dart';
 import 'src/questions.dart';
@@ -99,6 +100,7 @@ class _ShellState extends State<Shell> {
           ),
           SettingsPart.agents => AgentsPage(vault: vault),
           SettingsPart.providers => ProvidersPage(vault: vault),
+          SettingsPart.network => NetworkPage(vault: vault),
         },
       ),
     ),

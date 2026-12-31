@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "http_proxy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "HTTP proxy",
+      "description": "The proxy of `http` addresses: `[scheme://][user[:password]@]host[:port]`.",
+      "x-section": "proxy",
+      "x-destination": true
+    },
+    "https_proxy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "HTTPS proxy",
+      "description": "The proxy of `https` addresses.",
+      "x-section": "proxy",
+      "x-destination": true
+    },
+    "all_proxy": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Any other proxy",
+      "description": "The proxy of every address the two above do not cover: an HTTP proxy, or `socks5://host:port`.",
+      "x-section": "proxy",
+      "x-destination": true
+    },
+    "no_proxy": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "title": "Hosts that go direct",
+      "description": "The hosts that go direct, in `NO_PROXY` form: names (a name covers its subdomains), `*.suffix`, networks (`10.0.0.0/8`), `host:port`, `<-loopback>` to send loopback through the proxy too.",
+      "x-section": "proxy",
+      "x-destination": true,
+      "default": []
+    },
+    "user": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "User name",
+      "description": "A login for every proxy that names none of its own.",
+      "x-section": "login"
+    },
+    "password_env": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Password variable",
+      "description": "The name of the host variable that holds that login's password: the password itself is never in the host's configuration.",
+      "x-section": "login"
+    },
+    "password_secret": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Password secret",
+      "description": "The id of the secret of the host's store that holds that login's password: the password itself is never in the host's configuration, and an extension that runs the proxy names the secret it made.",
+      "x-section": "login",
+      "x-secret-name": true
+    },
+    "negotiate": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "title": "Answer Negotiate login",
+      "description": "Whether a proxy that asks for Negotiate or NTLM is answered with the logon session.",
+      "x-section": "login",
+      "x-advanced": true,
+      "x-destination": true
+    },
+    "client_certificate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Client certificate",
+      "description": "`system`, `none`, or the path of a PEM file holding a certificate chain and its unencrypted private key.",
+      "x-section": "tls",
+      "x-advanced": true,
+      "x-destination": true
+    },
+    "ca_file": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Trust only this file",
+      "description": "Trust exactly the certificates of this PEM file, replacing the system's trust.",
+      "x-section": "tls",
+      "x-advanced": true,
+      "x-destination": true
+    },
+    "git_tls": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "title": "Git's TLS library",
+      "description": "`system` or `git`.",
+      "x-section": "tls",
+      "x-advanced": true,
+      "x-destination": true
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Its name.",
+      "default": ""
+    },
+    "previous": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The name it had, when it is renamed or edited; absent for a new one."
+    },
+    "kind": {
+      "type": "string",
+      "description": "Its kind's id.",
+      "default": ""
+    },
+    "settings": {
+      "description": "Its settings. The placeholder of [`Routes`] keeps what the file holds there."
+    }
+  },
+  "additionalProperties": false
+}

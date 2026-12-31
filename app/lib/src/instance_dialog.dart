@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/core.dart';
 import 'dialogs.dart';
+import 'network.dart';
 import 'reference_field.dart';
 import 'vault.dart';
 
@@ -23,11 +24,13 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
   List<ProviderRow> providers;
   InstanceForm? stored;
   var machines = const <Machine>[];
+  final Routes routes;
   final String folder;
   try {
     providers = await vault.core.providers();
     if (name != null) stored = await vault.core.instanceSettings(name);
     machines = (await vault.core.machines()).machines;
+    routes = await vault.core.routes();
     folder = vaultsFolder((await vault.core.config()).path);
   } on CoreFailure catch (failure) {
     if (context.mounted) {
@@ -50,6 +53,7 @@ Future<void> _open(BuildContext context, Vault vault, String? name) async {
       vault: vault,
       providers: offered,
       machines: machines,
+      routes: routes,
       stored: stored,
       folder: folder,
     ),
@@ -156,6 +160,7 @@ class InstanceDialog extends StatefulWidget {
     required this.providers,
     required this.folder,
     this.machines = const [],
+    this.routes,
     this.stored,
   });
 
@@ -167,6 +172,9 @@ class InstanceDialog extends StatefulWidget {
 
   /// The paired machines, one of which can keep the vault.
   final List<Machine> machines;
+
+  /// The ways to the network it can take; null offers none.
+  final Routes? routes;
 
   /// The vault changed, with its secrets replaced by a placeholder; null for a new one.
   final InstanceForm? stored;
@@ -186,6 +194,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
   late bool _passesOn = widget.stored?.passesOn ?? false;
   late bool _passesOnKeys = widget.stored?.passesOnKeys ?? false;
   late bool _signsSha1 = widget.stored?.signsSha1 ?? false;
+  late String _route = widget.stored?.route ?? '';
 
   /// One draft a type, so that what was typed is there when the person comes back to it.
   final _drafts = <String, FormModel?>{};
@@ -242,6 +251,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
         _passesOn != (stored?.passesOn ?? false) ||
         _passesOnKeys != (stored?.passesOnKeys ?? false) ||
         _signsSha1 != (stored?.signsSha1 ?? false) ||
+        _route != (stored?.route ?? '') ||
         _drafts.values.nonNulls.any(
           (each) => each.isChanged || each.pendingEntries.isNotEmpty,
         );
@@ -371,6 +381,7 @@ class _InstanceDialogState extends State<InstanceDialog> {
           passesOn: _asks == null ? null : _passesOn,
           passesOnKeys: _asks == null ? null : _passesOnKeys,
           signsSha1: _signsSha1,
+          route: _asks == null ? _route : '',
         ),
       );
     } on CoreFailure catch (failure) {
@@ -487,6 +498,21 @@ class _InstanceDialogState extends State<InstanceDialog> {
                     },
                   ),
                 ),
+              ),
+            ],
+          ),
+        if (widget.routes case final routes? when _asks == null)
+          ExpansionTile(
+            key: const Key('network'),
+            tilePadding: EdgeInsets.zero,
+            initiallyExpanded: _route.isNotEmpty,
+            title: const Text('Network'),
+            childrenPadding: const EdgeInsets.only(top: 4, bottom: 8),
+            children: [
+              RouteChoice(
+                routes: routes,
+                chosen: _route,
+                onChanged: (route) => setState(() => _route = route),
               ),
             ],
           ),

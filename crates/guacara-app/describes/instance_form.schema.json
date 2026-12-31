@@ -24,6 +24,13 @@
       ],
       "description": "The reference of the secret that unlocks it, when another instance holds it."
     },
+    "route": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The route its requests take, when it has one of its own."
+    },
     "passes_on": {
       "type": "boolean",
       "description": "Whether paired machines and programs reach another machine's items through this one.",

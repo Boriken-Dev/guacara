@@ -12,8 +12,8 @@ use guatiao::library::kind::{Describe, Kind};
 use crate::model::{
     Acting, Agents, BrowserSetup, Browsers, Config, Generating, InstanceForm, InstanceRow,
     Instances, Items, Listing, Looked, Machine, Machines, Nearby, PairingRequest, Places, Program,
-    Programs, Providers, Removing, Saved, SavingInstance, Serving, Sharing, SshKeys, Unlocking,
-    Ways, Web, Writing, Written,
+    Programs, Providers, Removing, Routes, Saved, SavingInstance, SavingRoute, Serving, Sharing,
+    SshKeys, Unlocking, Ways, Web, Writing, Written,
 };
 
 /// The kinds of this crate, for `guatiao::library::kind::kind_document`.
@@ -228,4 +228,14 @@ pub trait App: Send + Sync {
 
     /// The vaults that more than one way leads to, with the same content now. Other machines are asked for it.
     fn ways(&self) -> Result<Ways, ProviderError>;
+
+    /// The ways to the network a vault's requests can take: the kinds there are, and those configured.
+    fn routes(&self) -> Result<Routes, ProviderError>;
+
+    /// Checks a route, keeps it in the running library and writes the configuration file. The vaults that name one that is
+    /// renamed go with it, and are locked by that.
+    fn save_route(&self, request: SavingRoute) -> Result<Saved, ProviderError>;
+
+    /// Takes a route out. Refused, naming them, while vaults take it.
+    fn remove_route(&self, name: &str) -> Result<Saved, ProviderError>;
 }

@@ -8,7 +8,7 @@
       "x-sensitive": true,
       "format": "new-password",
       "title": "Password",
-      "description": "The password that opens the file."
+      "description": "It opens this vault, and nothing else does: if it is lost, so is what is in the vault."
     }
   },
   "additionalProperties": false,

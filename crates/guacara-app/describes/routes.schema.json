@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kinds": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id, what a route names."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name for people."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it does, in a line."
+          },
+          "settings": {
+            "description": "The JSON Schema of its settings."
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The settings that take a reference to where a secret is kept.",
+            "default": []
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Whether a vault may name it as it is, with no settings, and goes another way with it than without.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ]
+      },
+      "description": "What a route can be."
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name, what a vault names."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Its kind's id."
+          },
+          "settings": {
+            "description": "Its settings, with every secret replaced by the placeholder."
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The vaults that take it.",
+            "default": []
+          },
+          "why": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it cannot be taken, when that is known with nothing sent."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "settings"
+        ]
+      },
+      "description": "Those configured, by name."
+    },
+    "placeholder": {
+      "type": "string",
+      "description": "What stands where a secret is kept; given back where the person left it alone."
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "kinds",
+    "routes",
+    "placeholder"
+  ]
+}

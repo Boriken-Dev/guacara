@@ -171,6 +171,7 @@ enum SettingsPart {
   programs('Other programs', Icons.apps_outlined),
   scripts('Scripts', Icons.terminal_outlined),
   agents('Agents', Icons.smart_toy_outlined),
+  network('Network', Icons.lan_outlined),
   providers('Providers', Icons.extension_outlined);
 
   const SettingsPart(this.label, this.icon);

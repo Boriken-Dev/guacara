@@ -50,6 +50,9 @@ pub trait App: Send + Sync {
     fn announce_machines(&self, on: bool) -> Result<Saved, ProviderError>;            // name and port, on the local network (mDNS)
     fn save_serving(&self, request: Serving) -> Result<Saved, ProviderError>;         // the whole of it; it listens again
     fn ways(&self) -> Result<Ways, ProviderError>;                                    // the vaults more than one way leads to; asks other machines
+    fn routes(&self) -> Result<Routes, ProviderError>;                                // the ways to the network
+    fn save_route(&self, request: SavingRoute) -> Result<Saved, ProviderError>;       // a rename takes the vaults that name it along, and locks them
+    fn remove_route(&self, name: &str) -> Result<Saved, ProviderError>;               // refused while a vault takes it
     fn near(&self, listen: bool) -> Result<Nearby, ProviderError>;                    // who announces so; true: listens on, and those heard so far; false: stops
     fn machines(&self) -> Result<Machines, ProviderError>;
     fn save_machine(&self, request: Machine) -> Result<Saved, ProviderError>;         // by name; missing when not paired
@@ -132,9 +135,14 @@ pub struct Acted { pub outcome, pub why, pub needs_person, pub item: Option<Item
 pub struct Generating { pub length: u32 /* 20 */, pub lower, pub upper, pub digits, pub symbols: bool /* true */ }
 pub struct Generated { pub value: Secret<String> }
 pub struct InstanceForm { pub name, pub provider: String, pub settings: Value, pub placeholder: String, pub unlock_with: Option<String>,
-    pub passes_on, pub passes_on_keys, pub signs_sha1: bool }
+    pub route: Option<String>, pub passes_on, pub passes_on_keys, pub signs_sha1: bool }
 pub struct SavingInstance { pub name: String, pub previous: Option<String>, pub provider: String, pub settings: Option<Value>, pub unlock_with: Option<String>,
-    pub passes_on, pub passes_on_keys, pub signs_sha1: Option<bool> /* None: as it was */ }
+    pub route: Option<String> /* None: as it was; empty: the system's */, pub passes_on, pub passes_on_keys, pub signs_sha1: Option<bool> /* None: as it was */ }
+pub struct Routes { pub kinds: Vec<RouteKindRow>, pub routes: Vec<RouteRow>, pub placeholder: String }
+pub struct RouteKindRow { pub id, pub name: String, pub description: Option<String>, pub settings: Option<Value>, pub references: Vec<String>,
+    pub ready: bool /* a vault may name it as it is; false for `system`, which is what none means */ }
+pub struct RouteRow { pub name, pub kind: String, pub settings: Value, pub used_by: Vec<String>, pub why: Option<String> /* it cannot be taken */ }
+pub struct SavingRoute { pub name: String, pub previous: Option<String>, pub kind: String, pub settings: Option<Value> }
 pub struct Saved { pub outcome: Outcome, pub why: Option<String> }
 pub struct Sharing { pub keys, pub machines, pub programs, pub web: Served, pub question: Option<Request>, pub behind, pub same: u32,
     pub changes: u32 /* as in Browsers */ }

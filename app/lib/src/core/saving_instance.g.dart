@@ -13,6 +13,7 @@ final class SavingInstance {
     this.provider,
     this.settings,
     this.unlockWith,
+    this.route,
     this.passesOn,
     this.passesOnKeys,
     this.signsSha1,
@@ -42,6 +43,7 @@ final class SavingInstance {
         path,
         g.nullable(g.readString),
       ),
+      route: g.optional<String?>(map, 'route', path, g.nullable(g.readString)),
       passesOn: g.optional<bool?>(
         map,
         'passes_on',
@@ -78,6 +80,9 @@ final class SavingInstance {
   /// The reference of the secret that unlocks it.
   final String? unlockWith;
 
+  /// The route its requests take: empty for the system's own way. Absent leaves it as it was.
+  final String? route;
+
   /// Whether paired machines and programs reach another machine's items through this one. Absent leaves it as it was.
   final bool? passesOn;
 
@@ -94,6 +99,7 @@ final class SavingInstance {
     'provider': ?provider,
     'settings': ?settings,
     'unlock_with': ?unlockWith,
+    'route': ?route,
     'passes_on': ?passesOn,
     'passes_on_keys': ?passesOnKeys,
     'signs_sha1': ?signsSha1,
@@ -111,6 +117,7 @@ final class SavingInstance {
           g.equal(provider, other.provider) &&
           g.equal(settings, other.settings) &&
           g.equal(unlockWith, other.unlockWith) &&
+          g.equal(route, other.route) &&
           g.equal(passesOn, other.passesOn) &&
           g.equal(passesOnKeys, other.passesOnKeys) &&
           g.equal(signsSha1, other.signsSha1);
@@ -123,6 +130,7 @@ final class SavingInstance {
     provider,
     settings,
     unlockWith,
+    route,
     passesOn,
     passesOnKeys,
     signsSha1,
@@ -135,6 +143,7 @@ final class SavingInstance {
       'provider: $provider, '
       'settings: [any value], '
       'unlockWith: $unlockWith, '
+      'route: $route, '
       'passesOn: $passesOn, '
       'passesOnKeys: $passesOnKeys, '
       'signsSha1: $signsSha1)';

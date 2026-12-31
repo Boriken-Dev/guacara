@@ -28,6 +28,7 @@ Contributor orientation for `app/`: a Flutter app on caney and guatiao over the 
 | `lib/src/sharing.dart` | `SharingLink`: what programs and paired machines may use, and what each asks, asked twice a second while something is on |
 | `lib/src/questions.dart` | `Questions`: the dialog for whatever waits for the person, a browser, a program or a machine, one at a time |
 | `lib/src/plain_text.dart` | `Fact`, `Warnings`, `choices`: text of somebody else in a dialog, and its two ways out |
+| `lib/src/network.dart` | the settings page of the ways to the network, their dialog, and `RouteChoice` in a vault's dialog |
 | `lib/src/settings_page.dart` | `LoadedPageState`: a settings page over what the library keeps; `keep` says why a change was refused |
 | `lib/src/access.dart` | what a paired machine or a program may do (none, read, modify, full), chosen as it is let in and on its page |
 | `lib/src/ssh_keys.dart`, `lib/src/machines.dart`, `lib/src/programs.dart`, `lib/src/scripts.dart`, `lib/src/agents.dart` | the settings pages of those names; a paired machine's and a program's own page, the latter also a key's; a new key is shown in its dialog alone |
