@@ -9,10 +9,10 @@ use guacara_api::guatiao::library::kind::{kind_document, undescribed_kinds};
 use guacara_api::guatiao::{Alloc, FromValue, Map, Schema, ToValue, Value};
 use guacara_api::{
     Acted, Acting, ActionInfo, Caller, Carried, Carry, EnvVar, Fetch, Fetched, Field, FieldInfo,
-    Filed, Filing, Header, Host, ItemInfo, KINDS, Listed, Listing, Lock, LockState, Locking,
-    Looked, Looking, Outcome, Place, PlaceInfo, Placed, Placing, ProviderInfo, Ran, Read, Reading,
-    Removing, Run, SecretProvider, Signed, Signing, Stating, Unlocked, Unlocking, VaultInfo,
-    Vaulted, Vaulting, Writing, Written,
+    Filed, Filing, Header, Held, Holder, Holding, Host, ItemInfo, KINDS, Known, Listed, Listing,
+    Lock, LockState, Locking, Looked, Looking, News, Outcome, Place, PlaceInfo, Placed, Placing,
+    ProviderInfo, Ran, Read, Reading, Removing, Run, SecretProvider, Signed, Signing, Stating,
+    Unlocked, Unlocking, VaultInfo, Vaulted, Vaulting, Watched, Watching, Writing, Written,
 };
 use guatiao_serde::Presentation;
 use guatiao_serde::text::json;
@@ -26,7 +26,7 @@ fn table<K: ?Sized + Kind>() -> (&'static str, bool, u32) {
 }
 
 const PINNED: [(&str, bool, u32); 2] = [
-    ("guacara_secrets", false, 1_338_228_883),
+    ("guacara_secrets", false, 1_921_809_744),
     ("guacara_host", true, 3_604_731_069),
 ];
 
@@ -102,6 +102,13 @@ fn every_model_requires_the_keys_providers_send() {
         ("Vaulting", required::<Vaulting>()),
         ("VaultInfo", required::<VaultInfo>()),
         ("Vaulted", required::<Vaulted>()),
+        ("Holding", required::<Holding>()),
+        ("Holder", required::<Holder>()),
+        ("Held", required::<Held>()),
+        ("Known", required::<Known>()),
+        ("Watching", required::<Watching>()),
+        ("News", required::<News>()),
+        ("Watched", required::<Watched>()),
         ("Signing", required::<Signing>()),
         ("Signed", required::<Signed>()),
     ];
@@ -150,6 +157,13 @@ fn every_model_requires_the_keys_providers_send() {
         ("Vaulting", keys(&[])),
         ("VaultInfo", keys(&["state"])),
         ("Vaulted", keys(&["outcome"])),
+        ("Holding", keys(&[])),
+        ("Holder", keys(&["id"])),
+        ("Held", keys(&["outcome"])),
+        ("Known", keys(&[])),
+        ("Watching", keys(&[])),
+        ("News", keys(&["item"])),
+        ("Watched", keys(&["outcome"])),
         ("Signing", keys(&[])),
         ("Signed", keys(&["outcome"])),
     ];
@@ -236,6 +250,13 @@ fn schemas() -> String {
     schema::<Vaulting>(&mut map, "Vaulting");
     schema::<VaultInfo>(&mut map, "VaultInfo");
     schema::<Vaulted>(&mut map, "Vaulted");
+    schema::<Holding>(&mut map, "Holding");
+    schema::<Holder>(&mut map, "Holder");
+    schema::<Held>(&mut map, "Held");
+    schema::<Known>(&mut map, "Known");
+    schema::<Watching>(&mut map, "Watching");
+    schema::<News>(&mut map, "News");
+    schema::<Watched>(&mut map, "Watched");
     schema::<Signing>(&mut map, "Signing");
     schema::<Signed>(&mut map, "Signed");
     let mut text = json::to_string_pretty(&Value::from(map), Presentation::new()).expect("written");
