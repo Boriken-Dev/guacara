@@ -267,6 +267,10 @@ pub struct ServeSettings {
     pub certificate: Option<PathBuf>,
     /// The PEM file with that certificate's key. Absent, it is in the same file.
     pub certificate_key: Option<PathBuf>,
+    /// The browser extensions and web pages that may connect over `ws`, `wss` and `webtransport`, as `chrome-extension://ID`; `*` for
+    /// any. Absent, Guácara's own extension in Chrome, Edge and Chromium; the settings of the one in Firefox show its address. A browser
+    /// is paired like any other machine, whatever this says.
+    pub browser_origins: Option<Vec<String>>,
     /// Whether the local network is told that this machine shares vaults, by its name and its port, while it listens for
     /// others. Everybody there can read that; who may connect stays the same.
     pub announce: bool,
@@ -319,6 +323,10 @@ impl ServeSettings {
                 .clone()
                 .or_else(|| guacara_link::Identity::default_path().ok())
                 .map(|identity| identity.with_file_name("webtransport.pem")),
+            origins: self
+                .browser_origins
+                .clone()
+                .unwrap_or_else(|| vec![guacara_link::EXTENSION_ORIGIN.to_owned()]),
             links: most(self.most_links, usual.links),
             links_of_a_peer: most(self.most_links_of_one, usual.links_of_a_peer),
         }
