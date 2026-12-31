@@ -14,11 +14,11 @@ dependencies:
   caney:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: 1d82068d747ac8448bcacf7483b79fec8032ca2d
+      ref: 6287f21dad14b54fbc913a91d9e632575b04a07b
   caney_forms:
     git:
       url: https://github.com/Boriken-Dev/caney.git
-      ref: 1d82068d747ac8448bcacf7483b79fec8032ca2d
+      ref: 6287f21dad14b54fbc913a91d9e632575b04a07b
       path: packages/caney_forms
   # The mark and the drawing behind the unlock page: caney draws its own with it.
   flutter_svg: ^2.3.0
@@ -30,12 +30,12 @@ dependencies:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 3a959b56d49f66cedc98d57bb57cbece2f6ec61f
+      ref: 59714ff29dde2e8a1213852ddb50d562cb200518
   guatiao_flutter:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_flutter
-      ref: 3a959b56d49f66cedc98d57bb57cbece2f6ec61f
+      ref: 59714ff29dde2e8a1213852ddb50d562cb200518
 
 # guatiao_flutter names these two as released packages: all three are of one commit.
 dependency_overrides:
@@ -43,12 +43,12 @@ dependency_overrides:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao
-      ref: 3a959b56d49f66cedc98d57bb57cbece2f6ec61f
+      ref: 59714ff29dde2e8a1213852ddb50d562cb200518
   guatiao_intake:
     git:
       url: https://github.com/Boriken-Dev/guatiao.git
       path: bindings/dart/guatiao_intake
-      ref: 3a959b56d49f66cedc98d57bb57cbece2f6ec61f
+      ref: 59714ff29dde2e8a1213852ddb50d562cb200518
 
 dev_dependencies:
   flutter_test:
