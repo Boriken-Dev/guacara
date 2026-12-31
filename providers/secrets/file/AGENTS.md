@@ -23,6 +23,7 @@ pub const ADD_PASSWORD: &str = "add_password";
 pub const CHANGE_PASSWORD: &str = "change_password";
 pub const REMOVE_PASSWORD: &str = "remove_password";
 pub const PASSPHRASE: &str = "passphrase";       // the label of the password set_up makes
+pub const KEY: &str = "key";                     // the label of the slot made for the setting `key`
 ```
 
 The settings derive `ToValue`, `FromValue`, `Schema`, `Debug`, `Clone`, `PartialEq` and `Eq`; an unknown key is
@@ -40,6 +41,8 @@ base64. It touches no file.
   - the file's directory is not there: unavailable, unless `create` is set and the directory above it is there;
   - the file is not there and `create` is set: locked, `takes_secret` false, with the action `set_up`; `unlock`
     answers `Locked` and every item call answers `Locked`;
+  - the same with `key`: unlocked and empty, with the action `set_up`; the first write makes the file, opened by the key
+    and no password, and `set_up` makes one that both open;
   - the file is not there and `create` is not set: unavailable;
   - the file is there and not open: locked, `takes_secret` true.
 - **Unlock and lock.** `unlock` takes a password and tries the file's password slots; a wrong one, or none, is

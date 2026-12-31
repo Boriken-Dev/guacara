@@ -237,6 +237,63 @@ fn a_key_opens_it_whenever_it_is_used_until_it_is_locked_by_hand() {
     assert!(lock.takes_secret);
 }
 
+/// An instance with a key that may make its file.
+fn self_made(path: &std::path::Path, key: [u8; 32]) -> FileStore {
+    let mut settings = FileSettings::new(path);
+    settings.create = true;
+    settings.key = Some(STANDARD.encode(key).into());
+    FileStore::try_from(settings).expect("built")
+}
+
+#[test]
+fn with_a_key_the_first_write_makes_the_file_and_nobody_types_a_password() {
+    let scratch = Scratch::new("self-made");
+    let path = scratch.0.join("folder").join("items.sealed");
+    let store = self_made(&path, [0x55; 32]);
+    assert_eq!(state(&store).state, LockState::Unlocked);
+    assert_eq!(get(&store, "item").outcome, Outcome::Missing);
+    assert!(!path.exists(), "asking makes nothing");
+    assert_eq!(put(&store, "item", "value", None).outcome, Outcome::Done);
+
+    let again = self_made(&path, [0x55; 32]);
+    assert_eq!(get(&again, "item").fields[0].value.expose(), "value");
+    let other = self_made(&path, [0x66; 32]);
+    assert_eq!(get(&other, "item").outcome, Outcome::Locked);
+    assert_eq!(put(&other, "item", "x", None).outcome, Outcome::Locked);
+}
+
+#[test]
+fn set_up_with_a_key_makes_a_file_both_open() {
+    let scratch = Scratch::new("both");
+    let store = self_made(&scratch.file(), [0x55; 32]);
+    let done = act(&store, SET_UP, Some(map(&[("password", PASSWORD)])));
+    assert_eq!(done.outcome, Outcome::Done);
+    assert_eq!(put(&store, "item", "value", None).outcome, Outcome::Done);
+    let keyed = self_made(&scratch.file(), [0x55; 32]);
+    assert_eq!(get(&keyed, "item").outcome, Outcome::Done);
+    let typed = instance(&scratch.file());
+    assert_eq!(unlock(&typed, Some(PASSWORD)).outcome, Outcome::Done);
+}
+
+#[test]
+fn instances_with_one_key_that_make_the_file_at_once_lose_nothing() {
+    let scratch = Scratch::new("made-at-once");
+    let stores: Vec<FileStore> = (0..4)
+        .map(|_| self_made(&scratch.file(), [0x55; 32]))
+        .collect();
+    thread::scope(|scope| {
+        for (n, store) in stores.iter().enumerate() {
+            scope.spawn(move || {
+                let written = put(store, &format!("w{n}"), "value", None);
+                assert_eq!(written.outcome, Outcome::Done);
+            });
+        }
+    });
+    for n in 0..stores.len() {
+        assert_eq!(get(&stores[0], &format!("w{n}")).outcome, Outcome::Done);
+    }
+}
+
 #[test]
 fn it_locks_itself_after_locks_after_secs() {
     let scratch = Scratch::new("timeout");

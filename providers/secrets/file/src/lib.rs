@@ -28,7 +28,7 @@ mod kept;
 mod own;
 mod settings;
 
-pub use own::{ADD_PASSWORD, CHANGE_PASSWORD, PASSPHRASE, REMOVE_PASSWORD, SET_UP};
+pub use own::{ADD_PASSWORD, CHANGE_PASSWORD, KEY, PASSPHRASE, REMOVE_PASSWORD, SET_UP};
 pub use settings::FileSettings;
 
 use book::{Book, Changed};
@@ -79,7 +79,7 @@ enum Closed {
     NoDirectory,
     /// The file is not there, and the instance does not make it.
     NoFile,
-    /// The file is not there, and `set_up` makes it.
+    /// The file is not there, and `set_up` makes it, or the first write of an instance that has a key.
     NotMade,
     /// The file is there and not open.
     Locked,
@@ -307,10 +307,18 @@ impl FileStore {
         }
     }
 
+    /// Whether a file that is not made counts as an empty one, which the first write makes: the instance has the key to open
+    /// it with, and nobody locked it.
+    fn makes_itself(&self, state: &State) -> bool {
+        self.key.is_some() && !state.locked_by_hand
+    }
+
     /// The items as the file holds them now, or why they cannot be had.
     fn load(&self, state: &mut State) -> Result<Result<Book, Closed>, ProviderError> {
+        let makes_itself = self.makes_itself(state);
         let opened = match self.opened(state)? {
             Ok(opened) => opened,
+            Err(Closed::NotMade) if makes_itself => return Ok(Ok(Book::default())),
             Err(closed) => return Ok(Err(closed)),
         };
         match opened.sealed.read() {
@@ -340,6 +348,11 @@ impl FileStore {
             if !changed {
                 return Ok(Ok(answer));
             }
+            if state.open.is_none() && self.makes_itself(state) {
+                self.make_with_key(state, caller)?;
+                // Another writer may have made the file and put items in it: the change is applied to what is there.
+                continue;
+            }
             book.mark()?;
             let bytes = book.encode()?;
             let Some(opened) = state.open.as_mut() else {
@@ -367,9 +380,12 @@ impl FileStore {
                 lock.locks_in = opened.until.map(seconds_until);
                 lock
             }
-            Err(Closed::NotMade) => {
-                Lock::locked(Closed::NotMade.why(), false).with_actions(own::closed_actions())
+            Err(Closed::NotMade) => if self.makes_itself(state) {
+                Lock::unlocked()
+            } else {
+                Lock::locked(Closed::NotMade.why(), false)
             }
+            .with_actions(own::closed_actions()),
             Err(Closed::Locked) => Lock::locked(Closed::Locked.why(), true),
             Err(closed) => Lock::unavailable(closed.why()),
         })
