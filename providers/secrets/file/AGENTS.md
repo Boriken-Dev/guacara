@@ -18,7 +18,14 @@ pub struct FileSettings { pub path: PathBuf, pub create: bool, pub locks_after_s
                           pub key: Option<Secret<String>> }
 FileSettings::new(path: impl Into<PathBuf>) -> FileSettings   // every other setting at its default
 
+#[derive(Provider)]   // id "temporary", name "Temporary", config = TemporarySettings
+pub struct Temporary { /* private */ }          // SecretProvider; Debug; the same store over bytes in memory
+impl TryFrom<TemporarySettings> for Temporary { type Error = ProviderError; }
+
+pub struct TemporarySettings { pub locks_after_secs: Option<u64> }   // Default
+
 pub const SET_UP: &str = "set_up";
+pub const SET_PASSWORD: &str = "set_password";   // Temporary's alone
 pub const ADD_PASSWORD: &str = "add_password";
 pub const CHANGE_PASSWORD: &str = "change_password";
 pub const REMOVE_PASSWORD: &str = "remove_password";
@@ -75,6 +82,21 @@ base64. It touches no file.
   `Locked` and drops what it held; the new password opens it again.
 - **Faults** name the setting `path`, never a value: unreadable or unwritable file, a file that does not verify,
   a file that is not a sealed file this provider opens, or a payload that is not this provider's items.
+
+## `Temporary`
+
+A `FileStore` whose sealed file is bytes in the instance's own memory: no disk, no host. Everything above holds for it except:
+
+- **How long it keeps.** As long as the instance lives. Two instances share nothing, and a host that builds the instance again
+  (its settings changed, or the program started again) gets an empty one.
+- **Without a password**, as it is built: open, under a random master key that no slot kept by anyone opens. `describe` says it
+  does not lock, `lock` and `unlock` are unsupported, `state` offers `set_password` alone and any other action is a bad value.
+- **With one.** `set_password` (input `password`; `Conflict` when there is one) encrypts the items again under a new master key
+  that only the password opens. From then on it locks, unlocks and offers the password actions as `FileStore` does. A host that
+  kept the answer of `describe` from before asks it again.
+- `locks_after_secs` counts from the moment it has a password; 0 is a bad value.
+- **What the encryption is worth.** While it is open its master key is in the same memory as the items' ciphertext, so whoever
+  can read the whole of the program's memory can read the items. Locked, the key is gone and the password is needed.
 
 ## Actions
 

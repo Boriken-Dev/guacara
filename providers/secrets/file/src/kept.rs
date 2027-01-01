@@ -1,4 +1,4 @@
-//! The sealed file where the host keeps it: taken from it as a call begins, and given back when the call wrote it.
+//! The sealed file in memory: for good, or for a call, taken from the host as it begins and given back when it wrote.
 
 use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -9,7 +9,7 @@ use guacara_api::guatiao::{FromValue, Value};
 use guacara_api::{Filed, Filing, Host};
 use guacara_sealed::Kept;
 
-/// The file for the length of a call. Its bytes are as sealed as on a disk.
+/// The file's bytes, as sealed as on a disk.
 #[derive(Default)]
 pub(crate) struct Lent(Mutex<Held>);
 

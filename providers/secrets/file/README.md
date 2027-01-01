@@ -23,6 +23,8 @@ instances or processes on one file see each other's writes and lose none.
   it opens itself whenever it is used, until it is locked by hand.
 - Every call reads the file again, so a write by another instance is seen on the next call; a write that meets
   another writer's change reads the file again and tries again.
+- A second provider, `Temporary`: the same store with its sealed file in memory and never on a disk, for items that
+  are to be gone when the program ends. It is open from the start, and can be given a password, which lets it lock.
 
 ## Installation
 
@@ -32,7 +34,7 @@ cargo add guacara-secrets-file --git https://github.com/Boriken-Dev/guacara
 
 The library has no Cargo features and depends on `guacara-api`, `guacara-sealed`, `base64` and `zeroize`. A host that
 loads providers from files loads the plugin crate `guacara-secrets-file-plugin`, which offers `FileStore` with the id
-`file`.
+`file` and `Temporary` with the id `temporary`.
 
 ## Quick start
 
@@ -83,12 +85,16 @@ assert_eq!(read.fields[0].value.expose(), "ghp_example");
 
 An unknown key is refused.
 
+`Temporary` has one setting, `locks_after_secs`: how long after it was opened it locks itself, once it has a password.
+
 ## API overview
 
 | Item | Purpose |
 | --- | --- |
 | `FileStore` | the provider, `SecretProvider` and a Guatiao provider with the id `file` |
 | `FileSettings` | its settings |
+| `Temporary`, `TemporarySettings` | the provider with the id `temporary`, and its settings |
+| `SET_PASSWORD` | the action that gives a `Temporary` its first password |
 | `SET_UP`, `ADD_PASSWORD`, `CHANGE_PASSWORD`, `REMOVE_PASSWORD`, `PASSPHRASE` | the action names, and the label of the first password |
 
 ## What the file protects, and what it does not
@@ -99,6 +105,14 @@ An unknown key is refused.
   tell. While an instance holds it open, an older copy put in its place is a fault, until the instance is locked and
   unlocked again. A host that wants to notice a rollback across opens keeps the write counter elsewhere.
 - On Unix the file is made readable by its owner only; on Windows it takes its directory's access list.
+
+## What `Temporary` protects, and what it does not
+
+- Nothing of it is written by the provider, and its items are encrypted in memory except while a call uses them. The system
+  may still write a program's memory to its page file.
+- While it is open, the key is in the same memory: a program that can read all of this one's memory can read the items.
+  Locked with a password, the key is gone.
+- It is empty again when the program ends, and when the host builds the instance again because its settings changed.
 
 ## Development
 

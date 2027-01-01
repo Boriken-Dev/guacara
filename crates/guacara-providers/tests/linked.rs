@@ -20,6 +20,7 @@ fn the_providers_built_in_are_offered_in_order_and_available() {
         (cfg!(feature = "system"), "system"),
         (cfg!(feature = "bitwarden"), "bitwarden"),
         (cfg!(feature = "remote"), "remote"),
+        (cfg!(feature = "temporary"), "temporary"),
         (cfg!(feature = "memory"), "guacara_secrets_memory"),
     ]
     .into_iter()

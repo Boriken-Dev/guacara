@@ -13,7 +13,7 @@ exclude = [".*", "*.local.*"]
 [dependencies]
 guacara = { workspace = true, features = ["config-file", "http", "cache-file", "installation", "serve", "near", "rest", "routes"] }
 # Every provider the app offers.
-guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote", "memory"] }
+guacara-providers = { workspace = true, features = ["file", "system", "bitwarden", "remote", "temporary", "memory"] }
 guacara-api = { workspace = true }
 # The link a browser's extension asks for a login over, and the app's own key for it.
 guacara-browser = { workspace = true, features = ["library"] }

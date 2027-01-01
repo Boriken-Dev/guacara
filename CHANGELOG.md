@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- A vault kept encrypted in memory and gone when the program ends: the provider `temporary`, in the command and the app. Given a
+  password, it can be locked.
 - A Bitwarden vault asks for the two-step code once, and then only when the server wants a new one, in the command, the app and the
   browser extension. `remember_two_step = false` asks at every sign-in.
 - A provider may have its host keep a small piece for it across restarts: `Host::keep`, `Builder::keeps`.

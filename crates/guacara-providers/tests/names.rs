@@ -39,6 +39,8 @@ fn no_provider_is_named_outside_its_own_folder() {
         "\"remote\"",
         "'remote'",
         "'file'",
+        "\"temporary\"",
+        "'temporary'",
         "id == \"file\"",
     ];
     let mut named = Vec::new();

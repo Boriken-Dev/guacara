@@ -65,7 +65,7 @@ guacara-api = { git = "https://github.com/Boriken-Dev/guacara" }
 | Feature | Adds | Needed for |
 | --- | --- | --- |
 | `guacara-api/testing` | `NoHost` and the contract suite | testing a provider or a host |
-| `guacara-providers/<name>` | a provider built in: `file`, `system`, `bitwarden`, `remote`, `memory` | a host that does not load it from a file |
+| `guacara-providers/<name>` | a provider built in: `file`, `system`, `bitwarden`, `remote`, `temporary`, `memory` | a host that does not load it from a file |
 | `guacara/ssh-agent` | an SSH agent over the keys the instances hold | serving SSH keys |
 | `guacara/peers` | the agent, reads and changes for paired machines | serving other machines |
 | `guacara/config-file` | `Settings::from_file` (`guacara.cfg`: TOML, or JSON by a first line `#!json`) | reading a configuration file |
@@ -94,8 +94,8 @@ suite::run_all(&guacara_secrets_memory::Memory::new(), &Setup::new());
 | `guacara-secrets-system-plugin` | that provider as a library a host loads |
 | `guacara-secrets-bitwarden` | the provider over a Bitwarden or Vaultwarden server's API |
 | `guacara-secrets-bitwarden-plugin` | that provider as a library a host loads |
-| `guacara-secrets-file` | the provider that keeps items in a sealed file |
-| `guacara-secrets-file-plugin` | that provider as a library a host loads |
+| `guacara-secrets-file` | the provider that keeps items in a sealed file, and the one that keeps them encrypted in memory |
+| `guacara-secrets-file-plugin` | those providers as a library a host loads |
 | `guacara-secrets-remote` | the provider over another Guácara, of another machine or shared on this computer |
 | `guacara-secrets-remote-plugin` | that provider as a library a host loads |
 | `guacara-link` | the paired link between two machines |

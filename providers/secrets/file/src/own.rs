@@ -17,7 +17,9 @@ pub const ADD_PASSWORD: &str = "add_password";
 pub const CHANGE_PASSWORD: &str = "change_password";
 /// The action that removes a password, offered while the file is open.
 pub const REMOVE_PASSWORD: &str = "remove_password";
-/// The label of the password `set_up` makes.
+/// The action that gives a [`crate::Temporary`] its first password, offered until it has one.
+pub const SET_PASSWORD: &str = "set_password";
+/// The label of the password `set_up` and `set_password` make.
 pub const PASSPHRASE: &str = "passphrase";
 
 /// The label of the key slot made for an instance's own key.
@@ -31,6 +33,19 @@ pub(crate) struct SetUp {
     #[schema(
         title = "Password",
         description = "It opens this vault, and nothing else does: if it is lost, so is what is in the vault.",
+        format = "new-password"
+    )]
+    password: Secret<String>,
+}
+
+/// What `set_password` is given.
+#[derive(FromValue, Schema)]
+#[map(crate = ::guacara_api::guatiao)]
+struct SetPassword {
+    /// The password that opens the vault from now on.
+    #[schema(
+        title = "Password",
+        description = "With it this vault can be locked. Nothing else opens it then: if it is lost, so is what is in the vault.",
         format = "new-password"
     )]
     password: Secret<String>,
@@ -97,6 +112,22 @@ pub(crate) fn open_actions() -> Vec<ActionInfo> {
 /// The actions offered while the file is not made.
 pub(crate) fn closed_actions() -> Vec<ActionInfo> {
     vec![action(SET_UP, "Make the vault", SetUp::schema().ok())]
+}
+
+/// The actions offered while a vault in memory has no password.
+pub(crate) fn first_actions() -> Vec<ActionInfo> {
+    vec![action(
+        SET_PASSWORD,
+        "Set a password",
+        SetPassword::schema().ok(),
+    )]
+}
+
+/// The password `set_password` is given.
+pub(crate) fn first_password(request: &Acting) -> Result<Secret<String>, ProviderError> {
+    let input: SetPassword = input(request, "set_password takes a password")?;
+    password(&input.password)?;
+    Ok(input.password)
 }
 
 fn input<T: FromValue>(request: &Acting, what: &'static str) -> Result<T, ProviderError> {

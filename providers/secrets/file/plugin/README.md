@@ -7,11 +7,11 @@
 
 The [sealed-file provider](https://github.com/Boriken-Dev/guacara/tree/main/providers/secrets/file) as a library a host
 loads. **It is a `cdylib` and nothing else**: one `providers!` line that exports the Guatiao entry symbol and offers
-`FileStore` with the id `file`.
+`FileStore` with the id `file` and `Temporary`, the same store kept in memory, with the id `temporary`.
 
 ## Features
 
-- One provider of the kind `guacara_secrets`, built from the settings `guacara-secrets-file` documents.
+- Two providers of the kind `guacara_secrets`, each built from the settings `guacara-secrets-file` documents.
 
 ## Installation
 
@@ -26,7 +26,7 @@ so cargo builds its library beside them.
 
 ## Quick start
 
-A host maps the library with Guatiao's `Registry::load_file`, finds the offer `file` among
+A host maps the library with Guatiao's `Registry::load_file`, finds the offer `file` or `temporary` among
 `registry.offers::<dyn SecretProvider>()` and calls `offer.instantiate(&settings)`.
 
 ## API overview

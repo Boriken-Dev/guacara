@@ -9,6 +9,7 @@ Development documentation lives with the source at <https://github.com/Boriken-D
 | `system` | `system` | off |
 | `bitwarden` | `bitwarden` (needs a host that offers `fetch`) | off |
 | `remote` | `remote` | off |
+| `temporary` | `temporary` (items sealed in memory, gone when the program ends) | off |
 | `memory` | `guacara_secrets_memory` | off |
 
 ```rust

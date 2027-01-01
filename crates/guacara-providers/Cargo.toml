@@ -20,6 +20,8 @@ system = ["dep:guacara-secrets-system"]
 bitwarden = ["dep:guacara-secrets-bitwarden"]
 # The provider over another machine's Guácara, offered as `remote`.
 remote = ["dep:guacara-secrets-remote"]
+# The sealed file with its bytes in memory, offered as `temporary`: gone when the program ends.
+temporary = ["dep:guacara-secrets-file"]
 # The memory provider, offered as `guacara_secrets_memory`: for demonstrations and tests.
 memory = ["dep:guacara-secrets-memory"]
 

@@ -10,7 +10,7 @@ It ships inside the package and is self-contained. Development documentation liv
 
 MSRV 1.89, edition 2024. The program is `guacara` (`src/bin/guacara.rs`, which only parses and installs the log
 subscriber); each subcommand is a module. It offers the providers of `guacara-providers` (`file`, `system`, `bitwarden`,
-`remote`) and those of the libraries the configuration names, and treats none apart. The crate forbids `unsafe`.
+`remote`, `temporary`) and those of the libraries the configuration names, and treats none apart. The crate forbids `unsafe`.
 
 ## The library behind the program
 

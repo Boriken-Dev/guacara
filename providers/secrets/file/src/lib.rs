@@ -27,9 +27,13 @@ mod book;
 mod kept;
 mod own;
 mod settings;
+mod temporary;
 
-pub use own::{ADD_PASSWORD, CHANGE_PASSWORD, KEY, PASSPHRASE, REMOVE_PASSWORD, SET_UP};
+pub use own::{
+    ADD_PASSWORD, CHANGE_PASSWORD, KEY, PASSPHRASE, REMOVE_PASSWORD, SET_PASSWORD, SET_UP,
+};
 pub use settings::FileSettings;
+pub use temporary::{Temporary, TemporarySettings};
 
 use book::{Book, Changed, What};
 use kept::Lent;
@@ -52,8 +56,10 @@ const RETRIES: usize = 32;
 )]
 pub struct FileStore {
     path: PathBuf,
-    /// The file while a call lasts, where the host keeps it instead of a disk.
+    /// The file where it is not on a disk: the host's while a call lasts, or held here for good.
     lent: Option<Arc<Lent>>,
+    /// Whether `lent` is taken from the host for each call and given back.
+    at_the_host: bool,
     create: bool,
     locks_after: Option<Duration>,
     key: Option<Zeroizing<[u8; 32]>>,
@@ -132,6 +138,7 @@ impl TryFrom<FileSettings> for FileStore {
         Ok(Self {
             // A browser has no disk.
             lent: cfg!(target_family = "wasm").then(Arc::default),
+            at_the_host: cfg!(target_family = "wasm"),
             path: settings.path,
             create: settings.create,
             locks_after: settings.locks_after_secs.map(Duration::from_secs),
@@ -202,6 +209,7 @@ impl FileStore {
     pub fn at_the_host(settings: FileSettings) -> Result<Self, ProviderError> {
         let mut store = Self::try_from(settings)?;
         store.lent = Some(Arc::default());
+        store.at_the_host = true;
         Ok(store)
     }
 
@@ -217,7 +225,7 @@ impl FileStore {
         job: impl FnOnce(&mut State) -> Result<T, ProviderError>,
     ) -> Result<T, ProviderError> {
         let mut state = self.state();
-        let Some(lent) = &self.lent else {
+        let Some(lent) = self.lent.as_ref().filter(|_| self.at_the_host) else {
             return job(&mut state);
         };
         let name = self.path.to_string_lossy();
@@ -303,8 +311,13 @@ impl FileStore {
     fn opening(&self, sealed: Sealed) -> Opened {
         Opened {
             sealed,
-            until: self.locks_after.map(|after| Instant::now() + after),
+            until: self.until(),
         }
+    }
+
+    /// When what is opened now locks itself.
+    fn until(&self) -> Option<Instant> {
+        self.locks_after.map(|after| Instant::now() + after)
     }
 
     /// Whether a file that is not made counts as an empty one, which the first write makes: the instance has the key to open

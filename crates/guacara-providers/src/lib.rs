@@ -21,6 +21,8 @@ pub fn all() -> Vec<Linked> {
         ("guacara-bitwarden", bitwarden::library),
         #[cfg(feature = "remote")]
         ("guacara-remote", remote::library),
+        #[cfg(feature = "temporary")]
+        ("guacara-temporary", temporary::library),
         #[cfg(feature = "memory")]
         ("guacara-memory", memory::library),
     ]
@@ -59,6 +61,15 @@ mod remote {
         id = "guacara-secrets-remote",
         version = ::core::env!("CARGO_PKG_VERSION"),
         providers = [guacara_secrets_remote::Remote],
+    );
+}
+
+#[cfg(feature = "temporary")]
+mod temporary {
+    guacara_api::guatiao::local_providers!(
+        id = "guacara-secrets-temporary",
+        version = ::core::env!("CARGO_PKG_VERSION"),
+        providers = [guacara_secrets_file::Temporary],
     );
 }
 
