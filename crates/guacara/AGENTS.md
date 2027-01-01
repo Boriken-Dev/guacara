@@ -45,6 +45,7 @@ Builder::asker(self, impl Asker + 'static) -> Self   // optional
 Builder::waits_for_window(self, Duration, impl Fn(&str) + Send + Sync + 'static) -> Self  // see 3. of a locked answer; without it nothing waits
 Builder::shares(self, identity: impl Into<PathBuf>) -> Self   // feature `share`; see "Other programs of this computer"
 Builder::installation(self, file: impl Into<PathBuf>) -> Self   // feature `installation`: a UUID made there once, given to instances whose provider marks a setting `installation_id` and whose settings leave it out
+Builder::keeps(self, folder: impl Into<PathBuf>) -> Self   // where `Host::keep` keeps a provider's pieces, a file each, this user's alone, gone with the instance; without it the program's own host is asked
 Builder::reads_settings(self, impl Fn(&str) -> Result<Secret<String>, String> + Send + Sync + 'static) -> Self  // what the program's own reference (`file:…`) in a sensitive setting stands for; the error never quotes it
 Builder::clock(self, impl Fn() -> Instant + Send + Sync + 'static) -> Self  // what the cache counts with; for tests
 Builder::build(self) -> Result<Guacara, Error>   // Error::Loop only

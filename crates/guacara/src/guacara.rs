@@ -6,11 +6,6 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use core::time::Duration;
 #[cfg(not(target_family = "wasm"))]
 use std::path::Path;
-#[cfg(any(
-    feature = "installation",
-    feature = "share",
-    not(target_family = "wasm")
-))]
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -31,6 +26,7 @@ use crate::cache::Cache;
 use crate::error::Error;
 #[cfg(not(target_family = "wasm"))]
 use crate::host::ProcessHost;
+use crate::keeps::{Keeps, Scope};
 use crate::report::{InstanceInfo, ProviderEntry, Report};
 use crate::settings::{CacheSettings, InstanceSettings, Settings};
 use crate::unlock::Window;
@@ -51,7 +47,7 @@ pub(crate) struct Slot {
     built: Mutex<Option<Arc<dyn SecretProvider>>>,
     /// Raised when the instance was removed or replaced on one handle: another may still be using it, and nothing it
     /// reads there is kept.
-    gone: AtomicBool,
+    pub(crate) gone: AtomicBool,
     /// The secret its `unlock_with` gave last that did not open it, so that it is not sent again and again.
     refused: Mutex<Option<Refused>>,
 }
@@ -112,6 +108,7 @@ pub struct Guacara {
     settings_reader: Option<SettingsReader>,
     #[cfg(feature = "installation")]
     installation: Option<Arc<crate::installation::Installation>>,
+    pub(crate) keeps: Option<Arc<Keeps>>,
     /// The desktop app that is asked for what is locked here.
     pub(crate) share: Option<Arc<crate::share::Share>>,
     #[cfg(feature = "sign")]
@@ -163,6 +160,7 @@ pub struct Builder {
     settings_reader: Option<SettingsReader>,
     #[cfg(feature = "installation")]
     installation: Option<PathBuf>,
+    keeps: Option<PathBuf>,
     #[cfg(feature = "share")]
     share: Option<PathBuf>,
 }
@@ -188,6 +186,7 @@ impl Guacara {
             settings_reader: None,
             #[cfg(feature = "installation")]
             installation: None,
+            keeps: None,
             #[cfg(feature = "share")]
             share: None,
         }
@@ -745,6 +744,10 @@ impl Guacara {
         }
         if let Some(old) = old {
             old.gone.store(true, Ordering::SeqCst);
+            let provider = &old.settings.provider;
+            if *provider != self.instances[name].settings.provider {
+                self.drop_pieces(provider, name);
+            }
         }
         self.forget_kept(name);
         Ok(())
@@ -790,7 +793,15 @@ impl Guacara {
             })?;
         slot.gone.store(true, Ordering::SeqCst);
         self.forget_kept(name);
+        self.drop_pieces(&slot.settings.provider, name);
         Ok(slot.settings.clone())
+    }
+
+    /// Removes what was kept for an instance of `provider` ([`Builder::keeps`]).
+    fn drop_pieces(&self, provider: &str, name: &str) {
+        if let Some(keeps) = &self.keeps {
+            keeps.drop_all(&Scope::new(provider, name));
+        }
     }
 }
 
@@ -882,6 +893,14 @@ impl Builder {
         self
     }
 
+    /// Keeps in `folder` what a provider asks to have again after a restart ([`guacara_api::Host::keep`]), such as what spares the
+    /// person a second step at the next login: a file for each piece, for this user alone, not encrypted, gone with its instance.
+    /// Without this the program's own host is asked, under a name that holds the provider's and the instance's.
+    pub fn keeps(mut self, folder: impl Into<PathBuf>) -> Self {
+        self.keeps = Some(folder.into());
+        self
+    }
+
     /// How this program reads a sensitive setting that is not a `secret:` reference: what a reference of its own
     /// configuration stands for (a file, a credential), or why it is refused, in words that never hold what was written. It is
     /// called when an instance is built or checked, and what it answers is kept in wiped memory. Without this such a text is
@@ -947,6 +966,7 @@ impl Builder {
             installation: self
                 .installation
                 .map(|file| Arc::new(crate::installation::Installation::new(file))),
+            keeps: self.keeps.map(|folder| Arc::new(Keeps::new(folder))),
             #[cfg(feature = "share")]
             share: self
                 .share

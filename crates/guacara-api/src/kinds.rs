@@ -52,6 +52,17 @@ pub trait Host: Send + Sync {
         let _ = filing;
         Err(unsupported("this host keeps no files"))
     }
+
+    /// Reads or replaces a small piece the host keeps for this instance of the provider from one start to the next, and answers a
+    /// [`Filed`](crate::Filed) as a value, in memory that is wiped; what [`Filing::forget`] names is kept no longer. A name is the
+    /// provider's own, of ASCII letters, digits, `-` and `_`: no other instance reads what is under it, and it goes when the
+    /// instance is removed. It is kept for the person alone, yet not encrypted, so nothing belongs here that opens a vault by
+    /// itself. The default: unsupported, and a provider goes on without.
+    #[sensitive]
+    fn keep(&self, piece: Filing) -> Result<Value, ProviderError> {
+        let _ = piece;
+        Err(unsupported("this host keeps nothing for a provider"))
+    }
 }
 
 /// A provider of secrets. One instance is one configuration of one provider: one vault, one store.

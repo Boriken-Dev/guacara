@@ -52,13 +52,16 @@ pub(crate) const PAGE: u32 = 1000;
 
 /// What the file with the id of this installation ends in: the command's name for it too, so both are one device to a server.
 const INSTALLATION: &str = "installation";
+/// What the folder with what providers keep ends in, the command's too: a login is remembered for both.
+const KEPT: &str = "kept";
 
 /// The library over every provider the app has built in.
-/// `config` is the configuration's file, beside which the id of this installation is kept.
+/// `config` is the configuration's file, beside which the id of this installation and what providers keep are.
 fn builder(config: &Path) -> guacara::Builder {
     Guacara::builder()
         .libraries(guacara_providers::all())
         .installation(config.with_extension(INSTALLATION))
+        .keeps(config.with_extension(KEPT))
 }
 
 fn caller() -> Caller {

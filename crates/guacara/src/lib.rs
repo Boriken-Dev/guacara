@@ -22,6 +22,7 @@ mod host;
 pub mod inject;
 #[cfg(feature = "installation")]
 mod installation;
+mod keeps;
 #[cfg(feature = "peers")]
 mod may;
 #[cfg(feature = "mcp")]

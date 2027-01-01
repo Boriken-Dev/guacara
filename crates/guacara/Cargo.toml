@@ -13,7 +13,7 @@ exclude = [".*", "*.local.*"]
 [features]
 default = []
 # The cache's offline copy in a sealed file (`cache.file`).
-cache-file = ["dep:guacara-sealed", "dep:base64", "dep:zeroize"]
+cache-file = ["dep:guacara-sealed", "dep:base64"]
 # `ProcessHost::fetch`: HTTP exchanges through the system's proxy and certificate verifier (coqui-syshttp, ureq).
 http = ["dep:coqui-syshttp", "dep:rustls", "dep:ureq"]
 # `Settings::routes`: an instance's requests take a route of their own, such as a proxy (`batey-net`).
@@ -25,7 +25,7 @@ inject = ["dep:getrandom", "dep:process-wrap"]
 # `Guacara::sign` for the keys providers let be read: OpenSSH keys, signed with inside this process.
 sign = ["dep:ssh-key", "dep:signature", "dep:rsa"]
 # `guacara::ssh_agent`: the SSH agent protocol over those keys, on a socket or a named pipe only this user opens.
-ssh-agent = ["sign", "dep:ssh-agent-lib", "dep:ssh-encoding", "dep:coqui-transport-pipe", "dep:zeroize"]
+ssh-agent = ["sign", "dep:ssh-agent-lib", "dep:ssh-encoding", "dep:coqui-transport-pipe"]
 # `guacara::peers`: that agent and reads of secrets for paired machines, over a proven link.
 peers = ["ssh-agent", "share", "dep:batey"]
 # `guacara::serve`: sharing what a program holds with this computer's programs, paired machines and SSH clients, a person asked.
@@ -34,7 +34,7 @@ serve = ["peers", "dep:sysinfo"]
 near = ["dep:batey", "batey/near", "dep:sysinfo"]
 # `guacara::rest`: the same over HTTP on this computer's own address, for programs with a key and no link; and the tools
 # of `mcp` there, for an agent with a key.
-rest = ["serve", "mcp", "dep:axum", "dep:tokio", "dep:coqui-access-kit", "dep:zeroize"]
+rest = ["serve", "mcp", "dep:axum", "dep:tokio", "dep:coqui-access-kit"]
 # `Builder::shares`: a locked instance is read through the desktop app of this user, where it is open.
 share = ["dep:guacara-link"]
 # The tool server for agents (`guacara::mcp`: the Model Context Protocol over standard input and output, JSON by Guatiao).
@@ -107,7 +107,7 @@ coqui-access-kit = { workspace = true, optional = true }
 sysinfo = { workspace = true, optional = true }
 guacara-sealed = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
-zeroize = { workspace = true, optional = true }
+zeroize = { workspace = true }
 anycfg = { workspace = true, optional = true, features = ["edit"] }
 guatiao-serde = { workspace = true, optional = true, features = ["anycfg", "toml", "json"] }
 getrandom = { workspace = true, optional = true }

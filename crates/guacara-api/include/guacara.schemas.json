@@ -2935,7 +2935,7 @@
     "properties": {
       "name": {
         "type": "string",
-        "description": "The file's name, as the provider's settings give it.",
+        "description": "The file's name, as the provider's settings give it, or the piece's.",
         "default": ""
       },
       "content": {
@@ -2945,7 +2945,7 @@
         ],
         "writeOnly": true,
         "x-sensitive": true,
-        "description": "What to put in its place, making it when it is not there. Absent, it is read."
+        "description": "What to put in its place, making it when it is not there. Absent, it is read. A piece with nothing in it is forgotten."
       }
     },
     "additionalProperties": false

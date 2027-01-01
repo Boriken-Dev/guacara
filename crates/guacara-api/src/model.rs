@@ -1774,7 +1774,8 @@ impl Carried {
     }
 }
 
-/// One use of a file the host keeps, for [`Host::file`](crate::Host::file).
+/// One use of a file the host keeps, for [`Host::file`](crate::Host::file), or of a piece it keeps for the provider, for
+/// [`Host::keep`](crate::Host::keep).
 ///
 /// **The contract.** The host keeps the bytes as they are and in no other place, for the program it runs in alone. A
 /// replacement is whole: what is read after a fault is what was there before.
@@ -1782,9 +1783,9 @@ impl Carried {
 #[map(default)]
 #[non_exhaustive]
 pub struct Filing {
-    /// The file's name, as the provider's settings give it.
+    /// The file's name, as the provider's settings give it, or the piece's.
     pub name: String,
-    /// What to put in its place, making it when it is not there. Absent, it is read.
+    /// What to put in its place, making it when it is not there. Absent, it is read. A piece with nothing in it is forgotten.
     pub content: Option<Secret<Buffer>>,
 }
 
@@ -1805,6 +1806,12 @@ impl Filing {
             name: name.into(),
             content: Some(Secret::new(Buffer::new(content))),
         }
+    }
+
+    /// Forgets the piece `name`, for [`Host::keep`](crate::Host::keep).
+    #[must_use]
+    pub fn forget(name: impl Into<String>) -> Self {
+        Self::write(name, &[])
     }
 }
 

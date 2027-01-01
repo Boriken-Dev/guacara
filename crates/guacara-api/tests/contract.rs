@@ -27,7 +27,7 @@ fn table<K: ?Sized + Kind>() -> (&'static str, bool, u32) {
 
 const PINNED: [(&str, bool, u32); 2] = [
     ("guacara_secrets", false, 1_921_809_744),
-    ("guacara_host", true, 3_604_731_069),
+    ("guacara_host", true, 2_889_064_085),
 ];
 
 #[test]

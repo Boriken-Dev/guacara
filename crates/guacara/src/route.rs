@@ -1,11 +1,15 @@
 //! The host as one instance is lent it: the program's own, with that instance's route for its requests.
 
 use alloc::collections::BTreeMap;
+use core::sync::atomic::Ordering;
 
+use guacara_api::error::unsupported;
 use guacara_api::guatiao::Value;
 use guacara_api::guatiao::library::ProviderError;
-use guacara_api::{Caller, Carry, Fetch, Filing, Host, Run};
+use guacara_api::{Answer, Caller, Carry, Fetch, Filing, Host, Run};
 
+use crate::guacara::Slot;
+use crate::keeps::Scope;
 use crate::settings::RouteSettings;
 use crate::{Error, Guacara};
 
@@ -43,6 +47,8 @@ impl Routes {
 /// The host for one call to one instance.
 pub(crate) struct Lent<'a> {
     guacara: &'a Guacara,
+    instance: String,
+    slot: Option<&'a Slot>,
     route: Option<&'a str>,
     caller: Caller,
 }
@@ -66,6 +72,19 @@ impl Host for Lent<'_> {
     fn file(&self, filing: Filing) -> Result<Value, ProviderError> {
         self.guacara.host.file(filing)
     }
+
+    fn keep(&self, mut piece: Filing) -> Result<Value, ProviderError> {
+        let slot = self
+            .slot
+            .filter(|slot| !slot.gone.load(Ordering::SeqCst))
+            .ok_or_else(|| unsupported("nothing is kept for an instance that is not there"))?;
+        let scope = Scope::new(&slot.settings.provider, &self.instance);
+        piece.name = scope.piece(&piece.name)?;
+        match &self.guacara.keeps {
+            Some(keeps) => keeps.keep(&piece)?.to_answer(),
+            None => self.guacara.host.keep(piece),
+        }
+    }
 }
 
 fn refused(route: &str, why: impl Into<String>) -> Error {
@@ -81,6 +100,8 @@ impl Guacara {
         let slot = self.instances.get(instance);
         Lent {
             guacara: self,
+            instance: instance.to_owned(),
+            slot: slot.map(AsRef::as_ref),
             route: slot.and_then(|slot| slot.settings.route.as_deref()),
             caller: caller.clone(),
         }
