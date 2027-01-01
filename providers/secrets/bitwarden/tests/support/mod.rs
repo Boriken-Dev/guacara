@@ -150,6 +150,8 @@ struct Inner {
     /// Whether the server's JSON keys start with a capital, as Bitwarden's own server writes many of them.
     pascal: bool,
     expires_in: u64,
+    /// The account's revision; `None` is a server that does not tell it.
+    revision: Option<i64>,
     access: Vec<String>,
     refresh: Vec<String>,
     issued: u32,
@@ -701,6 +703,7 @@ impl Server {
                 token_holds_keys: true,
                 pascal: false,
                 expires_in: 3600,
+                revision: Some(1_700_000_000_000),
                 access: Vec::new(),
                 refresh: Vec::new(),
                 issued: 0,
@@ -734,6 +737,11 @@ impl Server {
 
     pub fn speak_pascal(&self) {
         self.inner().pascal = true;
+    }
+
+    /// The account's vault changed, or with `None` the server stops telling when it did.
+    pub fn set_revision(&self, revision: Option<i64>) {
+        self.inner().revision = revision;
     }
 
     /// Every access token given so far stops working.
@@ -1038,7 +1046,8 @@ impl Host for Server {
             assert_eq!(fetch.method, "POST");
             return self.token(&form);
         }
-        if path.ends_with("sync?excludeDomains=true") {
+        let revision = path.ends_with("accounts/revision-date");
+        if revision || path.ends_with("sync?excludeDomains=true") {
             assert_eq!(fetch.method, "GET");
             let bearer = fetch
                 .headers
@@ -1051,6 +1060,13 @@ impl Host for Server {
                 .is_some_and(|token| self.inner().access.iter().any(|known| known == token));
             if !known {
                 return Fetched::new(401, b"").to_answer();
+            }
+            if revision {
+                let told = self.inner().revision;
+                return match told {
+                    Some(told) => Fetched::new(200, told.to_string().as_bytes()).to_answer(),
+                    None => Fetched::new(404, SERVER_WORDS.as_bytes()).to_answer(),
+                };
             }
             if mode == Mode::Oversized {
                 let limit = fetch.max_response_bytes.expect("a limit is named");

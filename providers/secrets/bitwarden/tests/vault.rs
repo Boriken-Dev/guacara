@@ -340,11 +340,43 @@ fn a_configured_password_unlocks_once_for_many_reads() {
     }
     assert_eq!(server.count("token:password"), 1);
     assert_eq!(server.count("accounts/prelogin"), 1);
+}
+
+#[test]
+fn the_vault_is_fetched_again_only_when_the_account_changed() {
+    let (p, server) = with_password();
+    for _ in 0..3 {
+        assert!(!list(&p, &server, None, None).items.is_empty());
+    }
+    assert_eq!(server.count("sync?excludeDomains=true"), 1);
+    assert_eq!(server.count("accounts/revision-date"), 3);
+
+    server.set_revision(Some(1_700_000_000_001));
+    for _ in 0..2 {
+        assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    }
+    assert_eq!(server.count("sync?excludeDomains=true"), 2);
+
+    server.set_revision(None);
+    for _ in 0..2 {
+        assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    }
     assert_eq!(
         server.count("sync?excludeDomains=true"),
-        3,
-        "with no ttl_secs each read fetches the vault"
+        4,
+        "a server that does not tell the revision is synced with each call"
     );
+}
+
+#[test]
+fn a_lock_forgets_the_kept_vault() {
+    let (p, server) = with_password();
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    p.lock(guacara_api::Locking::default(), &server)
+        .expect("locks");
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+    assert_eq!(read(&p, &server, FORGE, &[]).outcome, Outcome::Done);
+    assert_eq!(server.count("sync?excludeDomains=true"), 2);
 }
 
 #[test]

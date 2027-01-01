@@ -297,6 +297,16 @@ pub(crate) struct Vault {
     pub collections: Option<Vec<Collection>>,
 }
 
+/// What asking for the account's revision ended as.
+pub(crate) enum Revised {
+    /// When the account's vault last changed, in milliseconds.
+    At(i64),
+    /// The server does not say: only a sync tells what the vault holds.
+    Unknown,
+    /// The access token was refused: renew it and ask again.
+    Expired,
+}
+
 /// What a sync call ended as.
 pub(crate) enum Synced {
     Done(Vault),
@@ -552,18 +562,35 @@ impl Client<'_> {
         }
     }
 
-    /// The vault: the account's profile and every item, encrypted.
-    pub(crate) fn sync(&self, access: &Secret<String>) -> Result<Synced, Fail> {
-        let mut fetch = Fetch::new(
-            "GET",
-            format!("{}/sync?excludeDomains=true", self.endpoints.api),
-        );
+    /// A `GET` of the API's `path` with the access token.
+    fn authorized(&self, path: &str, access: &Secret<String>) -> Fetch {
+        let mut fetch = Fetch::new("GET", format!("{}/{path}", self.endpoints.api));
         fetch.headers = self.headers();
         let mut bearer = Zeroizing::new(String::from("Bearer "));
         bearer.push_str(access.expose());
         fetch
             .headers
             .push(Header::new("Authorization", bearer.as_str()));
+        fetch
+    }
+
+    /// When the account's vault last changed, which tells whether a kept one is still what the server has.
+    pub(crate) fn revision(&self, access: &Secret<String>) -> Result<Revised, Fail> {
+        let fetch = self.authorized("accounts/revision-date", access);
+        let fetched = self.exchange(fetch, SMALL_ANSWER)?;
+        Ok(match fetched.status {
+            200 => core::str::from_utf8(fetched.body.expose())
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .map_or(Revised::Unknown, Revised::At),
+            401 => Revised::Expired,
+            _ => Revised::Unknown,
+        })
+    }
+
+    /// The vault: the account's profile and every item, encrypted.
+    pub(crate) fn sync(&self, access: &Secret<String>) -> Result<Synced, Fail> {
+        let fetch = self.authorized("sync?excludeDomains=true", access);
         let fetched = self.exchange(fetch, SYNC_ANSWER)?;
         match fetched.status {
             200 => read(fetched.body.expose()).map(Synced::Done),

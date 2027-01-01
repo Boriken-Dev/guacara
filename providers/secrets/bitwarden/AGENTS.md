@@ -25,7 +25,7 @@ pub struct BitwardenSettings {                  // Default; ToValue, FromValue, 
     pub client_secret: Option<Secret<String>>,
     pub device_id: Option<String>,              // a UUID; made per instance when absent
     pub timeout_secs: u64,                      // 60
-    pub ttl_secs: Option<u64>,                  // keep the encrypted vault; ask_again_in
+    pub ttl_secs: Option<u64>,                  // use the kept vault unasked; ask_again_in
 }
 ```
 
@@ -73,7 +73,9 @@ organisation whose key the account does not hold is left out. Places cannot be w
   again with the next call.
 - Key derivation runs on every unlock and every login: PBKDF2 with the account's iterations or Argon2id with its
   memory (up to 1 GiB).
-- With no `ttl_secs` the whole encrypted vault is fetched for every call.
+- The encrypted vault is kept in memory until `lock`. With no `ttl_secs` every call asks the server for the account's
+  revision (`accounts/revision-date`) and fetches the vault again only when that changed, or when the server does not
+  tell it.
 - An unlock that needs a second step holds it for ten minutes.
 - A folder named as an organisation shares its place, which is described as the organisation.
 - The plugin library offers one provider; build instances from a configuration.

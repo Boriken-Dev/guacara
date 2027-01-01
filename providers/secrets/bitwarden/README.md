@@ -68,7 +68,7 @@ guacara get --show secret:vault/6b1e4f2a-...#password
 | `client_id`, `client_secret` | none | a personal API key, to log in without two-step login; set together; the master password still unlocks |
 | `device_id` | made per instance | the UUID the instance gives the server as its device; not a secret. The command and the app keep one for you (`guacara.installation`); a program that uses the library does with `Builder::installation`. Without either each instance is a new device to the server, which may ask to confirm it by e-mail |
 | `timeout_secs` | `60` | how long one exchange with the server may take |
-| `ttl_secs` | none | how long the encrypted vault is kept in memory before it is fetched again, and how long a host may keep what it read (`ask_again_in`); a code's own end wins when sooner. Absent: the vault is fetched for every call |
+| `ttl_secs` | none | how long the encrypted vault is used before the server is asked whether it changed, and how long a host may keep what it read (`ask_again_in`); a code's own end wins when sooner. Absent: the server is asked with every call |
 
 An unknown key is refused.
 
@@ -81,7 +81,9 @@ An unknown key is refused.
 - **Two-step login.** An `unlock` that needs a code answers `needs_input` with a form (`code`) and a token; the next
   `unlock` carries the token and the code. A configured password with two-step login and no API key answers `locked`
   until a caller gives the code. Duo and WebAuthn cannot be answered: log in with an API key.
-- **Reads see the vault as the server has it**, or as it was when last fetched within `ttl_secs`.
+- **Reads see the vault as the server has it**, or as it was within the last `ttl_secs`. The encrypted vault stays in
+  memory until `lock`; a call asks the server for the account's revision, and the vault is downloaded again only when
+  that changed or the server does not tell it.
 - **No write.** `can_write` is false: `write` and `remove` are unsupported. Items are made in a Bitwarden client.
 - **Ids.** A name is not an id: a read of anything but a Bitwarden id (8-4-4-4-12 hexadecimal digits) is `missing`
   and the server is not asked.

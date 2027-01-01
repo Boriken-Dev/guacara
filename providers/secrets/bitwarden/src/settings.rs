@@ -91,11 +91,11 @@ pub struct BitwardenSettings {
         advanced
     )]
     pub timeout_secs: u64,
-    /// How many seconds the encrypted vault is kept in memory before it is fetched again, and how long a host may
-    /// keep what it read (`Read::ask_again_in`). Absent: fetched for every call, and no `ask_again_in`.
+    /// How many seconds the encrypted vault is used before the server is asked whether it changed, and how long a host may
+    /// keep what it read (`Read::ask_again_in`). Absent: asked with every call, and no `ask_again_in`.
     #[schema(
         title = "Keep the vault for",
-        description = "How long the downloaded vault is kept before it is fetched again. Leave empty to fetch it every time.",
+        description = "How long the downloaded vault is used before the server is asked whether it changed. Leave empty to ask every time; it is downloaded again only when it changed.",
         format = "seconds",
         advanced
     )]

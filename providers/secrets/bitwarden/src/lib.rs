@@ -32,7 +32,7 @@ mod totp;
 
 pub use settings::BitwardenSettings;
 
-use api::{Cipher, Client, Endpoints, Grant, Granted, Synced, Token, Vault};
+use api::{Cipher, Client, Endpoints, Grant, Granted, Revised, Synced, Token, Vault};
 use crypto::{CryptoError, EncString, Kdf, MasterKey, SymmetricKey};
 use item::{Item, TOTP, host_of, is_item_id};
 use places::Directory;
@@ -86,7 +86,10 @@ struct Keys {
 
 /// The encrypted vault, as the server last gave it.
 struct Kept {
+    /// When it was last known to be what the server has.
     at: Instant,
+    /// The account's revision, asked before the vault was fetched: a change in between shows as a newer one.
+    revision: Option<i64>,
     vault: Vault,
 }
 
@@ -120,6 +123,15 @@ struct State {
     /// What the configured password or API key led to when the login did not go through: neither is sent again until a caller
     /// unlocks, since a server counts refused logins and mails a code for each.
     stopped: Option<Stopped>,
+}
+
+impl State {
+    /// The server refused the access token: the next use renews it.
+    fn end_access(&mut self) {
+        if let Some(login) = &mut self.login {
+            login.ends = Instant::now();
+        }
+    }
 }
 
 /// Why the configured login is not tried again.
@@ -776,23 +788,36 @@ impl Bitwarden {
         stopped.into()
     }
 
-    /// Fetches the vault and keeps it.
+    /// Keeps the vault as the server has it: the one already kept when the account's revision is still the same, else
+    /// one fetched now.
     fn fetch_vault(&self, client: &Client<'_>, state: &mut State) -> Result<(), Fail> {
         for _ in 0..2 {
             let access = self.access(client, state)?;
+            let revision = match client.revision(&access)? {
+                Revised::At(revision) => Some(revision),
+                Revised::Unknown => None,
+                Revised::Expired => {
+                    state.end_access();
+                    continue;
+                }
+            };
+            if let Some(kept) = &mut state.kept
+                && revision.is_some()
+                && kept.revision == revision
+            {
+                kept.at = Instant::now();
+                return Ok(());
+            }
             match client.sync(&access)? {
                 Synced::Done(vault) => {
                     state.kept = Some(Kept {
                         at: Instant::now(),
+                        revision,
                         vault,
                     });
                     return Ok(());
                 }
-                Synced::Expired => {
-                    if let Some(login) = &mut state.login {
-                        login.ends = Instant::now();
-                    }
-                }
+                Synced::Expired => state.end_access(),
             }
         }
         Err(Fail::Unreachable(
@@ -819,7 +844,8 @@ impl Bitwarden {
         }
     }
 
-    /// Runs `call` over the vault and the keys, fetching the vault when none is kept or it is older than `ttl_secs`.
+    /// Runs `call` over the vault and the keys. A kept vault is used without asking the server for `ttl_secs`, and after
+    /// that, or with none set, for as long as the account's revision is the same.
     fn with_vault<T>(
         &self,
         host: &dyn Host,
@@ -841,11 +867,7 @@ impl Bitwarden {
         let (Some(keys), Some(kept)) = (keys.as_mut(), kept.as_ref()) else {
             return Err(Fail::Locked("the vault is locked".to_owned()));
         };
-        let result = call(&kept.vault, keys, login.as_ref());
-        if self.ttl.is_none() {
-            state.kept = None;
-        }
-        result
+        call(&kept.vault, keys, login.as_ref())
     }
 
     /// The item `id` and the key that opens it, when the vault holds it and it is not in the trash.

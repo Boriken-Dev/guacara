@@ -109,7 +109,7 @@
       "maximum": 18446744073709551615,
       "format": "seconds",
       "title": "Keep the vault for",
-      "description": "How long the downloaded vault is kept before it is fetched again. Leave empty to fetch it every time.",
+      "description": "How long the downloaded vault is used before the server is asked whether it changed. Leave empty to ask every time; it is downloaded again only when it changed.",
       "x-advanced": true
     }
   },
