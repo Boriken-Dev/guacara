@@ -147,7 +147,7 @@ const asked = {
   async drop({ id }) {
     await keeper.forget(id);
     await own.drop(id);
-    await files.remove(id);
+    await files.drop(id);
     return null;
   },
   unlock: ({ id, secret, input, token }) => askOwn(id, { op: "unlock", secret, input, token }),

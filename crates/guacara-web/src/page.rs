@@ -29,7 +29,7 @@ extern "C" {
     /// Takes `message` to the machine `head` names, and answers how many bytes `taken` gives for it.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn carry(head: &[u8], message: Vec<u8>) -> u32;
-    /// Reads the file `name`, or puts `content` in its place, and answers how many bytes `taken` gives for it.
+    /// Reads the file `name`, or puts `content` in its place, where nothing in it removes the file, and answers how many bytes `taken` gives for it.
     #[wasm_bindgen(js_namespace = guacaraPage)]
     fn file(name: &str, content: Option<Vec<u8>>) -> u32;
     /// Asks the person, and answers a choice, or a number below zero as [`verdict`] reads it.
@@ -173,6 +173,10 @@ impl Host for Page {
         let (back, content) = brought(file(&filing.name, content))?;
         // The status is 200 with what was read, and another for none.
         Filed::holding((back.status == 200).then_some(&content[..])).to_answer()
+    }
+
+    fn keep(&self, piece: Filing) -> Result<Value, ProviderError> {
+        self.file(piece)
     }
 }
 

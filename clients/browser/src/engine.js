@@ -65,7 +65,7 @@ export function around(allowed, { far, files, ask = fetch } = {}) {
           const bytes = await files.read(name);
           return bytes ? keep({ status: 200 }, bytes) : keep({ status: 404 });
         }
-        await files.write(name, content);
+        await (content.length ? files.write(name, content) : files.remove(name));
         return keep({ status: 204 });
       } catch {
         return keep({ fault: "not_kept" });

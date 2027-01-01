@@ -1,5 +1,6 @@
 // The vault files this browser keeps, each under the id of its vault. What is in one is encrypted: its password
-// opens it.
+// opens it. What a provider asks to have again, such as what spares a second step at the next login, is under
+// `<the vault's id>/<piece>` as it is: it opens no vault by itself.
 
 const STORE = "files";
 
@@ -34,3 +35,7 @@ export const write = (name, bytes) => within("readwrite", (files) => files.put(b
 export const remove = (name) => within("readwrite", (files) => files.delete(name));
 /** The names of all of them. */
 export const names = () => within("readonly", (files) => files.getAllKeys());
+/** Removes the file of the vault `id` and all its provider kept. */
+export async function drop(id) {
+  for (const name of await names()) if (name === id || name.startsWith(`${id}/`)) await remove(name);
+}

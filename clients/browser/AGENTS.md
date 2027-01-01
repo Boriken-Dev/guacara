@@ -9,7 +9,7 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 | `src/background.js` | Chrome's worker and Firefox's background page: the only part that talks to the app or reads a tab's address |
 | `src/sources.js` | each paired app and each vault of the browser's own as one: who is asked for logins, and whose answer is whose |
 | `src/own.js` | what is stored of the browser's own vaults: name, provider, settings, the id for servers, the minutes |
-| `src/files.js` | the encrypted vault files this browser keeps, in IndexedDB, each under its vault's id |
+| `src/files.js` | the encrypted vault files this browser keeps, in IndexedDB, each under its vault's id, and what a provider keeps (`Host::keep`) under `<id>/` |
 | `src/keeper.js` | the open vaults, one worker each; ending a worker locks its vault |
 | `src/keeping.js`, `src/keeper-page.js` | where the keeper is: a page nobody sees in Chrome, the background page in Firefox |
 | `src/vault-worker.js`, `src/engine.js` | one vault: the library in WebAssembly, and the only `fetch` there is |
@@ -48,6 +48,7 @@ Contributor orientation for `clients/browser/`. `README.md` has the setup, the p
 - This browser's key for other machines is one the browser does not give out, in IndexedDB. A PIN is in the form until it is spent.
 - A field for a new file's path is not shown: the browser names the file by the vault's id. Only the vault's worker writes a file that
   is there; the settings page puts one in for a new vault, reads one to save a copy, and the background deletes it with its vault.
+- What a provider keeps is not encrypted and opens nothing by itself; it goes with its vault too.
 - A new permission needs its line and its reason in `README.md`; no host is in the manifest's `host_permissions`, and one a
   vault needs is asked for by name when it is unlocked.
 - Tests use a profile of their own, never the person's, and write no registry.

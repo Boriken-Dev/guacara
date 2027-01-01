@@ -40,8 +40,7 @@ export class Keeper {
     let kept = this.#open.get(vault.id);
     if (!kept) {
       kept = this.#begin(vault.id);
-      const { id: _, ...given } = vault;
-      kept.opened = this.#send(kept, { op: "open", ...given });
+      kept.opened = this.#send(kept, { op: "open", ...vault });
     }
     const opened = await kept.opened;
     if (opened.error) {

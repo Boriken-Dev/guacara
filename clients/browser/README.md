@@ -69,7 +69,7 @@ Firefox: `node tools/build.mjs firefox`, then `about:debugging`, **This Firefox*
 | `nativeMessaging` | to start `guacara native-host`, the way to the app |
 | `activeTab` | the address and the page of the tab in front, only after your click or shortcut there |
 | `scripting` | to look for the fields in that tab, fill them, and read them when you press **Save this login** |
-| `storage` | the settings of its own vaults, an id it gives their servers, its own keys and each paired app's public id and name; no password, and no login but in an encrypted vault file |
+| `storage` | the settings of its own vaults, an id it gives their servers, its own keys and each paired app's public id and name; no password, and no login but in an encrypted vault file; what a server gives to remember a two-step sign-in, which opens nothing without the master password |
 | `unlimitedStorage` | so that the browser does not clear away a vault it keeps itself when the disk is short |
 | `offscreen` | Chrome only: a page nobody sees, where the open vaults are while the extension's worker sleeps |
 | a server's address | asked for when a vault is first unlocked, for that server alone |

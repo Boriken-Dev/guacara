@@ -38,7 +38,7 @@ test("the providers say what they are set up with", { skip }, async () => {
 test("a vault is opened, unlocked, listed and read, and forgets all when it is locked", { skip }, async () => {
   const { providers } = await ask({ op: "providers" });
   const { id: provider } = providers.find(({ settings }) => settings.properties.email);
-  const open = { op: "open", name: "mine", provider, settings: settings(), installation: null };
+  const open = { op: "open", name: "mine", provider, settings: settings(), installation: null, id: null };
   const opened = await ask(open);
   assert.equal(opened.error ?? null, null);
   assert.equal(opened.lock.state, "locked");
@@ -74,4 +74,42 @@ test("a vault is opened, unlocked, listed and read, and forgets all when it is l
 
   assert.equal((await ask({ op: "lock" })).lock.state, "locked");
   assert.equal((await ask({ op: "ask", request: { op: "logins", url: site } })).answer.outcome, "locked");
+});
+
+test("the code of a second step is asked for once, and again when what was kept is gone", { skip }, async () => {
+  const server = await standIn("two-step");
+  const kept = new Map();
+  const files = {
+    read: async (name) => kept.get(name),
+    write: async (name, bytes) => void kept.set(name, bytes),
+    remove: async (name) => void kept.delete(name),
+  };
+  let started = 0;
+  /** The vault in an engine just started, and how unlocking it with the master password alone ends. */
+  const unlocked = async (id) => {
+    const glue = await import(`file://${loader.replaceAll("\\", "/")}?again=${(started += 1)}`);
+    const ask = await start(glue, readFileSync(join(root, "engine/guacara_web_bg.wasm")), around(async () => true, { files }));
+    const { providers } = await ask({ op: "providers" });
+    const { id: provider } = providers.find(({ settings }) => settings.properties.email);
+    const settings = { server: server.server, email: server.email, allow_http: true };
+    await ask({ op: "open", id, name: "mine", provider, settings, installation: null });
+    return { ask, ...(await ask({ op: "unlock", secret: server.master })).unlocked };
+  };
+  try {
+    const first = await unlocked("v1");
+    assert.equal(first.outcome, "needs_input");
+    const [field] = Object.keys(first.form.properties);
+    const { unlocked: done } = await first.ask({ op: "unlock", token: first.token, input: { [field]: server.code } });
+    assert.equal(done.outcome, "done");
+    assert.ok(kept.size > 0);
+    for (const name of kept.keys()) assert.match(name, /^v1\/[^/]+$/);
+    assert.ok(![...kept.values()].some((bytes) => Buffer.from(bytes).includes(server.master)), "no password is kept");
+
+    assert.equal((await unlocked("v1")).outcome, "done");
+    assert.equal((await unlocked("v2")).outcome, "needs_input", "another vault has its own");
+    kept.clear();
+    assert.equal((await unlocked("v1")).outcome, "needs_input");
+  } finally {
+    server.stop();
+  }
 });

@@ -10,9 +10,10 @@ export const loader = join(root, "engine/guacara_web.js");
 /** Why a test of the engine is not run here, or false. */
 export const unbuilt = existsSync(loader) ? false : "the engine is not built: node tools/build.mjs engine";
 
-/** Starts it, as `GUACARA_STAND_IN` names it built or else building it: its address, what opens its account, `stop`. */
-export async function standIn() {
-  const child = spawn(process.env.GUACARA_STAND_IN || build(), { stdio: ["pipe", "pipe", "inherit"] });
+/** Starts it, as `GUACARA_STAND_IN` names it built or else building it: its address, what opens its account, `stop`.
+ * With `two-step` among `args` its account asks for a code too. */
+export async function standIn(...args) {
+  const child = spawn(process.env.GUACARA_STAND_IN || build(), args, { stdio: ["pipe", "pipe", "inherit"] });
   const said = await new Promise((resolve) => child.stdout.once("data", resolve));
   return { ...JSON.parse(said), stop: () => child.stdin.end() };
 }

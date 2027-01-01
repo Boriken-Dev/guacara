@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use guacara::{Guacara, InstanceSettings, Settings};
+use guacara_api::error::unsupported;
 use guacara_api::{
     Acted, Acting, Caller, Carry, Fetch, Filing, Host, Lock, ProviderInfo, Run, SettingUse,
     Unlocked, Unlocking,
@@ -33,6 +34,8 @@ pub enum Question {
     Open {
         /// What the vault is called.
         name: String,
+        /// The vault's own id, under which the page keeps what its provider asks to have again. Without one nothing is kept.
+        id: Option<String>,
         /// The provider's id.
         provider: String,
         /// The provider's settings.
@@ -109,23 +112,40 @@ impl Reply {
     }
 }
 
-struct Lent(Arc<dyn Host>);
+struct Lent {
+    host: Arc<dyn Host>,
+    vault: Option<String>,
+}
 
 impl Host for Lent {
     fn run(&self, run: Run) -> Result<Value, ProviderError> {
-        self.0.run(run)
+        self.host.run(run)
     }
 
     fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {
-        self.0.fetch(fetch)
+        self.host.fetch(fetch)
     }
 
     fn carry(&self, carry: Carry) -> Result<Value, ProviderError> {
-        self.0.carry(carry)
+        self.host.carry(carry)
     }
 
     fn file(&self, filing: Filing) -> Result<Value, ProviderError> {
-        self.0.file(filing)
+        self.host.file(filing)
+    }
+
+    /// The library names a piece `<provider>.<instance>.<piece>`, no part with a dot of its own. Here it is under the vault's id
+    /// and not its name, which the person may change.
+    fn keep(&self, mut piece: Filing) -> Result<Value, ProviderError> {
+        let (Some(vault), Some((provider, _)), Some((_, name))) = (
+            &self.vault,
+            piece.name.split_once('.'),
+            piece.name.rsplit_once('.'),
+        ) else {
+            return Err(unsupported("nothing is kept for this vault"));
+        };
+        piece.name = format!("{vault}/{provider}.{name}");
+        self.host.keep(piece)
     }
 }
 
@@ -188,10 +208,11 @@ impl Engine {
             Question::Providers {} => self.providers(),
             Question::Open {
                 name,
+                id,
                 provider,
                 settings,
                 installation,
-            } => match self.open(name, provider, settings, installation) {
+            } => match self.open(name, id, provider, settings, installation) {
                 Ok(reply) => reply,
                 Err(why) => Reply::error(why),
             },
@@ -202,17 +223,20 @@ impl Engine {
         }
     }
 
-    fn guacara(&self, settings: Settings) -> Result<Guacara, String> {
+    fn guacara(&self, settings: Settings, vault: Option<String>) -> Result<Guacara, String> {
         Guacara::builder()
             .libraries(guacara_providers::all())
-            .host(Lent(Arc::clone(&self.host)))
+            .host(Lent {
+                host: Arc::clone(&self.host),
+                vault,
+            })
             .settings(settings)
             .build()
             .map_err(|error| error.to_string())
     }
 
     fn providers(&self) -> Reply {
-        let guacara = match self.guacara(Settings::default()) {
+        let guacara = match self.guacara(Settings::default(), None) {
             Ok(guacara) => guacara,
             Err(why) => return Reply::error(why),
         };
@@ -235,11 +259,12 @@ impl Engine {
     fn open(
         &mut self,
         name: String,
+        id: Option<String>,
         provider: String,
         mut given: Map,
         installation: Option<String>,
     ) -> Result<Reply, String> {
-        let mut guacara = self.guacara(Settings::default())?;
+        let mut guacara = self.guacara(Settings::default(), id)?;
         let key = guacara
             .settings_schema(&provider)
             .and_then(|schema| SettingUse::InstallationId.find(&schema));
