@@ -1,5 +1,6 @@
 //! The tests' stand-in server over HTTP on 127.0.0.1, for a client that is no Rust: `cargo run --example stand_in` prints
-//! its address and what opens its one account, as JSON, and answers until its standard input ends.
+//! its address and what opens its one account, as JSON, and answers until its standard input ends. With the argument
+//! `two-step` the account asks for a code too.
 #![allow(
     clippy::std_instead_of_alloc,
     clippy::std_instead_of_core,
@@ -17,15 +18,18 @@ use std::sync::Arc;
 use guacara_api::guatiao::Buffer;
 use guacara_api::guatiao::FromValue;
 use guacara_api::{Fetch, Fetched, Header, Host};
-use support::{EMAIL, ITEM_PASSWORD, MASTER, SERVER, Server};
+use support::{EMAIL, ITEM_PASSWORD, MASTER, SERVER, Server, TWO_STEP_CODE};
 
 fn main() -> std::io::Result<()> {
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     println!(
-        r#"{{"server":"http://{}","email":"{EMAIL}","master":"{MASTER}","password":"{ITEM_PASSWORD}"}}"#,
+        r#"{{"server":"http://{}","email":"{EMAIL}","master":"{MASTER}","password":"{ITEM_PASSWORD}","code":"{TWO_STEP_CODE}"}}"#,
         listener.local_addr()?
     );
     let server = Arc::new(Server::new());
+    if std::env::args().any(|argument| argument == "two-step") {
+        server.ask_two_step();
+    }
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let server = Arc::clone(&server);

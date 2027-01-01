@@ -65,6 +65,8 @@ pub(crate) struct Client<'a> {
     pub allow_http: bool,
     pub timeout_ms: u64,
     pub device_id: &'a str,
+    /// Whether the server is asked to remember this device once its second step was answered.
+    pub remember: bool,
 }
 
 /// The account's KDF as the server states it, before it is checked.
@@ -119,6 +121,8 @@ struct TokenAnswer {
     kdf_memory: Option<u32>,
     #[map(rename = "kdfParallelism")]
     kdf_parallelism: Option<u32>,
+    #[map(rename = "twoFactorToken")]
+    two_factor_token: Option<Secret<String>>,
 }
 
 #[derive(FromValue, Debug, Default)]
@@ -151,7 +155,12 @@ pub(crate) struct Granted {
     pub key: Option<String>,
     pub private_key: Option<String>,
     pub kdf: KdfNumbers,
+    /// What stands for the second step at this device's next logins.
+    pub remembered: Option<Secret<String>>,
 }
+
+/// The two-step method that is an answer the server remembers.
+pub(crate) const REMEMBERED: u32 = 5;
 
 /// How the token endpoint answered.
 #[derive(Debug)]
@@ -477,10 +486,11 @@ impl Client<'_> {
                 pairs.extend(device);
                 if let Some((kind, code)) = two_step {
                     two_step_kind = kind.to_string();
+                    let remember = self.remember && *kind != REMEMBERED;
                     pairs.extend([
                         ("twoFactorToken", *code),
                         ("twoFactorProvider", two_step_kind.as_str()),
-                        ("twoFactorRemember", "0"),
+                        ("twoFactorRemember", if remember { "1" } else { "0" }),
                     ]);
                 }
                 if let Some(code) = new_device_code {
@@ -538,6 +548,9 @@ impl Client<'_> {
                         kdf_memory: answer.kdf_memory,
                         kdf_parallelism: answer.kdf_parallelism,
                     },
+                    remembered: answer
+                        .two_factor_token
+                        .filter(|token| !token.expose().is_empty()),
                 }))
             }
             400 | 401 => {

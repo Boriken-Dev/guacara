@@ -143,12 +143,135 @@ fn two_step_login_asks_for_its_code_with_a_form_and_a_token_then_finishes() {
     );
     assert_eq!(
         last.form.get("twoFactorRemember").map(String::as_str),
-        Some("0")
+        Some("1")
     );
     assert_eq!(
         value(&read(&p, &server, FORGE, &[]), "password").as_deref(),
         Some(ITEM_PASSWORD)
     );
+}
+
+/// Logs in with the master password and the code it must ask for.
+fn with_a_code(p: &Bitwarden, server: &Server) {
+    let asked = unlock(p, server, Some(MASTER));
+    assert_outcome(&asked.outcome, Outcome::NeedsInput);
+    let token = asked.token.expect("a token");
+    assert_outcome(
+        &second_step(p, server, &token, TWO_STEP_CODE).outcome,
+        Outcome::Done,
+    );
+}
+
+#[test]
+fn a_second_step_answered_once_is_not_asked_for_after_a_restart() {
+    let server = Server::new();
+    server.ask_two_step();
+    with_a_code(&build(settings()), &server);
+    assert_eq!(server.pieces().len(), 1);
+    assert!(
+        server.pieces().keys().all(|name| !name.contains('@')
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')),
+        "the piece's name does not say whose account it is"
+    );
+
+    let restarted = build(settings());
+    let done = unlock(&restarted, &server, Some(MASTER));
+    assert_outcome(&done.outcome, Outcome::Done);
+    assert!(quotes_nothing(&format!("{done:?} {restarted:?}")));
+    let last = server.seen();
+    let last = last
+        .iter()
+        .rev()
+        .find(|seen| seen.path.ends_with("connect/token"))
+        .expect("a login");
+    assert_eq!(
+        last.form.get("twoFactorProvider").map(String::as_str),
+        Some("5")
+    );
+    assert_eq!(
+        value(&read(&restarted, &server, FORGE, &[]), "password").as_deref(),
+        Some(ITEM_PASSWORD)
+    );
+}
+
+#[test]
+fn a_configured_password_goes_through_with_the_remembered_second_step() {
+    let server = Server::new();
+    server.ask_two_step();
+    with_a_code(&build(settings()), &server);
+    let mut s = settings();
+    s.password = Some(Secret::new(MASTER.to_owned()));
+    assert_eq!(
+        value(&read(&build(s), &server, FORGE, &[]), "password").as_deref(),
+        Some(ITEM_PASSWORD)
+    );
+}
+
+#[test]
+fn a_device_the_server_remembers_no_longer_is_asked_for_a_code_and_remembered_again() {
+    let server = Server::new();
+    server.ask_two_step();
+    with_a_code(&build(settings()), &server);
+    let first = server.pieces();
+    server.forget_devices();
+
+    let p = build(settings());
+    let asked = unlock(&p, &server, Some(MASTER));
+    assert_outcome(&asked.outcome, Outcome::NeedsInput);
+    assert!(server.pieces().is_empty(), "what no longer counts is gone");
+    let token = asked.token.expect("a token");
+    assert_outcome(
+        &second_step(&p, &server, &token, TWO_STEP_CODE).outcome,
+        Outcome::Done,
+    );
+    assert_eq!(server.pieces().len(), 1);
+    assert_ne!(server.pieces(), first);
+}
+
+#[test]
+fn a_wrong_password_neither_passes_nor_loses_the_remembered_second_step() {
+    let server = Server::new();
+    server.ask_two_step();
+    with_a_code(&build(settings()), &server);
+    let p = build(settings());
+    assert_outcome(
+        &unlock(&p, &server, Some("not-the-password")).outcome,
+        Outcome::Refused,
+    );
+    assert_outcome(&unlock(&p, &server, Some(MASTER)).outcome, Outcome::Done);
+}
+
+#[test]
+fn turned_off_every_login_asks_and_what_was_kept_is_forgotten() {
+    let server = Server::new();
+    server.ask_two_step();
+    with_a_code(&build(settings()), &server);
+    let mut off = settings();
+    off.remember_two_step = false;
+    with_a_code(&build(off.clone()), &server);
+    assert!(server.pieces().is_empty());
+    let last = server.seen();
+    let last = last
+        .iter()
+        .rev()
+        .find(|seen| seen.path.ends_with("connect/token"))
+        .expect("a login");
+    assert_eq!(
+        last.form.get("twoFactorRemember").map(String::as_str),
+        Some("0")
+    );
+    with_a_code(&build(off), &server);
+}
+
+#[test]
+fn a_host_that_keeps_nothing_has_the_code_asked_every_time() {
+    let server = Server::new();
+    server.ask_two_step();
+    server.keep_nothing();
+    with_a_code(&build(settings()), &server);
+    with_a_code(&build(settings()), &server);
 }
 
 /// Whether the form's `code` property carries `x-sensitive` itself: a form drawn from it obscures what is marked on

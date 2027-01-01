@@ -58,6 +58,15 @@ pub struct BitwardenSettings {
         order = 3
     )]
     pub password: Option<Secret<String>>,
+    /// Whether a two-step code is asked for once and not at every login: the server is asked to remember this device, and what
+    /// it gives for that is kept by the host (`Host::keep`), where it opens nothing without the master password. How long it
+    /// counts is the server's to say. Off, what was kept is forgotten at the next login. Default true.
+    #[schema(
+        title = "Remember two-step sign-in",
+        description = "Asks for the two-step code once, and then only when the server wants a new one. What is kept on this computer for it lets nobody in without the master password. Turn it off to be asked at every sign-in.",
+        order = 4
+    )]
+    pub remember_two_step: bool,
     /// The personal API key's `client_id` (`user.<uuid>`): logs in without two-step login. Needs `client_secret`.
     #[schema(
         title = "API key: client ID",
@@ -111,6 +120,7 @@ impl Default for BitwardenSettings {
             allow_http: false,
             email: None,
             password: None,
+            remember_two_step: true,
             client_id: None,
             client_secret: None,
             device_id: None,

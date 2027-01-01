@@ -21,6 +21,7 @@ pub struct BitwardenSettings {                  // Default; ToValue, FromValue, 
     pub allow_http: bool,                       // false
     pub email: Option<String>,                  // needed to unlock
     pub password: Option<Secret<String>>,
+    pub remember_two_step: bool,                // true: one code, then none until the server wants a new one
     pub client_id: Option<String>,              // with client_secret: a personal API key
     pub client_secret: Option<Secret<String>>,
     pub device_id: Option<String>,              // a UUID; made per instance when absent
@@ -77,6 +78,9 @@ organisation whose key the account does not hold is left out. Places cannot be w
   revision (`accounts/revision-date`) and fetches the vault again only when that changed, or when the server does not
   tell it.
 - An unlock that needs a second step holds it for ten minutes.
+- With `remember_two_step` the token the server gives for a remembered device is kept with `Host::keep`, one for the server and
+  e-mail, and sent at the next login with the password. One the server takes no more is forgotten and the code is asked for. A host
+  that keeps nothing is no fault: the code is then asked for at each login.
 - A folder named as an organisation shares its place, which is described as the organisation.
 - The plugin library offers one provider; build instances from a configuration.
 - A server limits logins from one address (Vaultwarden: ten, then one a minute; a refresh does not count). Its

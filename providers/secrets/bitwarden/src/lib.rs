@@ -15,9 +15,9 @@ use guacara_api::error::{bad_value, internal};
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{FromValue, Provider, Schema, Secret, Value};
 use guacara_api::{
-    Answer, Field, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome, Place, Placed,
-    Placing, ProviderInfo, Read, Reading, SecretProvider, Stating, Unlocked, Unlocking, VaultInfo,
-    Vaulted, Vaulting,
+    Answer, Field, Filed, Filing, Host, Listed, Listing, Lock, Locking, Looked, Looking, Outcome,
+    Place, Placed, Placing, ProviderInfo, Read, Reading, SecretProvider, Stating, Unlocked,
+    Unlocking, VaultInfo, Vaulted, Vaulting,
 };
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq;
@@ -32,7 +32,7 @@ mod totp;
 
 pub use settings::BitwardenSettings;
 
-use api::{Cipher, Client, Endpoints, Grant, Granted, Revised, Synced, Token, Vault};
+use api::{Cipher, Client, Endpoints, Grant, Granted, REMEMBERED, Revised, Synced, Token, Vault};
 use crypto::{CryptoError, EncString, Kdf, MasterKey, SymmetricKey};
 use item::{Item, TOTP, host_of, is_item_id};
 use places::Directory;
@@ -216,6 +216,7 @@ pub struct Bitwarden {
     device_id: String,
     timeout_ms: u64,
     ttl: Option<u64>,
+    remember: bool,
     state: Mutex<State>,
 }
 
@@ -338,6 +339,7 @@ impl TryFrom<BitwardenSettings> for Bitwarden {
             device_id,
             timeout_ms: settings.timeout_secs.saturating_mul(1000),
             ttl: settings.ttl_secs,
+            remember: settings.remember_two_step,
             state: Mutex::new(State::default()),
         })
     }
@@ -485,7 +487,40 @@ impl Bitwarden {
             allow_http: self.allow_http,
             timeout_ms: self.timeout_ms,
             device_id: &self.device_id,
+            remember: self.remember,
         }
+    }
+
+    /// The account's id, which tells nobody who it is: a digest of its server and its e-mail address.
+    fn account_id(&self, email: &str) -> String {
+        let account = format!("{}\n{}", self.endpoints.api, email.to_lowercase());
+        URL_SAFE_NO_PAD.encode(Sha256::digest(account))
+    }
+
+    /// What the server gave to stand for the account's second step, as the host kept it. It opens nothing without the master
+    /// password. A host that keeps nothing has the person asked every time.
+    fn remembered(&self, client: &Client<'_>, email: &str) -> Option<Secret<String>> {
+        if !self.remember {
+            self.forget_second_step(client, email);
+            return None;
+        }
+        let answer = client
+            .host
+            .keep(Filing::read(self.account_id(email)))
+            .ok()?;
+        let content = Filed::from_value(&answer).ok()?.content?;
+        let token = core::str::from_utf8(content.expose()).ok()?;
+        (!token.is_empty()).then(|| Secret::new(token.to_owned()))
+    }
+
+    /// Keeps what stands for the second step; where the host cannot, the next login asks for a code again.
+    fn remember_second_step(&self, client: &Client<'_>, email: &str, token: &Secret<String>) {
+        let piece = Filing::write(self.account_id(email), token.expose().as_bytes());
+        let _ = client.host.keep(piece);
+    }
+
+    fn forget_second_step(&self, client: &Client<'_>, email: &str) {
+        let _ = client.host.keep(Filing::forget(self.account_id(email)));
     }
 
     fn email(&self) -> Result<&str, Fail> {
@@ -533,12 +568,16 @@ impl Bitwarden {
     /// What a password login's answer leads to: access, a second step, or a refusal.
     fn after_password_login(
         &self,
+        client: &Client<'_>,
         state: &mut State,
         token: Token,
         pending: Pending,
     ) -> Result<MasterKey, Fail> {
         let step = match token {
             Token::Granted(granted) => {
+                if let (true, Some(token)) = (self.remember, &granted.remembered) {
+                    self.remember_second_step(client, &pending.email, token);
+                }
                 state.login = Some(Login::of(granted, Some(pending.kdf))?);
                 return Ok(pending.master);
             }
@@ -584,12 +623,19 @@ impl Bitwarden {
         let kdf = self.kdf(client, state, email)?;
         let master = MasterKey::derive(password.expose(), email, kdf).map_err(kdf_fail)?;
         let hash = master.password_hash(password.expose());
+        let remembered = self.remembered(client, email);
         let token = client.token(&Grant::Password {
             email,
             hash: &hash,
-            two_step: None,
+            two_step: remembered
+                .as_ref()
+                .map(|token| (REMEMBERED, token.expose().as_str())),
             new_device_code: None,
         })?;
+        // The password was right, and what was remembered no longer counts: the person is asked as at a first login.
+        if remembered.is_some() && matches!(token, Token::TwoStep(_)) {
+            self.forget_second_step(client, email);
+        }
         let pending = Pending {
             token: Secret::default(),
             since: Instant::now(),
@@ -599,7 +645,7 @@ impl Bitwarden {
             hash,
             kdf,
         };
-        self.after_password_login(state, token, pending)
+        self.after_password_login(client, state, token, pending)
     }
 
     /// Opens the account's key with the master key. A key that does not verify is a wrong password.
@@ -715,7 +761,7 @@ impl Bitwarden {
             Token::TwoStep(_) => Token::Refused,
             other => other,
         };
-        let master = self.after_password_login(state, answer, pending)?;
+        let master = self.after_password_login(client, state, answer, pending)?;
         self.finish(client, state, &master)
     }
 
@@ -1103,8 +1149,7 @@ impl SecretProvider for Bitwarden {
         let open = lock.state.is_unlocked();
         let mut vault = VaultInfo::new("", lock.state).allowing([VaultInfo::READ, VaultInfo::USE]);
         if let Some(email) = self.account.email.as_deref().filter(|_| open) {
-            let account = format!("{}\n{}", self.endpoints.api, email.to_lowercase());
-            vault.id = Some(URL_SAFE_NO_PAD.encode(Sha256::digest(account)));
+            vault.id = Some(self.account_id(email));
             vault.revision = Some("live".to_owned());
         }
         Ok(Vaulted::of(vec![vault]))

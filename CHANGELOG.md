@@ -29,6 +29,9 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- A Bitwarden vault asks for the two-step code once, and then only when the server wants a new one, in the command, the app and the
+  browser extension. `remember_two_step = false` asks at every sign-in.
+- A provider may have its host keep a small piece for it across restarts: `Host::keep`, `Builder::keeps`.
 - What a paired machine or a program may do can be set for one folder or collection of a vault, in the app (Single folders) and with
   `place` in a rule of the settings file: that folder alone, or everything but that folder.
 - Two programs can pair over a connection they made themselves, such as one a gateway passes on (`pair_answer_over`,

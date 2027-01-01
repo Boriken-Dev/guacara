@@ -20,8 +20,8 @@ use guacara_api::error::{bad_value, timed_out, too_large, unreachable, unsupport
 use guacara_api::guatiao::library::ProviderError;
 use guacara_api::guatiao::{List, Map, Secret, TryAsRef, Value};
 use guacara_api::{
-    Answer, Caller, Fetch, Fetched, Header, Host, Listed, Listing, Lock, LockState, Looked,
-    Looking, Outcome, Read, Reading, Run, SecretProvider, Stating, Unlocked, Unlocking,
+    Answer, Caller, Fetch, Fetched, Filed, Filing, Header, Host, Listed, Listing, Lock, LockState,
+    Looked, Looking, Outcome, Read, Reading, Run, SecretProvider, Stating, Unlocked, Unlocking,
 };
 use guacara_secrets_bitwarden::{Bitwarden, BitwardenSettings};
 use guatiao_serde::Presentation;
@@ -43,12 +43,15 @@ pub const TRASHED_PASSWORD: &str = "planted-trashed-password-0451";
 pub const KEY_PRIVATE: &str = "planted-private-key-0451";
 pub const KEY_PUBLIC: &str = "ssh-ed25519 AAAAplanted alice@example.test";
 pub const TWO_STEP_CODE: &str = "246810";
+/// What every remembered second step starts with.
+pub const REMEMBERED_MARK: &str = "marker-remembered-device-";
 pub const DEVICE_CODE: &str = "135791";
 /// RFC 6238's SHA-1 secret, `12345678901234567890`, in base32.
 pub const SEED: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 /// What the server sends that must never reach an answer, a log or an error.
 pub const SERVER_WORDS: &str = "planted-server-words-0451";
-pub const ALL: [&str; 10] = [
+pub const ALL: [&str; 11] = [
+    REMEMBERED_MARK,
     MASTER,
     CLIENT_SECRET,
     ITEM_PASSWORD,
@@ -155,6 +158,10 @@ struct Inner {
     access: Vec<String>,
     refresh: Vec<String>,
     issued: u32,
+    /// What stands for the second step on a device the server was asked to remember.
+    remembered: Vec<String>,
+    /// What the host keeps for the provider, `None` for one that keeps nothing.
+    kept: Option<BTreeMap<String, Vec<u8>>>,
     seen: Vec<Seen>,
 }
 
@@ -707,6 +714,8 @@ impl Server {
                 access: Vec::new(),
                 refresh: Vec::new(),
                 issued: 0,
+                remembered: Vec::new(),
+                kept: Some(BTreeMap::new()),
                 seen: Vec::new(),
             }),
         }
@@ -752,6 +761,21 @@ impl Server {
     /// Every refresh token given so far stops working too.
     pub fn expire_refresh(&self) {
         self.inner().refresh.clear();
+    }
+
+    /// The server wants a code again from every device it remembered.
+    pub fn forget_devices(&self) {
+        self.inner().remembered.clear();
+    }
+
+    /// The host keeps nothing for a provider.
+    pub fn keep_nothing(&self) {
+        self.inner().kept = None;
+    }
+
+    /// The pieces the host keeps, by name.
+    pub fn pieces(&self) -> BTreeMap<String, Vec<u8>> {
+        self.inner().kept.clone().unwrap_or_default()
     }
 
     pub fn seen(&self) -> Vec<Seen> {
@@ -825,7 +849,7 @@ impl Server {
         Fetched::new(400, to_json(&map.into()).as_bytes()).to_answer()
     }
 
-    fn grant(&self, keys: bool) -> Result<Value, ProviderError> {
+    fn grant(&self, keys: bool, remember: bool) -> Result<Value, ProviderError> {
         let (access, refresh, expires_in) = {
             let mut inner = self.inner();
             inner.issued += 1;
@@ -842,6 +866,11 @@ impl Server {
             ("refresh_token", text(&refresh)),
             ("scope", text("api offline_access")),
         ];
+        if remember {
+            let token = format!("{REMEMBERED_MARK}{}", self.inner().issued);
+            pairs.push(("TwoFactorToken", text(&token)));
+            self.inner().remembered.push(token);
+        }
         if keys && self.inner().token_holds_keys {
             pairs.push(("Key", text(&self.protected)));
             pairs.push(("PrivateKey", text(&self.private)));
@@ -887,8 +916,14 @@ impl Server {
                     let inner = self.inner();
                     (inner.two_step, inner.new_device)
                 };
-                if two_step && field("twoFactorToken") != Some(TWO_STEP_CODE) {
-                    let correct_kind = field("twoFactorProvider") == Some("0");
+                let remembered = field("twoFactorProvider") == Some("5")
+                    && field("twoFactorToken").is_some_and(|token| {
+                        self.inner().remembered.iter().any(|one| one == token)
+                    });
+                let coded = field("twoFactorProvider") != Some("5")
+                    && field("twoFactorToken") == Some(TWO_STEP_CODE);
+                if two_step && !remembered && !coded {
+                    let correct_kind = matches!(field("twoFactorProvider"), Some("0" | "5"));
                     if field("twoFactorToken").is_some() && !correct_kind {
                         return self.invalid_grant(Vec::new());
                     }
@@ -910,7 +945,8 @@ impl Server {
                         text("New device verification required."),
                     )]);
                 }
-                self.grant(true)
+                let remember = two_step && coded && field("twoFactorRemember") == Some("1");
+                self.grant(true, remember)
             }
             Some("client_credentials") => {
                 if field("client_id") == Some(CLIENT_ID)
@@ -920,7 +956,7 @@ impl Server {
                 {
                     // An API key's answer names no KDF: the client asks prelogin for it.
                     self.inner().token_holds_keys = false;
-                    let granted = self.grant(true);
+                    let granted = self.grant(true, false);
                     self.inner().token_holds_keys = true;
                     granted
                 } else {
@@ -934,7 +970,7 @@ impl Server {
                 let known = field("refresh_token")
                     .is_some_and(|token| self.inner().refresh.iter().any(|known| known == token));
                 if known && field("client_id") == Some("cli") {
-                    self.grant(false)
+                    self.grant(false, false)
                 } else {
                     self.invalid_grant(Vec::new())
                 }
@@ -947,6 +983,22 @@ impl Server {
 impl Host for Server {
     fn run(&self, _run: Run) -> Result<Value, ProviderError> {
         Err(unsupported("the stand-in server runs no program"))
+    }
+
+    fn keep(&self, piece: Filing) -> Result<Value, ProviderError> {
+        let mut inner = self.inner();
+        let Some(kept) = &mut inner.kept else {
+            return Err(unsupported("this host keeps nothing"));
+        };
+        let Some(content) = piece.content else {
+            return Filed::holding(kept.get(&piece.name).map(Vec::as_slice)).to_answer();
+        };
+        if content.expose().is_empty() {
+            kept.remove(&piece.name);
+        } else {
+            kept.insert(piece.name, content.expose().to_vec());
+        }
+        Filed::default().to_answer()
     }
 
     fn fetch(&self, fetch: Fetch) -> Result<Value, ProviderError> {

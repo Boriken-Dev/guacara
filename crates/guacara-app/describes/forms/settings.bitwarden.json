@@ -60,6 +60,13 @@
       "description": "Where the master password is kept, in another vault, so that this vault unlocks itself. Leave it empty to type the password each time you unlock.",
       "x-order": 3
     },
+    "remember_two_step": {
+      "type": "boolean",
+      "title": "Remember two-step sign-in",
+      "description": "Asks for the two-step code once, and then only when the server wants a new one. What is kept on this computer for it lets nobody in without the master password. Turn it off to be asked at every sign-in.",
+      "x-order": 4,
+      "default": true
+    },
     "client_id": {
       "type": [
         "string",

@@ -66,6 +66,7 @@ guacara get --show secret:vault/6b1e4f2a-...#password
 | `email` | none | the account's e-mail address; needed: the master key is salted with it |
 | `password` | none | the master password the instance unlocks with when first needed, a secret |
 | `client_id`, `client_secret` | none | a personal API key, to log in without two-step login; set together; the master password still unlocks |
+| `remember_two_step` | `true` | ask for the two-step code once, and then only when the server wants a new one. What is kept for it opens nothing without the master password |
 | `device_id` | made per instance | the UUID the instance gives the server as its device; not a secret. The command and the app keep one for you (`guacara.installation`); a program that uses the library does with `Builder::installation`. Without either each instance is a new device to the server, which may ask to confirm it by e-mail |
 | `timeout_secs` | `60` | how long one exchange with the server may take |
 | `ttl_secs` | none | how long the encrypted vault is used before the server is asked whether it changed, and how long a host may keep what it read (`ask_again_in`); a code's own end wins when sooner. Absent: the server is asked with every call |
@@ -80,7 +81,9 @@ An unknown key is refused.
   unlocks it; the login is kept, so the next unlock asks only for the master password, checked on this host.
 - **Two-step login.** An `unlock` that needs a code answers `needs_input` with a form (`code`) and a token; the next
   `unlock` carries the token and the code. A configured password with two-step login and no API key answers `locked`
-  until a caller gives the code. Duo and WebAuthn cannot be answered: log in with an API key.
+  until a caller gives the code. After one code the server remembers the device (`remember_two_step`), for as long as
+  it decides, where the host keeps what it gives for that: the command, the app and the browser extension do, a program
+  that uses the library with `Builder::keeps`. Duo and WebAuthn cannot be answered: log in with an API key.
 - **Reads see the vault as the server has it**, or as it was within the last `ttl_secs`. The encrypted vault stays in
   memory until `lock`; a call asks the server for the account's revision, and the vault is downloaded again only when
   that changed or the server does not tell it.
