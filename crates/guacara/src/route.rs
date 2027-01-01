@@ -23,7 +23,10 @@ impl Routes {
     pub(crate) fn new(settings: BTreeMap<String, RouteSettings>) -> Self {
         Self {
             settings,
-            ..Self::default()
+            #[cfg(feature = "routes")]
+            built_in: std::sync::OnceLock::new(),
+            #[cfg(feature = "routes")]
+            open: std::sync::Mutex::default(),
         }
     }
 
